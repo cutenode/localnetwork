@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other check's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "default_on": {
+      "type": "boolean",
+      "description": "It runs unless the user turns it off; otherwise, once they turn it on.",
+      "default": true
+    },
+    "when": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/When"
+      },
+      "description": "When it runs: with the check before a set and doctor (`check`, the default), and before a\nplan is applied (`apply`: a guard).",
+      "default": [
+        "check"
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "default_on",
+    "when"
+  ],
+  "description": "Run with `check/run` on a drive along with locallibrary's own checks, and with `plan/check`\nbefore a plan is applied: as its `when` says."
+}

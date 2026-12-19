@@ -7,7 +7,7 @@ Nothing is sent to SoundCloud for it.
 
 ## Downloaded
 
-A track you've downloaded gets a **Downloaded** pill on its cover art. Where the art is small, on
+A track you've downloaded gets a **downloaded** pill on its cover art. Where the art is small, on
 playlist rows and in the player bar, the pill is a check mark.
 
 A track counts as downloaded when:
@@ -24,8 +24,8 @@ in the session queue instead, and you mark the batch from there once the files a
 
 ## No download
 
-A track the page has loaded that has no download link at all gets a dark **nodl** pill, so you can
-skip it at a glance. The pills follow what SoundCloud's own page has loaded: the rows it showed
+A track the page has loaded that has no download link at all gets a dark **no link** pill, so you can
+skip it at a glance. On small art it's a **⊘**; hover it to read "no download link". The pills follow what SoundCloud's own page has loaded: the rows it showed
 first right away, the rest as you scroll. A reload starts over from what the page loads again.
 
 ## The queue button

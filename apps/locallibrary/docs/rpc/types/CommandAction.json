@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "command": {
+      "type": "string",
+      "description": "One of the plugin's commands."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "As the command's `params` schema says."
+    }
+  },
+  "required": [
+    "command"
+  ],
+  "description": "`command`'s params."
+}

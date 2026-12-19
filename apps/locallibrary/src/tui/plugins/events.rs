@@ -67,6 +67,7 @@ impl App {
 
     /// Offers what plugins suggested before (in the player or the `watch` agent), saying how many
     /// it can't (another version's), and runs the services the user turned on, in the background.
+    /// Once the plugins are loaded, the player hears so ([`Msg::PluginsLoaded`]).
     pub(in crate::tui) fn start_plugins(&self) {
         let tx = self.sender();
         self.change_kept(move |root| {
@@ -78,11 +79,11 @@ impl App {
             }
             Ok(kept.notices)
         });
-        let vault_root = self.vault_root.clone();
+        let (loaded, vault_root) = (self.sender(), self.vault_root.clone());
         std::thread::spawn(move || {
-            if let Ok(plugins) = crate::plugins::host() {
-                plugins.run_services(Vault::open(&vault_root).ok().as_ref());
-            }
+            let Ok(plugins) = crate::plugins::host() else { return };
+            let _ = loaded.send(Msg::PluginsLoaded);
+            plugins.run_services(Vault::open(&vault_root).ok().as_ref());
         });
     }
 
@@ -213,7 +214,9 @@ impl App {
                 let question = format!("Analyze {} with {}?", scope(&a.tracks), named(&x.title));
                 let tracks = (!a.tracks.is_empty()).then_some(a.tracks);
                 let (plugin, analyzer) = (m.id.as_str(), x.name.as_str());
-                let yes = move |app: &mut App| app.analyze(plugin, analyzer, Some(root), tracks);
+                let yes = move |app: &mut App| {
+                    app.analyze(plugin, analyzer, Some(root), tracks, crate::tui::keymap::Over::Picked)
+                };
                 self.modal = Some(Modal::Ask(question, Box::new(yes)));
             }
             fetch => {

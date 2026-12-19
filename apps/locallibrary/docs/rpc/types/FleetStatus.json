@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "mounted": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FleetDrive"
+      }
+    },
+    "offline": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KnownDrive"
+      },
+      "description": "Registered drives that aren't mounted (with `all`)."
+    },
+    "duplicates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Duplicate"
+      },
+      "description": "Mounted drives sharing one identity (copies of each other)."
+    },
+    "exports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FleetExport"
+      },
+      "description": "The exports of the mounted drives (with `all`, of every registered drive too), by name:\neach with its clones. Drives of no export in the vault are in none."
+    }
+  },
+  "required": [
+    "mounted",
+    "offline",
+    "duplicates",
+    "exports"
+  ]
+}

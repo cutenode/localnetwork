@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "set": {
+      "type": "string",
+      "description": "The set's id."
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "position": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "From 1."
+    },
+    "start_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Seconds from the start of the set, when known."
+    },
+    "track": {
+      "type": "string",
+      "description": "The track as the set has it: `Artist - Title`."
+    }
+  },
+  "required": [
+    "set",
+    "date",
+    "position",
+    "track"
+  ],
+  "description": "A track's place in a set."
+}

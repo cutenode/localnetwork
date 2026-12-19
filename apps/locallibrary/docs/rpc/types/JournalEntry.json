@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "edits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EditOutput"
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the edits did, as described when they were applied."
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The undo copy made before them, which `restore` undoes them with."
+    }
+  },
+  "required": [
+    "at",
+    "edits",
+    "changes"
+  ]
+}

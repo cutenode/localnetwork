@@ -1,0 +1,161 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "drive"
+        },
+        "drive": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Its place among the drive's undo copies, counting up (0: made by a version that didn't number\nthem).",
+          "default": 0
+        },
+        "audio": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "How many of `files` are audio (removed tracks' files, which may be their only copy).",
+          "default": 0
+        },
+        "undoes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When an undo took it: the undo copy that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
+        },
+        "hashes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Hash"
+          },
+          "description": "Each of `files` as the undo copy holds it, by content."
+        },
+        "after": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Hash"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the undo copy."
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave, audio going back to before its removal puts back):\nputting it back removes them."
+        },
+        "wrote": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Hash"
+          },
+          "description": "Other files its change wrote that weren't there, under names older undo copies hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
+        },
+        "without_undo_copy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without\nthem until then."
+        },
+        "journal": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Recorded edits putting it back takes off the journal."
+        },
+        "next": {
+          "type": "boolean",
+          "description": "It's the one `undo` takes back."
+        }
+      },
+      "required": [
+        "kind",
+        "drive",
+        "root",
+        "id",
+        "created",
+        "reason",
+        "files",
+        "seq",
+        "audio",
+        "journal",
+        "next"
+      ],
+      "description": "A change to a drive, with its undo copy kept on the drive."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "art"
+        },
+        "id": {
+          "type": "string"
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "image": {
+          "type": "string",
+          "description": "The image that went in."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EmbeddedFile"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "created",
+        "image",
+        "files"
+      ],
+      "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nvault."
+    }
+  ],
+  "description": "A change kept so `undo` can take it back."
+}

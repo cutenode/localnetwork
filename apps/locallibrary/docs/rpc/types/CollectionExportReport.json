@@ -1,0 +1,88 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "copied": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "copied_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "deleted": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "deleted_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "OneLibrary cue rows made from the analysis files."
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks with My Tags."
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "saved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The target's state, saved in the vault before the export (see\n[`CollectionExportPlan::unsaved`])."
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The undo copy of what the export replaced (its databases, analysis and artwork)."
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists",
+    "copied",
+    "copied_bytes",
+    "deleted",
+    "deleted_bytes",
+    "cues",
+    "tagged_tracks",
+    "fingerprint",
+    "saved",
+    "undo_copy"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/Hash"
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "name",
+    "snapshot",
+    "created"
+  ],
+  "description": "A name given to a snapshot (`pull --label \"before NYE\"`). Labels are unique in a vault (any\ncase), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from\nbeing pruned or collected."
+}

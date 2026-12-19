@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "operation": {
+      "type": "string",
+      "description": "`<plugin>.<operation>`, as `plugins.describe` lists them."
+    },
+    "params": {
+      "description": "As the operation's `params` schema says; `null` is none. One filled from the selection\nthat isn't given is the drive refreshed, if that's what it takes.",
+      "default": null
+    }
+  },
+  "required": [
+    "operation"
+  ],
+  "description": "A plugin's operation a job runs."
+}

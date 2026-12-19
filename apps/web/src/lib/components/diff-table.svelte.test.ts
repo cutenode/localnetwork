@@ -1,9 +1,12 @@
 import { page } from 'vitest/browser';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import DiffTable from './DiffTable.svelte';
 // The table only runs past its box with the site's CSS on it.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 describe('DiffTable', () => {
 	it('says when it runs past the edge, and takes a fade away at the end', async () => {

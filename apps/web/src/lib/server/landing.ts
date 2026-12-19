@@ -1,5 +1,6 @@
 import { feeSummary, placeLabel } from '#lib/format.ts';
 import type { MatchCriteria } from '#lib/matching.ts';
+import type { CityPoints } from '#lib/server/services/city-points.ts';
 import type { PerformerSearch } from '#lib/server/services/performers.ts';
 import type { PerformerResult, PerformerSection } from '#lib/types.ts';
 
@@ -33,17 +34,16 @@ export async function directorySample(performers: Pick<PerformerSearch, 'search'
 	};
 }
 
-/** The night a landing page asks the matcher about: the example listing's main sound, near its city. */
-export function sampleNight(example: PerformerResult) {
+/** The night a landing page asks the matcher about: the example listing's main sound, near its city's point. */
+export async function sampleNight(example: PerformerResult, points: Pick<CityPoints, 'pointOf'>) {
 	const { basics, performer } = sectionsOf(example);
 	const genre = performer.genres?.at(0);
 
 	if (!genre) return null;
 
-	const { latE6, lngE6 } = basics.location ?? {};
-	const hasLocation = latE6 !== undefined && lngE6 !== undefined;
-	const location = hasLocation ? { lat: latE6 / 1e6, lng: lngE6 / 1e6 } : undefined;
-	const place = basics.location ? placeLabel({ location: basics.location }) : '';
+	const point = await points.pointOf(basics.location);
+	const location = point ? { lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6 } : undefined;
+	const place = placeLabel(basics.location);
 	const criteria: MatchCriteria = { genres: [genre], location, radiusKm: 50 };
 
 	// The same search on /match, so the full shortlist is a click away.

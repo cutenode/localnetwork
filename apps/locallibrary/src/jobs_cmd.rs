@@ -47,9 +47,17 @@ pub fn usage(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Usage(message.into()))
 }
 
+/// The library error `e` as a usage error, keeping it as the cause so `--json` still prints its
+/// `reason`, `fields` and `actions` (which drives or exports to choose from).
+pub fn usage_of(e: locallibrary::Error) -> anyhow::Error {
+    let message = e.to_string();
+    anyhow::Error::new(e).context(Usage(message))
+}
+
 /// Whether `e` is a [`Usage`] error.
 pub fn is_usage(e: &anyhow::Error) -> bool {
-    e.chain().any(|c| c.downcast_ref::<Usage>().is_some())
+    // One given as context ([`usage_of`]) isn't in the chain as itself.
+    e.downcast_ref::<Usage>().is_some() || e.chain().any(|c| c.downcast_ref::<Usage>().is_some())
 }
 
 /// `drive`, or else the drive a command means when it's given none (the only mounted rekordbox
@@ -72,7 +80,7 @@ fn drive_or(
     let vault = crate::diff_cmd::existing_vault(vault_path)?;
     match pick(vault.as_ref()) {
         Ok(d) => Ok(d.root().display().to_string()),
-        Err(e) => Err(usage(e.to_string())),
+        Err(e) => Err(usage_of(e)),
     }
 }
 
@@ -83,7 +91,7 @@ pub fn drives_or_group(drives: Vec<String>, vault_path: &Option<PathBuf>, export
     let (drives, left_out) = match drives.is_empty() {
         true => {
             let vault = crate::diff_cmd::existing_vault(vault_path)?;
-            let group = api::drive_group(vault.as_ref(), export).map_err(|e| usage(e.to_string()))?;
+            let group = api::drive_group(vault.as_ref(), export).map_err(usage_of)?;
             (group.specs(), group.excluded)
         }
         false => api::expand_exports(&drives)?,
@@ -117,7 +125,7 @@ pub fn pull_group(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let group = api::drive_group(Some(vault), export.as_deref()).map_err(|e| usage(e.to_string()))?;
+    let group = api::drive_group(Some(vault), export.as_deref()).map_err(usage_of)?;
     let req = api::PullGroupRequest { export: group.export.clone().or(export), message };
     let report = api::pull_group(vault, &req, ctx)?;
     if let Some(s) = &report.stopped

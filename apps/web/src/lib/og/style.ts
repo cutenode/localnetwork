@@ -3,8 +3,17 @@
  * properties), so the theme's values are repeated here from packages/tokens/theme.css.
  */
 
-/** Every card's size: the 1.91:1 picture Open Graph and X's large card show. */
+/** Every card's size as it's laid out: the 1.91:1 picture Open Graph and X's large card show. */
 export const CARD = { width: 1200, height: 630 } as const;
+
+/**
+ * How many pixels a card is drawn with for each one it's laid out in. Phones and most laptops show two or three pixels
+ * a point, so a preview drawn at 1200×630 comes out soft on them.
+ */
+export const SCALE = 2;
+
+/** A card's size as it's served, unless it had to be served at CARD's size to stay under the apps' byte limits. */
+export const SERVED = { width: CARD.width * SCALE, height: CARD.height * SCALE } as const;
 
 export const ink = {
 	canvas: '#07080d',

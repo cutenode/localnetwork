@@ -1,0 +1,12 @@
+{
+  "name": "compare",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ComparePair"
+  },
+  "result": {
+    "$ref": "#/$defs/Comparison"
+  }
+}

@@ -17,6 +17,7 @@
 // shape, one default per setting, held in step by test/consistency.test.ts.
 
 import type { PageSettings } from '$lib/types';
+import { readAndFollow } from './follow.ts';
 import { fallback, z } from './zod.ts';
 
 const KEY = 'settings';
@@ -76,17 +77,19 @@ class Settings {
 		this.#started = true;
 
 		try {
-			this.#values = Stored.parse((await chrome.storage.local.get(KEY))[KEY]);
+			await readAndFollow(
+				async () => {
+					this.#values = Stored.parse((await chrome.storage.local.get(KEY))[KEY]);
+				},
+				(changes, area) => {
+					// Another window's settings sheet, or an import that replaced them.
+					if (area === 'local' && changes[KEY]) this.#values = Stored.parse(changes[KEY].newValue);
+				}
+			);
 		} catch (_e) {
 			// No storage to read: the defaults stand for as long as the popup is
 			// open, and nothing is written back over whatever is really stored.
-			return;
 		}
-
-		chrome.storage.onChanged.addListener((changes, area) => {
-			// Another window's settings sheet, or an import that replaced them.
-			if (area === 'local' && changes[KEY]) this.#values = Stored.parse(changes[KEY].newValue);
-		});
 	}
 
 	// The switch on screen already shows the new value, so a write that could

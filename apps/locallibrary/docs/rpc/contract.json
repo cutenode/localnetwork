@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "locallibrary RPC",
+  "description": "Methods of `locallibrary rpc` (JSON-RPC 2.0, one message per line): each with its parameters' and result's schema. Names are `noun.verb`; a change is `<op>.plan` (answers a plan with a `plan_id`) and `<op>.apply` (applies it).",
+  "protocol": 2,
+  "methods": [],
+  "notifications": {
+    "progress": {
+      "$ref": "#/$defs/ProgressParams"
+    },
+    "event": {
+      "$ref": "#/$defs/Notice"
+    },
+    "serve": {
+      "$ref": "#/$defs/ServeParams"
+    }
+  },
+  "error": {
+    "$ref": "#/$defs/ErrorData"
+  },
+  "$defs": {}
+}

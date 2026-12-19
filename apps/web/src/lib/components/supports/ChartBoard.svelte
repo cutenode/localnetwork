@@ -45,7 +45,7 @@
 		{:else}
 			{#snippet tracks()}
 				<ol class="card flex flex-col divide-y divide-line">
-					{#each result.tracks as track, i (track.id)}
+					{#each result.tracks as track, i (track.key)}
 						<li class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-4 py-3">
 							<span class="font-mono text-label text-fg-subtle">{i + 1}</span>
 							<span class="flex min-w-0 flex-col">

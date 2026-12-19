@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Like a history list's fingerprint: the same log imported twice is one session."
+    },
+    "name": {
+      "type": "string"
+    },
+    "tool": {
+      "type": "string",
+      "description": "`beat_link_trigger`, or the plugin's importer it was read with (`<plugin>.<importer>`)."
+    },
+    "file": {
+      "type": "string",
+      "description": "The file it was imported from."
+    },
+    "imported_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "plays": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TimedPlay"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "tool",
+    "file",
+    "imported_at",
+    "plays"
+  ],
+  "description": "A play log imported from another tool, with real play times."
+}

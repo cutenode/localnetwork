@@ -1,5 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
 import { CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
@@ -148,6 +149,7 @@ it('shows a published event to anyone at its own address under the party, waitin
 			endsAt: '2026-12-06T06:00:00+01:00',
 			tickets: 'https://tickets.example/winter',
 			status: EVENT_STATUS.scheduled,
+			rkey,
 			audience: 'public',
 			venue: { space: venue.space, skey: venue.skey, name: 'Tresor', locality: 'Berlin', country: 'DE' },
 			timeZone: 'Europe/Berlin',
@@ -207,6 +209,27 @@ it('opens a private event only from its link, uncached, and hands its people the
 	expect(await opened(DOOR, path)).toMatchObject({ status: 'private', link: null });
 });
 
+it("shares only the event's own address, never a token the visit carried", async () => {
+	const shared = ({ meta }: { meta: PageServerData['meta'] }) =>
+		new URL(composeIntentUrl(shareText(meta))).searchParams.get('text');
+
+	const hidden = await make({ audience: 'private' });
+	const { linkToken } = (await t.events.get(uriOf(hidden)))!.record;
+	const path = `/party/${key}/${hidden}/winter-opening`;
+	const opener = await opened(null, `${path}?t=${linkToken}`);
+
+	// A private event isn't shareable at all; even if it were, the post would name the page without its token.
+	expect(isShareable(opener.meta)).toBe(false);
+	expect(shared({ meta: { ...opener.meta, noindex: false } })).toBe(`Winter Opening\nhttps://localnetwork.test${path}`);
+	expect(shared(await opened(HOST, `${path}?t=${linkToken}`))).not.toContain(linkToken);
+
+	const open = await make();
+	const visit = await opened(null, `/party/${key}/${open}/winter-opening?t=stray`);
+
+	expect(isShareable(visit.meta)).toBe(true);
+	expect(shared(visit)).toBe(`Winter Opening\nhttps://localnetwork.test/party/${key}/${open}/winter-opening`);
+});
+
 it("keeps a draft to the party's people and staff, and opens its editor for those who run its events", async () => {
 	const rkey = await make({ publish: false, date: undefined, start: undefined, end: undefined });
 	const path = `/party/${key}/${rkey}/winter-opening`;
@@ -256,11 +279,11 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 	// An act that has since left the site, as another app could have written it.
 	const { record } = (await t.events.get(uriOf(rkey)))!;
 	const gone = { performer: performerUri(ROOT, { kind: 'act', skey: '3gone' }) };
-	await t.sharedSpaces.index({
+	await t.net.client(ROOT).putSpaceRecord({
 		space: party,
 		collection: COLLECTION.event,
 		rkey,
-		value: { ...record, lineup: [...(record.lineup ?? []), gone] }
+		record: { ...record, lineup: [...(record.lineup ?? []), gone] }
 	});
 
 	expect((await opened(null, `/party/${key}/${rkey}/winter-opening`)).event?.lineup).toEqual([
@@ -641,17 +664,42 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 	});
 });
 
+it("says the event can't be read while its party's space is down, and shows it again once it's back", async () => {
+	const rkey = await make();
+	const path = `/party/${key}/${rkey}/winter-opening`;
+	t.net.spacesDown.add(party);
+
+	await expect(opened(STRANGER, path)).rejects.toMatchObject({
+		space: party,
+		status: 503,
+		message: "This space can't be read right now. Try again in a few minutes."
+	});
+
+	t.net.spacesDown.delete(party);
+	expect((await opened(STRANGER, path)).event).toMatchObject({ name: 'Winter Opening' });
+});
+
+describe("the party's upcoming events", () => {
+	it('lists a draft without a venue yet to its people as at no venue', async () => {
+		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });
+
+		expect((await opened(HOST, `/party/${key}/night-shift`)).events).toMatchObject([
+			{ href: `/party/${key}/${rkey}/winter-opening`, venue: null, draft: true }
+		]);
+	});
+});
+
 describe('an event another app wrote', () => {
 	it('shows no clock without a venue or time zone, and empties a row for an unclaimed DJ who is gone', async () => {
 		const rkey = await make();
 		const { record } = (await t.events.get(uriOf(rkey)))!;
 		const { venue: _venue, timeZone: _timeZone, ...bare } = record;
 		const gone = { performer: performerUri(ROOT, { kind: 'unclaimed', rkey: 'abcdefghijklm' }) };
-		await t.sharedSpaces.index({
+		await t.net.client(ROOT).putSpaceRecord({
 			space: party,
 			collection: COLLECTION.event,
 			rkey,
-			value: { ...bare, lineup: [gone] }
+			record: { ...bare, lineup: [gone] }
 		});
 
 		const { event } = await opened(HOST, `/party/${key}/${rkey}/winter-opening`);

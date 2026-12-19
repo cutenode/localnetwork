@@ -118,8 +118,8 @@ pre-commit:
 
 # Each job runs only when the push changes the files it checks: its app's paths in ci.yml's changes
 # job, the shared ones included (the lockfile, `.node-version`, the lint and format configs), less
-# the files only CI reads: the workflows, the actions, the budgets and tools/coverage/patch.json (lefthook's
-# `*` matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
+# the files only CI reads: the workflows, the actions, the budgets and what they import, and
+# tools/coverage/patch.json (lefthook's `*` matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
 # its filter's paths. The jobs cd into their folder instead of setting `root`, which would hide those
 # shared files from the glob. atstore's tests run in CI only: its disk-image tests failed pushes and
 # hung them for hours.
@@ -155,6 +155,8 @@ pre-push:
         - 'lexicons/**'
         - 'flags/**'
         - 'crates/loclib-model/src/identity/cases.json'
+        - 'tools/fuzz/compare.ts'
+        - 'tools/docker/pull.ts'
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
       run: cd apps/web/ && pnpm check && pnpm test
@@ -163,6 +165,7 @@ pre-push:
         - 'apps/localtoolbox/**'
         - 'apps/web/scripts/block-edge-spaces.ts'
         - 'apps/web/scripts/lib/block-edge-spaces.ts'
+        - 'apps/web/src/lib/testing/spoken.ts'
         - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
         - 'packages/tokens/**'
         - *shared

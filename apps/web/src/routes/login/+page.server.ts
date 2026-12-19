@@ -10,7 +10,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		next,
-		purpose: await signInPurpose(next, { bySlug: (slug) => locals.app.projects.bySlug(slug), log: locals.log }),
+		purpose: await signInPurpose(next, {
+			performerName: (uri) => locals.app.performerRegistry.publicName(uri),
+			log: locals.log
+		}),
 		error: url.searchParams.get('error'),
 		reauth: locals.reauth === true
 	};

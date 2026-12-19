@@ -1,13 +1,14 @@
 <script module lang="ts">
 	import { roleLabel } from '#lib/capabilities.ts';
 	import type { RequesterAbout } from '#lib/epk.ts';
+	import { addressOf } from '#lib/places.ts';
 
 	/** How many genres a DJ's line names before it stops. */
 	const GENRES_SHOWN = 3;
 
 	/** One line per thing the requester's profile says they do, and one per venue they're in. */
 	export function requesterFacts({ promoter, performer, venues }: RequesterAbout): string[] {
-		const cities = promoter?.cities?.map((place) => place.city) ?? [];
+		const cities = promoter?.cities?.flatMap((place) => addressOf(place)?.locality ?? []) ?? [];
 		const genres = performer?.genres?.slice(0, GENRES_SHOWN) ?? [];
 
 		return [

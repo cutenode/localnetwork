@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "fields",
+      "description": "A track's key and BPM."
+    },
+    {
+      "type": "string",
+      "const": "cues",
+      "description": "A track's hot cues, memory cues and loops."
+    },
+    {
+      "type": "string",
+      "const": "tags",
+      "description": "My Tags."
+    },
+    {
+      "type": "string",
+      "const": "sessions",
+      "description": "What played, as sessions."
+    }
+  ],
+  "description": "What an importer reads."
+}

@@ -38,7 +38,6 @@
 	const kits = [
 		['One for each kind of booking', 'Up to 20: a club night and a festival can get different bios, mixes and photos.'],
 		['You choose who sees them', 'Let in anyone signed in, promoters, people you follow or have played for, or only the people you approve.'],
-		['Receipts', 'See who opened a press kit and when.'],
 		['Shared with your crew', 'Everyone who manages your press kits edits the same ones, and sees what the others changed.']
 	];
 
@@ -57,7 +56,7 @@
 </script>
 
 {#snippet calls()}
-	<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button>
+	<Button size="lg" href="/@me?edit#section-performer">Get listed</Button>
 {/snippet}
 
 <Section tone="grid" labelledby="hero-title">
@@ -189,7 +188,7 @@
 				{#await data.tracks}
 					{#each { length: 5 }, row (row)}<li class="flex h-13 items-center border-b border-line last:border-b-0"><span class="h-4 w-2/3 animate-pulse rounded-md bg-raised"></span></li>{/each}
 				{:then tracks}
-					{#each tracks ?? [] as track, index (track.id)}
+					{#each tracks ?? [] as track, index (track.key)}
 						<li class="flex h-13 items-center gap-4 border-b border-line last:border-b-0">
 							<span class="w-4 font-mono text-caption text-fg-subtle" aria-hidden="true">{index + 1}</span>
 							<span class="flex min-w-0 flex-1 flex-col">

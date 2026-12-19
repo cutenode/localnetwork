@@ -1,0 +1,26 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "choose": {
+          "$ref": "#/$defs/PluginChoice"
+        }
+      },
+      "required": [
+        "choose"
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PluginCommand"
+        },
+        {
+          "$ref": "#/$defs/PlanFields"
+        }
+      ]
+    }
+  ],
+  "description": "What planning a plugin's command comes to: its plan, or a question for the user first, after\nwhich it's planned again with each of its params set ([`Choice::answered`])."
+}

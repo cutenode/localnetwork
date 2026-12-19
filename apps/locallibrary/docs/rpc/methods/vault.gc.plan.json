@@ -1,0 +1,21 @@
+{
+  "name": "vault.gc.plan",
+  "kind": "plan",
+  "pair": "vault.gc.apply",
+  "operation": "vault.gc",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/WriteOptions"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/GcReport"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

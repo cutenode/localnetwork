@@ -43,6 +43,18 @@ describe('embedUrl', () => {
 		expect(embedUrl('https://plyr.fm/track/1567/comments')).toBeNull();
 		expect(embedUrl('https://notplyr.fm/track/1567')).toBeNull();
 	});
+
+	it('has no YouTube player for an ID that isn’t one', () => {
+		expect(embedUrl('https://youtube.com/watch?v=.')).toBeNull();
+		expect(embedUrl('https://youtube.com/watch?v=..')).toBeNull();
+		expect(embedUrl('https://youtu.be/.')).toBeNull();
+		expect(embedUrl('https://youtu.be/%2E%2E')).toBeNull();
+		expect(embedUrl('https://youtube.com/watch?v=a/b')).toBeNull();
+		expect(embedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(
+			'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'
+		);
+		expect(embedUrl('https://youtu.be/a-b_c')).toBe('https://www.youtube-nocookie.com/embed/a-b_c');
+	});
 });
 
 describe('mix links on any address', () => {
@@ -73,7 +85,9 @@ describe('mix links on any address', () => {
 				expect(player.protocol).toBe('https:');
 				expect(player.username + player.password + player.port).toBe('');
 				expect(players.get(player.hostname)?.test(player.pathname), embed).toBe(true);
-			})
+			}),
+			// Found by main's CI (run 49622219884): a `v=.` embedded the player's /embed/ page.
+			{ examples: [['https://youtube.com:443/track/1567?v=.']] }
 		);
 	});
 

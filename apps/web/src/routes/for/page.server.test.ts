@@ -6,6 +6,7 @@ import { ADMIN, FRIEND, pressKitServices } from '#lib/server/testing/press-kits.
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
@@ -44,7 +45,10 @@ it("describes the page for search engines and link previews at the site's own ad
 });
 
 it("streams the directory's totals", async () => {
-	await listedDj(f.t, ADMIN, FRIEND, { name: 'Halflight', location: { city: 'Leeds', country: 'GB' } });
+	await listedDj(f.t, ADMIN, FRIEND, {
+		name: 'Halflight',
+		location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' }
+	});
 
 	const data = await loaded({ app: app(), url: '/for' });
 

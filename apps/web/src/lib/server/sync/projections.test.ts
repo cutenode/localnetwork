@@ -39,7 +39,6 @@ describe('createProjections', () => {
 		project = createProjections({
 			core: t.core,
 			audit: t.audit,
-			projects: t.projects,
 			requests: t.requests,
 			staff: t.staff,
 			flags: t.flags,
@@ -110,13 +109,30 @@ describe('createProjections', () => {
 		}
 
 		expect(await t.flags.evaluate(null)).toEqual({ ...flagsOff, parityCanary: true });
+
+		for (const [collection, rkey] of [
+			[COLLECTION.staffFlag, 'parityCanary'],
+			[COLLECTION.staffGroup, '3lzy2ji4nms2z']
+		]) {
+			await project({
+				kind: 'delete',
+				space: t.spaces.staff,
+				repoDid: ROOT,
+				collection,
+				rkey,
+				uri: `${t.spaces.staff}/${ROOT}/${collection}/${rkey}`
+			});
+		}
+
+		expect(await t.flags.evaluate(null)).toEqual(flagsOff);
+		expect(await t.flags.groups()).toEqual([]);
 	});
 
 	it('indexes valid records and enforces authority rules', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
@@ -162,19 +178,10 @@ describe('createProjections', () => {
 			uri: `${t.spaces.staff}/${ROOT}/${COLLECTION.staffRole}/${ALICE}`
 		});
 		expect(await t.staff.roles(ALICE)).toEqual([]);
-
-		await upsert(t.spaces.industry, ROOT, COLLECTION.projectDetails, 'p1', {
-			project: 'at://did:plc:root/computer.localnetwork.project/p1',
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		expect(await t.projects.details('at://did:plc:root/computer.localnetwork.project/p1')).toEqual({
-			bookingEmail: 'x@y.test'
-		});
 	});
 
 	it('ignores invalid records and booking records from non-participants', async () => {
-		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'create' });
+		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'list' });
 		expect(await t.requests.byKey(ALICE, 'bad')).toBeNull();
 		await upsert(bookingSpace(ROOT, 'b1'), ALICE, COLLECTION.bookingMessage, 'm1', {
 			text: 'spam',
@@ -213,8 +220,8 @@ describe('createProjections', () => {
 	it('marks requests withdrawn when their record disappears and audit copies failed when deleted', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r2', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		await project({
@@ -495,12 +502,12 @@ describe('createProjections', () => {
 	});
 
 	it("indexes press kit drafts only from a backstage under the root, and drops them when they're deleted", async () => {
-		const space = backstageSpace(ROOT, '3proj');
+		const space = backstageSpace(ROOT, '3perf');
 		const now = new Date().toISOString();
 		const draft = { changes: { title: 'Clubs 2027' }, createdAt: now, updatedAt: now };
 		const drafts = () => t.db.selectFrom('epkDraft').select(['authorDid', 'epkRkey']).execute();
 
-		await upsert(backstageSpace(ALICE, '3proj'), ALICE, COLLECTION.epkDraft, '3kit', draft);
+		await upsert(backstageSpace(ALICE, '3perf'), ALICE, COLLECTION.epkDraft, '3kit', draft);
 		expect(await drafts()).toEqual([]);
 
 		await upsert(space, ALICE, COLLECTION.epkDraft, '3kit', draft);
@@ -603,26 +610,13 @@ describe('createProjections', () => {
 
 	it('ignores records of these collections outside the spaces they belong in', async () => {
 		const now = new Date().toISOString();
-		const p1 = 'at://did:plc:root/computer.localnetwork.project/p1';
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		expect(await t.requests.byKey(ROOT, 'r1')).toBeNull();
-
-		await upsert(t.spaces.moderation, ROOT, COLLECTION.projectDetails, 'p1', {
-			project: p1,
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		await upsert(t.spaces.industry, ALICE, COLLECTION.projectDetails, 'p1', {
-			project: p1,
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		expect(await t.projects.details(p1)).toBeNull();
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.bookingMessage, 'm1', { text: 'hi', createdAt: now });
 		await upsert(bookingSpace(ALICE, 'b1'), ALICE, COLLECTION.bookingMessage, 'm2', { text: 'hi', createdAt: now });
@@ -776,87 +770,6 @@ describe('createProjections', () => {
 			expect(await rows()).toEqual([]);
 		});
 
-		it('indexes events in a party space and approvals in a venue space only from the root, and drops them', async () => {
-			const partySpace = sharedSpace(ROOT, 'party', '3party');
-			const venueSpace = sharedSpace(ROOT, 'venue', '3venue');
-
-			const event = {
-				name: 'Winter Opening',
-				startsAt: '2026-12-05T23:00:00+01:00',
-				venue: venueSpace,
-				status: 'community.lexicon.calendar.event#scheduled',
-				audience: 'public',
-				createdBy: ALICE,
-				createdAt: now,
-				updatedAt: now
-			};
-
-			const eventUri = `${partySpace}/${ROOT}/${COLLECTION.event}/3e1`;
-			const approval = { event: eventUri, approvedBy: ALICE, createdAt: now };
-			const events = () => t.db.selectFrom('event').select(['uri', 'venueSpace']).execute();
-			const approvals = () => t.db.selectFrom('venueApproval').select(['spaceUri', 'eventUri']).execute();
-
-			await upsert(partySpace, ALICE, COLLECTION.event, '3e1', event);
-			await upsert(venueSpace, ROOT, COLLECTION.event, '3e1', event);
-			await upsert(partySpace, ROOT, COLLECTION.event, '3e2', { ...event, startsAt: 'tonight' });
-			await upsert(venueSpace, ALICE, COLLECTION.venueApproval, '3a1', approval);
-			await upsert(partySpace, ROOT, COLLECTION.venueApproval, '3a1', approval);
-			expect([await events(), await approvals()]).toEqual([[], []]);
-
-			await upsert(partySpace, ROOT, COLLECTION.event, '3e1', event);
-			await upsert(venueSpace, ROOT, COLLECTION.venueApproval, '3a1', approval);
-			expect(await events()).toEqual([{ uri: eventUri, venueSpace }]);
-			expect(await approvals()).toEqual([{ spaceUri: venueSpace, eventUri }]);
-
-			await remove(partySpace, ROOT, COLLECTION.event, '3e1');
-			await remove(venueSpace, ROOT, COLLECTION.venueApproval, '3a1');
-			expect([await events(), await approvals()]).toEqual([[], []]);
-		});
-
-		it("indexes the alpha's records by their spaces' URIs as they're written now, under the CIDs they have", async () => {
-			const partySpace = sharedSpace(ROOT, 'party', '3party');
-			const venueSpace = sharedSpace(ROOT, 'venue', '3venue');
-			const eventUri = `${partySpace}/${ROOT}/${COLLECTION.event}/3e1`;
-			const alpha = (uri: string) => writtenAs(uri)[1];
-
-			await upsert(partySpace, ROOT, COLLECTION.event, '3e1', {
-				name: 'Winter Opening',
-				startsAt: '2026-12-05T23:00:00+01:00',
-				venue: alpha(venueSpace),
-				audience: 'public',
-				createdBy: ALICE,
-				createdAt: now,
-				updatedAt: now
-			});
-			await upsert(venueSpace, ROOT, COLLECTION.venueApproval, '3a1', {
-				event: alpha(eventUri),
-				approvedBy: ALICE,
-				createdAt: now
-			});
-
-			expect(await t.db.selectFrom('event').select(['uri', 'venueSpace', 'cid', 'record']).execute()).toEqual([
-				{
-					uri: eventUri,
-					venueSpace,
-					cid: 'bafyreiabc',
-					record: expect.stringContaining(`"venue":"${venueSpace}"`)
-				}
-			]);
-			expect(await t.db.selectFrom('venueApproval').select(['spaceUri', 'eventUri']).execute()).toEqual([
-				{ spaceUri: venueSpace, eventUri }
-			]);
-		});
-
-		it('indexes an event without a status as scheduled, the calendar status default', async () => {
-			const partySpace = sharedSpace(ROOT, 'party', '3party');
-			const event = { name: 'Winter Opening', audience: 'public', createdBy: ALICE, createdAt: now, updatedAt: now };
-
-			await upsert(partySpace, ROOT, COLLECTION.event, '3e1', event);
-			expect(await t.db.selectFrom('event').select('status').execute()).toEqual([
-				{ status: 'community.lexicon.calendar.event#scheduled' }
-			]);
-		});
-
 		it("indexes a party space's party record only from the root, at its key, and drops it when deleted", async () => {
 			const partySpace = sharedSpace(ROOT, 'party', '3party');
 			const party = { basics: { name: 'Night Shift' }, createdAt: now, updatedAt: now };
@@ -983,7 +896,6 @@ describe('createProjections', () => {
 			t.spaces.staff,
 			t.spaces.moderation,
 			t.spaces.audit,
-			t.spaces.industry,
 			bookingSpace(ROOT, '3gig'),
 			backstageSpace(ROOT, '3proj'),
 			epkSpace(ALICE, '3kit'),
@@ -995,7 +907,7 @@ describe('createProjections', () => {
 
 		/**
 		 * Records validateRecord refuses. Not broken at `subject`, which `keyedBy` would mend. Most go where the root's
-		 * records land as they are (a request, an audit copy, project details, a booking event), so a record that got past
+		 * records land as they are (a request, an audit copy, a booking event), so a record that got past
 		 * validation would show in the tables.
 		 */
 		const refused = (space: string) => {
@@ -1007,7 +919,6 @@ describe('createProjections', () => {
 			return fc.oneof(
 				changes(t.spaces.moderation, [ROOT, ALICE], [COLLECTION.request], content, false),
 				changes(t.spaces.audit, [ROOT, ALICE], [COLLECTION.auditEntry], content, false),
-				changes(t.spaces.industry, [ROOT], [COLLECTION.projectDetails], content, false),
 				changes(bookingSpace(ROOT, '3gig'), [ROOT], BOOKING, content, false),
 				changes(space, [ROOT, ALICE, BOB], COLLECTIONS, content, false)
 			);
@@ -1064,7 +975,6 @@ describe('createProjections', () => {
 			const notTheirs = fc.oneof(
 				changes(t.spaces.moderation, [ALICE, BOB], [COLLECTION.decision], content, false),
 				changes(t.spaces.staff, [ALICE, BOB], staff, content, true),
-				changes(t.spaces.industry, [ALICE, BOB], [COLLECTION.projectDetails], content, false),
 				// A press kit's space is its authority's to grant in, and no other kind of space holds grants.
 				changes(epkSpace(ALICE, '3kit'), [ROOT, BOB], [COLLECTION.epkGrant], content, false),
 				changes(backstageSpace(ROOT, '3proj'), [ROOT], [COLLECTION.epkGrant], content, false),

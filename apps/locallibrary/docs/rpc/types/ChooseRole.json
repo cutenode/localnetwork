@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "role": {
+      "$ref": "#/$defs/RoleOrPart",
+      "description": "The role, or the part of the analysis (`grid`, `phrases`, `waveform`)."
+    },
+    "analyzer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The analyzer to read it from, `<plugin>.<analyzer>` (one with the role); `null` (or left\nout) puts it back to its default.",
+      "default": null
+    },
+    "none": {
+      "type": "boolean",
+      "description": "Read it from no analyzer instead (`recording`: `sets publish` looks up no MusicBrainz IDs).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "role"
+  ]
+}

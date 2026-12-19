@@ -1,0 +1,21 @@
+{
+  "name": "art.set.apply",
+  "kind": "apply",
+  "pair": "art.set.plan",
+  "operation": "art.set",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SetArtwork"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

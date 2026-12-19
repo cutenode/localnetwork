@@ -5,7 +5,9 @@ import type { LexiconDoc } from '@atproto/lexicon';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { COLLECTION, PERMISSIONS } from '#lib/nsid.ts';
+import { capabilitiesFor, isRole, ROLES, SPACE_KINDS } from '#lib/capabilities.ts';
+import { COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { LEXICON_FILES } from '../../../../scripts/lib/lexicon-files.ts';
 import { DEMO_DJ_SETS } from '../../../../scripts/seed-data.ts';
 import {
@@ -121,19 +123,9 @@ describe('publishLexicons', () => {
 describe('validateRecord', () => {
 	const cid = 'bafkreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 
-	const project = (avatar: JsonObject) => ({
-		slug: 'neon-tide',
-		profile: {
-			name: 'Neon Tide',
-			kind: 'solo',
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' },
-			avatar
-		},
-		managers: ['did:plc:neon'],
-		status: 'active',
-		revision: 1,
-		createdBy: 'did:plc:root',
+	const profile = (avatar: JsonObject) => ({
+		basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }, avatar },
+		performer: { genres: ['techno'] },
 		createdAt: '2026-10-06T00:00:00.000Z',
 		updatedAt: '2026-10-06T00:00:00.000Z'
 	});
@@ -141,11 +133,11 @@ describe('validateRecord', () => {
 	it('accepts typed blob refs', () => {
 		const avatar = { $type: 'blob', ref: { $link: cid }, mimeType: 'image/png', size: 100 };
 
-		expect(validateRecord(COLLECTION.project, project(avatar)).profile.avatar).toEqual(avatar);
+		expect(validateRecord(COLLECTION.profile, profile(avatar)).basics.avatar).toEqual(avatar);
 	});
 
 	it('rejects legacy blob refs, which the app types never model', () => {
-		expect(() => validateRecord(COLLECTION.project, project({ cid, mimeType: 'image/png' }))).toThrow(
+		expect(() => validateRecord(COLLECTION.profile, profile({ cid, mimeType: 'image/png' }))).toThrow(
 			RecordValidationError
 		);
 	});
@@ -154,29 +146,29 @@ describe('validateRecord', () => {
 		const avatar = { $type: 'blob', ref: { $link: cid }, mimeType: 'image/png', size: 100 };
 
 		// The record is the first level, so `arrays` nested arrays in a field make 1 + `arrays` levels.
-		const nestedProject = (arrays: number) => ({
-			...project(avatar),
+		const nestedProfile = (arrays: number) => ({
+			...profile(avatar),
 			extra: JSON.parse(`${'['.repeat(arrays)}0${']'.repeat(arrays)}`)
 		});
 
 		it('accepts a record 32 levels deep', () => {
-			expect(validateRecord(COLLECTION.project, nestedProject(31)).slug).toBe('neon-tide');
+			expect(validateRecord(COLLECTION.profile, nestedProfile(31)).basics.name).toBe('Neon Tide');
 		});
 
 		it("rejects a record deeper than 32 levels, atproto's suggested limit", () => {
-			expect(() => validateRecord(COLLECTION.project, nestedProject(32))).toThrow(
-				new RecordValidationError(COLLECTION.project, 'nested deeper than 32 levels')
+			expect(() => validateRecord(COLLECTION.profile, nestedProfile(32))).toThrow(
+				new RecordValidationError(COLLECTION.profile, 'nested deeper than 32 levels')
 			);
 		});
 
 		it('rejects a record too deep for the call stack as invalid, rather than overflowing it', () => {
-			expect(() => validateRecord(COLLECTION.project, nestedProject(20_000))).toThrow(RecordValidationError);
+			expect(() => validateRecord(COLLECTION.profile, nestedProfile(20_000))).toThrow(RecordValidationError);
 		});
 
 		it('accepts a record at any depth up to 32 levels', () => {
 			fc.assert(
 				fc.property(fc.nat({ max: 31 }), (arrays) => {
-					expect(() => validateRecord(COLLECTION.project, nestedProject(arrays))).not.toThrow();
+					expect(() => validateRecord(COLLECTION.profile, nestedProfile(arrays))).not.toThrow();
 				})
 			);
 		});
@@ -185,7 +177,7 @@ describe('validateRecord', () => {
 			// Well past the 3,700 or so levels where a recursive walk overflowed, without building huge arrays every run.
 			fc.assert(
 				fc.property(fc.integer({ min: 32, max: 20_000 }), (arrays) => {
-					expect(() => validateRecord(COLLECTION.project, nestedProject(arrays))).toThrow(RecordValidationError);
+					expect(() => validateRecord(COLLECTION.profile, nestedProfile(arrays))).toThrow(RecordValidationError);
 				})
 			);
 		});
@@ -215,7 +207,7 @@ describe('validateRecord', () => {
 					avatar,
 					bio: 'Warehouse techno.',
 					pronouns: 'they/them',
-					location: { city: 'Berlin', country: 'DE' },
+					location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 					links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/neontide' }]
 				},
 				performer: {
@@ -232,7 +224,7 @@ describe('validateRecord', () => {
 					lookingFor: 'Late slots.',
 					activeSince: 2016
 				},
-				promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+				promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] }
 			});
 
 			expect(validateRecord(COLLECTION.profile, record)).toMatchObject({ $type: COLLECTION.profile });
@@ -270,6 +262,27 @@ describe('validateRecord', () => {
 	});
 });
 
+describe('the role record', () => {
+	const roles = SPACE_KINDS.flatMap((kind) =>
+		Object.keys(ROLES[kind]).flatMap((role) => (isRole(kind, role) ? [{ kind, role }] : []))
+	);
+
+	// A group role's ID follows label value syntax and is at least 3 characters (org.atgrp.role).
+	it.each(roles)(
+		'keeps $kind $role under an ID a group host takes, with its starting capabilities',
+		({ kind, role }) => {
+			expect(role).toMatch(/^[a-z-]{3,}$/);
+			expect(validateRecord(`${NS}.role`, { capabilities: capabilitiesFor(kind, role) })).toMatchObject({
+				$type: `${NS}.role`
+			});
+		}
+	);
+
+	it('needs the capabilities, which are all a role record holds', () => {
+		expect(() => validateRecord(`${NS}.role`, {})).toThrow('must have the property "capabilities"');
+	});
+});
+
 describe('REFERENCED_DOCS', () => {
 	it("holds every other authority's lexicon ours refer to", () => {
 		const ids = new Set<string>(REFERENCED_DOCS.map((doc) => doc.id));
@@ -277,6 +290,15 @@ describe('REFERENCED_DOCS', () => {
 
 		expect(refs.length).toBeGreaterThan(0);
 		expect(refs.flatMap(([, nsid]) => (ids.has(nsid) ? [] : [nsid]))).toEqual([]);
+	});
+
+	it("validates a group's memberships as Atmosphere groups defines them", () => {
+		const membership = { roles: ['member'], createdAt: '2026-12-14T12:00:00.000Z' };
+
+		expect(validateRecord('org.atgrp.membership', membership)).toMatchObject({ $type: 'org.atgrp.membership' });
+		expect(() => validateRecord('org.atgrp.membership', { roles: ['member'] })).toThrow(
+			'must have the property "createdAt"'
+		);
 	});
 
 	it('validates the records that use them as their authorities define them', () => {

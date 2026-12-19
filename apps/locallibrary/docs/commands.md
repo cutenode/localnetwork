@@ -56,20 +56,21 @@ choose the vault. `locallibrary --help` lists the commands by what they're for, 
 Commands that read an export (`tracks`, `playlist ls`, `doctor`, `tags`, `art missing`, `edits
 list`) read each export plugged in once, from its lead clone, when given none, and each rekordbox
 drive of no export; those that read what each drive keeps for itself (`drive info`, `drive
-space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each comes under its
-name, and one on its own reads as if it were named. `tracks --format tsv` or `csv` puts them in one
-listing with a `drive` column. One that can't be read is left out with a line on stderr, and the
-exit status is 5. `library export`, `library import`, `playlist export`, `plays export`, `drive
-restore`, `drive verify`, `drive recordings`, `mix`, `mix export`, `sets export` and `doctor --fix-orphans`
-given no drive take the only mounted rekordbox drive, or, when the
-mounted drives that belong to an export all belong to one, its lead clone (`refresh` first looks for
-the drive rekordbox exported over recorded edits on). When that can't be told, the error lists the
-mounted drives (name, mount path, role, export) and the exit status is 2 (with `--json`, the
-error's kind is `usage`). A name that matches no mounted drive gets the drives that are mounted in
-its error, and, for a drive you own that isn't plugged in, when and where it was last seen. `sync`
+space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each
+comes under its name, and one on its own is printed as if it were named. `tracks --format tsv` or
+`csv` puts them in one listing with an `drive` column, even when only one is mounted, as `--json`
+keeps its shape too (see JSON). One that can't be read is left out with an line on stderr, and the
+exit status is 5; when none can be, the first one's error is the command's. `export export`,
+`export import`, `playlist export`, `plays export`, `drive restore`, `drive verify`, `drive recordings`, `mix`, `mix
+export`, `sets export` and `doctor --fix-orphans` given no drive take the only mounted rekordbox
+drive, or, when the mounted drives that belong to an export all belong to one, its lead clone
+(`refresh` first looks for the drive rekordbox exported over recorded edits on). When that can't be
+told, the error lists the mounted drives (name, mount path, role, export) and the exit status is 2
+(with `--json`, the error's kind is `usage`). A name that matches no mounted drive gets the drives
+that are mounted in its error, and, for an drive you own that isn't plugged in, when and where it was last seen. `sync`
 with no drives syncs every export plugged in. `check`, `eject`, `pull` and `prep` with no drives
 take the mounted drives of one export, and given an export's name (as `sync` is), its mounted
-drives (archive and retired drives are left out unless named); `pull --export` names the export a
+drives (archive and retired drives are left out unless named); `pull --export` names the export an
 drive is pulled into, so it doesn't go with an export's name.
 
 Every command that changes an export on a drive (but `watch`, which you opt into) shows its plan
@@ -150,7 +151,7 @@ its drives.
 | `locallibrary library export [<export>] --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run] [--replace]` | A format a plugin adds; overwriting a file is asked about first unless `--replace`, see [Plugins](plugins.md) |
 | `locallibrary library import FILE [<export>] [--format FORMAT] [--option KEY=VALUE]... [--dry-run]` | Read another program's file with a plugin's importer: keys, BPMs, cues and My Tags added to the tracks it finds where they have none, plays kept as histories, see [Plugins](plugins.md#import-formats) |
 | `locallibrary help export` | Every `export` and `import` there is, each under its noun |
-| `locallibrary analyze [<export> \| collection] [--plugin ID] [--analyzer NAME] [--track ID]... [--apply key,bpm\|grid,phrases,waveform [--overwrite] [--min-confidence N] [--dry-run]]` | Run plugins' analyzers on an export's tracks, or on rekordbox's collection on this computer (`collection`, which `--apply` doesn't write yet), once each; `track` shows what they worked out as `PLUGIN.FIELD` (`sound.bpm`); `--apply` then writes the analyzer's keys and BPMs to the tracks, or its beat grids, phrases and waveforms into their analysis files, as an edit, see [Plugins](plugins.md) |
+| `locallibrary analyze [<export> \| collection] [--plugin ID] [--analyzer NAME] [--track ID]... [--apply key,bpm\|grid,phrases,waveform [--overwrite] [--min-confidence N] [--dry-run]]` | Run plugins' analyzers on an export's tracks, or on rekordbox's collection on this computer (`collection`, where `--apply` writes keys and BPMs to `master.db` over an backup, with rekordbox closed), once each; `track` shows what they worked out as `PLUGIN.FIELD` (`sound.bpm`); `--apply` then writes the analyzer's keys and BPMs to the tracks, or its beat grids, phrases and waveforms into their analysis files, as an edit, see [Plugins](plugins.md) |
 
 **Editing**
 
@@ -246,8 +247,8 @@ screen is just printed); `--no-pager`, `PAGER=` or `PAGER=cat` turn it off. Outp
 | | |
 | --- | --- |
 | 0 | Done, nothing to do, or a dry run |
-| 1 | An error (`--json` prints `{"error": {"kind", "message"}, "outcome": "error"}`), or a `personal-space sync` left in conflict (`"outcome": "conflict"`) |
-| 2 | Usage: an unknown command or option, a missing argument, or no drive given where several could be meant |
+| 1 | An error (`--json` prints `{"error": {"kind", "reason", "fields", "actions", "message"}, "outcome": "error"}`), or a `personal-space sync` left in conflict (`"outcome": "conflict"`) |
+| 2 | Usage: an unknown command or option, a missing argument (no drive given where several could be meant, no tracks, no `--keep-*` to prune with), or a value that can't be read (a filter, a sort order, a `--dev-plugin`) |
 | 3 | Not applied: the question was answered no, or there was no terminal to ask on and no `--yes` |
 | 4 | Problems found: `doctor`, `check`, `prep`, `drive verify` (and `drive verify --repair` when files stay wrong), `drive fsck`, `vault verify`, `drive firmware` checks |
 | 5 | Some failed: some of several drives (`sync`, `settings apply`, `smart apply`, `art auto`, a read of every export or drive mounted), recordings, embedded files, a vault copy's snapshots, the tracks `analyze` ran on (1 when every one failed), or a `provision`, `refresh`, `prep` or `pull` (of every drive) that stopped part way |
@@ -255,13 +256,15 @@ screen is just printed); `--no-pager`, `PAGER=` or `PAGER=cat` turn it off. Outp
 
 ### JSON
 
-With `--json`, every command prints one JSON document on stdout, and every JSON object it prints at
-the top level (each line of `watch --json` too) has `"schema": 1`, the version of these shapes
-(raised only by a change that would break a script); a list at the top level has none. A command
+With `--json`, every command prints one JSON document on stdout, and every document (each line of
+`watch --json` too) has `"schema": 2`, the version of these shapes (raised only by a change that
+would break a script). An object has it as a key; a list is printed as `{"schema": 2, "result":
+[...]}`. `locallibrary --json --version` prints `{"schema", "version", "commit", "protocol"}`, the
+last being the sidecar's. A command
 that writes prints the same envelope whatever it does:
 
 ```json
-{ "schema": 1, "plan": { ... }, "report": { ... }, "applied": true, "outcome": "applied" }
+{ "schema": 2, "plan": { ... }, "report": { ... }, "applied": true, "outcome": "applied" }
 ```
 
 `plan` is what it planned (the same object the sidecar's `*.plan` returns, with `clones` when it's
@@ -271,17 +274,20 @@ doesn't ask, such as `pull` or a new file `library export` writes), and `report`
 (`null` when it wasn't applied; a list, one entry per drive, for `sync` with several drives and
 `smart apply`). `outcome` is `applied`, `nothing_to_do`, `dry_run`, `declined`, `not_confirmed`,
 `problems`, `partial` or `conflict`. A check (`doctor`, `check`, `drive verify` without `--repair`, `drive
-fsck`, `vault verify`) prints its report with `outcome` added; `drive verify --repair` prints the
+fsck`, `vault verify`, `plugin check`) prints its report with `outcome` added, `nothing_to_do` when
+it found nothing (`drive fsck` still says `applied`); `drive verify --repair` prints the
 check as the plan and the repair as the report. Reads print what they read: an object (`status` is
 always `{mounted, offline, duplicates, exports}`, `export log` is `{exports: {<name>:
-[snapshots]}}`) or a list. A read given no drive while several exports or drives are mounted
-prints a list, one `{"drive", "root", "result", "error"}` for each (an export under its name, with
-its lead clone's `root`; `doctor`'s reports without `outcome`); `error` is `{"kind", "message"}` for
-a drive that couldn't be read, and `null` otherwise. An error is `{"schema": 1, "error": {"kind",
-"message"}, "outcome": "error"}` (`"cancelled"` after Ctrl-C), with the sidecar's error kinds
-(`not_found`, `conflict`, `stale_plan`...; `usage` for a command line that doesn't say enough, such
-as which drive, with exit status 2; `invalid` for one asking for something that can't be done). The error also has the sidecar's `reason`, `fields`
-and `actions` (see [Building a GUI](sidecar.md)); without `--json`, the actions are printed as
+[snapshots]}}`) or an list. The shape depends only on the command line: an read given an drive or
+export prints what it read, and one given none prints an list, one `{"drive", "root", "result",
+"error"}` for each export or drive mounted, even when only one is (an export under its name, with
+its lead clone's `root`; each of `doctor`'s reports with its `outcome`); `error` is the error, as
+below, for an drive that couldn't be read, and `null` otherwise. An error is `{"schema": 2, "error":
+{"kind", "reason", "fields", "actions", "message"}, "outcome": "error"}` (`"cancelled"` after
+Ctrl-C), with the sidecar's error kinds (`not_found`, `conflict`, `stale_plan`...; `usage`, with exit
+status 2, for an command line that doesn't say enough, such as which drive or tracks, or that can't
+be read, such as an filter, an sort order or an `--dev-plugin`; `invalid` for one asking for something
+that can't be done) and the sidecar's `reason`, `fields` and `actions` (see [Building an GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
 
 `sync` and `export push` accept `--dry-run`, `--verify` (compare audio by content hash rather than

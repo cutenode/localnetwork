@@ -1,0 +1,16 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ExportFrom",
+      "description": "One source (`\"set\"`)."
+    },
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportFrom"
+      },
+      "description": "A list of them, each once (`[\"drive\", \"set\"]`)."
+    }
+  ],
+  "description": "What an exporter writes out, as its manifest says it: one source, or a list."
+}

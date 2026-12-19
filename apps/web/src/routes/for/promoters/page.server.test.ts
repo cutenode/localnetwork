@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
-import { listedDj } from '#lib/server/testing/performers.ts';
+import { givePoint, listedDj } from '#lib/server/testing/performers.ts';
 import { ADMIN, FRIEND, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
+import { ADDRESS } from '#lib/places.ts';
+import type { Address } from '#lib/types.ts';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
@@ -57,10 +59,13 @@ it("describes the page for search engines and link previews at the site's own ad
 	});
 });
 
-it("shows a real listing, then the matcher's shortlist for its sound near its city", async () => {
+it("shows a real listing, then the matcher's shortlist for its sound near its city's point", async () => {
+	const leeds = { $type: ADDRESS, locality: 'Leeds', country: 'GB' } satisfies Address;
+
+	await givePoint(f.t, leeds, { latE6: 53_800_000, lngE6: -1_550_000 });
 	await listedDj(f.t, ADMIN, FRIEND, {
 		name: 'Filled In',
-		location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 },
+		location: leeds,
 		performer: { tagline: 'Late-night jungle', genres: ['jungle'], fees: [{ tier: 'established' }] }
 	});
 
@@ -84,10 +89,10 @@ it("shows a real listing, then the matcher's shortlist for its sound near its ci
 	});
 });
 
-it('searches by sound alone for a listing with no coordinates', async () => {
+it('searches by sound alone for a listing whose city has no point', async () => {
 	const bare = await listedDj(f.t, ADMIN, FRIEND, {
 		name: 'Halflight',
-		location: { city: 'Leeds', country: 'GB' },
+		location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' },
 		performer: { tagline: 'Garage', genres: ['garage'], fees: [{ tier: 'emerging' }] }
 	});
 

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { writtenAs } from '../atproto/spaces';
 import { type Db, nowIso, openDatabase, parseJson } from './index';
-import { migrations } from './migrations';
+import { migrateToLatest, migrations } from './migrations';
 import { type Database, SERVER_ONLY_COLUMNS, TABLE_SOURCE } from './schema';
 import { NodeSqliteDatabase } from './sqlite';
 
@@ -13,6 +13,23 @@ describe('database', () => {
 	afterEach(async () => {
 		await db?.destroy();
 		db = undefined;
+	});
+
+	it('names the migration that failed', async () => {
+		db = new Kysely<Database>({
+			dialect: new SqliteDialect({ database: new NodeSqliteDatabase(':memory:') }),
+			plugins: [new CamelCasePlugin()]
+		});
+		await sql`CREATE TABLE kv (key TEXT)`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed at 001_init$/);
+	});
+
+	it('fails without naming a migration when the database ran one this app does not have', async () => {
+		db = await openDatabase(':memory:');
+		await sql`INSERT INTO kysely_migration (name, timestamp) VALUES ('999_from_a_newer_app', ${nowIso()})`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed$/);
 	});
 
 	it('migrates and round-trips rows through node:sqlite', async () => {
@@ -116,6 +133,39 @@ describe('database', () => {
 		]);
 	});
 
+	it("keeps a moderator's permissions when their column is renamed", async () => {
+		db = await openDatabase(':memory:');
+		// Put the column back as 012 left it, with a moderator in it, and run 031 on its own.
+		await sql`ALTER TABLE staff_role RENAME COLUMN permissions TO grants`.execute(db);
+		await sql`INSERT INTO staff_role (did, role, grants, created_at) VALUES ('did:plc:mod', 'moderator', '["flags"]', 'now')`.execute(
+			db
+		);
+
+		await migrations['031_staff_permissions'].up(db);
+
+		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
+			{ did: 'did:plc:mod', permissions: '["flags"]' }
+		]);
+	});
+
+	it('keeps no table of events or venue approvals, which are read from their spaces', async () => {
+		db = await openDatabase(':memory:');
+
+		const kept = async () =>
+			(await sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table'`.execute(db!)).rows
+				.map(({ name }) => name)
+				.filter((name) => name === 'event' || name === 'venue_approval')
+				.toSorted();
+
+		expect(await kept()).toEqual([]);
+
+		// Put them back as 021 made them, and run 033 on its own.
+		await migrations['021_events'].up(db);
+		expect(await kept()).toEqual(['event', 'venue_approval']);
+		await migrations['033_no_events'].up(db);
+		expect(await kept()).toEqual([]);
+	});
+
 	it("drops the performer table's slug and keeps its rows", async () => {
 		db = await openDatabase(':memory:');
 		// Run on their own, as the migrator can't run them again once later migrations have.
@@ -174,7 +224,7 @@ describe('database', () => {
 			bookingThread: {
 				spaceUri: uriOf(space),
 				skey: '3gig',
-				projectUri: `at://${ROOT}/${COLLECTION.project}/3p`,
+				projectUri: `at://${ROOT}/computer.localnetwork.project/3p`,
 				promoterDid: 'did:plc:promoter',
 				status: 'open',
 				title: null,
@@ -361,6 +411,20 @@ describe('database', () => {
 			.execute();
 		const account = await db.selectFrom('account').select('spacesCapable').executeTakeFirstOrThrow();
 		expect(account.spacesCapable).toBe(1);
+	});
+
+	it('names performers on threads, and keeps no per-project tables or columns and no press kit view receipts', async () => {
+		db = await openDatabase(':memory:');
+
+		const columns = async (table: string) =>
+			(await sql<{ name: string }>`SELECT name FROM pragma_table_info(${table})`.execute(db!)).rows.map(
+				(row) => row.name
+			);
+
+		expect(await columns('booking_thread')).toContain('performer_uri');
+		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
+		expect(await columns('project_details')).toEqual([]);
+		expect(await columns('epk_view')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

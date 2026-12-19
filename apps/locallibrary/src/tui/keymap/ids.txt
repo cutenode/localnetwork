@@ -165,3 +165,6 @@ deck.set-hot-cue SetHotCue
 library.browse-menu BrowseMenu
 library.write-collection WriteCollection
 drive.players Players
+deck.delete-pad DeleteHotCue
+keys.unpublish KeysUnpublish
+keys.publish KeysPublish

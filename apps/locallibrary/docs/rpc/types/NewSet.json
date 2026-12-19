@@ -1,0 +1,127 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The day it was played, `2026-10-03`.",
+      "default": null
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`club`, `festival`, `radio`, `livestream`, `studio`, or another word.",
+      "default": null
+    },
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "city": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "country": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 3166 code, `GB`.",
+      "default": null
+    },
+    "event": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The `at://` URI of the event's `community.lexicon.calendar.event` record.",
+      "default": null
+    },
+    "with": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
+      "default": null
+    },
+    "links": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Where people can listen to it (`https://...`), at most 10. Replaces the list, the links\ndestinations published included (one given again keeps its name); empty clears it.",
+      "default": null
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Private notes, never published.",
+      "default": null
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Sessions to build it from, in play order (ids, or any unique prefix of 4 or more).",
+      "default": []
+    },
+    "recording": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A recording of the set: identified against `drive`'s library, its report kept in the\nvault. Its tracklist beats the sessions'.",
+      "default": null
+    },
+    "report": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Or a report kept in the vault already (`mix.reports.list`).",
+      "default": null
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one export plugged in).",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "A set's details. Left out, a field stays as it is; empty (`\"\"`), it's cleared."
+}

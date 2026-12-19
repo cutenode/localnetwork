@@ -95,6 +95,75 @@ fn prop_an_agreed_merge_holds_only_what_a_side_has(tc: hegel::TestCase) {
     }
 }
 
+/// A beat in a track, as a map's key: a number with a fraction, which a path to an error can't
+/// name (serde_path_to_error keeps only keys read as text or whole numbers).
+#[derive(Debug, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(from = "f64")]
+struct Beat(u64);
+
+impl From<f64> for Beat {
+    fn from(beat: f64) -> Self {
+        Beat(beat.to_bits())
+    }
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cue {
+    x: u8,
+}
+
+/// A record of cues: in a list, by name and by beat.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cues {
+    #[serde(default)]
+    list: Vec<Cue>,
+    #[serde(default)]
+    by_name: indexmap::IndexMap<String, Cue>,
+    #[serde(default)]
+    by_beat: indexmap::IndexMap<Beat, Cue>,
+}
+
+/// A record a newer version wrote, with a field this version has no name for in any of its
+/// objects, reads as the record without it wherever the path to the field names each step: the
+/// record itself, an item of a list, a value by name. Under a key the path can't name (a beat),
+/// the field can't be found to leave out, so the record is refused, naming the field.
+#[hegel::test(test_cases = 200)]
+fn prop_what_a_newer_version_added_is_read_past_only_where_its_path_finds_it(tc: hegel::TestCase) {
+    let cue = |x: u8| json!({ "x": x });
+    let list: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>().max_value(2)).max_size(2));
+    let names: Vec<&str> = tc.draw(gs::subsequences(vec!["drop", "break"]));
+    let beats: Vec<&str> = tc.draw(gs::subsequences(vec!["1.5", "32.25"]));
+    let known = json!({
+        "list": list.iter().map(|&x| cue(x)).collect::<Vec<_>>(),
+        "by_name": names.iter().map(|&n| (n.to_string(), cue(1))).collect::<Map<_, _>>(),
+        "by_beat": beats.iter().map(|&b| (b.to_string(), cue(2))).collect::<Map<_, _>>(),
+    });
+    let mut places = vec![String::new()];
+    places.extend((0..list.len()).map(|i| format!("/list/{i}")));
+    places.extend(names.iter().map(|n| format!("/by_name/{n}")));
+    places.extend(beats.iter().map(|b| format!("/by_beat/{b}")));
+    let added: Vec<String> = tc.draw(gs::subsequences(places));
+    let mut newer = known.clone();
+    for at in &added {
+        newer.pointer_mut(at).unwrap()["mood"] = json!({ "late": true });
+    }
+    let under_a_beat = added.iter().any(|at| at.starts_with("/by_beat/"));
+    let cues: Cues = read(&known).unwrap();
+    assert_eq!((cues.list.len(), cues.by_name.len(), cues.by_beat.len()), (list.len(), names.len(), beats.len()));
+    match read::<Cues>(&newer) {
+        Ok(got) => {
+            assert!(!under_a_beat, "{added:?}");
+            assert_eq!(got, cues, "{added:?}");
+        }
+        Err(e) => {
+            assert!(under_a_beat, "{added:?}: {e}");
+            assert!(e.to_string().starts_with("unknown field `mood`"), "{e}");
+        }
+    }
+}
+
 #[test]
 fn changes_to_different_fields_both_stay() {
     let base = json!({ "quantize": "on", "plugins": { "sound": { "bpm": 1 }, "ab": { "x": 1 } } });

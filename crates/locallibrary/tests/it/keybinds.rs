@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use locallibrary::api::{self, AfterSignIn};
+use locallibrary::api::{self, AfterSignIn, OwnRecord};
 use locallibrary::atmosphere::{self, KEYBINDS_SCOPE, PUBLISH_SET, lexicon};
 use locallibrary::error::Reason;
 use locallibrary::keybinds::{self, Keybinds};
@@ -124,6 +124,42 @@ fn publishing_keybinds_needs_its_scope() {
     assert!(pds.calls(PUT).is_empty());
 }
 
+/// The player's own sign-in takes its keys down, with publishing off too; a session from before it
+/// could is told to sign in again. Taken down, they stay off the account: signing in again
+/// publishes nothing, until the DJ publishes them.
+#[test]
+fn taken_down_keys_stay_off_until_published_again() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
+    let old = format!("atproto repo:{KEYBINDS}?action=create&action=update");
+    sign_in_as(&root, session_json(DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z"));
+    publishing_on(&root);
+    api::keybinds_publish(&root).unwrap();
+    let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).unwrap();
+    assert_eq!(plan.warnings, ["this session can't take it down yet: sign in again"]);
+    let e = api::own_unpublish_apply(&root, OwnRecord::Keys).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::MissingScope), "{e}");
+    assert!(!keybinds::kept_off(&root), "nothing taken down, nothing kept off");
+
+    sign_in(&root, &pds);
+    locallibrary::testing::flags_answered(&root, &[]);
+    let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).unwrap();
+    assert_eq!((plan.operation.as_ref(), &plan.missing_scope), ("keys.unpublish", &None));
+    assert!(api::own_unpublish_apply(&root, OwnRecord::Keys).unwrap().deleted);
+    assert!(pds.record(DID, KEYBINDS, "self").is_none());
+    assert!(keybinds::kept_off(&root));
+
+    publishing_on(&root);
+    let found = api::keybinds_after_sign_in(&root).unwrap();
+    assert_eq!(found, AfterSignIn::NonePublished { published_here: false });
+    assert!(pds.record(DID, KEYBINDS, "self").is_none(), "kept off after signing in again");
+
+    api::keybinds_publish(&root).unwrap();
+    assert!(pds.record(DID, KEYBINDS, "self").is_some() && !keybinds::kept_off(&root));
+}
+
 /// After signing in: with no keys published, the ones set here are (or nothing, with none); with
 /// none set here, the account's are written here; the same keys are left alone; and different
 /// ones are handed back to choose from. Records published before the directory kept them are
@@ -188,6 +224,9 @@ fn after_sign_in_loads_the_published_keys() {
 #[test]
 fn import_reads_through_the_directory() {
     let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    publishing_on(&root);
     let theirs = "did:plc:someoneelse";
     pds.put(
         theirs,
@@ -202,7 +241,7 @@ fn import_reads_through_the_directory() {
             "updatedAt": "2026-11-20T18:00:00.000Z"
         }),
     );
-    let fetched = api::keybinds_fetch(&format!(" @{theirs} ")).unwrap();
+    let fetched = api::keybinds_fetch(&root, &format!(" @{theirs} ")).unwrap();
     assert_eq!((fetched.from.did.as_str(), fetched.from.handle.as_deref()), (theirs, None));
     assert_eq!(fetched.uri, format!("at://{theirs}/{KEYBINDS}/self"));
     assert_eq!(fetched.theirs.keys, keys(&[("playback.next", &["]"]), ("visuals.sparkles", &["f6"])]).keys);
@@ -212,10 +251,50 @@ fn import_reads_through_the_directory() {
     assert_eq!(reads[0].params, [("uris".to_string(), fetched.uri.clone())]);
     assert!(reads[0].header("authorization").is_none() && pds.calls(PDS_GET).is_empty());
 
-    let e = api::keybinds_fetch("did:plc:nobody").unwrap_err();
+    let e = api::keybinds_fetch(&root, "did:plc:nobody").unwrap_err();
     assert_eq!(e.code(), "not_found", "{e}");
     assert!(e.to_string().contains("keys published by did:plc:nobody"), "{e}");
     pds.put(theirs, KEYBINDS, "self", json!({ "$type": lexicon::SETTINGS, "updatedAt": "2026-11-20T18:00:00.000Z" }));
-    assert!(api::keybinds_fetch(theirs).unwrap_err().to_string().contains("isn't a keybinds record"));
-    assert!(api::keybinds_fetch("not a handle!").is_err());
+    assert!(api::keybinds_fetch(&root, theirs).unwrap_err().to_string().contains("isn't a keybinds record"));
+    assert!(api::keybinds_fetch(&root, "not a handle!").is_err());
+}
+
+/// While publishing isn't available, keys go neither way, whatever's set here or published:
+/// publishing and importing say so before asking the directory anything, and signing in reads
+/// nothing from the account and writes nothing here. Once it's on, signing in reads the
+/// directory again.
+#[hegel::test(test_cases = 8)]
+fn prop_without_publishing_keys_stay_put(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    let scopes = atmosphere::player_scopes().join(" ");
+    sign_in_as(&root, session_json(DID, "s1", &pds.url, &scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"));
+    locallibrary::Vault::open_or_init(&root).unwrap();
+    locallibrary::testing::flags_answered(&root, &[]);
+    if tc.draw(gs::booleans()) {
+        let bindings = json!([{ "action": "player.quit", "keys": ["ctrl-x"] }]);
+        pds.put(
+            DID,
+            KEYBINDS,
+            "self",
+            json!({ "$type": KEYBINDS, "bindings": bindings, "updatedAt": "2026-11-20T18:00:00.000Z" }),
+        );
+    }
+    let here = if tc.draw(gs::booleans()) { keys(&[("playback.next", &["]"])]) } else { Keybinds::default() };
+    keybinds::save(&root, &here).unwrap();
+    let asked = pds.requests().len();
+
+    let e = api::keybinds_fetch(&root, DID).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::Unavailable), "{e}");
+    let e = api::keybinds_publish(&root).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::Unavailable), "{e}");
+    assert_eq!(api::keybinds_after_sign_in(&root).unwrap(), AfterSignIn::Unavailable);
+    assert_eq!(keybinds::load(&root).unwrap(), here, "nothing written here");
+    assert_eq!(pds.requests().len(), asked, "nothing asked of the directory or the data server");
+
+    publishing_on(&root);
+    assert_ne!(api::keybinds_after_sign_in(&root).unwrap(), AfterSignIn::Unavailable);
+    assert!(!pds.calls(GET).is_empty(), "read once it's on");
 }

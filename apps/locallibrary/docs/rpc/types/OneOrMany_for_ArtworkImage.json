@@ -1,0 +1,21 @@
+{
+  "anyOf": [
+    {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtworkImage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackArtwork_for_ArtworkImage"
+      }
+    }
+  ],
+  "description": "One answer for `One`, a list in the order asked for `Many`."
+}

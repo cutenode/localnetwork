@@ -3,7 +3,6 @@ import {
 	djSetLabel,
 	accountLabel,
 	feeLabel,
-	feeLevels,
 	feeSummary,
 	formatDate,
 	formatShowDate,
@@ -11,6 +10,7 @@ import {
 	initials,
 	kindLabel,
 	nightLabel,
+	ownProfileUrl,
 	placeLabel,
 	pluralize,
 	requestTitle,
@@ -19,15 +19,27 @@ import {
 } from './format';
 import { inLocale } from './testing/locale.ts';
 import { request } from './testing/requests';
-import type { ProjectProfile } from './types';
+import { ADDRESS } from './places.ts';
+import type { Address, Fee } from './types';
 
-const profile = (fees?: ProjectProfile['fees']): ProjectProfile => ({
-	name: 'X',
-	kind: 'duo',
-	genres: [],
-	location: { city: 'Leeds', region: 'England', country: 'GB' },
-	fees
-});
+const LEEDS: Address = { $type: ADDRESS, locality: 'Leeds', region: 'England', country: 'GB' };
+
+const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
+
+/** What `read` gives with the reader's clock in Tokyo, nine hours ahead of the tests' UTC. */
+function inTokyo<T>(read: () => T): T {
+	vi.stubEnv('TZ', 'Asia/Tokyo');
+
+	try {
+		return read();
+	} finally {
+		vi.unstubAllEnvs();
+	}
+}
+
+// A process's first switch to a time zone reads that zone's data from disk, which stalled a test here for 14 s on a busy
+// CI runner (LOC-1529). So the file makes that first switch as it loads, off every test's clock.
+inTokyo(() => formatDate('2026-12-12T20:00:00.000Z'));
 
 describe('format helpers', () => {
 	it('labels accounts and DIDs', () => {
@@ -47,15 +59,6 @@ describe('format helpers', () => {
 		expect(formatDate('nonsense')).toBe('');
 	});
 
-	it('reads fee levels, and a record from before fee levels as one', () => {
-		expect(feeLevels(profile())).toEqual([]);
-		expect(feeLevels(profile([{ tier: 'emerging' }, { tier: 'headliner' }]))).toHaveLength(2);
-		expect(feeLevels({ ...profile(), fee: { tier: 'established' } })).toEqual([{ tier: 'established' }]);
-		expect(feeLevels({ ...profile([{ tier: 'emerging' }]), fee: { tier: 'established' } })).toEqual([
-			{ tier: 'emerging' }
-		]);
-	});
-
 	it('formats fees, kinds, places, and counts', () => {
 		expect(feeLabel({ tier: 'emerging' })).toBe('Emerging');
 		expect(feeLabel({ tier: 'established', label: 'Club nights' })).toBe('Established');
@@ -65,11 +68,13 @@ describe('format helpers', () => {
 			'Emerging +2'
 		);
 		expect(kindLabel('duo')).toBe('Duo / B2B pair');
-		expect(placeLabel(profile())).toBe('Leeds, England, GB');
-		expect(placeLabel({ ...profile(), location: { city: 'Berlin', region: 'Berlin', country: 'DE' } })).toBe(
-			'Berlin, DE'
-		);
-		expect(pluralize(1, 'project')).toBe('1 project');
+		expect(placeLabel(LEEDS)).toBe('Leeds, England, GB');
+		expect(placeLabel({ $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' })).toBe('Berlin, DE');
+		// Another app's kind of place, or none, has no label, whatever fields it shares with an address.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		expect(placeLabel(elsewhere)).toBe('');
+		expect(placeLabel(undefined)).toBe('');
+		expect(pluralize(1, 'set')).toBe('1 set');
 		expect(pluralize(1200, 'city', 'cities')).toBe('1,200 cities');
 	});
 
@@ -88,28 +93,20 @@ describe('format helpers', () => {
 	});
 
 	it('shows show dates as the wall-clock time that was entered', () => {
-		vi.stubEnv('TZ', 'Asia/Tokyo');
-
-		try {
+		inTokyo(() => {
 			expect(formatDate('2026-12-12T20:00:00.000Z')).toBe('Dec 13, 2026');
 			expect(formatShowDate('2026-12-12T20:00:00.000Z')).toBe('Dec 12, 2026');
 			expect(formatShowDate('2026-12-12T23:30:00.000Z', true)).toMatch(/^Dec 12, 2026, 11:30\sPM$/);
 			expect(formatShowDate(null)).toBe('');
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		});
 	});
 });
 
 describe('requestTitle', () => {
-	it('names the kind and the project, the proposed name for a new one, or the requester for a listing', () => {
-		expect(requestTitle(request('update'))).toBe('Changes: Neon Tide');
-		expect(requestTitle(request('claim'))).toBe('Claim: Neon Tide');
-		expect(requestTitle(request('create', { project: null }))).toBe('New project: Neon Tide');
-		expect(
-			requestTitle(request('create', { project: null, record: { kind: 'create', createdAt: '2026-10-01T00:00:00Z' } }))
-		).toBe('New project: Project');
-		expect(requestTitle(request('list', { project: null }))).toBe('Listing: @neon.test');
+	it('names the kind and the venue or DJ, or the requester for their own listing', () => {
+		expect(requestTitle(request('claim', { venue: { key: '3kv', name: 'Harbour Hall' } }))).toBe('Claim: Harbour Hall');
+		expect(requestTitle(request('claim'))).toBe('Claim: Unclaimed DJ');
+		expect(requestTitle(request('list'))).toBe('Listing: @neon.test');
 	});
 });
 
@@ -138,5 +135,21 @@ describe("formatting in the reader's locale", () => {
 
 	it('formats en-XA exactly as English, so the pseudo-locale only changes the words', async () => {
 		expect(await inLocale('en-XA', formatted)).toEqual(formatted());
+	});
+});
+
+describe('ownProfileUrl', () => {
+	const at = (path: string) => new URL(path, 'https://localnetwork.test');
+
+	it("takes /@me to the viewer's own profile, keeping the query and the field it points at", () => {
+		const viewer = { did: 'did:plc:neon', handle: 'neon.test' };
+
+		expect(ownProfileUrl(at('/@me?edit#bio'), viewer)).toBe('/@neon.test?edit#bio');
+		expect(ownProfileUrl(at('/@me#menu'), { did: 'did:plc:neon', handle: null })).toBe('/@did:plc:neon#menu');
+	});
+
+	it('leaves every other address, and /@me with nobody signed in, to the server', () => {
+		expect(ownProfileUrl(at('/@meg.test?edit#bio'), { did: 'did:plc:neon', handle: 'neon.test' })).toBeNull();
+		expect(ownProfileUrl(at('/@me?edit#bio'), null)).toBeNull();
 	});
 });

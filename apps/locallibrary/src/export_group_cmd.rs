@@ -83,8 +83,9 @@ pub struct PushArgs {
     opts: SyncFlags,
 }
 
-/// `export prune` and `vault prune`.
+/// `export prune` and `vault prune`: at least one of the --keep-* flags says what to keep.
 #[derive(Args)]
+#[command(group(clap::ArgGroup::new("keep").required(true).multiple(true).args(["keep_last", "keep_daily", "keep_weekly"])))]
 pub struct PruneArgs {
     /// Keep each export's newest N snapshots
     #[arg(long, value_name = "N")]

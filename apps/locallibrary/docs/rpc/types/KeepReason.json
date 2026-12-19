@@ -1,0 +1,34 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "label",
+        "last",
+        "daily",
+        "weekly"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "latest",
+      "description": "The export's latest."
+    },
+    {
+      "type": "string",
+      "const": "drive",
+      "description": "A drive was last seen holding it."
+    },
+    {
+      "type": "string",
+      "const": "history",
+      "description": "The newest snapshot holding a history list."
+    },
+    {
+      "type": "string",
+      "const": "unreadable",
+      "description": "Its databases couldn't be read, so what history lists it holds isn't known."
+    }
+  ],
+  "description": "Why a snapshot stays."
+}

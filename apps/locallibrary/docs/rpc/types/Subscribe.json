@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Event kinds (`drive.attached`) or groups (`drive`, `vault`, `job`, `watch`); empty: all.",
+      "default": []
+    },
+    "interval_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How often drives and the vault are looked at, in milliseconds (at least 100; default\n1000).",
+      "default": null
+    }
+  },
+  "description": "`events.subscribe`."
+}

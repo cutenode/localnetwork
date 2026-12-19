@@ -61,6 +61,9 @@ pub const PLAYER_FILE: &str = "tui.json";
 /// The keys set in the player, beside [`PLAYER_FILE`] (see [`crate::keybinds`]).
 pub const KEYBINDS_FILE: &str = "keybinds.json";
 
+/// Marks the keys as taken down, beside [`KEYBINDS_FILE`] (see [`crate::keybinds::kept_off`]).
+pub const KEYBINDS_OFF_FILE: &str = "keybinds.unpublished";
+
 /// Where the player keeps [`PLAYER_FILE`] while there's no vault at `vault_root`: a folder beside
 /// it (`locallibrary-player` next to `locallibrary`), since the vault refuses to be set up in a
 /// folder that holds anything else.
@@ -407,12 +410,13 @@ impl Vault {
     /// lock, while another process may be making it), also whatever making the vault writes, as
     /// far as it got.
     fn holds_only_ours(root: &Path, making: bool) -> Result<()> {
-        const OURS: [&str; 6] = [
+        const OURS: [&str; 7] = [
             crate::audio_cache::CACHE_DIR,
             crate::mix::report::REPORTS_DIR,
             "profile-document.json",
             PLAYER_FILE,
             KEYBINDS_FILE,
+            KEYBINDS_OFF_FILE,
             "lock",
         ];
         const MAKING: [&str; 3] = ["objects", "snapshots", "vault.json"];

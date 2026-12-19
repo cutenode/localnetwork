@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "`<id>.html` in the vault's reports folder: open it in a browser or a webview."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "html": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The page, when asked for with `inline`."
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "bytes"
+  ],
+  "description": "Where a report's interactive page was written."
+}

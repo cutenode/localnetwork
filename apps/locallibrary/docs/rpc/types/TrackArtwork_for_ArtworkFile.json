@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "image": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtworkFile"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "track",
+    "image"
+  ],
+  "description": "A track's artwork in a batch: `image` is `None` when it has none."
+}

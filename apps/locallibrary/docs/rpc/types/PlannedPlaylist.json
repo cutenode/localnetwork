@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Target path of the playlist."
+    },
+    "create": {
+      "type": "boolean"
+    },
+    "tracks_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "path",
+    "create",
+    "tracks_added"
+  ]
+}

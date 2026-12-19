@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "left": {
+      "type": "string",
+      "description": "An export (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
+    },
+    "right": {
+      "type": "string"
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this playlist, or the playlists in this folder.",
+      "default": null
+    }
+  },
+  "required": [
+    "left",
+    "right"
+  ]
+}

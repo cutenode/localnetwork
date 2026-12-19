@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { Map as MapIcon, MapPin } from '@lucide/svelte';
-	import Avatar from '#lib/components/Avatar.svelte';
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
+	import Cover from '#lib/cover/Cover.svelte';
+	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, params }: PageProps = $props();
 
 	const venue = $derived(data.venue);
 
@@ -18,7 +20,8 @@
 
 <div class="border-b border-line">
 	<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:items-end sm:py-14">
-		<Avatar name={venue.name} size="2xl" />
+		<!-- A venue has no picture of its own, so its 1:1 cover stands in, as tall as the name and address beside it. -->
+		<div class="w-20 shrink-0 sm:w-28"><Cover cover={defaultCover(params.key)} kind="thumbnail" class="rounded-md" /></div>
 		<div class="flex min-w-0 flex-1 flex-col gap-2">
 			<h1 class="text-title">{venue.name}</h1>
 			<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
@@ -30,6 +33,7 @@
 				<p class="text-small text-muted">Place data: {#each data.credits as dataset, index (dataset)}{#if index}{'; '}{/if}<DatasetCredit {dataset} />{/each}</p>
 			{/if}
 		</div>
+		<ShareOnBluesky meta={data.meta} class="self-start sm:self-auto" />
 	</div>
 </div>
 

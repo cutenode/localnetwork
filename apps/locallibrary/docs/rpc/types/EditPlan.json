@@ -1,0 +1,131 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "One line per edit."
+    },
+    "playlists_created": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "playlists_deleted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "playlists_changed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlaylistChange"
+      }
+    },
+    "tracks_changed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "tracks_removed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      }
+    },
+    "history_removed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Files to delete (removed tracks' audio, analysis and artwork), as drive keys."
+    },
+    "without_undo_copy": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Those of `files` the undo copy leaves out (see [`Edit::DeleteWithoutUndoCopy`])."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "databases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "`export.pdb` and/or `exportLibrary.db`."
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recorded": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EditOutput"
+      },
+      "description": "The edits as the drive's journal records them (tracks named by file), which applying it\nrecords there, unless it was planned with `no_journal`."
+    },
+    "onelibrary_changes": {
+      "type": "boolean",
+      "description": "OneLibrary, beside `export.pdb`, changes. The counts above are `export.pdb`'s, so they\nleave out edits only OneLibrary lacks, as after rekordbox exported over it alone."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "changes",
+    "playlists_created",
+    "playlists_deleted",
+    "playlists_changed",
+    "tracks_changed",
+    "tracks_removed",
+    "history_removed",
+    "files",
+    "bytes",
+    "databases",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings",
+    "recorded",
+    "onelibrary_changes"
+  ]
+}

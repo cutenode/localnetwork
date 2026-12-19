@@ -2,7 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import PerformerFacts from './PerformerFacts.svelte';
 
-// Public profiles and project pages render the facts on the server, so they're there before any script runs.
+// Public profiles and press kits render the facts on the server, so they're there before any script runs.
 describe('PerformerFacts on the server', () => {
 	it('renders each fact on file, with its note', () => {
 		const { body } = render(PerformerFacts, {

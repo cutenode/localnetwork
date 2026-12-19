@@ -1,0 +1,44 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "snapshot"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        "export": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "snapshot",
+        "export"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "undo_copy"
+        },
+        "undo_copy": {
+          "$ref": "#/$defs/UndoCopyInfo"
+        }
+      },
+      "required": [
+        "kind",
+        "undo_copy"
+      ]
+    }
+  ],
+  "description": "Where the restored playlist comes from."
+}

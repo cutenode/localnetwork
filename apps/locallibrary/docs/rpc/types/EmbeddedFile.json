@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The audio file."
+    },
+    "saved": {
+      "type": "string",
+      "description": "Its copy as it was, in the undo copy's folder."
+    },
+    "mtime_before": {
+      "type": "integer",
+      "format": "int64",
+      "description": "Its modification time before (put back with it)."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The file once the art went in: it's only put back while it's still that."
+    },
+    "mtime": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "hash": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it held once the art went in, by content: its size and mtime, taken moments after it\nwas written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).\nMissing from embeds an earlier version made, which go by size and mtime alone."
+    }
+  },
+  "required": [
+    "path",
+    "saved",
+    "mtime_before",
+    "size",
+    "mtime"
+  ]
+}

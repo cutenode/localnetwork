@@ -1,0 +1,79 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { runSteps, standIns } from './run-steps.ts';
+
+// GitHub's cache API through gh: the paginated list answers with CACHES, one cache a line as `--jq
+// '.actions_caches[]'` prints them, and each delete is recorded, failing with FAIL's message for its id.
+const gh = standIns({
+	gh: [
+		'#!/usr/bin/env node',
+		'const args = process.argv.slice(2);',
+		'if (args.includes("--paginate")) {',
+		'  for (const cache of JSON.parse(process.env.CACHES)) process.stdout.write(JSON.stringify(cache) + "\\n");',
+		'  process.exit(0);',
+		'}',
+		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
+		'const failure = JSON.parse(process.env.FAIL ?? "{}")[args.at(-1).split("/").at(-1)];',
+		'if (failure) {',
+		'  process.stdout.write(JSON.stringify({ message: failure }));',
+		'  process.stderr.write(`gh: ${failure}\\n`);',
+		'  process.exit(1);',
+		'}',
+		''
+	].join('\n')
+});
+
+afterAll(gh.remove);
+
+beforeEach(gh.reset);
+
+const MIB = 1024 * 1024;
+
+const cache = (id: number, key: string, created_at: string) => ({ id, key, created_at, size_in_bytes: 100 * MIB });
+
+// main's caches on 2026-12-14: a lockfile change and two pushes' CodeQL runs replaced one each.
+const CACHES = [
+	cache(1, 'v0-rust-build-Linux-x64-014d55e7-f44ac1ef', '2026-12-13T18:00:00Z'),
+	cache(2, 'v0-rust-build-Linux-x64-014d55e7-a9a6802b', '2026-12-14T18:05:25Z'),
+	cache(3, 'codeql-trap-1-2.27.7-javascript-0d36e2822942de6629503d638a4c83dbf3fdbd70', '2026-12-14T19:04:57Z'),
+	cache(4, 'codeql-trap-1-2.27.7-javascript-49901e1b0d8131063b2ac523ec8c3f447296dc2c', '2026-12-14T23:40:55Z'),
+	cache(
+		5,
+		'pnpm-store-Linux-X64-cb6d0ecc5249d737d14c9020428706f7b05feafaccb50df47f12eb222e528215',
+		'2026-12-09T21:27:09Z'
+	),
+	cache(6, 'apt-20261129.15.1-valgrind', '2026-12-09T17:48:14Z'),
+	cache(7, 'hegel-2-49412334710', '2026-12-14T23:59:01Z')
+];
+
+const prune = (fail: Record<number, string> = {}) =>
+	runSteps(
+		[{ uses: './.github/actions/prune-caches' }],
+		{ ...gh.env, CACHES: JSON.stringify(CACHES), FAIL: JSON.stringify(fail) },
+		{ 'github.repository': 'cutenode/localnetwork', 'github.token': 'token' }
+	);
+
+const deleted = () => gh.calls().map((args) => args.at(-1));
+
+describe("pruning main's replaced caches", () => {
+	it('deletes each cache a newer one of the same key replaced, and nothing else', () => {
+		prune();
+
+		expect(deleted()).toEqual([
+			'repos/cutenode/localnetwork/actions/caches/3',
+			'repos/cutenode/localnetwork/actions/caches/1'
+		]);
+	});
+
+	it('counts a cache that is already gone as deleted, and goes on', () => {
+		expect(() => prune({ 3: 'Not Found (HTTP 404)' })).not.toThrow();
+
+		expect(deleted()).toEqual([
+			'repos/cutenode/localnetwork/actions/caches/3',
+			'repos/cutenode/localnetwork/actions/caches/1'
+		]);
+	});
+
+	it('fails on any other error', () => {
+		expect(() => prune({ 3: 'Server Error (HTTP 500)' })).toThrow(/Server Error \(HTTP 500\)/);
+	});
+});

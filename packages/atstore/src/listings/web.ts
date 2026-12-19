@@ -41,6 +41,7 @@ export const web: Listing = {
 				DEV_DB_PATH: 'data/atstore.db',
 				DEV_ENV_FILE: '',
 				GEOCODER: 'none',
+				PHOTON_URL: 'none',
 				LOG_LEVEL: 'warn'
 			},
 			// adapter-node prints this once the app has connected its root account and is serving.

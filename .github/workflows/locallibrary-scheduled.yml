@@ -77,6 +77,7 @@ jobs:
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
               - 'tools/mutants/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -93,6 +94,7 @@ jobs:
               - '.github/actions/install-dist/**'
               - '.github/actions/notices/**'
               - '.github/actions/network-lexicons/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/workflows/locallibrary-scheduled.yml'
               - '!**/*.md'
             readmes:
@@ -323,7 +325,7 @@ jobs:
             Weekly ${{ github.workflow }} run failed
             Weekly ${{ github.workflow }} run warned
       # Every workspace package but the library and the CLI (the crates below them, the plugins and
-      # rekordbox-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
+      # loclib-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
       # is in without an edit here.
       - id: plan
         env:
@@ -526,7 +528,7 @@ jobs:
       # when a target crashed, so what it found before isn't lost. Not when GitHub refused the last
       # one: what grew from the seeds alone would take its place.
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
-        run: cargo fuzz list | while read -r target; do cargo +nightly fuzz cmin "$target" "fuzz/corpus/$target"; done
+        run: cargo fuzz list | while read -r target; do cargo +fuzz-nightly fuzz cmin "$target" "fuzz/corpus/$target"; done
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -659,9 +661,9 @@ jobs:
 
   # dist's release build of every target, unsigned and without a tag or a GitHub Release, so a
   # change that breaks packaging shows here rather than when a version is tagged. The same jobs as
-  # locallibrary-release.yml's plan, build-local-artifacts and build-global-artifacts, minus
-  # signing and notarization: the matrix comes from `dist plan`, and the global job builds the
-  # installers, formula and checksums over every target's archive.
+  # locallibrary-release.yml's plan, build-local-artifacts, build-windows-artifacts and
+  # build-global-artifacts, minus signing and notarization: the matrix comes from `dist plan`, and
+  # the global job builds the installers, formula and checksums over every target's archive.
   release-plan:
     needs: changes
     if: needs.changes.outputs.run == 'true'

@@ -51,11 +51,13 @@ struct Play {
     at: Option<u32>,
 }
 
-fn json(record: &Record) -> Result<Value> {
-    serde_json::to_value(record).map_err(|e| Error::invalid(e.to_string()))
+/// Can't fail: serde_json only refuses a map key that isn't a string or a value whose own
+/// `Serialize` errors, and a Record holds strings, numbers, bools and lists of them.
+fn json(record: &Record) -> Value {
+    serde_json::to_value(record).unwrap_or_default()
 }
 
-fn content(s: &Session) -> Result<Value> {
+fn content(s: &Session) -> Value {
     let plays = s.tracks.iter().map(|e| Play { track: e.track_key(), at: e.start_seconds }).collect();
     json(&Record {
         name: s.name.clone(),
@@ -70,7 +72,7 @@ fn content(s: &Session) -> Result<Value> {
 
 /// What this version keeps of a History's record content, refused when it can't read it.
 pub(super) fn known(history: &Value) -> Result<Value> {
-    json(&serde_json::from_value(history.clone()).map_err(|e| Error::invalid(e.to_string()))?)
+    Ok(json(&serde_json::from_value(history.clone()).map_err(|e| Error::invalid(e.to_string()))?))
 }
 
 /// Each History the vault has, by fingerprint, with those it no longer has as they were last
@@ -82,7 +84,7 @@ pub(super) fn here(vault: &Vault, saved: &Saved) -> Result<IndexMap<String, Valu
     let drives = crate::api::mounted_exports();
     build::read_musicbrainz(vault, sessions.iter_mut().flat_map(|s| s.tracks.iter_mut()), &drives);
     for s in sessions {
-        out.insert(s.id.clone(), content(&s)?);
+        out.insert(s.id.clone(), content(&s));
     }
     Ok(out)
 }

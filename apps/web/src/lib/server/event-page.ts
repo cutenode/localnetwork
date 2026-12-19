@@ -1,3 +1,4 @@
+import { TID } from '@atproto/common-web';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Capability } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
@@ -11,7 +12,7 @@ import { spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
-import { act, cacheBriefly, requireViewer, text } from './http';
+import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
 import { pageMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
@@ -42,7 +43,11 @@ export async function findEvent(
 	token: string | null
 ): Promise<EventView | null> {
 	const { events, core } = locals.app;
-	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rest.split('/')[0]);
+	const rkey = rest.split('/')[0];
+
+	// An event's key is a TID, so the party's own name never sends a read to its space.
+	if (!TID.is(rkey)) return null;
+	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rkey);
 	const event = await events.get(uri);
 
 	if (!event || inside) return event;
@@ -100,7 +105,7 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 /** The event as its page draws it, without its link token. */
 async function eventView(
 	app: Locals['app'],
-	{ record, venue, standing, neverConfirmed }: EventView
+	{ rkey, record, venue, standing, neverConfirmed }: EventView
 ): Promise<EventPageView> {
 	const { name, description, startsAt, endsAt, tickets, status } = record;
 
@@ -111,6 +116,7 @@ async function eventView(
 		endsAt,
 		tickets,
 		status,
+		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),
 		timeZone: (venue ? venueZone(venue) : record.timeZone) ?? null,
@@ -136,7 +142,7 @@ export async function eventPage(
 	const { record } = shown;
 	const path = eventPagePath(party.skey, shown.rkey, record.name);
 
-	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
+	if (url.pathname !== path) redirect(308, `${path}${keptSearch(url)}`);
 	const isPrivate = record.audience !== 'public';
 	const context = pageContext(locals, 'event', shown.uri, eventCan(can));
 	const status: PageStatus = !record.publishedAt ? 'draft' : isPrivate ? 'private' : 'listed';
