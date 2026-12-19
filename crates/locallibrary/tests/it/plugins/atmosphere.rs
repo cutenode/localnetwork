@@ -301,7 +301,7 @@ fn a_plugin_that_writes_records_plans_no_set_while_publishing_is_off() {
 /// A set destination of a plugin that writes Local Network's records publishes only for a session
 /// that may write them: with nobody signed in, or a session that may not, it's refused as
 /// `account` offering to sign in (again, allowing them), before the plugin is asked to publish and
-/// so before it does any work. Signed in allowing them, it's published.
+/// so before it does any work. Signed in allowing them and audio uploads, it's published.
 #[test]
 fn a_plugin_that_writes_records_publishes_a_set_only_for_a_session_that_may() {
     // Open, so a session that may not write sets is told to sign in again, not to wait.
@@ -336,7 +336,7 @@ fn a_plugin_that_writes_records_publishes_a_set_only_for_a_session_that_may() {
     );
     assert_eq!(publishes(), 2, "only the dry runs");
 
-    signed_in(&format!("atproto repo:{SET}"));
+    signed_in(&format!("atproto repo:{SET} blob:audio/*"));
     let done = publish().unwrap();
     assert!(done.url.is_some(), "{done:?}");
     assert_eq!(publishes(), 4, "the dry run, then the publish");
@@ -518,7 +518,8 @@ fn prop_a_file_is_uploaded_only_when_the_plugin_the_file_and_the_session_may(tc:
 }
 
 /// For anyone signed in, or nobody, and whether publishing is open: a set destination of a plugin
-/// that writes Local Network's records publishes only for a session that may write sets. Nobody
+/// that writes Local Network's records publishes only for a session that may write sets and upload
+/// their audio. Nobody
 /// signed in is `not_signed_in`; a session that may not is told to sign in again allowing it
 /// (`missing_scope`), or, while publishing isn't open, that it isn't, with nothing to sign in for.
 /// Refused, the plugin is never asked to publish.
@@ -530,6 +531,7 @@ fn prop_a_set_is_published_only_for_a_session_that_may_write_sets(tc: TestCase) 
         None,
         Some("atproto repo:fm.plyr.track"),
         Some("atproto repo:computer.localnetwork.dj.set"),
+        Some("atproto repo:computer.localnetwork.dj.set blob:audio/*"),
     ]));
     locallibrary::testing::publishing_on_this_thread(Some(if open {
         Availability::Open
@@ -548,7 +550,7 @@ fn prop_a_set_is_published_only_for_a_session_that_may_write_sets(tc: TestCase) 
     let published = plan.apply(Some(&f.store), &Ctx::silent());
     locallibrary::testing::publishing_on_this_thread(None);
     let publishes = f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
-    let may = scopes.is_some_and(|s| s.ends_with(SET));
+    let may = scopes.is_some_and(|s| s.ends_with("blob:audio/*"));
     let e = match published {
         Ok(done) => {
             assert!(may, "{scopes:?}: {done:?}");
