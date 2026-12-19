@@ -114,13 +114,21 @@ export function pixelFrame(
 	const frame = new Uint8Array(CARD.width * CARD.height * 3);
 	const colors = new Map<string, number[]>();
 
+	// One row of the box by the byte, then copies of it: a frame is drawn 48 times a loop.
 	const fill = (left: number, top: number, width: number, height: number, color: string) => {
 		const channels = colors.get(color) ?? rgb(color);
+		const [r, g, b] = channels;
+		const start = (top * CARD.width + left) * 3;
+
 		colors.set(color, channels);
 
-		for (let y = top; y < top + height; y++) {
-			for (let x = left; x < left + width; x++) frame.set(channels, (y * CARD.width + x) * 3);
+		for (let i = start; i < start + width * 3; i += 3) {
+			frame[i] = r;
+			frame[i + 1] = g;
+			frame[i + 2] = b;
 		}
+
+		for (let y = 1; y < height; y++) frame.copyWithin(start + y * CARD.width * 3, start, start + width * 3);
 	};
 
 	fill(0, 0, CARD.width, CARD.height, ground);
