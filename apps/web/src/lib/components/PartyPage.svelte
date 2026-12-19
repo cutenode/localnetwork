@@ -8,7 +8,8 @@
 	import { placeValues } from '#lib/places.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
-	import type { AccountView, BasicsSection } from '#lib/types.ts';
+	import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
+	import type { AccountView, BasicsSection, CardColors } from '#lib/types.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import Avatar from './Avatar.svelte';
 	import PlacePicker from './PlacePicker.svelte';
@@ -17,6 +18,7 @@
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
 	import PictureField from './edit/PictureField.svelte';
+	import CardColorsField from './form/CardColorsField.svelte';
 	import LinkFields from './form/LinkFields.svelte';
 
 	/**
@@ -36,7 +38,12 @@
 		...edit
 	}: Omit<ComponentProps<typeof EditMode>, 'children' | 'name' | 'labels' | 'missing'> & {
 		/** A party, with its city's point when it has one. */
-		party?: { basics: Omit<BasicsSection, 'avatar'>; avatarUrl: string | null; point?: { latE6: number; lngE6: number } | null } | null;
+		party?: {
+			basics: Omit<BasicsSection, 'avatar'>;
+			avatarUrl: string | null;
+			point?: { latE6: number; lngE6: number } | null;
+			cardColors?: CardColors;
+		} | null;
 		events?: EventSummary[];
 		newEventHref?: string | null;
 		/** Its hosts and cohosts who show to everyone. */
@@ -120,6 +127,12 @@
 					<section aria-labelledby="links" class="card flex flex-col gap-3 p-5">
 						<h2 id="links" class="section-title">Links</h2>
 						<LinkFields saved={basics?.links} blank="website" />
+					</section>
+					<section aria-labelledby="card" class="card flex flex-col gap-3 p-5">
+						<h2 id="card" class="section-title">Link preview</h2>
+						<CardColorsField name={basics?.name ?? ''} saved={party?.cardColors}>
+							{#snippet preview(colors)}<SpaceCard {name} kind="Party" {place} picture={party?.avatarUrl ?? null} nights={[]} {colors} />{/snippet}
+						</CardColorsField>
 					</section>
 				{:else}
 					{#if basics?.bio}<p class="text-body whitespace-pre-line text-fg-soft">{basics.bio}</p>{/if}
