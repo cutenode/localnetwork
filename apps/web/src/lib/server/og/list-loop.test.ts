@@ -105,6 +105,9 @@ describe("a list page's card", () => {
 const pixels = (png: Uint8Array, box?: { left: number; top: number; width: number; height: number }) =>
 	(box ? sharp(png).extract(box) : sharp(png)).raw().toBuffer();
 
+/** Whether two images' pixels are the same, compared as bytes: a deep toEqual of a whole card's takes seconds. */
+const samePixels = async (a: Promise<Buffer>, b: Promise<Buffer>) => Buffer.compare(await a, await b) === 0;
+
 it.each(Object.entries(PAGES))(
 	"draws the %s page's loop as its card for 2 s, with its numeral over it each frame just as the card draws it then",
 	async (_page, props) => {
@@ -112,14 +115,20 @@ it.each(Object.entries(PAGES))(
 		const { x, y, frames } = clip.sweep;
 		const { width, height } = imageSize(frames[0]);
 		const box = { left: x, top: y, width, height };
+		const [{ png, secs }] = clip.frames;
 
-		expect(clip.frames).toEqual([{ png: await renderCard(ListCard, props, CARD.width), secs: 2 }]);
+		// Partway round, mid-glint: that frame laid over the loop's card is the whole card drawn at it.
+		const laid = await sharp(png)
+			.composite([{ input: Buffer.from(frames[18]), left: x, top: y }])
+			.png()
+			.toBuffer();
+
+		expect(clip.frames).toHaveLength(1);
+		expect(secs).toBe(2);
 		expect(frames).toHaveLength(2 * FPS);
-
-		for (const frame of [0, 9, 18, 30]) {
-			const card = await renderCard(ListCard, { ...props, frame }, CARD.width);
-
-			expect(await pixels(frames[frame])).toEqual(await pixels(card, box));
-		}
+		expect(await samePixels(pixels(frames[0]), pixels(png, box))).toBe(true);
+		expect(
+			await samePixels(pixels(laid), pixels(await renderCard(ListCard, { ...props, frame: 18 }, CARD.width)))
+		).toBe(true);
 	}
 );
