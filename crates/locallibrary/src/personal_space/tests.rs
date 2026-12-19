@@ -1655,8 +1655,13 @@ fn prop_two_computers_keep_one_personal_space(tc: TestCase) {
             "newer" => {
                 let kind: Kind = tc.draw(gs::sampled_from(Kind::ALL.to_vec()));
                 let records = pds.space_records(&uri(&did), &did, kind.collection());
-                let keys: Vec<String> =
-                    records.iter().filter(|(k, r)| kind.content(k, r).is_ok()).map(|(k, _)| k.clone()).collect();
+                let keys: Vec<String> = records
+                    .iter()
+                    .filter(|(k, r)| kind.content(k, r).is_ok_and(|c| c.is_object()))
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                // Only an object takes a newer version's field: a settings area this version
+                // doesn't know reads as whatever JSON it holds.
                 if !keys.is_empty() {
                     let key: String = tc.draw(gs::sampled_from(keys));
                     newer_as(pds, &did, kind.collection(), kind.field(), &key, |c| {
