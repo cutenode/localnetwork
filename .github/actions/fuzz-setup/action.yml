@@ -13,16 +13,17 @@ runs:
   steps:
     # The pinned toolchain for cargo-fuzz's own build, and nightly for the targets (libFuzzer's
     # instrumentation and the sanitizer need it), with llvm-cov and llvm-profdata for a replay.
-    # Nightly is pinned, and exported as FUZZ_NIGHTLY for every `cargo +"$FUZZ_NIGHTLY"`, because
-    # nightly-2026-12-18 fails to build jacquard-identity 0.12.2 (E0311 in lexicon_resolver.rs).
-    # Move it to the latest nightly once that one builds fuzz/, or once jacquard-identity has a fix.
+    # Nightly is pinned, and linked as the fuzz-nightly toolchain that every `cargo +fuzz-nightly`
+    # and `rustc +fuzz-nightly` uses, because nightly-2026-12-18 fails to build jacquard-identity
+    # 0.12.2 (E0311 in lexicon_resolver.rs). Move it to the latest nightly once that one builds
+    # fuzz/, or once jacquard-identity has a fix.
     - shell: bash
       env:
         COMPONENTS: ${{ inputs.coverage == 'true' && 'rust-src,llvm-tools-preview' || 'rust-src' }}
-        FUZZ_NIGHTLY: nightly-2026-12-17
+        NIGHTLY: nightly-2026-12-17
       run: |
-        rustup toolchain install && rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal --component "$COMPONENTS"
-        echo "FUZZ_NIGHTLY=$FUZZ_NIGHTLY" >> "$GITHUB_ENV"
+        rustup toolchain install && rustup toolchain install "$NIGHTLY" --profile minimal --component "$COMPONENTS"
+        rustup toolchain link fuzz-nightly "$(rustc +"$NIGHTLY" --print sysroot)"
     # One cache for the weekly run and pull requests' runs, which only main's runs save, as
     # locallibrary-ci.yml's do. A replay's instrumented build (in target/<host>/coverage/) has none:
     # its 0.7 GB cache was restored once in 34 pull request runs from 2026-12-03 to 12-10, and it
