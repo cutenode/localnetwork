@@ -13,11 +13,12 @@
 			// Actions plugin doesn't read, so it looks for apps/web's binaries and scripts in the root package.
 			// valgrind and cc are the system's, which tools/budgets/cachegrind.test.ts runs. dist isn't an npm
 			// package: tools/verify/release-cli.ts runs it from the PATH, as CI installs it. go is the Go
-			// toolchain, which `lexicons:goat` runs goat with.
-			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go"],
-			// tools/verify/steps.json runs the first and the pull-image action (.github/actions) the second,
-			// and knip reads neither.
-			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts"],
+			// toolchain, which `lexicons:goat` runs goat with. agg, ffmpeg and ffprobe are the system's too, which tools/clips
+			// runs where they're installed.
+			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go", "agg", "ffmpeg", "ffprobe"],
+			// tools/verify/steps.json runs the first, the pull-image action (.github/actions) the second and
+			// tools/regen/tool-clips.sh the third, and knip reads none of them.
+			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts", "tools/clips/cli.ts"],
 			// tools/policy/inputs.ts runs it from node_modules/.bin, which knip doesn't follow.
 			"ignoreDependencies": ["@lavamoat/harden"],
 			// The repo's own tooling: nothing here ships.
@@ -44,7 +45,9 @@
 				// by folder.
 				"happyview/dashboard/*.ts!",
 				// What scripts/capture-fixtures.ts runs in its container, by path.
-				"scripts/lib/capture-encode.ts"
+				"scripts/lib/capture-encode.ts",
+				// The Docker image's build runs it, which knip doesn't read.
+				"scripts/og-fonts.ts"
 			],
 			"project": [
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",
@@ -69,18 +72,24 @@
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"
 			],
-			// src/lib/server/og/render.ts resolves their font files by path at runtime, and project.inlang/settings.json
+			// src/lib/server/og/fonts.ts resolves their font files by path at runtime, and project.inlang/settings.json
 			// loads the message format plugin by path. The pattern is the modules HappyView gives the project's scripts
 			// (happyview/): its built-in ones, the libraries happyview.lock pins, and the types `hpy happyview types`
 			// declares.
 			"ignoreDependencies": [
-				"@fontsource/instrument-sans",
 				"@fontsource/jetbrains-mono",
+				"@fontsource/noto-sans",
+				"@fontsource/noto-sans-jp",
+				"@fontsource/noto-sans-kr",
+				"@fontsource/noto-sans-sc",
+				"@fontsource/noto-sans-tc",
+				"@fontsource/onest",
 				"@inlang/plugin-message-format",
 				"^(internal\\.|happyview(\\.|$))"
 			],
-			// HappyView's CLI, which isn't an npm package: web-ci.yml installs its release build.
-			"ignoreBinaries": ["hpy"]
+			// HappyView's CLI, which isn't an npm package: web-ci.yml installs its release build. ffprobe is the system's,
+			// which a tool page's test runs where it's installed.
+			"ignoreBinaries": ["hpy", "ffprobe"]
 		},
 		"apps/localtoolbox": {
 			// The content scripts, the main-world script that feeds content.ts, the popup's classic scripts,

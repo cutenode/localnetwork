@@ -8,9 +8,9 @@
 
 <!-- The tests that cover it, and anything you ran by hand: which commands, pages, drives, players or rekordbox version. -->
 
-## Screenshots
+## Artifact
 
-<!-- For UI changes: before and after, at 390 and 1280 px wide, in light and dark. Delete this section otherwise. -->
+<!-- For UI changes: publish a PR Artifact with before and after screenshots at 390 and 1280 px wide, in light and dark, and recordings for motion (https://github.com/cutenode/localnetwork/blob/main/.github/CONTRIBUTING.md#pull-requests). Screenshots don't go here. Delete this section otherwise. -->
 
 ## New app or plugin
 

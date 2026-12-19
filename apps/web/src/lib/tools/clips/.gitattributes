@@ -1,0 +1,4 @@
+# Written by tools/regen/tool-clips.sh, which a merge reruns instead of conflicting (tools/regen/regen.ts).
+* merge=regen regen=tool-clips
+*.mp4 -text -diff
+.gitattributes -merge -regen

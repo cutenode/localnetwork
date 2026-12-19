@@ -85,4 +85,6 @@ export type Tool = {
 	hosts?: () => string[];
 	/** The OAuth client document served at `/oauth-client-metadata.json` on the tool's hosts. */
 	clientMetadata?: string;
+	/** A few seconds of the tool at work, from `clips/` (tools/clips makes them), which its page's link preview plays. */
+	clip?: string;
 };

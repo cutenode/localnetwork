@@ -28,14 +28,19 @@
 	import { clock, colors } from '#lib/mix/report.ts';
 	import { pluralize } from '#lib/format.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
-	import { CARD, clamp, ink, MONO, nameSize } from '../style.ts';
+	import { titleSize } from '../fit.ts';
+	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
 	import Artwork from './Artwork.svelte';
 	import CardFrame from './CardFrame.svelte';
 
 	/** A mix's link preview: its cover, title and performer, how long it runs and how many tracks, and its waveform. */
 	let { title, performer, durationSecs, tracks, cover, waveform }: MixCardProps = $props();
 
-	const size = $derived(nameSize(title, [[16, 76], [28, 62], [44, 50], [Infinity, 42]]));
+	const COVER = 300;
+
+	const GAP = 52;
+
+	const size = $derived(titleSize(title, { width: CARD.width - 2 * GUTTER - COVER - GAP, lines: 2, max: 72, min: 40 }));
 
 	const bands = $derived({
 		low: resample(waveform.low, COLUMNS),
@@ -46,16 +51,16 @@
 
 <CardFrame>
 	<div style="display: flex; align-items: center;">
-		<Artwork src={cover} name={performer} size={300} />
-		<div style="display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 52px;">
-			<div style="{clamp(2)} font-size: {size}px; font-weight: 600; line-height: 1.05; letter-spacing: -0.03em;">{title}</div>
+		<Artwork src={cover} name={performer} size={COVER} />
+		<div style="display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: {GAP}px;">
+			<div style="{clamp(2)} {TITLE} font-size: {size}px; line-height: 1.02;">{title}</div>
 			<div style="{clamp(1)} margin-top: 14px; font-size: 34px; color: {ink.fgSoft};">{performer}</div>
 			<div style="display: flex; margin-top: 22px; font-family: {MONO}; font-size: 26px; color: {ink.fgMuted};">{clock(durationSecs)} · {pluralize(tracks, 'track')}</div>
 		</div>
 	</div>
 	{#if bands.low.length}
-		<div style="display: flex; width: {CARD.width - 144}px; height: 112px; margin-top: auto;">
-			<Waveform {bands} palette={colors.bands} width={CARD.width - 144} height={112} />
+		<div style="display: flex; width: {CARD.width - 2 * GUTTER}px; height: 112px; margin-top: auto;">
+			<Waveform {bands} palette={colors.bands} width={CARD.width - 2 * GUTTER} height={112} />
 		</div>
 	{/if}
 </CardFrame>
