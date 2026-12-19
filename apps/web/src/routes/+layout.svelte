@@ -1,7 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import { onMount } from 'svelte';
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { clearSignedOutDrafts } from '#lib/signed-out-drafts.ts';
@@ -15,6 +15,7 @@
 	import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+	import { transitionPages } from '#lib/page-transitions.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -48,6 +49,8 @@
 			picked = next;
 			applyColorScheme(next);
 		}, from);
+
+	onNavigate(transitionPages);
 
 	afterNavigate(() => {
 		menuOpen = false;
@@ -121,7 +124,8 @@ Paper has no fold. -->
 	/>
 	{#snippet modeSwitch()}<ModeSwitch {scheme} label={m.mode_switch()} labels={schemeLabels} onpick={pickScheme} />{/snippet}
 
-	<main id="main" class="flex-1">
+	<!-- Named, so between pages it fades on its own while the header holds still (layout.css). -->
+	<main id="main" class="flex-1" style:view-transition-name="page">
 		{#if data.flagPreview && Object.keys(data.flagPreview).length > 0}
 			<div class="container-page pt-4"><FlagPreviewBanner preview={data.flagPreview} /></div>
 		{/if}

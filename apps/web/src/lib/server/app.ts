@@ -3,7 +3,7 @@ import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
-import { SpaceCredentialManager } from './atproto/credentials';
+import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
 import { grantsSpaces, OAuthService } from './atproto/oauth';
 import type { RepoClient } from './atproto/repo-client';
@@ -73,6 +73,7 @@ import { SupportService } from './services/supports';
 import { TracklistService } from './services/tracklists';
 import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
+import { GroupNotices } from './groups/notices';
 import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
 import { SpaceReader } from './sync/space-reader';
@@ -99,6 +100,8 @@ export type CreateAppOptions = {
 /** Wires the whole server side together. Used by SvelteKit hooks and integration tests. */
 export async function createApp(options: CreateAppOptions) {
 	const { config } = options;
+	// Where space hosts send the syncer's and group spaces' notices, or null to register for none.
+	const notifyEndpoint = config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null;
 
 	const logger =
 		options.logger ?? createLogger({ level: config.logLevel, pretty: config.dev && config.env !== 'test' });
@@ -140,7 +143,9 @@ export async function createApp(options: CreateAppOptions) {
 		audit,
 		rootDid,
 		client: (group) => oauth.groupClient(group),
-		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm))
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm)),
+		// Only called on a read, once `groupNotices` below exists.
+		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space)
 	});
 
 	const { email } = config;
@@ -194,6 +199,15 @@ export async function createApp(options: CreateAppOptions) {
 	});
 
 	const notifications = new Notifier({ db, logger: logger.child({ component: 'notifications' }), outbox });
+
+	const groupNotices = new GroupNotices({
+		db,
+		logger: logger.child({ component: 'group-notices' }),
+		identity,
+		groups,
+		notify: notifications.notify.bind(notifications),
+		endpoint: notifyEndpoint
+	});
 
 	const credentials = new SpaceCredentialManager({
 		source: async () => rootClient,
@@ -433,7 +447,7 @@ export async function createApp(options: CreateAppOptions) {
 			await bookings.forget(space);
 			await sharedSpaces.forget(space);
 		},
-		notifyEndpoint: config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null
+		notifyEndpoint
 	});
 
 	const sessions = new WebSessions(db, config.sessionDays);
@@ -510,6 +524,7 @@ export async function createApp(options: CreateAppOptions) {
 		core,
 		oauth,
 		groups,
+		groupNotices,
 		credentials,
 		syncer,
 		happyView,

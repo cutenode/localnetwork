@@ -17,6 +17,8 @@ export interface Database {
 	oauthState: OAuthStoreTable;
 	oauthSession: OAuthStoreTable;
 	groupSession: GroupSessionTable;
+	groupSpace: GroupSpaceTable;
+	groupSpaceCursor: GroupSpaceCursorTable;
 	request: RequestTable;
 	staffRole: StaffRoleTable;
 	featureFlag: FeatureFlagTable;
@@ -67,6 +69,10 @@ export const TABLE_SOURCE = {
 	oauthSession: 'server-only',
 	/** Which groups granted Local Network a session. The OAuth session beside it can't come back. */
 	groupSession: 'server-only',
+	/** A lost one is registered again on the next read of the space. */
+	groupSpace: 'server-only',
+	/** A lost one reads only the write a notice names. */
+	groupSpaceCursor: 'server-only',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
 	featureFlag: 'rebuilt',
@@ -176,6 +182,21 @@ export interface GroupSessionTable {
 	createdAt: string;
 	updatedAt: string;
 	endedAt: string | null;
+}
+
+/** A group space Local Network registered for its host's notices when it read it through the group's session. */
+export interface GroupSpaceTable {
+	spaceUri: string;
+	/** Names the registration, and proves a notice comes from the host it was registered with. */
+	notifyToken: string;
+	createdAt: string;
+}
+
+/** The last revision of a writer's repo in a group space that its notices were read up to. Nothing from its records. */
+export interface GroupSpaceCursorTable {
+	spaceUri: string;
+	repoDid: string;
+	rev: string;
 }
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';

@@ -49,8 +49,9 @@ const NOTO_WEIGHTS = [400, 900] as const;
 
 /**
  * The static files every card is drawn with: Onest at 400 for words, 700 for a monogram's initials and 900 for a
- * title's Cyrillic, which Archivo lacks; JetBrains Mono for data; and Noto Sans for Greek, which none of the site's
- * faces has. Onest's first file comes first, since Satori falls back to the first font.
+ * title's Cyrillic, which Archivo lacks; JetBrains Mono for data and Dela Gothic One for dates, each at its one
+ * weight; and Noto Sans for Greek, which none of the site's faces has. Onest's first file comes first, since Satori
+ * falls back to the first font.
  */
 const BASE_FILES: FontFile[] = [
 	...FACES.Onest.flatMap((subset) =>
@@ -60,11 +61,13 @@ const BASE_FILES: FontFile[] = [
 			path: fontsource('onest', subset, weight)
 		}))
 	),
-	...FACES['JetBrains Mono'].map((subset) => ({
-		name: fileName('JetBrains Mono', subset),
-		weight: 400 as const,
-		path: fontsource('jetbrains-mono', subset, 400)
-	})),
+	...(['JetBrains Mono', 'Dela Gothic One'] as const).flatMap((face) =>
+		FACES[face].map((subset) => ({
+			name: fileName(face, subset),
+			weight: 400 as const,
+			path: fontsource(face.toLowerCase().replaceAll(' ', '-'), subset, 400)
+		}))
+	),
 	...['greek', 'greek-ext'].flatMap((subset) =>
 		NOTO_WEIGHTS.map((weight) => ({
 			name: `Noto Sans ${subset}`,

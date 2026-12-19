@@ -29,12 +29,12 @@ All three are about rekordbox's collection rather than a drive, so they take no 
   `contents.xml` counts. When the music folder is beside the zip, every file `contents.xml` names
   has to be there. Without `FILE` it asks which backup.
 
-The `schedule` service, once turned on (`services.schedule`), makes a backup without music while
-the player, the sidecar or `locallibrary watch` runs. It makes one whenever the newest backup in
-the folder is `every_days` old and today's isn't there yet, then removes the oldest of its own
-beyond `keep`. It knows its own from a list in its data folder, so it never removes one rekordbox
-or you made, or one of its own you replaced. Without a store there's no data folder, and it
-removes nothing. It reads its settings when it starts.
+The `backup` schedule, once turned on (`locallibrary plugin settings rekordbox-backup
+schedules.backup true`), runs `locallibrary rekordbox-backup scheduled` every hour from this
+computer's own scheduler, so nothing has to stay open. That makes a backup without music whenever
+the newest backup in the folder is `every_days` old and today's isn't there yet, then removes the
+oldest of its own beyond `keep`. It knows its own from a list in its data folder, so it never
+removes one rekordbox or you made, or one of its own you replaced.
 
 ## Settings
 
@@ -42,8 +42,9 @@ removes nothing. It reads its settings when it starts.
 | --- | --- | --- |
 | `destination` | your Documents folder | The folder backups go in. It has to be there: a backup to a drive that isn't plugged in fails instead of filling the computer's disk. |
 | `music` | off | Copy the music into `rekordbox_bak/` too. A copy already there with the same size and time (to 2 seconds, as FAT keeps times) is kept, so a second backup copies only what changed. |
-| `every_days` | 0 (off) | Days between scheduled backups. |
+| `every_days` | 7 | Days between scheduled backups. |
 | `keep` | 7 | How many of its own scheduled backups the schedule keeps (0 keeps all). |
+| `schedules.backup` | off | Run the `backup` schedule on this computer. |
 
 ## Restoring
 
@@ -93,7 +94,7 @@ What isn't verified, or differs:
 
 - No backup this plugin made has been restored by rekordbox yet.
 - The number rekordbox writes for each music root in `contents.xml` has no known meaning. It's
-  copied from an earlier backup of the same library in the backup folder (same `DB_ID`), and left
+  copied from an earlier backup of the same collection in the backup folder (same `DB_ID`), and left
   out when there's none. `CONTENT_ID_MAX` is always 0, as in both backups seen.
 - The escaping follows JUCE's `escapeIllegalXmlChars`, since rekordbox is built on JUCE.
   rekordbox's own file showed `&amp;`, decimal references and raw apostrophes. How it writes `"`,
@@ -141,18 +142,14 @@ It uses these SDK features:
 - Commands with `"where": ["collection"]` and a place on the command line, `"plan": true` (a dry
   run the user confirms) and `"long_running": true` (progress, and time to stop cleanly).
 - Questions (`choose`), views (tables and sections), scratch folders, `context.data_dir`, a
-  service with `host/notify`, and settings.
+  schedule, and settings.
 - `test_util::FakeHost` for its tests.
 
 Gaps still open:
 
 - Plugins from outside locallibrary can't be installed yet. This one runs because it's built in.
-- A schedule runs only while the player, the sidecar or `watch` runs. There's no scheduler of
-  its own, and no autostart on Windows.
-- `collection.tracks` had no artist or album, which the music folders are named after. This
-  plugin's branch adds them (`artist` and `album`, `None` without one) to the SDK and the host.
 
 ## Working on it
 
 `cargo nextest run -p locallibrary-plugin-rekordbox-backup` runs its tests against the SDK's fake
-host, on libraries made in temporary folders.
+host, on rekordbox collections made in temporary folders.

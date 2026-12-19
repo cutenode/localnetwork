@@ -179,6 +179,17 @@ export class FakeSpaceHost {
 		this.write(repo, { collection: record.collection, rkey: record.rkey, cid: null, prev: record.cid.toString() });
 	}
 
+	/** The notifySpaceUpdate bodies it sends each registered endpoint for `did`'s last write, with that endpoint's token. */
+	notices(did: string) {
+		const rev = this.repos.get(did)?.rev ?? '';
+		const update = { $type: 'com.atproto.space.defs#repoWrite', repo: did, repoRev: rev, spaceRev: rev };
+
+		// A renewal registers the same endpoint and token again.
+		const tokens = new Set(this.registrations.map(({ token }) => token));
+
+		return [...tokens].map((token) => ({ space: this.space, token, update }));
+	}
+
 	/** Takes `did` out of the space's writer set, as removing a member does. */
 	removeWriter(did: string): void {
 		this.removed.set(did, TID.nextStr());

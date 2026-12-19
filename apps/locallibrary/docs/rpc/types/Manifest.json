@@ -65,6 +65,7 @@
         "exporters": [],
         "importers": [],
         "providers": [],
+        "schedules": [],
         "services": [],
         "sources": [],
         "themes": [],
