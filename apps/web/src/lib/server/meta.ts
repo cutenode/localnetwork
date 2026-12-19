@@ -7,7 +7,7 @@ import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
-import { isDrawable } from './og/drawable';
+import { isDrawable } from '#lib/og/drawable.ts';
 import { eventCard } from './og/event-card';
 import { LIST_CARDS, type ListPage } from './og/list-cards';
 import { cardPaths } from './og/paths';

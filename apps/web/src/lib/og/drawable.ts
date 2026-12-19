@@ -1,5 +1,5 @@
 /**
- * Characters in a script the cards have no font for (fonts.ts), which Satori would draw as empty boxes. Arabic and
+ * Characters in a script the cards have no font for (server/og/fonts.ts), which Satori would draw as empty boxes. Arabic and
  * Hebrew are among them: Satori lays text out left to right only (LOC-1549). Emoji are Common, and drawn as pictures.
  */
 export const UNDRAWABLE =

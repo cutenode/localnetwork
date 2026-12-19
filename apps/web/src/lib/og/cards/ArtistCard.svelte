@@ -1,6 +1,32 @@
 <script module lang="ts">
+	import { automaton } from '../motifs/automaton.ts';
+	import { type Backdrop, COLS, lookOf, type Paint, ramp, ROWS } from '../pixels.ts';
+
 	/** What an artist's card shows: how many DJs played them, and their most played tracks with each one's supports. */
 	export type ArtistCardProps = { name: string; djCount: number; tracks: { title: string; supports: number }[] };
+
+	/** The elementary automata an artist's backdrop picks from by name: each grows from a few seeds into lace. */
+	const RULES = [30, 90, 45, 105, 150, 22];
+
+	/**
+	 * An artist's backdrop: an elementary automaton grown down from one seed a DJ who played them, spread over the right
+	 * of the top row, in the two colors their name picks, fading as it falls and toward the words on the left.
+	 */
+	function backdrop(name: string, djCount: number): Backdrop {
+		const { seed, ground, colors } = lookOf(name);
+		const seeds = Array.from({ length: Math.min(djCount, 24) }, (_, i) => COLS - 6 - ((seed >> i % 8) + i * 17) % 60);
+		const cells = automaton(RULES[seed % RULES.length], seeds, COLS, ROWS);
+
+		const paint: Paint = (x, y) => {
+			if (!cells[y * COLS + x]) return null;
+			const strength = (1 - ramp(y, 4, ROWS * 0.8)) * (0.1 + 0.9 * ramp(x, COLS * 0.4, COLS));
+			const deeper = ((x * 5 + y * 3) % 8) / 8 < ramp(y, 6, ROWS * 0.6);
+
+			return [deeper ? colors[1] : colors[0], strength];
+		};
+
+		return { paint, ground };
+	}
 </script>
 
 <script lang="ts">
@@ -8,18 +34,26 @@
 	import { titleSize } from '../fit.ts';
 	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
+	import PixelField from './PixelField.svelte';
 
-	/** An artist's link preview: their name, how many of the site's DJs played them, and their top three tracks. */
+	/**
+	 * An artist's link preview: their name, how many of the site's DJs played them, and their top three tracks, over an
+	 * automaton grown from one seed a DJ.
+	 */
 	let { name, djCount, tracks }: ArtistCardProps = $props();
 
 	const size = $derived(titleSize(name, { width: CARD.width - 2 * GUTTER, lines: 2, max: 100, min: 52 }));
+
+	const look = $derived(backdrop(name, djCount));
+
 </script>
 
 <CardFrame>
+	{#snippet background()}<PixelField {...look} />{/snippet}
 	<div style="display: flex; flex-direction: column; justify-content: center; flex-grow: 1;">
-		<div style={`display: flex; font-size: 24px; color: ${ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em;`}>Artist</div>
-		<div style={`${clamp(2)} margin-top: 14px; ${TITLE} font-size: ${size}px; line-height: 1.02;`}>{name}</div>
-		<div style={`display: flex; margin-top: 18px; font-size: 32px; color: ${ink.fgSoft};`}>Played by {pluralize(djCount, 'DJ')} on Local Network</div>
+		<div style={`display: flex; font-size: 24px; color: ${ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em; align-self: flex-start; max-width: 100%;`}>Artist</div>
+		<div style={`${clamp(2)} margin-top: 14px; ${TITLE} font-size: ${size}px; line-height: 1.02; align-self: flex-start; max-width: 100%;`}>{name}</div>
+		<div style={`display: flex; margin-top: 18px; font-size: 32px; color: ${ink.fgSoft}; align-self: flex-start; max-width: 100%;`}>Played by {pluralize(djCount, 'DJ')} on Local Network</div>
 		{#if tracks.length}
 			<div style={`display: flex; flex-direction: column; margin-top: 30px; border-top: 2px solid ${ink.line};`}>
 				{#each tracks.slice(0, 3) as track, index (index)}

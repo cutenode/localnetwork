@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
-import satori from 'satori';
+import satori, { type SatoriNode } from 'satori';
 import { html } from 'satori-html';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { CARD, SCALE } from '#lib/og/style.ts';
-import { UNDRAWABLE } from './drawable';
+import { UNDRAWABLE } from '#lib/og/drawable.ts';
+import { type Box, CLEAR } from '#lib/og/pixels.ts';
 import { baseFonts, cjkFonts, emojiImage } from './fonts';
 
 /** The most a card may weigh: WhatsApp shows no picture over 600 KB. */
@@ -61,25 +62,56 @@ function toVNode(markup: string) {
 }
 
 /**
+ * What a card leaves out of its markup, with the spaces before it: what it has no font for (UNDRAWABLE) and flags,
+ * which Noto's emoji set has no picture of. The words left then measure as they would without it, and a backdrop keeps
+ * the same squares clear of them.
+ */
+const LEFT_OUT = new RegExp(String.raw`\s*(?:${UNDRAWABLE.source}|\p{Regional_Indicator})+`, 'gu');
+
+/**
+ * Whether a laid-out node is something a backdrop keeps clear of: words, a drawing (a waveform), or a chip, bar
+ * or rule (a background or border) smaller than the card, which leaves out the card's own ground and backdrop.
+ */
+function keepsClear({ type, textContent, props, width }: SatoriNode) {
+	const style: { backgroundColor?: string; border?: string; borderTop?: string } | undefined = props.style;
+
+	return (
+		width < CARD.width &&
+		Boolean(type === 'svg' || textContent || style?.backgroundColor || style?.border || style?.borderTop)
+	);
+}
+
+/**
  * `component` laid out as an SVG at CARD's size: Svelte renders its markup and Satori lays it out, with its text as
  * paths and its pictures inline. Characters in a script the cards have no font for (see UNDRAWABLE) are left out rather
  * than drawn as empty boxes. Everything else in a card's markup (tags, styles, base64) is ASCII, so they're taken out of
- * the markup as a whole.
+ * the markup as a whole. A card with a generated backdrop (PixelField) is laid out twice: once to find where its words
+ * and chips land, then with the backdrop's squares kept off them (CLEAR).
  */
 export async function layoutCard<Props extends Record<string, unknown>>(
 	component: Component<Props>,
 	props: Props
 ): Promise<string> {
 	const [base] = await prepare();
-	const markup = render(component, { props }).body.replaceAll('\n', '').replace(UNDRAWABLE, '');
+	const clear: Box[] = [];
+	const context = new Map([[CLEAR, clear]]);
+	const markupOf = () => render(component, { props, context }).body.replaceAll('\n', '').replace(LEFT_OUT, '');
+	const markup = markupOf();
 	const cjk = await cjkFonts(markup);
 
-	return satori(toVNode(markup), {
-		...CARD,
-		fonts: cjk.length ? [...base, ...cjk] : base,
-		// Satori asks for what no font has. Only an emoji is drawn, as a picture: the rest is in scripts with no font.
-		loadAdditionalAsset: async (code, grapheme) => (code === 'emoji' ? emojiImage(grapheme) : [])
-	});
+	const layout = (source: string, onNodeDetected?: (node: SatoriNode) => void) =>
+		satori(toVNode(source), {
+			...CARD,
+			fonts: cjk.length ? [...base, ...cjk] : base,
+			// Satori asks for what no font has. Only an emoji is drawn, as a picture: the rest is in scripts with no font.
+			loadAdditionalAsset: async (code, grapheme) => (code === 'emoji' ? emojiImage(grapheme) : []),
+			onNodeDetected
+		});
+
+	if (!markup.includes('data-backdrop')) return layout(markup);
+	await layout(markup, (node) => keepsClear(node) && clear.push(node));
+
+	return layout(markupOf());
 }
 
 /**

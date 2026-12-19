@@ -11,7 +11,7 @@ import { hideInactiveAccount } from '../profile-page';
 import { djShown, nthMix, type ShownPerformer } from '../shown-performer';
 import { cardImage, dataUrlBytes, inTime, nextGig, performerAvatar, performerCard } from './cards';
 import { clipResponse } from './clips';
-import { isDrawable } from './drawable';
+import { isDrawable } from '#lib/og/drawable.ts';
 import { drawMixClip } from './mix-clip';
 import { cardPaths, clipPaths } from './paths';
 import { renderCard } from './render';
@@ -95,6 +95,7 @@ async function mixCardProps(
 		title: mix.title,
 		performer: shown.name,
 		cover: embedded || (await performerAvatar(core, shown, COVER, drawing, log)),
+		tracks: report.plays.length,
 		waveform: report.waveform
 	};
 }

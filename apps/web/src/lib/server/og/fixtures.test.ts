@@ -34,7 +34,7 @@ import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
 import { cardImage, coverImage, unclaimedDjCard } from './cards';
-import { isDrawable } from './drawable';
+import { isDrawable } from '#lib/og/drawable.ts';
 import { drawCard, layoutCard, MAX_CARD_BYTES } from './render';
 
 /**
@@ -62,17 +62,19 @@ const camera = async () => {
  * which is resvg's work, and the PNG resvg makes of it. Time on a shared machine moves from run to run, so it isn't
  * held to anything here (benchmarks/README.md); these move only when a card does, and the queue that draws cards is
  * sized on how long the slowest took (serve.ts). Each is what its kind's largest fixture measured when it was set, and
- * a tenth more for the camera photo's random grain. A card that grows past one raises it here, saying why.
+ * a tenth more for the camera photo's random grain. A card that grows past one raises it here, saying why. The
+ * performer, mix, artist and site PNGs grew with their generated backdrops (LOC-1616), and the press kit's with the
+ * halftone screen over its photo, which a camera photo's grain breaks up into many more colors.
  */
 const BUDGETS = {
-	performer: { svg: 110_000, png: 130_000 },
-	mix: { svg: 80_000, png: 105_000 },
-	pressKit: { svg: 975_000, png: 305_000 },
-	artist: { svg: 55_000, png: 75_000 },
+	performer: { svg: 110_000, png: 135_000 },
+	mix: { svg: 80_000, png: 115_000 },
+	pressKit: { svg: 975_000, png: 560_000 },
+	artist: { svg: 55_000, png: 85_000 },
 	set: { svg: 195_000, png: 185_000 },
 	space: { svg: 125_000, png: 145_000 },
 	event: { svg: 200_000, png: 165_000 },
-	site: { svg: 85_000, png: 110_000 },
+	site: { svg: 85_000, png: 115_000 },
 	list: { svg: 175_000, png: 170_000 }
 };
 
@@ -99,6 +101,7 @@ const CARDS: Fixture[] = [
 				performer: 'Neon Tide',
 				line: mixLine(3720, 18),
 				cover: avatar,
+				tracks: 18,
 				waveform
 			})
 	],
