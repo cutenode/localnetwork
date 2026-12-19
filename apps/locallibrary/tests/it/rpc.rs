@@ -260,7 +260,7 @@ fn initialize_describes_the_sidecar() {
     for m in ["initialize", "version", "jobs.list", "$/cancel", "shutdown", "sync.apply", "rpc.describe"] {
         assert!(has(&v["methods"], m), "{m}");
     }
-    assert!(has(&v["methods"], "drive.restore.plan") && !has(&v["methods"], "drive.restore.preview"));
+    assert!(has(&v["methods"], "undo.plan") && !has(&v["methods"], "drive.restore.preview"));
     assert!(has(&v["capabilities"], "describe"));
     assert!(!has(&v["methods"], "$/test.wait"));
     // `version` still answers as it did.
@@ -831,7 +831,10 @@ fn errors_say_why_and_what_would_resolve_them() {
     for method in ["edit.plan", "edit.apply"] {
         let v = s.call(1, method, json!({ "drive": a, "edits": [unbacked] }));
         let message = v["error"]["message"].as_str().unwrap_or_default();
-        assert!(message.contains("only for plugins with the library:delete-unbacked capability"), "{method}: {v}");
+        assert!(
+            message.contains("only for plugins with the library:delete-without-undo-copy capability"),
+            "{method}: {v}"
+        );
     }
 
     // A library the store doesn't have: start it, by sending the same request with one more
@@ -1154,6 +1157,8 @@ fn old_method_names_are_not_found() {
         "drive.reidentify",
         "drive.rename",
         "drive.restore",
+        "drive.restore.plan",
+        "drive.restore.apply",
         "drive.sets",
         "edits.clear",
         "firmware.remove",

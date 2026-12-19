@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::super::app::Msg;
 use super::super::app::testing::{
-    HEARD, app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, key,
+    app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, heard, key,
     last_message, mounted, press, say_yes, wait,
 };
 use super::super::palette::Picker;
@@ -193,12 +193,12 @@ fn a_command_runs_where_the_user_is() {
 fn a_drive_from_the_selection_is_named_as_the_host_names_it() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let on =
-        r#"properties = { name = { type = "string" }, on = { type = "string", x-from = "selection.drive" }, tracks"#;
-    let manifest =
-        std::fs::read_to_string(&file).unwrap().replacen(r#"properties = { name = { type = "string" }, tracks"#, on, 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let properties = &mut m["contributes"]["operations"][0]["params"]["properties"];
+        let tracks = properties.as_object_mut().unwrap().remove("tracks").unwrap();
+        properties["on"] = json!({ "type": "string", "x-from": "selection.drive" });
+        properties["tracks"] = tracks;
+    });
     let mut device = locallibrary::Device::open_export(&root).unwrap();
     let id = device.adopt(Some("Named")).unwrap().id.to_string();
     let mut app = app_on(&root);
@@ -220,10 +220,11 @@ fn a_drive_from_the_selection_is_named_as_the_host_names_it() {
 fn a_selection_emptied_in_the_form_stays_empty() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let from = r#"context = { type = "boolean" }, tracks = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" }, playlist = { type = "string", x-from = "selection.playlist" } } }"#;
-    let manifest = std::fs::read_to_string(&file).unwrap().replacen(r#"context = { type = "boolean" } } }"#, from, 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let properties = &mut m["contributes"]["commands"][0]["params"]["properties"];
+        properties["tracks"] = json!({ "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" });
+        properties["playlist"] = json!({ "type": "string", "x-from": "selection.playlist" });
+    });
     let mut app = app_on(&root);
     press(&mut app, "mjm:answer the params\nAda");
     let field = |app: &App, name: &str| match &app.modal {
@@ -333,9 +334,10 @@ fn a_views_rows_fill_its_panel_as_they_come() {
 fn a_secret_typed_in_the_form_is_kept_apart() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let token = "\n[[contributes.settings]]\nkey = \"token\"\ntitle = \"Token\"\ntype = \"secret\"\n";
-    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + token).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let token = json!({ "key": "token", "title": "Token", "type": "secret" });
+        m["contributes"]["settings"].as_array_mut().unwrap().push(token);
+    });
     // SAFETY: as in `echo_plugin`, before the host reads its options.
     unsafe { std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file") };
     let (mut app, _store) = blank(Screen::Library);
@@ -406,16 +408,11 @@ fn operations_are_offered_where_they_can_run() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     // An echo plugin that reads nothing: its commands run without a drive.
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap();
     // Nor provides anything, which would read the tracks.
-    let provider =
-        "[[contributes.providers]]\nname = \"tags\"\ntitle = \"The tags as they are\"\nkind = \"metadata\"\n";
-    assert!(manifest.contains(provider));
-    let manifest = manifest
-        .replace(r#"capabilities = ["library:read", "library:plan"]"#, r#"capabilities = ["library:plan"]"#)
-        .replace(provider, "");
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        m["capabilities"].as_array_mut().unwrap().retain(|c| c["capability"] != "library:read");
+        m["contributes"].as_object_mut().unwrap().remove("providers").expect("a provider");
+    });
     let (mut app, _store) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "answer the params…").1, None);
@@ -865,7 +862,8 @@ fn a_setting_of_the_wrong_kind_isnt_saved() {
     assert!(app.job.is_none() && !app.store_root.join("plugins").exists());
 }
 
-/// Each kind of setting as the form's schema has it, with its title and default said.
+/// Each kind of setting as the form's schema has it, with its title and default said, and a
+/// folder the plugin may upload any file from saying so.
 #[test]
 fn settings_are_a_schema_of_their_kinds() {
     let setting = |key: &str, kind, default: Option<Value>, choices: &[&str]| Setting {
@@ -875,14 +873,18 @@ fn settings_are_a_schema_of_their_kinds() {
         default,
         choices: choices.iter().map(|c| c.to_string()).collect(),
     };
-    let schema = settings_schema(&[
-        setting("a", SettingType::String, Some(json!("x")), &[]),
-        setting("b", SettingType::Number, None, &[]),
-        setting("c", SettingType::Boolean, Some(json!(true)), &[]),
-        setting("d", SettingType::Enum, None, &["p", "q"]),
-        setting("e", SettingType::File, None, &[]),
-        setting("f", SettingType::Directory, None, &[]),
-    ]);
+    let schema = settings_schema(
+        &[
+            setting("a", SettingType::String, Some(json!("x")), &[]),
+            setting("b", SettingType::Number, None, &[]),
+            setting("c", SettingType::Boolean, Some(json!(true)), &[]),
+            setting("d", SettingType::Enum, None, &["p", "q"]),
+            setting("e", SettingType::File, None, &[]),
+            setting("f", SettingType::Directory, None, &[]),
+            setting("g", SettingType::Directory, None, &[]),
+        ],
+        &["g".to_string()],
+    );
     assert_eq!(
         schema["properties"],
         json!({
@@ -892,6 +894,7 @@ fn settings_are_a_schema_of_their_kinds() {
             "d": { "type": "string", "enum": ["p", "q"], "description": "D" },
             "e": { "type": "string", "x-path": true, "description": "E" },
             "f": { "type": "string", "x-path": true, "description": "F" },
+            "g": { "type": "string", "x-path": true, "description": "G: it may upload any file in that folder" },
         })
     );
 }
@@ -1026,12 +1029,11 @@ fn menus_offer_what_plugins_say_where() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     // Its operation for a playlist alone, and its view command for tracks and a drive.
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file)
-        .unwrap()
-        .replace(r#"where = ["track", "playlist", "drive"]"#, r#"where = ["playlist"]"#)
-        .replacen("mode = \"view\"\n", "mode = \"view\"\nwhere = [\"track\", \"drive\"]\n", 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        m["contributes"]["operations"][0]["where"] = json!(["playlist"]);
+        let commands = m["contributes"]["commands"].as_array_mut().unwrap();
+        commands.iter_mut().find(|c| c["mode"] == "view").unwrap()["where"] = json!(["track", "drive"]);
+    });
     let offered = |tracks: &[&str], node: Option<(&str, bool)>| {
         let t = Target {
             root: root.clone(),
@@ -1079,7 +1081,7 @@ fn a_secret_is_typed_unseen() {
         default: None,
         choices: Vec::new(),
     };
-    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret])), &Map::new(), For::Settings("echo"));
+    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret], &[])), &Map::new(), For::Settings("echo"));
     form.fields[0].text = "hunter2".into();
     let (mut app, _store) = blank(Screen::Library);
     app.modal = Some(Modal::Form(form));
@@ -1091,7 +1093,7 @@ fn a_secret_is_typed_unseen() {
 #[test]
 fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     let mut app = app_on(&root);
     // Read from it, not the first analyzer installed with a key and BPM.
     crate::plugins::host().unwrap();
@@ -1118,7 +1120,7 @@ fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
 #[test]
 fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     // Opened before any plugin loads: no analyzer is known to work out keys and BPMs, so what
     // they worked out isn't read.
     let mut app = app_on(&root);
@@ -1151,7 +1153,7 @@ fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() 
 #[test]
 fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     let mut app = app_on(&root);
     let before = app.loaded.as_ref().unwrap().library.tracks.clone();
     // What the test plugin's `heard` answers: what's in the audio file.
@@ -1502,7 +1504,7 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!((title, fields[0].as_str()), (i.title.clone(), READ_FROM));
             press(app, "\u{1b}");
         }
-        // The folders to grant, whether to replace, then the source's options.
+        // The folders to choose, whether to replace, then the source's options.
         Act::Source(p, s) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let s = m.contributes.sources.iter().find(|x| x.name == s).unwrap();
@@ -1511,11 +1513,13 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!(form_open(app), (s.title.clone(), fields));
             press(app, "\u{1b}");
         }
-        // Its settings, then its services' switches.
+        // Its settings, then its services' switches and the capabilities it asks to be agreed to on
+        // their own.
         Act::PluginSettings(p) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let c = &m.contributes;
-            let services = c.services.iter().map(|s| format!("services.{}", s.name));
+            let agreed = m.capabilities.iter().filter(|c| c.agreed_apart()).map(|c| format!("capabilities.{c}"));
+            let services = c.services.iter().map(|s| format!("services.{}", s.name)).chain(agreed);
             let keys: Vec<String> = c.settings.iter().map(|s| s.key.clone()).chain(services).collect();
             assert_eq!(form_open(app), (format!("{} settings", m.name), keys));
             press(app, "\u{1b}");
@@ -2102,7 +2106,7 @@ fn prop_an_operation_is_planned_applied_and_taken_back(tc: TestCase) {
 }
 
 /// Building a drive from a library source, chosen from the palette on a plugged-in drive, asks
-/// for the folders to grant, whether to replace its library, and the source's options: the
+/// for the folders to choose, whether to replace its library, and the source's options: the
 /// tracklist plugin's rekordbox XML file.
 #[test]
 fn a_library_source_asks_for_its_folders_and_options() {
@@ -2330,4 +2334,25 @@ fn a_running_analysis_is_in_the_job_list() {
     press(&mut app, "\n");
     assert!(app.job.is_none(), "cancelled");
     assert!(screen(&mut app, 120, 40).contains("Nothing's running."));
+}
+
+/// While a plugin listens for rekordbox's library (`events:collection`), the watcher of the
+/// player's drives follows the library too: writing it is an event.
+#[test]
+fn the_drives_watcher_follows_the_collection_while_a_plugin_listens() {
+    use super::super::app::testing::{also_asking, echo_plugin_with};
+    use locallibrary::watch::WatchEvent;
+
+    let dir = tempfile::tempdir().unwrap();
+    echo_plugin_with(dir.path(), |m| {
+        also_asking(m, &["events:collection"]);
+        m["contributes"]["events"] = json!([{ "on": ["collection.changed"] }]);
+    });
+    let master_db = dir.path().join("master.db");
+    // SAFETY: nextest runs each test in a process of its own, and this runs before the test
+    // starts a thread.
+    unsafe { std::env::set_var("LOCALLIBRARY_MASTERDB", &master_db) };
+    let mut watcher = crate::plugins::events::volume_watcher();
+    std::fs::write(&master_db, b"rekordbox's library").unwrap();
+    assert!(watcher.poll().contains(&WatchEvent::CollectionChanged));
 }

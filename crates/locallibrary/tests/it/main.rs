@@ -10,6 +10,8 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+#[path = "../support/manifests.rs"]
+mod manifests;
 #[path = "../support/mock_oauth.rs"]
 mod mock_oauth;
 #[cfg(feature = "account")]

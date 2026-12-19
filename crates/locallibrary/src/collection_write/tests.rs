@@ -1270,7 +1270,7 @@ fn finishing_a_write_twice_remembers_it_once() {
     let lib = Lib::new(&writable());
     let db = canonical(&lib.db);
     let one = Written::new("w1", &db, "an edit".into(), Vec::new(), Vec::new());
-    let writing = || Writing { at: Utc::now(), db: db.clone(), written: vec![one.clone()], done: Vec::new() };
+    let writing = || Writing { at: Utc::now(), db: db.clone(), written: vec![one.clone()], ..Default::default() };
     finish(&lib.store, writing(), PathBuf::from("b"), (1, 2)).unwrap();
     finish(&lib.store, writing(), PathBuf::from("b"), (1, 2)).unwrap();
     assert_eq!(written(&lib.store, &db).unwrap().len(), 1);

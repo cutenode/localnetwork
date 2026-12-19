@@ -83,7 +83,7 @@
         "name",
         "params"
       ],
-      "description": "Run one of its commands with these params, as from a menu where the user is: one planned\nfirst (`plan = true`) is planned and confirmed as any."
+      "description": "Run one of its commands with these params, as from a menu where the user is: one planned\nfirst (`\"plan\": true`) is planned and confirmed as any."
     },
     {
       "type": "object",

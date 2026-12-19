@@ -29,7 +29,7 @@ use locallibrary::plugin::{
 };
 use locallibrary::progress::Ctx;
 use locallibrary::{Error, Result};
-use loclib_plugin::{AccountType, Capability, ExportFrom, Manifest, SettingType};
+use loclib_plugin::{AccountType, Capability, CapabilityNeed, ExportFrom, Manifest, NetLimit, SettingType};
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -40,11 +40,35 @@ use params::properties;
 /// Serves a plugin over stdin and stdout until its input closes (the SDK's `serve`).
 type Serve = fn(std::io::Stdin, std::io::Stdout);
 
-/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.toml`) and
+/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.json`) and
 /// how it serves, which an account plugin doesn't: locallibrary signs in from its manifest and
 /// never starts it. build.rs writes it from the folders in `plugins/`, so adding one is its folder
 /// and a dependency on its crate, or an account plugin's folder in `plugins/accounts/`.
 const BUILT_IN: &[(&str, &str, Option<Serve>)] = include!(concat!(env!("OUT_DIR"), "/built_in.rs"));
+
+/// Where the plugins locallibrary ships add to the command line: the id of each with commands or
+/// operations, and each one's own place (`playlist import`). build.rs writes it with [`BUILT_IN`].
+const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_places.rs"));
+
+/// Whether reading the command line `args` (the program's name left out) needs the plugins: it
+/// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
+/// test plugins) are given, whose places nobody knows before reading their manifests. Most
+/// commands don't, so they're read without the plugins' commands (one that does fails without
+/// them anyway, and is read again with them). The plugins still load once it's read: taking a
+/// plugin's command out of it (`plugin_cmd::take`) loads them, and what loading says (the
+/// analyzers' roles, `fields::roles::set_offered`) is read by commands that never name a plugin.
+pub fn needed_to_parse(args: &[OsString]) -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os(TEST_PLUGINS).is_some() {
+        return true;
+    }
+    if !dev_values().0.is_empty() {
+        return true;
+    }
+    let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).take_while(|a| *a != "--").collect();
+    let pairs = words.windows(2).map(|w| format!("{} {}", w[0], w[1]));
+    words.iter().map(|w| w.to_string()).chain(pairs).any(|place| BUILT_IN_PLACES.contains(&place.as_str()))
+}
 
 /// Plugins the CLI's and the sidecar's tests add: manifest files (a list, as `PATH` is), each
 /// served by the plugin host's test plugin. Only in builds with debug assertions (the tests'):
@@ -130,15 +154,16 @@ pub fn host() -> Result<&'static Plugins> {
     Ok(&loaded()?.plugins)
 }
 
-/// The plugins left out for clashing, and why: none if they couldn't be loaded at all.
+/// The plugins left out for clashing, and why: none if they haven't been loaded (this command
+/// hasn't needed them so far) or couldn't be.
 pub fn left_out() -> &'static [(Manifest, String)] {
-    loaded().map_or(&[], |l| &l.left_out)
+    LOADED.get().and_then(|l| l.as_ref().ok()).map_or(&[], |l| &l.left_out)
 }
 
-/// The plugins given for this run, which locallibrary doesn't ship: none if they couldn't be
-/// loaded at all.
+/// The plugins given for this run, which locallibrary doesn't ship: none if they haven't been
+/// loaded or couldn't be (given any, they're loaded before the command line is read).
 pub fn dev() -> Vec<&'static Manifest> {
-    let Ok(l) = loaded() else { return Vec::new() };
+    let Some(Ok(l)) = LOADED.get() else { return Vec::new() };
     l.dev.iter().filter_map(|id| l.plugins.manifest(id).ok()).collect()
 }
 
@@ -191,6 +216,13 @@ fn dev_given() -> Result<Vec<Vec<PathBuf>>> {
     Ok(given)
 }
 
+/// A plugin locallibrary ships: its manifest, which its build checked. Read on every run, so
+/// without [`Manifest::parse`]'s note of where each key was (a string for every key, kept only to
+/// say where one was wrong or unknown): build.rs refused any that was.
+fn shipped_manifest(json: &str) -> Manifest {
+    serde_json::from_str(json).expect("build.rs checked it")
+}
+
 /// Each plugin given for this run: its manifest file, the manifest, and the program to start it
 /// with, read from [`dev_given`].
 fn dev_plugins() -> Result<Vec<(PathBuf, Manifest, PathBuf)>> {
@@ -228,17 +260,30 @@ pub fn dev_program(program: &Path) -> PathBuf {
     }
 }
 
-/// The manifest in `file`, of a plugin locallibrary doesn't ship.
+/// The manifest in `file`, of a plugin locallibrary doesn't ship. A manifest is JSON: a TOML one
+/// (as manifests once were) is refused, naming the file to write instead.
 pub fn dev_manifest(file: &Path) -> Result<Manifest> {
+    if file.extension().is_some_and(|e| e == "toml") {
+        return Err(Error::Invalid(format!(
+            "{}: a plugin's manifest is JSON now: write it as {} (manifest.schema.json in loclib-plugin says what it holds)",
+            file.display(),
+            file.with_file_name("locallibrary-plugin.json").display()
+        )));
+    }
     let text = std::fs::read_to_string(file).map_err(|source| Error::Io { path: file.to_path_buf(), source })?;
     Manifest::parse(&text).map_err(|e| Error::Parse { path: file.to_path_buf(), message: e.to_string() })
+}
+
+/// Whether locallibrary ships the plugin `id`.
+pub fn ships(id: &str) -> bool {
+    BUILT_IN.iter().any(|row| row.0 == id)
 }
 
 /// Why `m`, a plugin locallibrary doesn't ship, can't run beside the others, if it can't: its id
 /// is one of a plugin locallibrary ships, whose settings and access to your accounts it would
 /// have, or `clash`, what [`check`] says of it beside them.
 fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
-    if BUILT_IN.iter().any(|row| row.0 == m.id) {
+    if ships(&m.id) {
         return Some(format!(
             "the {} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts",
             m.id
@@ -250,8 +295,7 @@ fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
 /// Why `m`, a plugin locallibrary doesn't ship, couldn't run beside those it does, if it
 /// couldn't (see [`unfit`]).
 pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
-    let shipped: Vec<Manifest> =
-        BUILT_IN.iter().map(|&(_, json, _)| Manifest::from_json(json).expect("build.rs wrote it")).collect();
+    let shipped: Vec<Manifest> = BUILT_IN.iter().map(|&(_, json, _)| shipped_manifest(json)).collect();
     let all: Vec<&Manifest> = shipped.iter().chain([m]).collect();
     unfit(m, check(&all, true).pop().flatten())
 }
@@ -259,15 +303,15 @@ pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
 fn load() -> Result<Loaded> {
     // Only the test plugins are added to it, and a release has none.
     #[cfg_attr(not(debug_assertions), allow(unused_mut))]
-    let mut found: Vec<(Manifest, Option<Serves>)> = BUILT_IN
-        .iter()
-        .map(|&(_, m, serve)| (Manifest::from_json(m).expect("build.rs wrote it"), serve.map(Serves::Linked)))
-        .collect();
+    let mut found: Vec<(Manifest, Option<Serves>)> =
+        BUILT_IN.iter().map(|&(_, m, serve)| (shipped_manifest(m), serve.map(Serves::Linked))).collect();
+    // The tests' plugins stand in for plugins locallibrary ships, whose build checked theirs.
     #[cfg(debug_assertions)]
     for file in std::env::var_os(TEST_PLUGINS).iter().flat_map(std::env::split_paths) {
         let manifest = std::fs::read_to_string(&file)
             .map_err(|e| Error::Invalid(format!("the test plugin {}: {e}", file.display())))?;
         let parsed = Manifest::parse(&manifest).map_err(|e| Error::Invalid(format!("a plugin's manifest: {e}")))?;
+        parsed.validate().map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
         found.push((parsed, Some(Serves::Test(manifest))));
     }
     let (mut specs, mut serves, mut left_out) = (Vec::new(), FxHashMap::default(), Vec::new());
@@ -276,7 +320,7 @@ fn load() -> Result<Loaded> {
     let mut all = Vec::new();
     for (manifest, how) in found {
         let launch = Launch { program: program.clone(), args: Vec::new(), env_remove: env_remove.clone() };
-        let mut spec = PluginSpec::shipped(manifest, launch)?;
+        let mut spec = PluginSpec::shipped(manifest, launch);
         spec.launch.args = vec!["plugin".into(), "serve".into(), spec.manifest.id.clone().into()];
         all.push((spec, how));
     }
@@ -668,18 +712,48 @@ pub fn shown_fields(
     }
 }
 
-/// A capability a plugin has, and what it lets the plugin do.
+/// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct Granted {
+pub struct CapabilityInfo {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
+    /// The plugin's own words, from its manifest.
+    pub reason: String,
+    /// It's off until the user agrees to it on its own, with `capabilities.<name>` among the
+    /// plugin's settings, apart from the rest.
+    pub agreed_apart: bool,
 }
 
-impl Granted {
-    pub fn all(m: &Manifest) -> Vec<Granted> {
-        m.capabilities.iter().map(|c| Granted { capability: c.clone(), means: means(c) }).collect()
+impl CapabilityInfo {
+    pub fn all(m: &Manifest) -> Vec<CapabilityInfo> {
+        let info = |n: &CapabilityNeed| CapabilityInfo {
+            capability: n.capability.clone(),
+            means: means(&n.capability),
+            reason: n.reason.clone(),
+            agreed_apart: n.capability.agreed_apart(),
+        };
+        m.capabilities.needs().iter().map(info).collect()
     }
+
+    /// How a listing says what follows: what it may do, or may once the user agrees.
+    pub fn may(&self) -> &'static str {
+        if self.agreed_apart { "may once you agree" } else { "may" }
+    }
+}
+
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com", or a minute or an
+/// hour when it's under one a second ("30 requests a minute"), so a slow one reads as a count.
+pub fn rate(limit: &NetLimit) -> String {
+    let (n, per) = match limit.per_second {
+        n if n >= 1.0 => (n, "a second"),
+        n if n * 60.0 >= 1.0 => (n * 60.0, "a minute"),
+        n => (n * 3600.0, "an hour"),
+    };
+    // Two places at most, so a rate written as a long fraction still reads as its count.
+    let n = (n * 100.0).round() / 100.0;
+    let s = if n == 1.0 { "" } else { "s" };
+    format!("{n} request{s} {per} to {}", limit.host)
 }
 
 fn means(c: &Capability) -> String {
@@ -696,11 +770,16 @@ fn means(c: &Capability) -> String {
         Capability::AccountStatus => "see whether you're signed in to your Atmosphere account",
         Capability::CollectionRead => "read rekordbox's collection on this computer",
         Capability::CollectionFiles => {
-            "read your rekordbox library's files here, including its rekordbox and Dropbox sign-in tokens"
+            "read rekordbox's own files and your tracks' audio here, including its settings, which hold your \
+             rekordbox and Dropbox sign-in tokens"
+        }
+        Capability::CollectionSignIn => {
+            "copy rekordbox's database with its sign-in tokens, a copy that can sign in to rekordbox's cloud and \
+             Dropbox as you"
         }
         Capability::LibraryPlan => "plan changes to playlists and tracks, which you confirm",
-        Capability::LibraryDeleteUnbacked => {
-            "remove tracks rekordbox's next export puts back, without backing up their files"
+        Capability::LibraryDeleteWithoutUndoCopy => {
+            "remove tracks rekordbox's next export puts back, without an undo copy of their files"
         }
         Capability::LibraryDelete => "plan removing tracks, playlists and their entries, which you confirm",
         Capability::TagsPlan => "plan My Tag changes, which you confirm",
@@ -710,13 +789,17 @@ fn means(c: &Capability) -> String {
         Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
-        Capability::FsRead => "read audio files in folders you grant it, to build a drive from",
+        Capability::EventsCollection => {
+            "hear of rekordbox's library here changing, and of rekordbox starting and quitting"
+        }
+        Capability::FsRead => "read audio files in folders you choose, to build a drive from",
         Capability::Net(host) => {
             return match host.strip_prefix("*.") {
                 Some(domain) => format!("talk to any server under {domain}"),
                 None => format!("talk to {host}"),
             };
         }
+        Capability::Exec(program) => return format!("run {program} on this computer"),
         Capability::AtmosphereWrite(nsid) => {
             return format!("write {nsid} records in your Atmosphere account, each one you confirm");
         }
@@ -730,8 +813,8 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub capabilities: Vec<Granted>,
-    /// The account types it asks for (`[[accounts]]`).
+    pub capabilities: Vec<CapabilityInfo>,
+    /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
     /// analyzers, checks, providers, services, library sources and themes by name, the events it
@@ -751,21 +834,27 @@ pub struct Listed {
     pub sources: Vec<String>,
     pub themes: Vec<String>,
     pub settings: Vec<String>,
+    /// The keys of its `directory` settings whose folder it may upload any file from (see
+    /// [`uploads_from`]).
+    pub uploads_from: Vec<String>,
     /// It's running now: plugins start when they're first used, and stop once they're idle.
     pub running: bool,
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
     /// the sidecar lists these: the command line says why as it starts.
     pub left_out: Option<String>,
+    /// Why its flags hold it back, as the flags cache last knew (never asked for this): it's
+    /// checked when a command first reaches it.
+    pub held_back: Option<String>,
 }
 
 impl Listed {
-    pub fn of(m: &Manifest, plugins: &Plugins) -> Listed {
+    pub fn of(m: &Manifest, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Listed {
         let c = &m.contributes;
         Listed {
             id: m.id.clone(),
             name: m.name.clone(),
             version: m.version.clone(),
-            capabilities: Granted::all(m),
+            capabilities: CapabilityInfo::all(m),
             accounts: m.accounts.iter().map(|x| x.name.clone()).collect(),
             account_types: c.account_types.iter().map(|x| x.name.clone()).collect(),
             commands: c.commands.iter().map(|x| x.name.clone()).collect(),
@@ -782,11 +871,27 @@ impl Listed {
             sources: c.sources.iter().map(|x| x.name.clone()).collect(),
             themes: c.themes.iter().map(|x| x.name.clone()).collect(),
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
+            uploads_from: uploads_from(m),
             running: plugins.is_running(&m.id),
             left_out: None,
+            held_back: plugins.held_back_as_known(&m.id, store).ok().flatten(),
         }
     }
 }
+
+/// The keys of `m`'s `directory` settings whose folder it may upload any file from: with `net:`
+/// access, a hook's `net/fetch` may send any file below a folder chosen there, however big (see
+/// `Plugin::chosen_folders`). None for a plugin that can't reach the network.
+pub fn uploads_from(m: &Manifest) -> Vec<String> {
+    if !m.capabilities.iter().any(|c| matches!(c, Capability::Net(_))) {
+        return Vec::new();
+    }
+    let folders = m.contributes.settings.iter().filter(|s| s.kind == SettingType::Directory);
+    folders.map(|s| s.key.clone()).collect()
+}
+
+/// What choosing a folder in one of [`uploads_from`]'s settings means, said where it's chosen.
+pub const UPLOADS_FROM: &str = "it may upload any file in that folder";
 
 /// A plugin in full, as `plugin info` and the sidecar's `plugins.describe` show it: its manifest
 /// (with the JSON Schemas of its params and options, to draw forms from), what its capabilities
@@ -794,7 +899,7 @@ impl Listed {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Described {
     pub manifest: Manifest,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     pub settings: IndexMap<String, Value>,
     #[serde(flatten)]
     pub secrets: Secrets,
@@ -811,7 +916,7 @@ impl Described {
         let accesses = store.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
         Ok(Described {
             manifest: manifest.clone(),
-            capabilities: Granted::all(manifest),
+            capabilities: CapabilityInfo::all(manifest),
             settings: plugins.settings(plugin, store)?,
             secrets,
             accesses,

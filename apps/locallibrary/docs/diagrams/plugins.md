@@ -69,7 +69,7 @@ flowchart LR
     rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Service schedule: a backup every few days"]
 ```
 
-Source: [`plugins/sound/locallibrary-plugin.toml`](../../../../plugins/sound/locallibrary-plugin.toml), [`plugins/musicbrainz/locallibrary-plugin.toml`](../../../../plugins/musicbrainz/locallibrary-plugin.toml), [`plugins/coverart/locallibrary-plugin.toml`](../../../../plugins/coverart/locallibrary-plugin.toml), [`plugins/discogs/locallibrary-plugin.toml`](../../../../plugins/discogs/locallibrary-plugin.toml), [`plugins/demos/locallibrary-plugin.toml`](../../../../plugins/demos/locallibrary-plugin.toml), [`plugins/tracklist/locallibrary-plugin.toml`](../../../../plugins/tracklist/locallibrary-plugin.toml), [`plugins/interop/locallibrary-plugin.toml`](../../../../plugins/interop/locallibrary-plugin.toml), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../../../plugins/rekordbox-backup/locallibrary-plugin.toml)
+Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ## Built-in plugins that publish a set
 
@@ -85,7 +85,7 @@ flowchart LR
     youtube --> ffmpeg["FFmpeg on this computer"]
 ```
 
-Source: [`plugins/plyr/locallibrary-plugin.toml`](../../../../plugins/plyr/locallibrary-plugin.toml), [`plugins/archive/locallibrary-plugin.toml`](../../../../plugins/archive/locallibrary-plugin.toml), [`plugins/mixcloud/locallibrary-plugin.toml`](../../../../plugins/mixcloud/locallibrary-plugin.toml), [`plugins/soundcloud/locallibrary-plugin.toml`](../../../../plugins/soundcloud/locallibrary-plugin.toml), [`plugins/youtube/locallibrary-plugin.toml`](../../../../plugins/youtube/locallibrary-plugin.toml), [`plugins/accounts`](../../../../plugins/accounts)
+Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/locallibrary-plugin.json), [`plugins/archive/locallibrary-plugin.json`](../../../../plugins/archive/locallibrary-plugin.json), [`plugins/mixcloud/locallibrary-plugin.json`](../../../../plugins/mixcloud/locallibrary-plugin.json), [`plugins/soundcloud/locallibrary-plugin.json`](../../../../plugins/soundcloud/locallibrary-plugin.json), [`plugins/youtube/locallibrary-plugin.json`](../../../../plugins/youtube/locallibrary-plugin.json), [`plugins/accounts`](../../../../plugins/accounts)
 
 ## Loading plugins
 
@@ -188,21 +188,21 @@ The limits the host keeps. Your system doesn't enforce them: a plugin runs as yo
 
 ```mermaid
 flowchart LR
-    plugin["Plugin process"] -->|"reads its capabilities grant"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
-    plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook"]
+    plugin["Plugin process"] -->|"reads its capabilities allow"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
+    plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook<br/>or below a folder its settings chose"]
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
     plugin -->|"atmosphere/put_record"| record["Records of the types its atmosphere:write:<br/>capabilities name, in the DJ account, each one you confirm"]
     plugin -->|"its answers"| scratch["Its request's scratch folder"]
     plugin -->|"its files"| work["STORE/plugins/ID/work/"]
     plugin -->|"what it keeps"| data["STORE/plugins/ID/data/"]
-    plugin -->|"fs:read"| folders["Folders you grant for a source read"]
+    plugin -->|"fs:read"| folders["Folders you choose for a source read"]
     plugin -->|"collection:files"| rekordbox["rekordbox's library here: where its files are,<br/>whether it runs, a copy of master.db in scratch,<br/>its tracks, with real paths"]
     plugin -->|"host/notify"| notify["A message or a suggestion"]
     plugin -.->|"no way through the host"| drive[("Writing a drive or the store")]
     plugin -.->|"no way through the host"| tokens["Tokens, keys, secret settings"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/grants.rs`](../../../../crates/loclib-plugin/src/grants.rs)
+Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/capabilities.rs`](../../../../crates/loclib-plugin/src/capabilities.rs)
 
 ## A plugin's net/fetch
 
@@ -215,7 +215,7 @@ flowchart TD
     host -->|no| denied["Refused"]
     account -->|no| denied
     account -->|yes| fill["Fill in the token, keys or secret settings,<br/>refreshing a token about to expire"]
-    fill --> send["Wait its turn under the [[net]] limit,<br/>send as locallibrary/VERSION"]
+    fill --> send["Wait its turn under its net limit,<br/>send as locallibrary/VERSION"]
     send -->|"401, token refused"| again["Refresh it, once"]
     again --> send
     send -->|"a redirect, 5 at most"| follow["Checked again. The token stops at<br/>another server, or where no scope covers"]
@@ -235,7 +235,7 @@ Plugins never write to a drive or to rekordbox's collection. What each kind of h
 flowchart TD
     op["Operation:<br/>answers edits"] --> plan["One edit plan, made by the host"]
     fix["A check's fix:<br/>an operation"] --> plan
-    provider["Provider: you pick,<br/>or a clear best is picked"] --> plan
+    provider["Provider: you pick, or a clear<br/>best once you set an auto-pick"] --> plan
     importer["Importer:<br/>what a file says"] --> plan
     importer -->|"its plays"| sessions[("Histories, in sets.json")]
     analyzer["Analyzer: fields<br/>kept in cache/"] -->|"analyze --apply"| plan
@@ -254,7 +254,7 @@ Three hooks that write files without an edit plan, and what the host checks.
 
 ```mermaid
 flowchart TD
-    source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you granted, and hashes it"]
+    source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you chose, and hashes it"]
     copied --> built["Written as collection export writes"]
     exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the store, and it must write what it said"]
     command["Command planned first: writes<br/>its own files on this computer"] --> planned["A dry run first, its files and their overwrites<br/>confirmed. Stale once one of them changes"]
@@ -347,6 +347,7 @@ What plugins are told, and how what they say back reaches you.
 ```mermaid
 flowchart TD
     volumes["Player, sidecar, watch"] -->|"drive.mounted,<br/>unmounted, changed"| queue["A queue per plugin listening,<br/>its capability allowing, 64 at most"]
+    volumes -->|"collection.changed, rekordbox.started,<br/>rekordbox.quit"| queue
     pulls["watch, watch.start"] -->|"drive.pulled,<br/>set.returned"| queue
     sidecar["The sidecar"] -->|"job.finished"| queue
     apply["Any plan applied"] -->|"plan.applied"| queue

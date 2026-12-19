@@ -3,41 +3,6 @@
 	"id": "computer.localnetwork.defs",
 	"description": "Shared definitions for Local Network, where promoters find local DJs.",
 	"defs": {
-		"location": {
-			"type": "object",
-			"required": ["city", "country"],
-			"properties": {
-				"city": {
-					"type": "string",
-					"minLength": 1,
-					"maxLength": 1000,
-					"maxGraphemes": 100
-				},
-				"region": {
-					"type": "string",
-					"maxLength": 1000,
-					"maxGraphemes": 100
-				},
-				"country": {
-					"type": "string",
-					"minLength": 2,
-					"maxLength": 2,
-					"description": "ISO 3166-1 alpha-2 country code."
-				},
-				"latE6": {
-					"type": "integer",
-					"minimum": -90000000,
-					"maximum": 90000000,
-					"description": "Latitude in millionths of a degree (the atproto data model has no floats)."
-				},
-				"lngE6": {
-					"type": "integer",
-					"minimum": -180000000,
-					"maximum": 180000000,
-					"description": "Longitude in millionths of a degree."
-				}
-			}
-		},
 		"travel": {
 			"type": "object",
 			"properties": {
@@ -273,8 +238,10 @@
 					"maxGraphemes": 120
 				},
 				"location": {
-					"type": "ref",
-					"ref": "#location"
+					"type": "union",
+					"refs": ["community.lexicon.location.address"],
+					"closed": false,
+					"description": "Where the show is: an address (city, region and country), or another kind of location a reader may not know."
 				},
 				"capacity": {
 					"type": "integer",

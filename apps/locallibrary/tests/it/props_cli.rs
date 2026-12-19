@@ -135,7 +135,7 @@ const READS: &[&[&str]] = &[
     &["drive", "speed", "@d"],
     &["drive", "groups"],
     &["drive", "space", "@d"],
-    &["drive", "backups", "@d"],
+    &["undo", "--list", "@d"],
     &["drive", "recordings", "@d"],
     &["drive", "verify", "@d"],
     &["drive", "verify", "@d", "--all"],
@@ -224,7 +224,6 @@ const READS: &[&[&str]] = &[
     &["edits", "replay", "@d", "--dry-run"],
     &["edits", "clear", "@d", "--dry-run"],
     &["art", "auto", "@d", "--dry-run"],
-    &["art", "unembed", "--list"],
     &["track", "rm", "@d", "--track", "@t", "--dry-run"],
     &["track", "dedupe", "@d", "--dry-run"],
     &["track", "relocate", "@d", "--look-in", "@o", "--dry-run"],
@@ -255,7 +254,7 @@ const READS: &[&[&str]] = &[
     &["track", "relocate", "@d", "--look-in", "@dir", "--dry-run"],
     &["track", "upgrade", "@d", "--from", "@dir", "--dry-run"],
     &["provision", "Club", "--library", "A", "--dry-run"],
-    &["drive", "restore", "@d", "--dry-run"],
+    &["drive", "restore", "@d", "--playlist", "@p", "--dry-run"],
     // Refused while the machine's own disks are hidden (`LOCALLIBRARY_VOLUMES`).
     &["drive", "disks"],
     &["drive", "format", "@d", "--dry-run"],
@@ -399,7 +398,7 @@ const CHANGES: &[&[&str]] = &[
     &["art", "set", "@d", "@img", "--track", "@t"],
     &["art", "unembed"],
     &["settings", "import", "@d"],
-    &["drive", "restore", "@d"],
+    &["drive", "restore", "@d", "--playlist", "@p"],
     // Never with `--watch`: that installs a login item.
     &["setup", "@d", "--library", "A", "--players", "CDJ-3000"],
 ];

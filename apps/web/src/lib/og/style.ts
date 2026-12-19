@@ -3,8 +3,20 @@
  * properties), so the theme's values are repeated here from packages/tokens/theme.css.
  */
 
-/** Every card's size: the 1.91:1 picture Open Graph and X's large card show. */
+/** Every card's size as it's laid out: the 1.91:1 picture Open Graph and X's large card show. */
 export const CARD = { width: 1200, height: 630 } as const;
+
+/**
+ * How many pixels a card is drawn with for each one it's laid out in. Phones and most laptops show two or three pixels
+ * a point, so a preview drawn at 1200×630 comes out soft on them.
+ */
+export const SCALE = 2;
+
+/** A card's size as it's served, unless it had to be served at CARD's size to stay under the apps' byte limits. */
+export const SERVED = { width: CARD.width * SCALE, height: CARD.height * SCALE } as const;
+
+/** The space CardFrame leaves either side of a card's content, which is CARD's width less two of these. */
+export const GUTTER = 72;
 
 export const ink = {
 	canvas: '#07080d',
@@ -19,18 +31,39 @@ export const ink = {
 } as const;
 
 /**
- * The static fonts the server renders with come first (Satori reads a variable font at its default weight only), then
- * the site's variable ones, which Storybook has.
+ * The Fontsource subsets the server draws each of the site's faces from, one static file each (server/og/fonts.ts).
+ * Satori keeps one font a name and weight, so each file gets a name of its own and a face's stack names them all.
  */
-export const SANS = "'Instrument Sans', 'Instrument Sans Variable', sans-serif";
+export const FACES = {
+	Onest: ['latin', 'latin-ext', 'vietnamese', 'cyrillic', 'cyrillic-ext'],
+	'Archivo Expanded': ['latin', 'latin-ext', 'vietnamese'],
+	'JetBrains Mono': ['latin']
+} as const;
 
-export const MONO = "'JetBrains Mono', 'JetBrains Mono Variable', monospace";
+export type Face = keyof typeof FACES;
+
+/** The name the server gives one of a face's files. */
+export const fileName = (face: Face, subset: string) => `${face} ${subset}`;
+
+/** A font-family of every file of `faces`, for Satori, then the site's variable faces, which Storybook has. */
+const stack = (faces: Face[], site: string) =>
+	[...faces.flatMap((face) => FACES[face].map((subset) => `'${fileName(face, subset)}'`)), site].join(', ');
+
+/** Words, as the site sets them. */
+export const SANS = stack(['Onest'], "'Onest Variable', sans-serif");
+
+/** Data: times, counts and the address. */
+export const MONO = stack(['JetBrains Mono', 'Onest'], "'JetBrains Mono Variable', monospace");
+
+/** How far apart a title's letters are set, in em, as text-title sets them. */
+export const TITLE_TRACKING = -0.03;
+
+/**
+ * Titles and the wordmark, as text-title sets them: Archivo at its widest and at 900, with Onest for the scripts
+ * Archivo lacks. The server draws a static cut of that instance, so `font-stretch` is for the browser.
+ */
+export const TITLE = `font-family: ${stack(['Archivo Expanded', 'Onest'], "'Archivo Variable', 'Onest Variable', sans-serif")}; font-weight: 900; font-stretch: 125%; letter-spacing: ${TITLE_TRACKING}em;`;
 
 /** Up to `lines` lines of text, cut with an ellipsis, in a way both Satori and browsers read. */
 export const clamp = (lines: number) =>
 	`display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: ${lines}; overflow: hidden; text-overflow: ellipsis; word-break: break-word;`;
-
-/** A name's size: as large as fits two lines of the space it's given. */
-export function nameSize(name: string, sizes: readonly [chars: number, px: number][]): number {
-	return sizes.find(([chars]) => name.length <= chars)?.[1] ?? sizes.at(-1)![1];
-}

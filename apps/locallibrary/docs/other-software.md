@@ -50,7 +50,7 @@ BPM are written there and then, never kept to wait: while rekordbox or its agent
 refused, and a track whose key or BPM rekordbox changed since the plan is held back. A key the
 collection has no row for is left out, with a warning.
 
-`collection` in place of a drive makes `cues set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
+`collection` in place of a drive makes `cues set`, `rename`, `color`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
 the store (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
@@ -135,7 +135,7 @@ removed stays gone unless it's in the store.
 
 ```bash
 locallibrary library import ~/Desktop/rekordbox.xml USB --dry-run   # what its keys, tempos and cues add
-locallibrary collection export ~/stick --from tracklist:rekordbox-xml --grant ~/Music \
+locallibrary collection export ~/stick --from tracklist:rekordbox-xml --folder ~/Music \
   --option file=$HOME/Desktop/rekordbox.xml                     # a drive built from it
 ```
 
@@ -149,7 +149,7 @@ other library tools and `locallibrary library export --format rekordbox`. The tr
   places) it has none in. A loop's length is counted in beats at the tempo where it starts; one
   that isn't 1-512 beats or 1/2 to 1/32 of one comes as a cue, said in a warning.
 - `collection export --from tracklist:rekordbox-xml` builds a drive from the collection, as from
-  rekordbox's own (above): each track whose audio file is in a folder you grant, with its tags,
+  rekordbox's own (above): each track whose audio file is in a folder you give it, with its tags,
   rating, key, tempo, cues and a beat grid from its `TEMPO` markers to its end, and its playlists.
   The file is read once; saved again while the drive is planned, it's refused: build again.
 
@@ -260,7 +260,7 @@ export is refused.
 ```bash
 nml="$HOME/Documents/Native Instruments/Traktor 4.0.0/collection.nml"
 locallibrary library import "$nml" Home --dry-run               # keys, BPMs and cues for Home's tracks
-locallibrary collection export /Volumes/STICK --from interop:traktor --grant ~/Music \
+locallibrary collection export /Volumes/STICK --from interop:traktor --folder ~/Music \
   --option collection="$nml" --dry-run                          # a drive built from the collection
 ```
 
@@ -270,7 +270,7 @@ files, adds to a drive you have: `library import` finds Traktor's tracks on the 
 artist, title and length, and adds what they lack (see [Import formats](plugins.md#import-formats)):
 a key and a BPM, and cues in hot cue slots (or at places) a track has none in. Its `traktor`
 library source builds a drive from the collection, as rekordbox's collection is (see [Library
-sources](plugins.md#library-sources)): every track whose audio is in a folder you grant, with its
+sources](plugins.md#library-sources)): every track whose audio is in a folder you give it, with its
 title, artist, album, genre, label, remixer, comment, year, rating, key, BPM, cues and beat grid,
 and the playlists in their folders. A track elsewhere (on a volume that isn't mounted, say) is
 left out, saying so. On a Mac, Traktor names audio by its volume: the startup disk's name is `/`,

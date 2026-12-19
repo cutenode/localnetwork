@@ -27,7 +27,7 @@ pub fn recording(seed: u32, secs: f64, rate: u32, bits: u16, delay_ms: usize) ->
 /// loclib-plugin's echo plugin, which the plugin host's test plugin is.
 #[cfg(debug_assertions)]
 pub fn echo_plugin() -> String {
-    include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml").into()
+    include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.json").into()
 }
 
 /// A JPEG, of `side` pixels square.
@@ -243,7 +243,7 @@ impl Env {
             .iter()
             .enumerate()
             .map(|(i, m)| {
-                let file = self.outside(&format!("plugin-{i}.toml"));
+                let file = self.outside(&format!("plugin-{i}.json"));
                 std::fs::write(&file, m).unwrap();
                 file
             })
@@ -556,13 +556,13 @@ pub mod account {
         })
     }
 
-    /// Sign `DID` (@dj.example.com) in at `pds` with [`test_key`], asking for `scopes` and granted
-    /// them as a server grants them ([`crate::mock_pds::granted`]), with the store at `store`, in
+    /// Sign `DID` (@dj.example.com) in at `pds` with [`test_key`], asking for `scopes` and given
+    /// them as a server gives them ([`crate::mock_pds::allowed`]), with the store at `store`, in
     /// place of whoever was (signing in over an account kept in the keychain would remove its
     /// keychain entry). `info` replaces what the account's details say (when to
     /// sign in again, the client, where the session is kept).
     pub fn sign_in(store: &Path, pds: &str, scopes: &[&str], info: Value) {
-        crate::session::sign_in_dj(store, pds, scopes, &crate::mock_pds::granted(scopes), test_key(), info);
+        crate::session::sign_in_dj(store, pds, scopes, &crate::mock_pds::allowed(scopes), test_key(), info);
     }
 
     /// The feature flags `account flags` lists: the files in the repository's `flags/catalog/`,

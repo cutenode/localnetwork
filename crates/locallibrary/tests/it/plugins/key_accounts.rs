@@ -384,7 +384,7 @@ fn prop_keys_missing_or_undeclared_or_short_keep_nothing(tc: TestCase) {
     assert!(e.to_string().ends_with("finishes with the account's keys"), "{e}");
     assert!(k.listed().is_empty() && k.server.got().is_empty(), "something was kept or sent");
 
-    let browser: Mock = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let browser: Mock = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let start = browser.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &browser.f.store).unwrap();
     assert!(!start.named, "the user names an account the browser signs in to");
     let e = browser.f.plugins.finish_account_sign_in_with_keys(&start.id, &entered(access, secret), Some("me"));

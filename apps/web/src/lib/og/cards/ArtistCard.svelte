@@ -5,19 +5,20 @@
 
 <script lang="ts">
 	import { pluralize } from '#lib/format.ts';
-	import { clamp, ink, MONO, nameSize } from '../style.ts';
+	import { titleSize } from '../fit.ts';
+	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
 
 	/** An artist's link preview: their name, how many of the site's DJs played them, and their top three tracks. */
 	let { name, djCount, tracks }: ArtistCardProps = $props();
 
-	const size = $derived(nameSize(name, [[16, 104], [26, 80], [Infinity, 60]]));
+	const size = $derived(titleSize(name, { width: CARD.width - 2 * GUTTER, lines: 2, max: 100, min: 52 }));
 </script>
 
 <CardFrame>
 	<div style="display: flex; flex-direction: column; justify-content: center; flex-grow: 1;">
-		<div style="display: flex; font-family: {MONO}; font-size: 24px; color: {ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em;">Artist</div>
-		<div style="{clamp(2)} margin-top: 14px; font-size: {size}px; font-weight: 600; line-height: 1.02; letter-spacing: -0.035em;">{name}</div>
+		<div style="display: flex; font-size: 24px; color: {ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em;">Artist</div>
+		<div style="{clamp(2)} margin-top: 14px; {TITLE} font-size: {size}px; line-height: 1.02;">{name}</div>
 		<div style="display: flex; margin-top: 18px; font-size: 32px; color: {ink.fgSoft};">Played by {pluralize(djCount, 'DJ')} on Local Network</div>
 		{#if tracks.length}
 			<div style="display: flex; flex-direction: column; margin-top: 30px; border-top: 2px solid {ink.line};">

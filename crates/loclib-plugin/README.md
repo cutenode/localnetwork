@@ -10,9 +10,20 @@ settings; it never ships UI code, and it never writes to a drive.
 A plugin is a program locallibrary runs, in a folder of its own (`<store>/plugins/<id>/work/`).
 They talk JSON-RPC 2.0 over the plugin's stdin and stdout, one JSON message per line (no newlines
 inside one, at most 16 MiB). Anything the plugin writes to stderr is its log. The protocol is
-versioned on its own, at `0.2.1` (`PROTOCOL_VERSION`); two versions are compatible by semver's
-caret rule, so before 1.0 the minor version must match, and what a side may leave out or ignore
-(a field, a key) raises the patch version. A new kind of hook doesn't change it: each
+versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`), by this rule:
+
+- An addition, what an older side can leave out or ignore (a new optional field, method or
+  feature), raises the patch version.
+- A breaking change raises the minor version while the protocol is before 1.0, and the major
+  version after.
+- A host refuses a plugin built for a newer minor than its own, with an error of kind
+  `incompatible` naming both versions. Before 1.0 it refuses an older minor too, since a 0.x minor
+  may break things; from 1.0 an older minor is accepted. Any patch version is.
+- A plugin written with the SDK checks the host's `hello` by the same rule from its end: it
+  refuses a host at another major, and before 1.0 at another minor. From 1.0 it takes a host at a
+  newer minor and refuses one at an older minor, which would refuse it.
+
+A new kind of hook doesn't change it: each
 family of hooks is an optional feature named after it (`FEATURES`, see [Hooks](#hooks)), and so
 are the SDK's own, which every plugin written with it has: `blobs` (scratch folders and partial
 results), `net` (fetching through the host), `choose` (asking the user first), `accounts` (naming
@@ -24,17 +35,19 @@ exception to leaving keys out: a key it doesn't know in an edit, an analysis or 
 metadata is refused, naming it.
 
 1. The host's first message is `hello`
-   (`{"protocol": "0.2.1", "host": {"name", "version"}, "features": [...]}`, the features it
+   (`{"protocol": "0.3.0", "host": {"name", "version"}, "features": [...]}`, the features it
    has). The plugin answers `{"protocol", "plugin": {"id", "version"}, "features": [...]}`, those
    it implements, or an error of kind `incompatible`. Neither side sends anything else before it,
    and feature names a side doesn't know are ignored: the host calls only the hooks of features
    both have, and answers only what a feature both have lets a plugin send.
 2. `describe` answers the plugin's manifest as JSON. locallibrary refuses a plugin whose answer
    differs from the manifest it knows, or that contributes what a feature it doesn't have runs
-   (commands without `commands`, `[[net]]` limits without `net`).
+   (commands without `commands`, `net` limits without `net`).
 3. The host calls hooks, one for each kind of contribution (see [Hooks](#hooks)), each with a
    `context`: the drive (by id or name), for a command or an operation the playlist, tracks and set
-   (by id) the user is on, the plugin's `settings` (never a secret one), with a store `data_dir`
+   (by id) the user is on, the plugin's `settings` (never a secret one), `agreed` (the
+   capabilities agreed to on their own that the user has agreed to, so a plugin can do without
+   one instead of failing), with a store `data_dir`
    (the plugin's own folder for what it keeps between requests, `<store>/plugins/<id>/data/`,
    absolute, made before the request and never removed; none without a store, where the folder it
    runs in is a temporary one) and, with `blobs`, `scratch`: an absolute, empty folder for this
@@ -60,17 +73,17 @@ metadata is refused, naming it.
 4. While answering, a plugin may call back with requests named after the sidecar's read
    methods (`tracks.query`, `playlists.tree`, `drive.info`...), with their params and results
    (see `apps/locallibrary/docs/rpc`). Its manifest's capabilities say which it may call (one
-   they don't grant fails with kind `denied`); writes never can be, nor reads of files on the
+   they don't allow fails with kind `denied`); writes never can be, nor reads of files on the
    computer but rekordbox's (see below). Each read takes only some of its params from a plugin:
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
    the store's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
    from its drive, `<store>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
-   kind `busy`). The reads each capability grants, and the params a plugin may give each
+   kind `busy`). The reads each capability allows, and the params a plugin may give each
    (`READS`); any other read or param is refused:
 
-   [//]: # (The table of reads is made from READS: see src/grants/tests.rs.)
+   [//]: # (The table of reads is made from READS: see src/capabilities/tests.rs.)
 
    | Capability | Read | Params |
    | --- | --- | --- |
@@ -87,7 +100,6 @@ metadata is refused, naming it.
    |  | `track.fields` | `drive` (a drive's id or name), `combined`, `tracks` (at most 1000), `plugin` |
    | `artwork:read` | `art.get` | `drive` (a drive's id or name), `combined`, `track`, `tracks` (at most 50) |
    | `drive:info` | `drive.info` | `drive` (a drive's id or name) |
-   |  | `drive.backups` | `drive` (a drive's id or name) |
    |  | `drive.space` | `drive` (a drive's id or name) |
    |  | `drives.list` | `all` |
    |  | `drives.mounted` | none |
@@ -125,7 +137,8 @@ metadata is refused, naming it.
    [//]: # (End of the table of reads.)
 
    With `collection:files`, a plugin reads rekordbox's own files on the computer, to back them
-   up (`Host::collection`). The host answers these reads itself and never writes to rekordbox's
+   up (`Host::collection`), its settings among them, which hold rekordbox's and Dropbox's sign-in
+   tokens. The host answers these reads itself and never writes to rekordbox's
    folders. `collection.locations` and `collection.tracks` answer paths as they are, not said
    from `~` or `<store>`: where the files are is what they're for. `master.db` is where
    `LOCALLIBRARY_MASTERDB` says, else where rekordbox's settings say it moved its library, else
@@ -155,10 +168,10 @@ metadata is refused, naming it.
    agent last recorded (`7.2.14`).
    With `net`, a plugin goes online through the host: `net/fetch {url, method, headers, body?,
    body_blob?, body_range?, multipart?, into_blob?}` -> `{status, headers, body? | blob?}`. The
-   host sends it only to a host the manifest's `net:` capabilities grant, at a public https
+   host sends it only to a host the manifest's `net:` capabilities allow, at a public https
    address without a user name or password, following redirects itself and each only there, at most five; as
    `locallibrary/<version> (+<contact>)`, the plugin's `contact` setting when it has one;
-   waiting its turn when the manifest limits that host (`[[net]]`). `{secret:<key>}` in a
+   waiting its turn when the manifest limits that host (`net`). `{secret:<key>}` in a
    header's value, a query value, `body` or a form part's `value` is the plugin's secret setting
    `key`, filled in once the request is checked, left out of the plugin's log and the errors
    it's told, and never sent on to another server a redirect leads to: the headers it was filled
@@ -169,8 +182,10 @@ metadata is refused, naming it.
    parameter the account type names, and refused anywhere else in a request.
    An answer is given as text up to 8 MiB, or written to `into_blob` (a new file in the
    request's scratch folder, absolute) as far as the folder has room. `body_blob` sends a file
-   instead (absolute): one in the scratch folder, or the recording `set/publish` gives (not in a
-   dry run), perhaps only `body_range {offset, length?}` of it, for an upload in parts.
+   instead (absolute): one in the scratch folder, the recording `set/publish` gives (not in a
+   dry run), or one below a folder the user chose in one of the plugin's `directory` settings
+   (however big; a `directory` setting has no default, so the folder is always the user's
+   choice), perhaps only `body_range {offset, length?}` of it, for an upload in parts.
    `multipart` sends a `multipart/form-data` form instead, its parts `{name, value}` or `{name,
    file, range?, filename?, content_type?}`. The host reads a file as it sends it (again for a
    redirect that asks for the body again), says how long the body is and what type a form is,
@@ -200,97 +215,115 @@ elevated) included.
 
 ## The manifest
 
-`locallibrary-plugin.toml` says who the plugin is, what it may call back for and what it adds.
-`Manifest::parse` reads it and `Manifest::validate` checks it. A key it doesn't know is left out
-(`Manifest::unknown` lists them), so an older locallibrary reads a newer plugin's manifest; in a
-plugin locallibrary ships it's a mistake, refused.
+`locallibrary-plugin.json` says who the plugin is, what it may call back for and why, and what it
+adds. It's plain JSON. `Manifest::parse` reads it and `Manifest::validate` checks it, by the same
+rules for a plugin locallibrary ships and one it doesn't. A key it doesn't know is left out
+(`Manifest::unknown` lists them), so an older locallibrary reads a newer plugin's manifest;
+locallibrary's build refuses one in a plugin it ships, where it's a mistake.
 
 [`manifest.schema.json`](https://github.com/cutenode/localnetwork/blob/main/crates/loclib-plugin/manifest.schema.json)
-is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. With taplo
-(VS Code's Even Better TOML runs it), start the manifest with a line naming the schema, by a path
-from the manifest or a URL. The plugins in this repository do:
+is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. Name it in
+the manifest's `$schema`, by a path from the manifest or its raw URL,
+`https://raw.githubusercontent.com/cutenode/localnetwork/main/crates/loclib-plugin/manifest.schema.json`
+(the link above is a web page, not the file). The plugins in this repository use a path:
 
-```toml
-#:schema ../../crates/loclib-plugin/manifest.schema.json
-id = "tracklist"
+```json
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "tracklist"
+}
 ```
 
 The schema allows keys it doesn't list, as `Manifest::parse` does. `Manifest::validate` checks
 more than it says: what names look like and that each is used once, semver versions, that
-`protocol` takes this protocol, that a `net` limit or an event has its capability, what only
-plugins locallibrary ships may declare, that settings' defaults fit and that params schemas
-compile. A test fails when the file is out of date, and
-`LOCALLIBRARY_BLESS=1 cargo test -p loclib-plugin --test schema` rewrites it.
+`protocol` takes this protocol, that every reason says something, that a `net` limit or an event
+has its capability, that settings' defaults fit and that params schemas compile. A test fails
+when the file is out of date, and `LOCALLIBRARY_BLESS=1 cargo test -p loclib-plugin --test schema`
+rewrites it.
 
 ```rust
 use loclib_plugin::{Capability, Manifest};
 
-let manifest = Manifest::parse(r#"
-    id = "tracklist"
-    name = "Tracklist import"
-    version = "0.1.0"
-    protocol = "^0.2"
-    capabilities = ["library:read", "library:plan", "net:musicbrainz.org"]
-
-    [[contributes.commands]]
-    name = "import"
-    title = "Import a tracklist"
-    mode = "headless"
-    where = ["playlist", "drive"]
-    params = { type = "object", properties = { file = { type = "string" } } }
-    cli = "playlist import"
-
-    [[contributes.analyzers]]
-    name = "tempo"
-    title = "Tempo"
-    version = "1"
-    fields = { bpm = "number", confident = "boolean" }
-    roles = { bpm = "bpm" }
-"#)?;
-assert_eq!(manifest.capabilities[2], Capability::Net("musicbrainz.org".into()));
-// Only plugins locallibrary ships may give commands places of their own on the command line.
-assert!(manifest.validate(true).is_ok());
-assert!(manifest.validate(false).is_err());
+let manifest = Manifest::parse(r#"{
+    "id": "tracklist",
+    "name": "Tracklist import",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [
+        { "capability": "library:read", "reason": "It reads the playlist it fills." },
+        { "capability": "library:plan", "reason": "It plans the playlist's tracks, which you confirm." },
+        { "capability": "net:musicbrainz.org", "reason": "It looks tracks up on MusicBrainz." }
+    ],
+    "contributes": {
+        "commands": [{
+            "name": "import",
+            "title": "Import a tracklist",
+            "mode": "headless",
+            "where": ["playlist", "drive"],
+            "params": { "type": "object", "properties": { "file": { "type": "string" } } },
+            "cli": "playlist import"
+        }],
+        "analyzers": [{
+            "name": "tempo",
+            "title": "Tempo",
+            "version": "1",
+            "fields": { "bpm": "number", "confident": "boolean" },
+            "roles": { "bpm": "bpm" }
+        }]
+    }
+}"#)?;
+assert!(manifest.capabilities.contains(&Capability::Net("musicbrainz.org".into())));
+assert_eq!(manifest.capabilities.needs()[2].reason, "It looks tracks up on MusicBrainz.");
+assert!(manifest.validate().is_ok());
 # Ok::<(), loclib_plugin::ManifestError>(())
 ```
 
-- `capabilities`: `library:read`, `analysis:read`, `artwork:read`, `drive:info`, `health:read`,
-  `store:read`, `settings:read`, `plays:read`, `sets:read`, `account:status`,
-  `collection:read`, `collection:files` (rekordbox's own files, sign-in tokens included, see
-  above), `library:plan`, `library:delete`, `library:delete-unbacked` (plugins
-  locallibrary ships only), `tags:plan`, `cues:plan`,
-  `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`, `events:plans`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the domain: what
-  `net/fetch` may reach (shown to the user; a native plugin can't be held to it otherwise), and
-  `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere account (see
-  [atmosphere](#atmosphere)). Any other is refused, and each is granted once.
+- `capabilities`: each a `capability` and the `reason` the plugin needs it, shown wherever someone
+  decides whether to trust the plugin. The capabilities are `library:read`, `analysis:read`,
+  `artwork:read`, `drive:info`, `health:read`, `store:read`, `settings:read`, `plays:read`,
+  `sets:read`, `account:status`, `collection:read`, `collection:files` (rekordbox's own files,
+  see above), `collection:sign-in` (a copy of rekordbox's database that keeps its sign-in tokens),
+  `library:plan`, `library:delete`, `library:delete-without-undo-copy`, `tags:plan`, `cues:plan`,
+  `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`, `events:plans`,
+  `events:collection`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
+  domain: what `net/fetch` may reach (shown to the user; a native plugin can't be held to it
+  otherwise); `exec:<program>`, a program it runs (`exec:ffmpeg`, shown to the user and nothing
+  more); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
+  account (see [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
+  `collection:sign-in` and `library:delete-without-undo-copy` are agreed to on their own
+  (`Capability::agreed_apart`): until the user agrees, only the calls that need one fail.
+- `flag` and `kill_switch`: a feature flag the plugin needs on, and a kill switch that leaves it
+  out while it's on, each by its key in the repository's `flags/catalog/`
+  (`youtubeDestination`). The host checks them; here a key is only checked for its shape.
 - `lexicons`: the Lexicon documents of the record types its `atmosphere:write:` capabilities
-  name, and of the definitions they refer to, as their authorities publish them (TOML tables in
-  `locallibrary-plugin.toml`, JSON objects in `describe`'s answer). Each is a Lexicon document
-  (`lexicon = 1`, an NSID for its `id`, `defs`), each id once.
-- `[[net]]`: `host` (one of its `net:` capabilities, as written) and `per_second`, how many
-  `net/fetch` requests a second the host sends there, at least 1/3600: the limit the server asks
-  for. Each host is limited once.
+  name, and of the definitions they refer to, as their authorities publish them. Each is a
+  Lexicon document (`"lexicon": 1`, an NSID for its `id`, `defs`), each id once.
+- `net`: each a `host` (one of its `net:` capabilities, as written), `per_second`, how many
+  `net/fetch` requests a second the host sends there, at least 1/3600, and the `reason`: the limit
+  the server asks for. Each host is limited once.
 - `where` is which menus offer a command or an operation: `track` (the tracks selected),
   `playlist` and `drive`, `["drive"]` unless it says; and for a command, `collection`: about
   rekordbox's collection on this computer rather than a track, a playlist or a drive (a backup of
   it, say), run without a drive when that's its only place. A palette has every one.
-- `cli` (built-in plugins only) is a command's or operation's own place on the command line:
-  one name (`clean`) or two, the first a group of the host's commands (`playlist import`). A
-  place starting with `export` or `import` is refused: give it a noun first. Otherwise it's `locallibrary <id> <name>`. A params property's `x-cli` says how the command
-  line gives it (`CliHints`): `flag` (`--from` rather than `--playlist`) and `positional = true`
+- `cli` is a command's or operation's own place on the command line: one name (`clean`) or two,
+  the first a group of the host's commands (`playlist import`). A place starting with `export` or
+  `import` is refused: give it a noun first. Otherwise it's `locallibrary <id> <name>`. A params
+  property's `x-cli` says how the command line gives it (`CliHints`): `flag` (`--from` rather than
+  `--playlist`) and `"positional": true`
   (a string given without a flag, after the drive: `playlist import DRIVE FILE`; one param at
   most).
-- A params or options property marked `x-path = true` (a string, or a list of them) is a file or
+- A params or options property marked `"x-path": true` (a string, or a list of them) is a file or
   folder on the computer: every host refuses a relative one, and the command line makes it
   absolute.
 - A param's `x-from` (`Selection`) is what fills it in when it isn't given: `selection.tracks`
   (a list of integers, the tracks' ids), `selection.playlist` (a string, its path) or
   `selection.drive` (a string, its id or name), from where the user runs it. A form shows it
   filled in. Given as `null` (cleared in a form), it's left out instead.
-- `[[contributes.settings]]`: `key`, `title`, `type` (`string`, `number`, `boolean`, `enum`,
+- `contributes.settings`: `key`, `title`, `type` (`string`, `number`, `boolean`, `enum`,
   `file`, `directory` or `secret`), `default` and, for an enum, `choices`. A secret (text, and
   no default) is kept in the system's keychain and never given to the plugin: it's only filled
-  into its `net/fetch` requests.
+  into its `net/fetch` requests. A directory has no default either: the user chooses the folder
+  a plugin may send files from.
 
 Names (`id`, contributions' `name`, `format`, `key` and `type`, fields, scopes) are lowercase
 letters, digits, `-` and `_`, starting with a letter, each used once; titles aren't empty;
@@ -304,48 +337,51 @@ manifest contributes for it. A plugin has a family's feature once it implements 
 ### account types
 
 Data alone: no feature, no method. An account plugin is a manifest that provides one account type
-and nothing else (no capabilities, `[[accounts]]`, `[[net]]` or other contributions), so anyone
+and nothing else (no capabilities, `accounts`, `net` or other contributions), so anyone
 can publish one.
 The host runs every sign-in from it (with PKCE, always), keeps the tokens and fills them only into
-requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token
-exchange, since that signs people in as Local Network.
+requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token exchange, until plugins
+install from a reviewed registry: the website signs people in only for the services it lists.
 
 ```rust
 use loclib_plugin::Manifest;
 use url::Url;
 
-let manifest = Manifest::parse(r#"
-    id = "google"
-    name = "Google"
-    version = "0.1.0"
-    protocol = "^0.2"
-
-    [[contributes.account_types]]
-    type = "google"
-    title = "Google"
-    authorize_url = "https://accounts.google.com/o/oauth2/v2/auth"
-    token_exchange = "https://localnetwork.computer/api/token-exchange/google"
-    client_id = "local-network.apps.googleusercontent.com"
-    always = ["openid", "email"]
-    whoami = { url = "https://openidconnect.googleapis.com/v1/userinfo", subject = "/sub", name = "/email" }
-    one_account = { login_hint = "{subject}" }
-    params = { access_type = "offline" }
-
-    [contributes.account_types.scopes.youtube-upload]
-    title = "upload videos to YouTube"
-    asks = ["https://www.googleapis.com/auth/youtube.upload"]
-    requests = [{ method = "POST", url = "https://www.googleapis.com/upload/youtube/v3/videos*" }]
-"#)?;
+let manifest = Manifest::parse(r#"{
+    "id": "google",
+    "name": "Google",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "contributes": {
+        "account_types": [{
+            "type": "google",
+            "title": "Google",
+            "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+            "token_exchange": "https://localnetwork.computer/api/token-exchange/google",
+            "client_id": "local-network.apps.googleusercontent.com",
+            "always": ["openid", "email"],
+            "whoami": { "url": "https://openidconnect.googleapis.com/v1/userinfo", "subject": "/sub", "name": "/email" },
+            "one_account": { "login_hint": "{subject}" },
+            "params": { "access_type": "offline" },
+            "scopes": {
+                "youtube-upload": {
+                    "title": "upload videos to YouTube",
+                    "asks": ["https://www.googleapis.com/auth/youtube.upload"],
+                    "requests": [{ "method": "POST", "url": "https://www.googleapis.com/upload/youtube/v3/videos*" }]
+                }
+            }
+        }]
+    }
+}"#)?;
 assert!(manifest.is_account_plugin());
-assert!(manifest.validate(true).is_ok());
-assert!(manifest.validate(false).is_err());
+assert!(manifest.validate().is_ok());
 let upload = &manifest.contributes.account_types[0].scopes["youtube-upload"];
 assert!(upload.covers("POST", &Url::parse("https://www.googleapis.com/upload/youtube/v3/videos?part=snippet")?));
 assert!(!upload.covers("POST", &Url::parse("https://www.googleapis.com.evil.example/upload/youtube/v3/videos")?));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-- `[[contributes.account_types]]`: `type` (a name; several account plugins may provide the same
+- `contributes.account_types`: `type` (a name; several account plugins may provide the same
   one), `title`, `authorize_url`, `token_url` or `token_exchange` (one of them), `client_id` (a
   public client, without a secret), `revoke_url` (RFC 7009, optional), where the tokens are
   revoked at signing out, `token` (optional, see [accounts](#accounts)) and `redirect_port`
@@ -366,21 +402,21 @@ assert!(!upload.covers("POST", &Url::parse("https://www.googleapis.com.evil.exam
   [`apps/web/src/lib/server/token-exchange/services.json`](https://github.com/cutenode/localnetwork/blob/main/apps/web/src/lib/server/token-exchange/services.json);
   one it doesn't know, or isn't set up for yet, fails the sign-in with what the website said.
 - `one_account` and `another_account` are authorize params for signing in again as one account
-  the host knows (`login_hint = "{subject}"`, the only placeholder) and for adding another
-  (`prompt = "select_account"`), and `params` are those every sign-in sends
-  (`access_type = "offline"`, which Google wants before it gives a web client a refresh token).
+  the host knows (`"login_hint": "{subject}"`, the only placeholder) and for adding another
+  (`"prompt": "select_account"`), and `params` are those every sign-in sends
+  (`"access_type": "offline"`, which Google wants before it gives a web client a refresh token).
   They may be `login_hint`, `prompt`, `hd` and `access_type` only: the host sets the rest itself,
   and others (`request_uri`) could replace what it sets. A param set in `params` isn't set in the
   other two.
-- `[contributes.account_types.scopes.<name>]`: `title`, `asks` (the service's scopes it needs,
+- `scopes`, each by its name: `title`, `asks` (the service's scopes it needs,
   none for one only locallibrary knows) and `requests`, each a `method` (`GET`, `HEAD`, `POST`,
   `PUT`, `PATCH` or `DELETE`) and a `url` written as it's read (`https://a.example/`, not
   `https://a.example`), maybe ending in `*` for any address starting with it.
-- `kind = "keys"` is for a service that gives the user keys to enter instead of signing in in
+- `"kind": "keys"` is for a service that gives the user keys to enter instead of signing in in
   the browser (the Internet Archive's S3 keys). Such a type has `keys` (each
-  `[contributes.account_types.keys.<name>]` with a `title`), `keys_url` (where the user gets
+  by its name, with a `title`), `keys_url` (where the user gets
   them, https) and `authorization`, the `Authorization` header's value they make in a request
-  (`authorization = "LOW {access}:{secret}"`): printable ASCII naming every key in braces and
+  (`"authorization": "LOW {access}:{secret}"`): printable ASCII naming every key in braces and
   nothing else. Keys never go in a request's address. It has none of the fields above but
   `title`, `whoami` and its scopes, which ask the service for nothing. Without a `whoami` the
   user names the account; with one, it's at a host the scopes' requests go to, since the host
@@ -390,9 +426,10 @@ assert!(!upload.covers("POST", &Url::parse("https://www.googleapis.com.evil.exam
 
 ### accounts
 
-A plugin asks for accounts by type in a top-level `[[accounts]]`: the account type
-(`type = "google"`), the `scopes` of it it needs by name (`["youtube-upload"]`), `why` it needs
-them, and `optional` groups of scopes it can do without, each with its own `scopes` and `why`.
+A plugin asks for accounts by type in a top-level `accounts`: the account type
+(`"type": "google"`), the `scopes` of it it needs by name (`["youtube-upload"]`), the `reason` it
+needs them, and `optional` groups of scopes it can do without, each with its own `scopes` and
+`reason`.
 The host signs the user in through an account plugin that provides the type (OAuth 2's
 authorization code flow with PKCE, the browser coming back to `127.0.0.1`), keeps the tokens in
 the system's keychain, refreshes them a minute before they expire, and gives the plugin access to
@@ -409,17 +446,17 @@ fails before it's sent, as `access` (no such access, or `reason` `signed_out`) o
 `account` error saying how to sign in.
 
 Before it needs one of its optional scopes, a hook can ask for it: `accounts/ensure` (`{type,
-scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`granted`) and
+scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`allowed`) and
 which the user declined (`declined`), never a token. Where the access hasn't a scope, or the
-service didn't grant what it asks, the host asks the user, signing in again when it has to, and
+service didn't give what it asks, the host asks the user, signing in again when it has to, and
 waits for them; a scope they decline isn't asked about again until they give it. Where it can't
 ask (`--json`, the sidecar, `watch`), it fails as a request would (`access` or `scope`, `needs`
-naming the scopes), which passed on says how to give them. A scope the plugin's `[[accounts]]`
+naming the scopes), which passed on says how to give them. A scope the plugin's `accounts`
 doesn't ask for is refused.
 
 The type's `token` says where the token goes: `Authorization: Bearer <token>` unless it says
-otherwise. `token = { scheme = "OAuth" }` sends `Authorization: OAuth <token>` (SoundCloud), and
-`token = { query = "access_token" }` sends it as that query parameter instead (Mixcloud). The
+otherwise. `"token": { "scheme": "OAuth" }` sends `Authorization: OAuth <token>` (SoundCloud), and
+`"token": { "query": "access_token" }` sends it as that query parameter instead (Mixcloud). The
 request names the account there, `?access_token={account:<type>}`, and the `Authorization` header
 can't. An account signed in to with keys goes only in the `Authorization` header, named the same
 way and filled with its type's `authorization`. The host never carries a token in the query to
@@ -429,7 +466,7 @@ be fetched as it is. An answer
 written to `into_blob` is kept as the server sent it.
 
 Each type is a name, asked for once; each scope is a name, asked for once, and each list has one
-at least; a `why` isn't empty. A plugin asking for accounts needs a `net:` capability too,
+at least; a `reason` isn't empty. A plugin asking for accounts needs a `net:` capability too,
 reaching every host its scopes' requests go to: locallibrary leaves out a plugin that asks for a
 scope no account plugin providing the type lists, or can't reach one of those hosts.
 
@@ -453,7 +490,7 @@ worked out with nothing to show. A field left out wasn't worked out. A track wit
 audio file on no drive, handed in to score the analyzer (`file_path` is the file's name): the
 context names no drive, and reads of a library are refused until the answer.
 
-- `[[contributes.analyzers]]`: `name`, `title`, `version` (its own: locallibrary keeps its
+- `contributes.analyzers`: `name`, `title`, `version` (its own: locallibrary keeps its
   values by it, so bump it when they'd change), `fields` (each `number`, `integer`, `string`,
   `boolean` or `string[]`, or one of [analysis](#analysis)'s) and `roles`. Fields become columns, so no two analyzers have one of a
   name.
@@ -507,8 +544,8 @@ a `swap` that isn't the version there fails as `conflict`. Uploading files isn't
 
 - `atmosphere:write:<nsid>` names one record type, an NSID with its authority in lowercase
   (`atmosphere:write:fm.plyr.track`), never a pattern. No plugin writes the AT Protocol's own
-  (`com.atproto.*`), and only a plugin locallibrary ships writes Local Network's
-  (`computer.localnetwork.*`), with locallibrary's Lexicons; any other has its Lexicon in
+  (`com.atproto.*`); any plugin may write Local Network's (`computer.localnetwork.*`), checked
+  with locallibrary's Lexicons; any other has its Lexicon in
   `lexicons`, a record type (its `main` definition of type `record`).
 
 ### checks
@@ -531,7 +568,7 @@ check that fails or takes longer than the host gives it (10 s unless the user sa
 never a failure; of one's findings the host keeps 1,000, and of what one says (its message, its
 playlist) 500 characters, without control characters. A file one names must be on the drive.
 
-- `[[contributes.checks]]`: `name`, `title`, `default_on` (true unless it says: it runs until the
+- `contributes.checks`: `name`, `title`, `default_on` (true unless it says: it runs until the
   user turns it off) and `when`: `check` (the default), `apply` (a guard) or both.
 
 ### commands
@@ -542,7 +579,7 @@ While it works, a view command may send its rows (or items) in parts, `partial {
 notifications (`id`: the host's request), for a host to show as they come; the view it answers still
 has them all, first.
 
-A command with `plan = true` (one that writes or replaces files, say) is planned first. The host
+A command with `"plan": true` (one that writes or replaces files, say) is planned first. The host
 sends `dry_run: true`, and the command answers its plan, doing nothing: `{summary, warnings,
 files: [{path, what, bytes}]}` (`CommandPlan`), the files it would write as an exporter says them
 (each absolute, with what it holds and its size as far as it's known), or with `choose` a question
@@ -553,12 +590,12 @@ the host refuses to run it once one of its files changed. Then it sends the same
 command not planned first is refused, and the SDK refuses to run a planned command for a host
 without `plans` (an older one would run it without asking), as `incompatible`.
 
-A command with `long_running = true` takes a while: hosts show its progress and offer to stop it,
+A command with `"long_running": true` takes a while: hosts show its progress and offer to stop it,
 and once they've asked it to stop give it a minute (`Options::long_grace`, rather than five
 seconds) before they kill the plugin, so it can tidy up what it was writing. Nothing else times a
 command out.
 
-- `[[contributes.commands]]`: `name`, `title`, `mode` (`headless` or `view`), `where`, `plan`,
+- `contributes.commands`: `name`, `title`, `mode` (`headless` or `view`), `where`, `plan`,
   `long_running`, `params` (a JSON Schema for an object) and `cli`.
 
 ### destinations
@@ -597,7 +634,7 @@ length)` is the tracklist as a YouTube description, its times left off where the
 YouTube's chapters (`youtube::chapters`), and `mixcloud::warnings(tracklist)` says which of
 Mixcloud's licensing rules the show breaks: `sets export` writes and warns the same.
 
-- `[[contributes.destinations]]`: `name`, `title` and `kind`, `store` or `set`. Each method is
+- `contributes.destinations`: `name`, `title` and `kind`, `store` or `set`. Each method is
   only for a destination of its kind.
 
 ### events
@@ -605,7 +642,9 @@ Mixcloud's licensing rules the show breaks: `sets export` writes and warns the s
 `event/notify {event, drive?, payload}`, a notification from the host: something happened that
 the plugin listens for. `event` is one of a closed list (`EventName`), each needing a capability:
 `drive.mounted`, `drive.unmounted`, `drive.changed`, `drive.pulled` and `set.returned`
-(`events:drives`), `job.finished` (`events:jobs`) and `plan.applied` (`events:plans`). `drive` is
+(`events:drives`), `job.finished` (`events:jobs`), `plan.applied` (`events:plans`), and
+`collection.changed` (rekordbox's `master.db` on this computer was written), `rekordbox.started`
+and `rekordbox.quit` (`events:collection`). `drive` is
 the drive's id or name; `payload` is what the host says of it (as the sidecar's `event`
 notification does), with no path saying where anything is on the computer: a drive's `root` is
 left out, and other paths are said from their drive, `<store>` or `~`. Nothing answers it, and the
@@ -638,7 +677,7 @@ and tells the line alone. A host older
 than actions leaves `action` out (`HostNotify` takes keys it doesn't know), so it tells the line
 alone too.
 
-- `[[contributes.events]]`: `on`, the events it listens for, each once, each granted.
+- `contributes.events`: `on`, the events it listens for, each once, each one its capabilities allow.
 
 ### exporters
 
@@ -655,8 +694,8 @@ reads) and a mix's `mix` (the id of the report kept of it, which `mix.reports.ge
 with the `drive` its tracks are on when the user names one (else `""`): which of the three a
 request carries is what it writes out.
 
-- `[[contributes.exporters]]`: `format` (one per exporter, whatever it writes out), `title`,
-  `extension` (lowercase letters and digits, without the dot) or `folder = true`, `options`, and
+- `contributes.exporters`: `format` (one per exporter, whatever it writes out), `title`,
+  `extension` (lowercase letters and digits, without the dot) or `"folder": true`, `options`, and
   `source`: what it writes out, `drive` (a drive's library, unless it says), `set` or `mix`, or a
   list of them (`["drive", "set", "mix"]`) for an exporter that writes each out with the same
   options. The host refuses a request for a source it doesn't list; reading a set or a mix takes
@@ -677,7 +716,7 @@ none in (a cue it can't set, say a colour or a loop length it doesn't take, is l
 warning), and the My Tags (`Category/Tag`) it lacks. It keeps the sessions in its store, as it keeps
 Beat Link Trigger's logs. An importer plans none, and needs no capability to.
 
-- `[[contributes.importers]]`: `format`, `title`, `extension` (the files it reads usually end in:
+- `contributes.importers`: `format`, `title`, `extension` (the files it reads usually end in:
   lowercase letters and digits, without the dot), `options`, and `provides`: what of it the host
   takes, `fields` (keys and BPMs), `cues`, `tags` and `sessions`, each once. An answer with
   anything else is refused.
@@ -691,7 +730,7 @@ applies them itself. `inputs` (optional) lists the files on the computer the pla
 from (absolute): it isn't applied once one changes. A `set_artwork` edit gives its image as a blob
 (`{"blob": "cover.jpg"}`), never by path or in base64.
 
-- `[[contributes.operations]]`: `name`, `title`, `long_running`, `where`, `params` and `cli`.
+- `contributes.operations`: `name`, `title`, `long_running`, `where`, `params` and `cli`.
   Whether one is destructive, the host works out from the edits it plans.
 
 A user can have `locallibrary refresh` run an operation too (`--then`), with only the drive in its
@@ -705,7 +744,7 @@ it runs. A question it asks there is refused.
 (the player once the selection settles, `track show` for each track it shows), so it answers
 quickly; a panel that fails or answers nothing shows as such, with the track.
 
-- `[[contributes.panels]]`: `name`, `title` and `where`, which is `track` (the default): shown
+- `contributes.panels`: `name`, `title` and `where`, which is `track` (the default): shown
   under a track's details.
 
 ### providers
@@ -720,7 +759,7 @@ what they found, best first, picking one alone that scores high enough, and plan
 itself: a provider plans none. It keeps 25 candidates a track and 50,000 in all, and images coming
 to 512 MiB (in base64), leaving out the rest with a warning.
 
-- `[[contributes.providers]]`: `name`, `title` and `kind`, `artwork` or `metadata`: what it finds
+- `contributes.providers`: `name`, `title` and `kind`, `artwork` or `metadata`: what it finds
   for tracks (`provide/candidates`). It's given their tags, so it needs `library:read`, and
   never a `:plan` capability for what it finds: the host plans that.
 
@@ -732,14 +771,14 @@ stays open starts it once the user turns it on (the setting `services.<name>`, w
 keeps and no hook is given), keeps the plugin running while it does, and starts it again a while
 after it stops or fails, a few times in a row at most.
 
-- `[[contributes.services]]`: `name` and `title`.
+- `contributes.services`: `name` and `title`.
 
 ### sources
 
 `library/read {source, options, roots, cursor?, context}` -> `{"tracks": [...], "playlists":
 [{path, tracks}], "blob"?, "next"?, "warnings"?}`: a page of a library the plugin reads from somewhere on the
 computer (another program's collection, a folder of tagged files), which the host builds a drive
-from. `roots` are the folders the user granted it for this read (absolute); the host asks for
+from. `roots` are the folders the user chose for it for this read (absolute); the host asks for
 pages, passing each one's `next` back as `cursor`, until one has none. A track is `{path, title,
 artist, album, album_artist, genre, label, remixer, composer, comment, isrc, year, rating, key?,
 bpm?, cues?, beats?, waveform?, my_tags?}`: `path` its audio file (absolute), `key` a Camelot code
@@ -753,15 +792,15 @@ in one of `roots` (links resolved), not on the drive written to, reading its len
 itself and hashing it before copying, and leaves out (with a warning) the tracks that aren't and
 what it can't write of the rest; cues, beat grids and waveforms go into analysis files it makes.
 
-- `[[contributes.sources]]`: `name`, `title` and `options`. It reads files in the folders it's
+- `contributes.sources`: `name`, `title` and `options`. It reads files in the folders it's
   given, so it needs `fs:read`.
 
 ### themes
 
 Data alone: no feature, no method, and the host never runs the plugin for one.
 
-- `[[contributes.themes]]`: `name`, `title` and `tokens`, the colours it sets as tables of their
-  names (`theme::TOKENS` in loclib-model): `cues.hot = "#28e214"`, `ui = { accent = "#ff8800" }`.
+- `contributes.themes`: `name`, `title` and `tokens`, the colours it sets as objects of their
+  names (`theme::TOKENS` in loclib-model): `"cues": { "hot": "#28e214" }`, `"ui": { "accent": "#ff8800" }`.
   They're packages/tokens/colors.schema.json's colours for a dark background (`bands`, `phrases`,
   `cues`, `trackColors`, `status.dark` and `playhead`), the player's roles (`ui.text`, `dim`,
   `faint`, `rule`, `accent`, `info`, `secondary`, `ink`, `selection`, `idle`, `marked`, `mixes`,
@@ -798,11 +837,11 @@ drawn, and a section can't be one.
 ## Writing a plugin in Rust
 
 To try one in locallibrary, give it the manifest and the program for one run: `locallibrary
---dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`, or
+--dev-plugin locallibrary-plugin.json:target/debug/my-plugin plugin list`, or
 `LOCALLIBRARY_DEV_PLUGINS` (`;` between the two on Windows). It holds the manifest to
-`Manifest::validate(false)` and refuses an id one of its own plugins has. `locallibrary plugin
+`Manifest::validate`, as it holds its own plugins, and refuses an id one of its own plugins has. `locallibrary plugin
 try MANIFEST target/debug/my-plugin` checks the same without running a command:
-the manifest (`Manifest::problems(false)`, every rule it breaks), then `hello` and `describe`
+the manifest (`Manifest::problems`, every rule it breaks), then `hello` and `describe`
 (which must answer the manifest exactly), and lists the features both sides have. Either way the plugin runs as you, unsandboxed.
 
 Register a function for each kind of hook the manifest needs in `Hooks` (`.on(run_command)`, for
@@ -855,18 +894,16 @@ fn count(req: RunCommand, host: &Host) -> Result<Value, RpcError> {
     Ok(serde_json::to_value(view).expect("a view is JSON"))
 }
 
-const MANIFEST: &str = r#"
-    id = "count"
-    name = "Count"
-    version = "0.1.0"
-    protocol = "^0.2"
-    capabilities = ["library:read"]
-
-    [[contributes.commands]]
-    name = "count"
-    title = "Count the playlists"
-    mode = "view"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "count",
+    "name": "Count",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [{ "capability": "library:read", "reason": "It counts a drive's playlists." }],
+    "contributes": {
+        "commands": [{ "name": "count", "title": "Count the playlists", "mode": "view" }]
+    }
+}"#;
 
 // A plugin's main: serve(MANIFEST, Hooks::new().on(count), std::io::stdin(), std::io::stdout()).
 let (plugin_in, to_plugin) = std::io::pipe()?;
@@ -874,7 +911,7 @@ let (from_plugin, plugin_out) = std::io::pipe()?;
 let served = std::thread::spawn(move || serve(MANIFEST, Hooks::new().on(count), plugin_in, plugin_out));
 let (host, incoming) = Peer::new(from_plugin, to_plugin);
 
-let hello = json!({ "protocol": "0.2.1", "host": { "name": "locallibrary", "version": "0.1.0" } });
+let hello = json!({ "protocol": "0.3.0", "host": { "name": "locallibrary", "version": "0.1.0" } });
 let reply: Value = host.request(method::HELLO, &hello)?;
 let features = ["accounts", "analysis", "commands", "atmosphere", "blobs", "net", "choose", "views", "plans"];
 assert_eq!(reply["features"], json!(features));
@@ -937,18 +974,16 @@ fn count(req: RunCommand, host: &Host) -> Result<Value, RpcError> {
     Ok(serde_json::to_value(view).expect("a view is JSON"))
 }
 
-const MANIFEST: &str = r#"
-    id = "count"
-    name = "Count"
-    version = "0.1.0"
-    protocol = "^0.2"
-    capabilities = ["library:read"]
-
-    [[contributes.commands]]
-    name = "count"
-    title = "Count the playlists"
-    mode = "view"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "count",
+    "name": "Count",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [{ "capability": "library:read", "reason": "It counts a drive's playlists." }],
+    "contributes": {
+        "commands": [{ "name": "count", "title": "Count the playlists", "mode": "view" }]
+    }
+}"#;
 
 // A plugin crate passes its own `serve`.
 let host = FakeHost::start(MANIFEST, |input, output| serve(MANIFEST, Hooks::new().on(count), input, output));

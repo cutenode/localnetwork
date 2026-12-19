@@ -50,9 +50,9 @@ runs. v1 relies on review, on showing a plugin's capabilities, and on asking you
 before it first runs. An update that asks for more capabilities asks again. Sandboxing plugins with
 the operating system is follow-up work.
 
-Every release states the locallibrary releases and plugin protocol versions it works with: a
+Every release states the locallibrary versions and plugin protocol versions it works with: a
 minimum locallibrary version and the protocol range are required, and a maximum locallibrary
-version is optional. Both the release record and the plugin's `locallibrary-plugin.toml` carry
+version is optional. Both the release record and the plugin's `locallibrary-plugin.json` carry
 them, and they must agree. A guard in locallibrary checks them and refuses to enable a plugin that
 doesn't fit, wherever it came from.
 
@@ -86,10 +86,10 @@ these features being added, and can improve the records later if they are." What
 software.release.* lacks goes in records of ours, each shaped like its proposal:
 
 - The artifact type `computer.localnetwork.locallibrary.plugin` carries the plugin's
-  `locallibrary-plugin.toml`, whether it's a `program` or an `account` plugin, and the fields the
+  `locallibrary-plugin.json`, whether it's a `program` or an `account` plugin, and the fields the
   proposals would put on the manifest: requirements (the host and protocol ranges), permissions,
-  licence, readme, source and provenance. The permissions must agree with the TOML, which stays
-  the authority. Each release has exactly one.
+  licence, readme, source and provenance. The permissions must agree with the manifest, which is
+  the authority (ADR 0010). Each release has exactly one.
 - `computer.localnetwork.locallibrary.review` is the root account's review of one release, with
   where the approved bytes are mirrored and the proof of the publisher's commit.
 - `computer.localnetwork.locallibrary.install` is a person's install, pinning the exact release and

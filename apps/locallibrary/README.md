@@ -226,7 +226,8 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 ## Credits
 
 - [rekordbox-pdb-rs](https://github.com/fragmede/rekordbox-pdb-rs) (MIT): `export.pdb` reading and
-  editing, vendored.
+  editing, vendored with our patches as
+  [loclib-pdb](../../vendor/rekordbox-pdb).
 - [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [Deep Symmetry's
   crate-digger](https://github.com/Deep-Symmetry/crate-digger): the reverse-engineered formats this
   builds on.
@@ -245,7 +246,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb is MIT as well
+MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
 ([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
 include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
@@ -303,7 +304,7 @@ flowchart LR
     bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
-    core --> pdb["rekordbox-pdb<br/>export.pdb, vendored"]
+    core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]
     core --> set["loclib-mysettings<br/>My Settings files"]
     core --> rkdb["loclib-rekordbox-db<br/>OneLibrary, master.db"]
     rkdb --> sqlc["loclib-sqlcipher<br/>SQLCipher pages, WAL"]
@@ -441,7 +442,7 @@ flowchart TD
     hub --> who["drive: who it is<br/>ls, info, adopt, rename, forget, role, retire, log, recognise, reidentify, groups"]
     hub --> shows["drive: what players show<br/>player, contact"]
     hub --> disk["drive: the disk<br/>disks, format, verify, fsck, space, speed, tidy"]
-    hub --> files["drive: files and backups<br/>recordings, firmware, backups, restore"]
+    hub --> files["drive: files and backups<br/>recordings, firmware, restore"]
     hub --> provision["provision<br/>a blank drive into a working copy"]
     hub --> doctor["doctor<br/>health report"]
     hub --> watch["watch<br/>save drives as they're plugged in"]
@@ -471,7 +472,7 @@ flowchart TD
     store ~~~ analyze
 ```
 
-Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../plugins/rekordbox-backup/locallibrary-plugin.toml)
+Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ### Editing commands
 
@@ -483,7 +484,7 @@ flowchart TD
     hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, export, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
-    hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]
+    hub --> cues["cues<br/>list, set, rename, color, rm, copy, auto"]
     hub --> art["art<br/>missing, set, auto, embed, unembed, fetch, export"]
     hub --> edits["edits<br/>list, replay, clear"]
     hub --> smart["smart<br/>list, add, rm, apply"]
@@ -498,7 +499,7 @@ flowchart TD
     edits ~~~ settings
 ```
 
-Source: [`src/edit_cmd.rs`](src/edit_cmd.rs), [`src/tags_cmd.rs`](src/tags_cmd.rs), [`src/cues_cmd.rs`](src/cues_cmd.rs), [`src/main.rs`](src/main.rs), [`plugins/demos/locallibrary-plugin.toml`](../../plugins/demos/locallibrary-plugin.toml), [`plugins/tracklist/locallibrary-plugin.toml`](../../plugins/tracklist/locallibrary-plugin.toml)
+Source: [`src/edit_cmd.rs`](src/edit_cmd.rs), [`src/tags_cmd.rs`](src/tags_cmd.rs), [`src/cues_cmd.rs`](src/cues_cmd.rs), [`src/main.rs`](src/main.rs), [`plugins/demos/locallibrary-plugin.json`](../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../plugins/tracklist/locallibrary-plugin.json)
 
 ### Plays and players commands
 
@@ -530,7 +531,7 @@ flowchart TD
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]
-    hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, backups, restore, log, push, history, stats, playlists, mirror, compare"]
+    hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, restore, log, push, history, stats, playlists, mirror, compare"]
     account ~~~ more
     plugin ~~~ rpc
     misc ~~~ moved

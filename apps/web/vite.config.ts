@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { captures, FILES_URL } from './.storybook/captures.ts';
 import { stubPlayers } from './.storybook/stub-players.ts';
 import { PINNED, SCREENS_BROWSER, SCREENS_BROWSER_ARGS } from './.storybook/screens-browser.ts';
+import { SHARED } from './shared-chunk.ts';
 import { phone, tallPhone, VIEWPORTS, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
@@ -49,9 +50,10 @@ const TEST_LOCALE = 'en-US';
 const TEST_TIME_ZONE = 'UTC';
 
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
-// its player says it's playing. Without audio output, Chromium keeps the time itself.
+// its player says it's playing. Without audio output, Chromium keeps the time itself. `gc()` is for the stories'
+// setup file, as in the pinned browser (.storybook/screens-browser.ts).
 const browserTests = (contextOptions: BrowserContextOptions = { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }) =>
-	playwright({ launchOptions: { args: ['--disable-audio-output'] }, contextOptions });
+	playwright({ launchOptions: { args: ['--disable-audio-output', '--js-flags=--expose-gc'] }, contextOptions });
 
 // The page each story's frame sits in. Vitest shrinks a frame that doesn't fit its page, and a screenshot of a shrunk
 // frame isn't the story at its size, so the page fits the largest viewport a story can pick, and the 1200×900 Storybook
@@ -69,6 +71,14 @@ const PAGE = {
 // images decoded and animations stopped, a story comes out the same each run but for the odd antialiased edge, such as
 // a rounded corner's.
 const SCREENSHOTS = { threshold: 0, includeAA: false, allowedMismatchedPixels: 0 };
+
+// The stories files tagged `tui`, and the rest of src's (vite.config.test.ts checks the split). A project loads every
+// file it collects, even one whose stories its tags all skip, and after Storybook 11 the 348 files the four projects
+// loaded only to skip took about a third of the run (LOC-1581). So the TUI projects collect only theirs, and the others
+// everything else. Vitest's exclude takes no negation, so the rest is spelled out as what isn't under src/lib/tui.
+const TUI_STORIES = ['src/lib/tui/**'];
+
+const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui)/**'];
 
 /** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
@@ -98,6 +108,8 @@ const storybookProject = (
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
+			// Storybook's plugin collects the files main.ts names, and keeps this.
+			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
 			globalSetup: ['./.storybook/screens-browser.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',
@@ -107,6 +119,9 @@ const storybookProject = (
 			// Without Docker, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
+			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
+			// screenshot and a failure's actual and diff images. The server listens on localhost only.
+			api: { allowWrite: true },
 			browser: {
 				enabled: true,
 				provider: !PINNED
@@ -162,8 +177,16 @@ const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>
 
 // Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
 // machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
-// timeout, in the full coverage run (LOC-1156). They run in a project of their own once the others are done.
-const ALONE = ['src/lib/server/happyview/record-scripts.test.ts'];
+// timeout, in the full coverage run (LOC-1156). So did the HappyView parity comparisons, about 0.2 s each alone, 2 s in
+// CI's coverage run and over 5 s on a busy Mac (LOC-1528). So did drawing link-preview cards, in resvg's wasm and sharp:
+// a press kit's card over a photo took 0.75 s alone and 5.75 s in CI's coverage run (LOC-1541). They run in a project
+// of their own once the others are done.
+const ALONE = [
+	'src/lib/server/happyview/record-scripts.test.ts',
+	'scripts/lib/happyview-parity.test.ts',
+	'src/lib/server/og/*.test.ts',
+	'src/routes/og/**/*.test.ts'
+];
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
@@ -216,11 +239,6 @@ const isShared = (id: string, ctx: Rolldown.ChunkingContext) => {
 		(ctx.getModuleInfo(id)?.importedIds.every((dep) => isSmall(dep, ctx)) ?? false)
 	);
 };
-
-// Every page loads the shared file, so it leaves out what only some pages load: a module named `*.page-only.*`
-// (FollowButton.page-only.svelte), the Tools pages' own components, and edit mode, which only people who can edit a
-// page use. A new page-only module needs only its name.
-export const SHARED = /[\\/]src[\\/]lib[\\/](?!components[\\/](?:tools|edit)[\\/]|.*\.page-only\.)/;
 
 export default defineConfig({
 	plugins: [

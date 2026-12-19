@@ -1,6 +1,6 @@
 //! `art fetch` and `track fetch`: what the plugins' providers find for a drive's tracks, cover art
-//! or tags, each track's candidate picked for the user when one alone scores the
-//! `providers.auto_pick` setting or more, the others asked about (or given with `--choose`), and
+//! or tags, each track's candidates offered as suggestions (one picked for the user only when
+//! they set `providers.auto_pick` and it alone scores that or more), the others asked about (or given with `--choose`), and
 //! the edits planned, shown and asked about as any are.
 
 use std::path::PathBuf;
@@ -20,8 +20,7 @@ use crate::plugins::{self, CHOOSE};
 /// What `art fetch` and `track fetch` take.
 #[derive(Args)]
 pub struct FetchArgs {
-    /// A library's name, or a drive's mount path, name or id prefix [default: the only mounted
-    /// rekordbox drive, or the one library plugged in]
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
     drive: Option<String>,
     /// Only this plugin's providers, or this provider (PLUGIN or PLUGIN.PROVIDER)
     #[arg(long, value_name = "PROVIDER")]

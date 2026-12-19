@@ -1,7 +1,8 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import hostList from '#lib/hosts.json' with { type: 'json' };
+import { listen, readThrough } from '#lib/testing/spoken.ts';
 import CreatePage from './create/+page.svelte';
 import LoginPage from './+page.svelte';
 
@@ -59,6 +60,64 @@ describe('/login', () => {
 		await expect
 			.element(page.getByText('Local Network needs new permissions. Sign in again to approve them.'))
 			.toBeVisible();
+	});
+
+	it('reads as one form, from the greeting to the handle it requires and the way to sign up', async () => {
+		const { container } = await render(LoginPage, { params: {}, data: login, form: null });
+
+		expect(await readThrough(container)).toEqual([
+			'form',
+			'heading, Hi there., level 1',
+			'paragraph',
+			'Sign in with your',
+			'link, Atmosphere account',
+			'to follow Neon Tide.',
+			'end of paragraph',
+			'Your handle',
+			'combobox, Your handle, has popup listbox, not expanded, autocomplete in list, 1 control, required',
+			'status',
+			'button, Sign in',
+			'link, Make an account',
+			'button, How signing in works',
+			'end of form'
+		]);
+	});
+
+	it('reads a handle it could not find with the field, which says it is invalid', async () => {
+		const error = "We couldn't find @nobody.test or reach its host. Check the handle, or make an account.";
+
+		const { container } = await render(LoginPage, {
+			params: {},
+			data: login,
+			form: { error, handle: 'nobody.test' }
+		});
+
+		expect(await readThrough(container)).toContain(
+			`combobox, Your handle, nobody.test, ${error}, has popup listbox, not expanded, autocomplete in list, 1 control, invalid, required`
+		);
+	});
+
+	it('announces the sign-in explainer as a dialog, starts on Close, and goes back to its button on Escape', async () => {
+		const { container } = await render(LoginPage, { params: {}, data: login, form: null });
+		const dialog = page.getByRole('dialog', { name: 'How signing in works' });
+
+		const heard = await listen(container, async (reader) => {
+			await page.getByRole('button', { name: 'How signing in works' }).click();
+			await expect.element(dialog).toBeVisible();
+			await reader.next();
+			await reader.next();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(dialog).not.toBeInTheDocument();
+		});
+
+		expect(heard).toEqual([
+			'button, How signing in works',
+			'dialog, How signing in works',
+			'button, Close',
+			'paragraph',
+			"It works like signing in with Google, with the host that keeps your account in Google's place.",
+			'button, How signing in works'
+		]);
 	});
 });
 

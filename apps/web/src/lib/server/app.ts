@@ -38,6 +38,7 @@ import { BookingPerformers } from './services/booking-performers';
 import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
@@ -72,7 +73,9 @@ import { SupportService } from './services/supports';
 import { TracklistService } from './services/tracklists';
 import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
+import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
+import { SpaceReader } from './sync/space-reader';
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 
@@ -128,6 +131,16 @@ export async function createApp(options: CreateAppOptions) {
 		userClient,
 		spacesCapable: (did) => accounts.spacesCapable(did),
 		maxAttempts: config.auditMaxAttempts
+	});
+
+	const groups = new GroupSessions({
+		db,
+		logger: logger.child({ component: 'groups' }),
+		identity,
+		audit,
+		rootDid,
+		client: (group) => oauth.groupClient(group),
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm))
 	});
 
 	const { email } = config;
@@ -245,7 +258,7 @@ export async function createApp(options: CreateAppOptions) {
 
 			return { bytes, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
 		},
-		readSpaceRecord: (input) => credentials.readRecord(input),
+		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
 			// Blobs come from the account's PDS until HappyView serves them.
 			// ast-grep-ignore: no-direct-pds-read
@@ -362,6 +375,7 @@ export async function createApp(options: CreateAppOptions) {
 	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
 	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -371,6 +385,8 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		parties,
 		profiles,
+		points,
+		indexedRepo,
 		config.publicUrl
 	);
 
@@ -426,7 +442,8 @@ export async function createApp(options: CreateAppOptions) {
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points
 	});
 
 	const backups = config.backup
@@ -492,6 +509,7 @@ export async function createApp(options: CreateAppOptions) {
 		spaces,
 		core,
 		oauth,
+		groups,
 		credentials,
 		syncer,
 		happyView,
@@ -539,6 +557,7 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		points,
 		osmPlaces,
 		actorSearch,
 		limits,
@@ -696,7 +715,8 @@ export async function createApp(options: CreateAppOptions) {
 			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
-			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
+			// drifted: one listRecords of the root's own repo and one read of each party's events from its space, and writes
+			// only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.

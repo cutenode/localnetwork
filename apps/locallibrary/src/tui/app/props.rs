@@ -2222,15 +2222,12 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     let row = tc.draw(gs::integers::<usize>().max_value(want - 1));
     app.history_state.select(Some(row));
     app.on_key(key_of(KeyCode::Enter, false));
-    match &app.modal {
-        Some(Modal::Prompt(p)) => assert!(
-            p.label.starts_with("Bring back from ") && p.label.ends_with(" the playlist or folder"),
-            "{}",
-            p.label
-        ),
-        _ => panic!("no prompt: {}", last_message(&app)),
-    }
-    app.modal = None;
+    // What the snapshot holds is read: the fixture's hold no playlists.
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Reading the snapshots"));
+    wait(&mut app, |a| a.job.is_none());
+    let said = last_message(&app);
+    assert!(said.starts_with("nothing to bring back from ") && said.ends_with(": no playlists"), "{said}");
+    app.toast = None;
 
     // The drive list, with nothing open.
     let info = app.drives[0].clone();
@@ -2255,8 +2252,8 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
 }
 
 /// Tab goes round the Library's panes (the details and the crate among them while shown), each
-/// once before the first comes back, and shift-tab goes back the way it came; the Prepare view
-/// has one pane, so tab leaves it as it is.
+/// once before the first comes back, and shift-tab goes back the way it came; in the Prepare view
+/// it goes to the first step of a group, the focus staying where it is.
 #[hegel::test(test_cases = 40)]
 fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
@@ -2280,11 +2277,14 @@ fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
         app.on_key(back);
     }
     assert_eq!(app.focus, start, "back the way it came");
-    // The Prepare view is the one pane.
+    // The Prepare view is one pane, its steps in groups.
     app.view = View::Prepare;
-    let was = (app.focus, app.prepare.selected());
+    let focus = app.focus;
     app.on_key(if tc.draw(gs::booleans()) { back } else { key_of(KeyCode::Tab, false) });
-    assert_eq!((app.view, (app.focus, app.prepare.selected())), (View::Prepare, was));
+    let steps = &*crate::tui::prepare::STEPS;
+    let at = app.prepare.selected().unwrap();
+    assert!(at == 0 || steps[at - 1].group != steps[at].group, "{at}: not a group's first step");
+    assert_eq!((app.view, app.focus), (View::Prepare, focus));
 }
 
 /// What the echo plugin's analyzer works out of each track (`echo.bytes`, its file's size), as the
@@ -2439,7 +2439,7 @@ fn hear_plugins_loaded(app: &mut App) {
 /// changes nothing. Tracks with a key and a BPM of their own show theirs.
 #[hegel::test(test_cases = 8)]
 fn prop_an_analyzers_key_and_bpm_show_however_the_plugins_load(tc: TestCase) {
-    plugins_once_with(|manifest| manifest + HEARD);
+    plugins_once_with(heard);
     let drive = plugged();
     let device = Device::open(&drive.0).unwrap();
     let (root, lib) = (device.root().to_path_buf(), device.library().unwrap());

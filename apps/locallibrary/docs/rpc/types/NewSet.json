@@ -114,7 +114,7 @@
         "string",
         "null"
       ],
-      "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive).",
+      "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in).",
       "default": null
     },
     "overwrite_archive": {

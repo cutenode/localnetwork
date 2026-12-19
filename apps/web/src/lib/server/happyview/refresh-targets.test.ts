@@ -28,6 +28,7 @@ describe('refreshTargets', () => {
 			[COLLECTION.listing]: [ROOT],
 			[COLLECTION.performerFormerly]: [ROOT],
 			[COLLECTION.performerUnclaimed]: [ROOT],
+			[COLLECTION.city]: [ROOT],
 			[USERINPUT.space]: ['did:plc:userinput'],
 			[BSKY_FOLLOW]: ['did:plc:dj'],
 			[COLLECTION.follow]: undefined

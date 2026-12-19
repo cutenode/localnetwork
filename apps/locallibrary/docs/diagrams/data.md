@@ -19,7 +19,7 @@ How the bytes on a drive become the library every command works with. A `combine
 
 ```mermaid
 flowchart TD
-    pdb["export.pdb"] --> reader["rekordbox-pdb"]
+    pdb["export.pdb"] --> reader["loclib-pdb"]
     one["exportLibrary.db and its WAL"] --> decrypt["Decrypt, replay the WAL's<br/>committed transactions"]
     reader --> library["Library model:<br/>tracks, playlists, history lists"]
     decrypt -->|"no export.pdb, or combined"| library
@@ -118,7 +118,7 @@ Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib
 
 ```mermaid
 flowchart TD
-    source["master.db, or a plugin's source<br/>with the folders you --grant"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
+    source["master.db, or a plugin's source<br/>with the folders you give it"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
     queue["The player's queue from master.db:<br/>one playlist of its tracks"] --> has{"Target has a library?"}
     has -->|no| plan
     has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its library kept"]
@@ -227,4 +227,4 @@ flowchart LR
     sets --> setformats["Text, Mixcloud, CUE, YouTube, 1001Tracklists,<br/>Podcasting 2.0, CSV, M3U8"]
 ```
 
-Source: [`src/export_cmd.rs`](../../src/export_cmd.rs), [`crates/locallibrary/src/export.rs`](../../../../crates/locallibrary/src/export.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs), [`plugins/interop/locallibrary-plugin.toml`](../../../../plugins/interop/locallibrary-plugin.toml), [`crates/locallibrary/src/sets/export.rs`](../../../../crates/locallibrary/src/sets/export.rs)
+Source: [`src/export_cmd.rs`](../../src/export_cmd.rs), [`crates/locallibrary/src/export.rs`](../../../../crates/locallibrary/src/export.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`crates/locallibrary/src/sets/export.rs`](../../../../crates/locallibrary/src/sets/export.rs)

@@ -82,7 +82,6 @@ fn command(a: &Action) -> Option<String> {
         "merge.plan" => format!("locallibrary merge {} {}", p("source")?, p("target")?),
         "undo.plan" => format!("locallibrary undo {}", p("drive")?),
         "undo.list" => "locallibrary undo --list".into(),
-        "drive.backups" => format!("locallibrary drive backups {}", p("drive")?),
         "drive.role" => {
             format!("locallibrary drive role {} {}", p("drive").unwrap_or_else(|| "<DRIVE>".into()), p("role")?)
         }

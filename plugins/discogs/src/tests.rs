@@ -34,7 +34,7 @@ const ISLES_COVER: &str = "https://i.discogs.com/aXNsZXM/rs:fit/g:sm/q:90/h:600/
 const GLUE_COVER: &str = "https://i.discogs.com/Z2x1ZQ/rs:fit/g:sm/q:90/h:600/w:600/UjExMDUwMDAx.jpeg";
 
 /// The account plugin's manifest, which provides the account type the plugin asks for.
-const ACCOUNT: &str = include_str!("../../accounts/discogs-account/locallibrary-plugin.toml");
+const ACCOUNT: &str = include_str!("../../accounts/discogs-account/locallibrary-plugin.json");
 
 /// As the host fails a request naming an account the plugin has no access to.
 const NO_ACCESS: &str = "it has no access to a discogs account";
@@ -305,10 +305,15 @@ const ISLES_ALBUM: &str = "Isles, Ninja Tune ZEN275, 2021";
 #[test]
 fn the_manifest_is_a_built_in_provider_with_a_discogs_account() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "net:api.discogs.com", "net:i.discogs.com"]);
-    assert_eq!(manifest.net, [NetLimit { host: "api.discogs.com".into(), per_second: 1.0 }]);
+    let limit = NetLimit {
+        host: "api.discogs.com".into(),
+        per_second: 1.0,
+        reason: "Discogs allows 60 requests a minute from a signed-in account.".into(),
+    };
+    assert_eq!(manifest.net, [limit]);
     let covers = Provider { name: "covers".into(), title: SOURCE.into(), kind: ProviderKind::Artwork };
     let tags = Provider { name: "tags".into(), title: SOURCE.into(), kind: ProviderKind::Metadata };
     assert_eq!(manifest.contributes.providers, [covers, tags]);
@@ -333,7 +338,7 @@ fn the_manifest_is_a_built_in_provider_with_a_discogs_account() {
 #[test]
 fn the_account_type_takes_a_personal_access_token() {
     let manifest = Manifest::parse(ACCOUNT).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert!(manifest.is_account_plugin());
     let t = account_type();
     assert_eq!((t.name.as_str(), t.kind), ("discogs", SignIn::Keys));

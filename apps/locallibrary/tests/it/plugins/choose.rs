@@ -11,9 +11,10 @@ use crate::support::{Env, echo_plugin};
 /// The echo manifest, its playlist's name not required: a param asked for is one the host
 /// doesn't refuse the params without.
 fn asking() -> String {
-    let required = ", required = [\"name\"] }";
-    assert!(echo_plugin().contains(required));
-    echo_plugin().replace(required, " }")
+    crate::manifests::edited(&echo_plugin(), |m| {
+        let params = m["contributes"]["operations"][0]["params"].as_object_mut().unwrap();
+        assert!(params.remove("required").is_some(), "the operation requires its name");
+    })
 }
 
 fn env() -> Env {

@@ -89,7 +89,7 @@ fn list(plugins: &Plugins, plugin: &str, needs: &[AccountNeed], accesses: &[Acce
         say!("{}", dim(format!("{plugin} asks for no accounts.")));
     }
     for kind in kinds {
-        let why = needs.iter().find(|n| n.name == kind).map(|n| format!(": {}", n.why)).unwrap_or_default();
+        let why = needs.iter().find(|n| n.name == kind).map(|n| format!(": {}", n.reason)).unwrap_or_default();
         heading(&format!("{kind}{why}"));
         let of_kind: Vec<&Access> = accesses.iter().filter(|a| a.kind == kind).collect();
         if of_kind.is_empty() {
@@ -110,7 +110,7 @@ fn list(plugins: &Plugins, plugin: &str, needs: &[AccountNeed], accesses: &[Acce
 /// `--yes`), whatever keeps it from using an account of a type it asks for (see [`Unready`]) is
 /// asked about once: which account it may use when it has no access (made its default, signing in
 /// to another when that's chosen), signing in again when the account is signed out, won't stay
-/// signed in or wasn't granted what it needs, and giving it the scopes its access lacks. Nothing's
+/// signed in or wasn't given what it needs, and giving it the scopes its access lacks. Nothing's
 /// asked elsewhere: the destination is refused, saying how to resolve it. Then each account it
 /// uses that signs itself out within `WARN_DAYS` is warned about, and signing in again offered
 /// in a terminal (see [`signing_out_soon`]).
@@ -236,7 +236,7 @@ fn give(plugins: &Plugins, plugin: &str, need: &AccountNeed, store: &Store, out:
         };
         items.push(ChoiceItem { label, detail: None, value: json!(signed_in.len() + i) });
     }
-    let question = format!("Which {title} account may {name} use, to {}? {}", scopes.join(", "), need.why);
+    let question = format!("Which {title} account may {name} use, to {}? {}", scopes.join(", "), need.reason);
     let choice = Choice { title: question, param: kind.clone(), multi: false, items, more: Vec::new() };
     let picked = answer(&choice, "", &mut std::io::stdin().lock())?;
     let i = picked.first().and_then(|v| v.as_u64()).unwrap_or_default() as usize;

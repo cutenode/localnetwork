@@ -666,7 +666,8 @@ impl UndoMachine {
         let Some(expected) = expected.cloned() else {
             let e = planned.unwrap_err();
             assert!(matches!(e, Error::NotFound(_)), "{e}");
-            let restored = api::restore_backup(&api::RestoreBackup { drive: self.drive(), backup: None, force });
+            let named = api::UndoRequest { drive: Some(self.drive()), backup: None, force };
+            let restored = api::undo_apply(&named, &Ctx::silent());
             assert!(matches!(restored, Err(Error::NotFound(_))), "{restored:?}");
             assert_eq!(library(&self.root), now, "a refused undo changes nothing");
             return;
@@ -690,7 +691,10 @@ impl UndoMachine {
         let put_back = match way {
             0 => plan.apply(None, &Ctx::silent()).unwrap(),
             1 => api::undo_apply(&req, &Ctx::silent()).unwrap(),
-            _ => api::restore_backup(&api::RestoreBackup { drive: self.drive(), backup: None, force }).unwrap(),
+            _ => {
+                let named = api::UndoRequest { drive: Some(self.drive()), backup: None, force };
+                api::undo_apply(&named, &Ctx::silent()).unwrap()
+            }
         };
         assert_eq!(put_back.id, id, "the backup the plan named");
         assert_eq!(library(&self.root), expected, "undo put back the library before the change");
@@ -724,14 +728,20 @@ impl UndoMachine {
     fn the_listing_agrees(&mut self, _: TestCase) {
         let named = api::undo_list(None, &api::UndoListRequest { drive: Some(self.drive()) }).unwrap();
         assert_described(&named);
-        assert_eq!(named.drives.len(), 1);
-        let backups = &named.drives[0].backups;
-        let ids: Vec<&str> = backups.iter().map(|b| b.backup.id.as_str()).collect();
-        let listed = api::list_backups(&api::DriveRef { drive: self.drive() }).unwrap();
+        let backups: Vec<(&backup::BackupInfo, bool)> = named
+            .changes
+            .iter()
+            .map(|c| match c {
+                api::KeptChange::Drive { backup, next, .. } => (&**backup, *next),
+                api::KeptChange::Art(e) => panic!("a drive's changes only: {}", e.id),
+            })
+            .collect();
+        let ids: Vec<&str> = backups.iter().map(|(b, _)| b.id.as_str()).collect();
+        let listed = backup::list(&Device::open(&self.root).unwrap()).unwrap();
         assert_eq!(ids, listed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>());
         let created: Vec<_> = listed.iter().map(|b| (b.seq, b.created)).collect();
         assert!(created.windows(2).all(|w| w[0] >= w[1]), "newest first: {created:?}");
-        let next: Vec<&str> = backups.iter().filter(|b| b.next).map(|b| b.backup.id.as_str()).collect();
+        let next: Vec<&str> = backups.iter().filter(|(_, next)| *next).map(|(b, _)| b.id.as_str()).collect();
         assert!(next.len() <= 1, "{next:?}");
         if !self.stack.is_empty() {
             assert_eq!(next.len(), 1, "the one undo takes");
@@ -741,8 +751,15 @@ impl UndoMachine {
             }
         }
         let all = api::undo_list(None, &api::UndoListRequest::default()).unwrap();
-        let drives: Vec<&str> = all.drives.iter().map(|d| d.drive.as_str()).collect();
-        assert_eq!(drives, if listed.is_empty() { vec![] } else { vec!["USB"] });
+        let drives: Vec<&str> = all
+            .changes
+            .iter()
+            .filter_map(|c| match c {
+                api::KeptChange::Drive { drive, .. } => Some(drive.as_str()),
+                api::KeptChange::Art(_) => None,
+            })
+            .collect();
+        assert_eq!(drives, vec!["USB"; listed.len()]);
     }
 }
 
@@ -1535,22 +1552,21 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
     let ctx = Ctx::silent();
     let source = library(&root);
     let files: Vec<String> = source.tracks.iter().map(|t| t.file_path.clone()).collect();
-    let req = |playlist: &str, snapshot: Option<&str>, backup: Option<&str>| api::PlaylistRestoreRequest {
+    let req = |playlist: &str, from: Option<&str>| api::PlaylistRestoreRequest {
         drive: path(&root),
         playlist: playlist.into(),
-        snapshot: snapshot.map(String::from),
-        backup: backup.map(String::from),
+        from: from.map(String::from),
     };
     let refused = |r: api::PlaylistRestoreRequest, store: Option<&Store>| {
         api::playlist_restore_plan(store, &r, &ctx).map(|p| p.path.clone()).unwrap_err()
     };
     let some_store = tc.draw(gs::booleans()).then_some(&store);
     let blank = tc.draw(gs::sampled_from(&["", "  ", "/", "//"][..]));
-    assert!(matches!(refused(req(blank, None, None), some_store), Error::Invalid(_)));
-    assert!(matches!(refused(req("Solo", Some("abcd"), Some("x")), some_store), Error::Invalid(_)));
-    assert!(matches!(refused(req("Solo", Some("abcd"), None), None), Error::Invalid(_)));
-    assert_eq!(refused(req("Solo", None, None), None).reason(), Some(Reason::NoStore));
-    assert!(matches!(refused(req("Solo", None, Some("nope")), some_store), Error::NotFound(_)));
+    assert!(matches!(refused(req(blank, None), some_store), Error::Invalid(_)));
+    // Neither a change on the drive, nor (with no store, or none such) a snapshot.
+    assert!(matches!(refused(req("Solo", Some("abcd")), None).inner(), Error::NotFound(_)));
+    assert_eq!(refused(req("Solo", None), None).reason(), Some(Reason::NoStore));
+    assert!(matches!(refused(req("Solo", Some("nope")), some_store).inner(), Error::NotFound(_)));
 
     // Saved in the store, or not; then playlists deleted, and tracks with their audio.
     let pulled = tc.draw(gs::booleans()).then(|| {
@@ -1565,14 +1581,14 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
     });
     match &pulled {
         None => {
-            let e = refused(req("Solo", None, None), Some(&store));
+            let e = refused(req("Solo", None), Some(&store));
             assert!(e.to_string().contains("isn't linked to a library"), "{e}");
         }
         Some(_) => {
-            let e = refused(req("Nope", None, None), Some(&store));
+            let e = refused(req("Nope", None), Some(&store));
             assert!(matches!(e.inner(), Error::NotFound(m) if m.contains("any snapshot")), "{e}");
-            assert_eq!(e.detail().actions[0].method.as_deref(), Some("drive.backups"));
-            assert!(matches!(refused(req("Nope", Some("BEFORE"), None), Some(&store)), Error::NotFound(_)));
+            assert_eq!(e.detail().actions[0].method.as_deref(), Some("undo.list"));
+            assert!(matches!(refused(req("Nope", Some("BEFORE")), Some(&store)).inner(), Error::NotFound(_)));
         }
     }
     let deleted = tc.draw(gs::sampled_from(&["Sets", "Sets/Friday", "Solo"][..])).to_string();
@@ -1588,16 +1604,16 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
 
     let spec = tc.draw(gs::sampled_from(&["Sets/Friday", "Friday", "Sets", "Solo", "/Solo/"][..]));
     let label;
-    let (snapshot, from_backup) = match (&pulled, tc.draw(gs::integers::<u8>().max_value(3))) {
-        (Some(_), 0) => (Some("BEFORE"), false),
+    let from = match (&pulled, tc.draw(gs::integers::<u8>().max_value(3))) {
+        (Some(_), 0) => Some("BEFORE"),
         (Some(s), 1) => {
             label = format!("snapshot:{}", s.short_id);
-            (Some(label.as_str()), false)
+            Some(label.as_str())
         }
-        (Some(_), 2) => (None, false),
-        _ => (None, true),
+        (Some(_), 2) => None,
+        _ => Some(backup.id.as_str()),
     };
-    let req = req(spec, snapshot, from_backup.then_some(backup.id.as_str()));
+    let req = req(spec, from);
     // The model: each playlist of it, with its entries the drive still has.
     let node = source.find_playlist(spec.trim_matches('/')).unwrap();
     let under = source.playlist_path(node.id);
@@ -1814,7 +1830,12 @@ fn prop_reads_and_plans_agree_with_the_modules(tc: TestCase) {
 
     let view = api::drive_library(&drive).unwrap();
     assert_eq!((view.library.clone(), view.summary.clone()), (lib.clone(), lib.summary()));
-    let listed: Vec<String> = api::list_backups(&drive).unwrap().into_iter().map(|b| b.id).collect();
+    let listed: Vec<String> = api::undo_list(None, &api::UndoListRequest { drive: Some(spec.clone()) })
+        .unwrap()
+        .changes
+        .iter()
+        .map(|c| c.id().to_string())
+        .collect();
     assert_eq!(listed, backup::list(&d).unwrap().into_iter().map(|b| b.id).collect::<Vec<_>>());
     let other_dev = Device::open(&other).unwrap();
     let pair = api::ComparePair { left: spec.clone(), right: path(&other) };
@@ -2045,7 +2066,6 @@ fn prop_requests_are_taken_as_their_schemas_describe(tc: TestCase) {
         request_agrees::<api::HistoryRequest>,
         request_agrees::<api::UndoRequest>,
         request_agrees::<api::UndoListRequest>,
-        request_agrees::<api::RestoreBackup>,
         request_agrees::<LabelRequest>,
         request_agrees::<RenameLibrary>,
         request_agrees::<api::PlaylistRestoreRequest>,

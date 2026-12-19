@@ -13,15 +13,16 @@ use crate::support::{Env, Rpc, echo_plugin, jpeg, path};
 /// asked about a param its schema doesn't require: the host checks the params first), and in place
 /// of its provider one, `found`, answering as its `answer` setting says.
 fn asking() -> String {
-    let manifest = echo_plugin();
-    let required = ", required = [\"name\"] }";
-    let provider = "name = \"tags\"\ntitle = \"The tags as they are\"";
-    assert!(manifest.contains(required) && manifest.contains(provider));
-    manifest.replace(required, " }").replace(provider, "name = \"found\"\ntitle = \"Found\"").replacen(
-        "[[contributes.settings]]",
-        "[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n\n[[contributes.settings]]",
-        1,
-    )
+    crate::manifests::edited(&echo_plugin(), |m| {
+        let c = &mut m["contributes"];
+        let params = c["operations"][0]["params"].as_object_mut().unwrap();
+        assert!(params.remove("required").is_some(), "the echo operation requires its name");
+        assert_eq!(c["providers"][0]["name"], "tags");
+        c["providers"][0]["name"] = json!("found");
+        c["providers"][0]["title"] = json!("Found");
+        let answer = json!({ "key": "answer", "title": "Answer", "type": "string" });
+        c["settings"].as_array_mut().unwrap().insert(0, answer);
+    })
 }
 
 /// The sidecar with [`asking`]'s plugin, on the demo drive USB (two tracks), and the drive's path.
@@ -113,9 +114,8 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
     let listed = result(s.call(1, "plugins.providers", Value::Null));
     let echo = json!({ "plugin": "echo", "name": "found", "title": "Found", "kind": "metadata" });
     assert!(listed["providers"].as_array().unwrap().contains(&echo), "{listed}");
-    assert_eq!(listed["auto_pick"], 0.9);
+    assert_eq!(listed["auto_pick"], Value::Null, "none is picked by default");
     assert_eq!(result(s.call(2, "plugins.providers.set", json!({ "auto_pick": 0.4 })))["auto_pick"], 0.4);
-    assert_eq!(result(s.call(3, "plugins.providers.set", json!({ "auto_pick": null })))["auto_pick"], 0.9);
     let wrong = s.call(4, "plugins.providers.set", json!({ "auto_pick": -1 }));
     assert_eq!(wrong["error"]["data"]["kind"], "invalid", "{wrong}");
 
@@ -124,10 +124,14 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
     let set = json!({ "plugin": "echo", "key": "answer", "value": answer.to_string() });
     result(s.call(5, "plugins.settings.set", set));
     let req = json!({ "kind": "metadata", "drive": drive, "from": "echo.found", "replace": true });
-    let provided = result(s.call(6, "plugins.provide", req));
+    let provided = result(s.call(6, "plugins.provide", req.clone()));
     assert_eq!(provided["asked"], 2);
     let offers = provided["offers"].as_array().unwrap();
     assert!(offers.iter().all(|o| o["picked"] == 0 && o["candidates"][0]["provider"] == "echo.found"), "{provided}");
+    // Put back, none is picked for the user.
+    assert_eq!(result(s.call(3, "plugins.providers.set", json!({ "auto_pick": null })))["auto_pick"], Value::Null);
+    let unpicked = result(s.call(6, "plugins.provide", req));
+    assert!(unpicked["offers"].as_array().unwrap().iter().all(|o| o["picked"].is_null()), "{unpicked}");
     let picks: Vec<Value> =
         offers.iter().map(|o| json!({ "track": o["track"], "candidate": o["candidates"][0] })).collect();
     let plan = json!({ "kind": "metadata", "drive": drive, "picks": picks, "replace": true });
@@ -152,9 +156,8 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
 #[test]
 fn the_sidecar_sends_an_image_once_however_many_tracks_its_for() {
     let mut env = Env::new();
-    let covers = "[[contributes.providers]]\nname = \"covers\"\ntitle = \"Covers\"\nkind = \"artwork\"\n\n\
-                  [[contributes.settings]]";
-    env.plugins(&[&asking().replacen("[[contributes.settings]]", covers, 1)]);
+    let covers = json!({ "name": "covers", "title": "Covers", "kind": "artwork" });
+    env.plugins(&[&crate::manifests::adding(&asking(), "/contributes/providers", covers)]);
     let drive = path(&env.demo("USB")).to_string();
     let mut s = Rpc::start(env.command());
     let cover = jpeg(64);

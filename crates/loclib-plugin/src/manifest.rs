@@ -1,5 +1,5 @@
-//! `locallibrary-plugin.toml`: who a plugin is, what it may call back for and what it adds to
-//! locallibrary. Hosts draw the contributions; plugins never ship UI code.
+//! `locallibrary-plugin.json`: who a plugin is, what it may call back for and why, and what it adds
+//! to locallibrary. Hosts draw the contributions; plugins never ship UI code.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -14,21 +14,33 @@ use serde_json::Value;
 
 use crate::{Context, PROTOCOL_VERSION, RpcError, hooks};
 
-/// Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses
-/// it only in a plugin locallibrary ships (see [`Manifest::unknown`]).
+/// Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a
+/// manifest locallibrary ships may have none, which its build checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
+    /// The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it.
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     /// Lowercase letters, digits, `-` and `_`, starting with a letter.
     pub id: String,
     /// The plugin's name, as hosts show it to the user. Not empty.
     pub name: String,
     /// The plugin's version (semver).
     pub version: String,
-    /// The protocol versions it speaks, as a semver requirement (`^0.2`).
+    /// The protocol versions it speaks, as a semver requirement (`^0.3`).
     pub protocol: String,
-    /// What it may call back for (see [`Capability`]).
+    /// A feature flag it needs on, by its key in the repository's `flags/catalog/`
+    /// (`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin
+    /// out and says why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag: Option<String>,
+    /// A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves
+    /// the plugin out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kill_switch: Option<String>,
+    /// What it may call back for, each with why (see [`Capability`]).
     #[serde(default)]
-    pub capabilities: Vec<Capability>,
+    pub capabilities: Capabilities,
     /// The account types it asks for, and the scopes of each it needs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accounts: Vec<hooks::accounts::AccountNeed>,
@@ -45,7 +57,19 @@ pub struct Manifest {
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`).
     #[serde(skip)]
     #[schemars(skip)]
-    unknown: Vec<String>,
+    unknown: LeftOut,
+}
+
+/// [`Manifest::unknown`]: not part of what a manifest says, so two manifests saying the same are
+/// equal whatever else they had. A plugin describes itself without them, and the host compares
+/// that with the manifest it read.
+#[derive(Debug, Clone, Default)]
+struct LeftOut(Vec<String>);
+
+impl PartialEq for LeftOut {
+    fn eq(&self, _: &LeftOut) -> bool {
+        true
+    }
 }
 
 // A field for each family of hooks, in the order `describe` and the sidecar's contract show them
@@ -240,7 +264,8 @@ pub enum SettingType {
     Enum,
     /// A file on the computer, by its path.
     File,
-    /// A folder on the computer, by its path.
+    /// A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is
+    /// the user's to choose.
     Directory,
     /// A password or a key: kept in the system's keychain, never shown, and given to the plugin
     /// only as the host fills it into its `net/fetch` requests. It has no default.
@@ -261,9 +286,9 @@ impl Setting {
     }
 }
 
-/// `[[net]]`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's
-/// `net:` capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks
-/// are under way: the limit the server asks its clients to keep.
+/// `net`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's `net:`
+/// capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks are under
+/// way: the limit the server asks its clients to keep.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct NetLimit {
     /// One of the plugin's `net:` capabilities as it's written, without `net:` (`musicbrainz.org`,
@@ -272,6 +297,58 @@ pub struct NetLimit {
     /// How many `net/fetch` requests a second the host sends there at most: at least 1/3600 (one
     /// an hour).
     pub per_second: f64,
+    /// Why this limit: whose rule it is.
+    pub reason: String,
+}
+
+/// A capability a manifest asks for, and why: the reason is shown wherever someone decides whether
+/// to trust the plugin (`plugin info`, `plugin check`, the prompt before it first runs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CapabilityNeed {
+    /// What it may do.
+    pub capability: Capability,
+    /// Why it needs to, in the plugin's own words: never blank.
+    pub reason: String,
+}
+
+/// The capabilities a manifest asks for, in its order, each with why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Capabilities(Vec<CapabilityNeed>);
+
+impl Capabilities {
+    /// Whether `capability` is one of them.
+    pub fn contains(&self, capability: &Capability) -> bool {
+        self.iter().any(|c| c == capability)
+    }
+
+    /// Each capability, in the manifest's order.
+    pub fn iter(&self) -> impl Iterator<Item = &Capability> {
+        self.0.iter().map(|n| &n.capability)
+    }
+
+    /// Each capability with why it's asked for.
+    pub fn needs(&self) -> &[CapabilityNeed] {
+        &self.0
+    }
+
+    /// Whether it asks for none.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The same capabilities in the same order, whatever their reasons.
+impl<const N: usize> PartialEq<[Capability; N]> for Capabilities {
+    fn eq(&self, other: &[Capability; N]) -> bool {
+        self.iter().eq(other)
+    }
+}
+
+impl FromIterator<CapabilityNeed> for Capabilities {
+    fn from_iter<I: IntoIterator<Item = CapabilityNeed>>(needs: I) -> Capabilities {
+        Capabilities(needs.into_iter().collect())
+    }
 }
 
 /// What a plugin may call back for. A closed list: a manifest naming another is refused.
@@ -303,15 +380,19 @@ pub enum Capability {
     /// Read rekordbox's own files on this computer, to back them up: where they are, whether
     /// rekordbox is running, a copy of `master.db` and what its tracks' files are.
     CollectionFiles,
+    /// Keep rekordbox's sign-in tokens (its cloud agent's, for rekordbox's cloud and Dropbox) in a
+    /// copy of `master.db` (`collection.copy`'s `with_credentials`): such a copy signs in as the DJ
+    /// wherever it ends up. The person agrees to it on its own (see [`Capability::agreed_apart`]).
+    CollectionSignIn,
     /// `library:plan`: plan changes to playlists and tracks, which the user confirms.
     LibraryPlan,
     /// `library:delete`: plan removing tracks, playlists and their entries, which the user
     /// confirms.
     LibraryDelete,
-    /// Delete tracks whose files the backup leaves out (`delete_unbacked`), for tracks rekordbox's
-    /// next export puts back: undoing can't bring those files back, so only plugins locallibrary
-    /// ships have it.
-    LibraryDeleteUnbacked,
+    /// Delete tracks whose files the undo copy leaves out (`delete_unbacked`), for tracks
+    /// rekordbox's next export puts back: undoing can't bring those files back, so the person
+    /// agrees to it on its own (see [`Capability::agreed_apart`]).
+    LibraryDeleteWithoutUndoCopy,
     /// `tags:plan`: plan changes to tracks' My Tags, which the user confirms.
     TagsPlan,
     /// `cues:plan`: plan changes to tracks' cues, which the user confirms.
@@ -327,13 +408,19 @@ pub enum Capability {
     EventsJobs,
     /// Told of plans applied.
     EventsPlans,
-    /// Read files in the folders the user grants it for a read of its library sources: the host
+    /// Told of rekordbox's library on this computer changing (`master.db` written) and of rekordbox
+    /// starting and quitting, while a host is open.
+    EventsCollection,
+    /// Read files in the folders the user chooses for a read of its library sources: the host
     /// copies only audio files in them (links resolved), whatever the plugin says.
     FsRead,
     /// `net:<host>`: it talks to this server through the host (`net/fetch`), or with
     /// `net:*.<domain>` to any server below that domain. Shown to the user; a native plugin can't
     /// be held to it.
     Net(String),
+    /// `exec:<program>`: it runs this program (`ffmpeg`), found on `PATH`. Shown to the user and
+    /// nothing more: plugins aren't sandboxed, so the host can't hold one to it.
+    Exec(String),
     /// `atmosphere:write:<nsid>`: it writes records of this type (an NSID, never a pattern) in the
     /// Atmosphere account signed in to the host (`atmosphere/put_record`), each one the user
     /// confirms.
@@ -341,8 +428,8 @@ pub enum Capability {
 }
 
 impl Capability {
-    /// Every capability but `net:<host>` and `atmosphere:write:<nsid>`.
-    pub const NAMED: [Capability; 23] = [
+    /// Every capability but `net:<host>`, `exec:<program>` and `atmosphere:write:<nsid>`.
+    pub const NAMED: [Capability; 25] = [
         Capability::LibraryRead,
         Capability::AnalysisRead,
         Capability::ArtworkRead,
@@ -355,9 +442,10 @@ impl Capability {
         Capability::AccountStatus,
         Capability::CollectionRead,
         Capability::CollectionFiles,
+        Capability::CollectionSignIn,
         Capability::LibraryPlan,
         Capability::LibraryDelete,
-        Capability::LibraryDeleteUnbacked,
+        Capability::LibraryDeleteWithoutUndoCopy,
         Capability::TagsPlan,
         Capability::CuesPlan,
         Capability::ArtworkPlan,
@@ -365,10 +453,18 @@ impl Capability {
         Capability::EventsDrives,
         Capability::EventsJobs,
         Capability::EventsPlans,
+        Capability::EventsCollection,
         Capability::FsRead,
     ];
 
-    /// Its name, unless it names a host or a record type.
+    /// Whether the person agrees to it on its own, apart from trusting the plugin: it's off until
+    /// they turn it on, and while it's off only the calls that need it fail. Each of these does
+    /// what can't be undone or leaves locallibrary's hands.
+    pub fn agreed_apart(&self) -> bool {
+        matches!(self, Capability::CollectionSignIn | Capability::LibraryDeleteWithoutUndoCopy)
+    }
+
+    /// Its name, unless it names a host, a program or a record type.
     fn name(&self) -> Option<&'static str> {
         Some(match self {
             Capability::LibraryRead => "library:read",
@@ -383,9 +479,10 @@ impl Capability {
             Capability::AccountStatus => "account:status",
             Capability::CollectionRead => "collection:read",
             Capability::CollectionFiles => "collection:files",
+            Capability::CollectionSignIn => "collection:sign-in",
             Capability::LibraryPlan => "library:plan",
             Capability::LibraryDelete => "library:delete",
-            Capability::LibraryDeleteUnbacked => "library:delete-unbacked",
+            Capability::LibraryDeleteWithoutUndoCopy => "library:delete-without-undo-copy",
             Capability::TagsPlan => "tags:plan",
             Capability::CuesPlan => "cues:plan",
             Capability::ArtworkPlan => "artwork:plan",
@@ -393,8 +490,9 @@ impl Capability {
             Capability::EventsDrives => "events:drives",
             Capability::EventsJobs => "events:jobs",
             Capability::EventsPlans => "events:plans",
+            Capability::EventsCollection => "events:collection",
             Capability::FsRead => "fs:read",
-            Capability::Net(_) | Capability::AtmosphereWrite(_) => return None,
+            Capability::Net(_) | Capability::Exec(_) | Capability::AtmosphereWrite(_) => return None,
         })
     }
 }
@@ -403,11 +501,11 @@ impl Capability {
     /// Whether it's `net:` for `host` (as a URL has it, in lowercase): that host, or one below
     /// the domain of a `net:*.<domain>`.
     pub fn reaches(&self, host: &str) -> bool {
-        let Capability::Net(granted) = self else { return false };
-        let granted = granted.to_ascii_lowercase();
-        match granted.strip_prefix("*.") {
+        let Capability::Net(allowed) = self else { return false };
+        let allowed = allowed.to_ascii_lowercase();
+        match allowed.strip_prefix("*.") {
             Some(domain) => host.strip_suffix(domain).is_some_and(|below| below.ends_with('.') && below.len() > 1),
-            None => host == granted,
+            None => host == allowed,
         }
     }
 }
@@ -416,6 +514,7 @@ impl fmt::Display for Capability {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Capability::Net(host) => write!(f, "net:{host}"),
+            Capability::Exec(program) => write!(f, "{EXEC}{program}"),
             Capability::AtmosphereWrite(nsid) => write!(f, "{ATMOSPHERE_WRITE}{nsid}"),
             named => f.write_str(named.name().unwrap_or_default()),
         }
@@ -424,6 +523,17 @@ impl fmt::Display for Capability {
 
 /// What an `atmosphere:write:<nsid>` capability starts with.
 const ATMOSPHERE_WRITE: &str = "atmosphere:write:";
+
+/// What an `exec:<program>` capability starts with.
+const EXEC: &str = "exec:";
+
+/// A program's name as `PATH` finds it: letters, digits, `.`, `-` and `_`, no path.
+fn is_program(program: &str) -> bool {
+    !program.is_empty()
+        && program.len() <= 64
+        && !program.starts_with('.')
+        && program.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
 
 /// A host name, or `*.` and a domain: no scheme, path, port or spaces.
 fn is_host(host: &str) -> bool {
@@ -441,6 +551,12 @@ impl FromStr for Capability {
                 false => Err(format!("{s:?} names no host: net:<host> or net:*.<domain>, like net:musicbrainz.org")),
             };
         }
+        if let Some(program) = s.strip_prefix(EXEC) {
+            return match is_program(program) {
+                true => Ok(Capability::Exec(program.into())),
+                false => Err(format!("{s:?} names no program: exec:<program>, its name alone, like exec:ffmpeg")),
+            };
+        }
         if let Some(nsid) = s.strip_prefix(ATMOSPHERE_WRITE) {
             return match hooks::atmosphere::is_nsid(nsid) {
                 true => Ok(Capability::AtmosphereWrite(nsid.into())),
@@ -452,7 +568,10 @@ impl FromStr for Capability {
         }
         Capability::NAMED.into_iter().find(|c| c.name() == Some(s)).ok_or_else(|| {
             let known: Vec<_> = Capability::NAMED.iter().filter_map(Capability::name).collect();
-            format!("unknown capability {s:?}: one of {}, net:<host> or atmosphere:write:<nsid>", known.join(", "))
+            format!(
+                "unknown capability {s:?}: one of {}, net:<host>, exec:<program> or atmosphere:write:<nsid>",
+                known.join(", ")
+            )
         })
     }
 }
@@ -481,6 +600,7 @@ impl JsonSchema for Capability {
             "anyOf": [
                 { "enum": named },
                 { "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$" },
+                { "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$" },
                 { "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$" },
             ],
         })
@@ -493,7 +613,7 @@ pub enum ManifestError {
     /// It couldn't be read: its syntax, a key it must have and doesn't, or a value of the wrong
     /// type.
     #[error("{0}")]
-    Parse(#[from] toml::de::Error),
+    Parse(#[from] serde_json::Error),
     /// `at` says where (`contributes.commands[1].name`).
     #[error("{at}: {message}")]
     Invalid {
@@ -541,7 +661,7 @@ pub(crate) fn unique_names<'a>(
 pub(crate) fn object_schema(at: String, schema: Option<&Value>) -> Result<(), ManifestError> {
     let Some(schema) = schema else { return Ok(()) };
     if schema.get("type") != Some(&Value::from("object")) {
-        return Err(invalid(at, "must be a JSON Schema for an object (type = \"object\")"));
+        return Err(invalid(at, "must be a JSON Schema for an object (\"type\": \"object\")"));
     }
     jsonschema::validator_for(schema).map_err(|e| invalid(&at, format!("isn't a valid JSON Schema: {e}")))?;
     let mut positional = None;
@@ -603,6 +723,14 @@ fn is_param_name(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+/// What [`is_flag_key`] takes.
+const FLAG_RULE: &str = "a lowercase letter, then letters and digits";
+
+/// A feature flag's key, as the repository's `flags/catalog/` names them (`pauseMusicbrainzLookups`).
+fn is_flag_key(s: &str) -> bool {
+    s.len() <= 64 && s.starts_with(|c: char| c.is_ascii_lowercase()) && s.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 /// A place on the command line: one or two names (`clean`, `playlist import`).
 fn is_cli_path(s: &str) -> bool {
     let words: Vec<&str> = s.split(' ').collect();
@@ -655,27 +783,30 @@ pub(crate) fn shown(at: impl Into<String>, text: &str) -> Result<(), ManifestErr
 }
 
 impl Manifest {
-    /// Reads `locallibrary-plugin.toml`, leaving out keys it doesn't know (see
-    /// [`Manifest::unknown`]). See [`Manifest::validate`] for what else is checked.
-    pub fn parse(toml: &str) -> Result<Manifest, ManifestError> {
+    /// Reads `locallibrary-plugin.json`, leaving out keys it doesn't know (see
+    /// [`Manifest::unknown`]). A value that doesn't fit says where it is
+    /// (`contributes.account_types[0].token`), since a line and column alone are hard to find in
+    /// JSON. See [`Manifest::validate`] for what else is checked.
+    pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
         let mut unknown = Vec::new();
+        let mut json = serde_json::Deserializer::from_str(json);
+        let mut left_out = |path: serde_ignored::Path| unknown.push(at(&path));
+        let read = serde_ignored::Deserializer::new(&mut json, &mut left_out);
         let mut manifest: Manifest =
-            serde_ignored::deserialize(toml::Deserializer::parse(toml)?, |path| unknown.push(at(&path)))?;
-        manifest.unknown = unknown;
+            serde_path_to_error::deserialize(read).map_err(|e| match e.path().to_string() {
+                path if path == "." => ManifestError::Parse(e.into_inner()),
+                path => invalid(path, e.into_inner().to_string()),
+            })?;
+        json.end()?;
+        manifest.unknown = LeftOut(unknown);
         Ok(manifest)
     }
 
-    /// A manifest the app's build read from TOML and wrote as JSON: what it ships parses in a
-    /// tenth of the time, on every start.
-    pub fn from_json(json: &str) -> serde_json::Result<Manifest> {
-        serde_json::from_str(json)
-    }
-
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`):
-    /// a newer locallibrary's, or mistakes, which [`Manifest::validate`] refuses in a plugin
-    /// locallibrary ships.
+    /// a newer locallibrary's, or mistakes, which the build of locallibrary refuses in a plugin it
+    /// ships.
     pub fn unknown(&self) -> &[String] {
-        &self.unknown
+        &self.unknown.0
     }
 
     /// The Lexicon document in `lexicons` whose id is `nsid`.
@@ -689,24 +820,18 @@ impl Manifest {
         !self.contributes.account_types.is_empty()
     }
 
-    /// Checks what parsing doesn't: names, titles, versions, capabilities, schemas and settings,
-    /// answering the first rule it breaks (see [`Manifest::problems`]). `built_in`: the host ships
-    /// this plugin itself, so its commands and operations may have places of their own on the
-    /// command line (`cli`), its account type may use Local Network's token exchange, and a key it
-    /// doesn't know is a mistake, refused (another plugin's is left out, see
-    /// [`Manifest::unknown`]).
-    pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
-        self.problems(built_in).into_iter().next().map_or(Ok(()), Err)
+    /// Checks what parsing doesn't: names, titles, versions, flags, capabilities and why each is
+    /// asked for, schemas and settings, answering the first rule it breaks (see
+    /// [`Manifest::problems`]). A plugin locallibrary ships and one it doesn't are held to the same
+    /// rules.
+    pub fn validate(&self) -> Result<(), ManifestError> {
+        self.problems().into_iter().next().map_or(Ok(()), Err)
     }
 
     /// Each rule of [`Manifest::validate`]'s this breaks, with the first place it breaks it: what
     /// `plugin try` lists, so a plugin's author fixes them in one go.
-    pub fn problems(&self, built_in: bool) -> Vec<ManifestError> {
+    pub fn problems(&self) -> Vec<ManifestError> {
         let rules = [
-            self.unknown
-                .first()
-                .filter(|_| built_in)
-                .map_or(Ok(()), |key| Err(invalid(key, "isn't a key locallibrary knows"))),
             match is_name(&self.id) {
                 true => Ok(()),
                 false => Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id))),
@@ -714,9 +839,10 @@ impl Manifest {
             shown("name", &self.name),
             Version::parse(&self.version).map(drop).map_err(|e| invalid("version", e.to_string())),
             self.protocol_fits(),
-            self.capabilities_fit(built_in),
-            self.places_fit(built_in),
-            hooks::account_types::validate(self, built_in),
+            self.flags_fit(),
+            self.capabilities_fit(),
+            self.places_fit(),
+            hooks::account_types::validate(self),
             hooks::accounts::validate(self),
             hooks::analysis::validate(self),
             hooks::commands::validate(self),
@@ -725,7 +851,7 @@ impl Manifest {
             hooks::operations::validate(self),
             hooks::panels::validate(self),
             hooks::analyzers::validate(self),
-            hooks::atmosphere::validate(self, built_in),
+            hooks::atmosphere::validate(self),
             hooks::checks::validate(self),
             hooks::exporters::validate(self),
             hooks::importers::validate(self),
@@ -748,42 +874,40 @@ impl Manifest {
         Ok(())
     }
 
-    /// Each capability is there once, and only a plugin the host ships deletes without a backup.
-    fn capabilities_fit(&self, built_in: bool) -> Result<(), ManifestError> {
-        let mut granted = FxHashSet::default();
-        if let Some((i, c)) = self.capabilities.iter().enumerate().find(|(_, c)| !granted.insert(*c)) {
-            return Err(invalid(format!("capabilities[{i}]"), format!("{c} is there twice")));
-        }
-        if !built_in && let Some(i) = self.capabilities.iter().position(|c| *c == Capability::LibraryDeleteUnbacked) {
-            return Err(invalid(
-                format!("capabilities[{i}]"),
-                "only plugins locallibrary ships delete without a backup",
-            ));
+    /// `flag` and `kill_switch` are flags' keys.
+    fn flags_fit(&self) -> Result<(), ManifestError> {
+        for (at, key) in [("flag", &self.flag), ("kill_switch", &self.kill_switch)] {
+            if let Some(key) = key.as_deref().filter(|k| !is_flag_key(k)) {
+                return Err(invalid(
+                    at,
+                    format!("{key:?} isn't a flag's key: {FLAG_RULE}, like \"youtubeDestination\""),
+                ));
+            }
         }
         Ok(())
     }
 
-    /// Only a plugin the host ships gives its commands and operations places of their own on the
-    /// command line (`cli`), each one or two names and used once. Another's run as
-    /// `locallibrary <id> <name>`.
-    fn places_fit(&self, built_in: bool) -> Result<(), ManifestError> {
-        let c = &self.contributes;
-        let commands =
-            c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, &x.name, x.cli.as_deref()));
-        let operations =
-            c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, &x.name, x.cli.as_deref()));
-        let mut places = FxHashSet::default();
-        for (at, i, name, cli) in commands.chain(operations).filter_map(|(at, i, n, cli)| Some((at, i, n, cli?))) {
-            let at = format!("{at}[{i}].cli");
-            if !built_in {
-                return Err(invalid(
-                    at,
-                    format!(
-                        "only plugins locallibrary ships get a command of their own: leave cli out, and it runs as `locallibrary {} {name}`",
-                        self.id
-                    ),
-                ));
+    /// Each capability is there once, with a reason.
+    fn capabilities_fit(&self) -> Result<(), ManifestError> {
+        let mut asked = FxHashSet::default();
+        for (i, need) in self.capabilities.needs().iter().enumerate() {
+            if !asked.insert(&need.capability) {
+                return Err(invalid(format!("capabilities[{i}]"), format!("{} is there twice", need.capability)));
             }
+            shown(format!("capabilities[{i}].reason"), &need.reason)?;
+        }
+        Ok(())
+    }
+
+    /// Commands and operations given places of their own on the command line (`cli`) have one or
+    /// two names each, used once.
+    fn places_fit(&self) -> Result<(), ManifestError> {
+        let c = &self.contributes;
+        let commands = c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, x.cli.as_deref()));
+        let operations = c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, x.cli.as_deref()));
+        let mut places = FxHashSet::default();
+        for (at, i, cli) in commands.chain(operations).filter_map(|(at, i, cli)| Some((at, i, cli?))) {
+            let at = format!("{at}[{i}].cli");
             if !is_cli_path(cli) {
                 return Err(invalid(
                     at,
@@ -820,6 +944,12 @@ impl Manifest {
             if let Some(choice) = x.choices.iter().find(|c| !choices.insert(*c)) {
                 return Err(invalid(format!("{at}[{i}].choices"), format!("{choice:?} is there twice")));
             }
+            if x.kind == SettingType::Directory && x.default.is_some() {
+                return Err(invalid(
+                    format!("{at}[{i}].default"),
+                    "a directory setting has none: the user chooses the folder",
+                ));
+            }
             if x.default.as_ref().is_some_and(|d| x.kind == SettingType::Secret || !x.accepts(d)) {
                 return Err(invalid(
                     format!("{at}[{i}].default"),
@@ -841,6 +971,7 @@ impl Manifest {
             if !limited.insert(&x.host) {
                 return Err(invalid(format!("{at}.host"), format!("{:?} is limited twice", x.host)));
             }
+            shown(format!("{at}.reason"), &x.reason)?;
             // So the time between two requests is one the host can wait.
             if !(x.per_second.is_finite() && x.per_second * 3600.0 >= 1.0) {
                 return Err(invalid(format!("{at}.per_second"), "is how many requests a second, at least 1/3600"));

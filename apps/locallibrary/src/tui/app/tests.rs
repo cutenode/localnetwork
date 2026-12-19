@@ -660,12 +660,12 @@ fn the_drives_view_pulls_checks_and_ejects() {
     press(&mut app, "3");
     assert_eq!(app.view, View::Drives);
 
-    // e lists what can be done; pull is the first.
+    // e lists what can be done, in Prepare's order; s saves.
     press(&mut app, "e");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu") };
     assert!(p.title.starts_with("Drive · "));
-    assert!(p.items[0].label.starts_with("save a snapshot"));
-    press(&mut app, "\n");
+    assert!(p.items.iter().any(|i| i.label.starts_with("save a snapshot") && i.detail == "s"));
+    press(&mut app, "s");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "pull");
     assert!(summary.contains("starting the library"), "{summary}");
@@ -745,23 +745,31 @@ fn packs_the_crate_onto_another_drive() {
     assert_eq!(packed.tracks.len(), 2);
 }
 
-/// Bringing a playlist back from a snapshot: named, then the snapshot picked.
+/// Bringing a playlist back lists what the drive's snapshots hold, the newest snapshot's first,
+/// narrowed by what's typed; picked, it asks from which of the snapshots holding it. From the
+/// library's playlists, the list starts on the one selected.
 #[test]
 fn brings_back_a_playlist_from_a_snapshot() {
     let (dir, root) = demo_drive();
     let store_root = dir.path().join("store");
-    // A playlist, saved in the store, then deleted from the drive.
+    // Two snapshots holding different playlists: Warmup, then Peak with Warmup deleted.
     let edit = |edits| {
         let req = api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
         api::edit_apply(&req, &Ctx::silent()).unwrap();
     };
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
-    edit(super::super::edits::create("Warmup", false, &paths));
     let store = Store::open_or_init(&store_root).unwrap();
-    let pull = api::PullRequest { drive: root.display().to_string(), ..Default::default() };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
+    let pull = |message: &str| {
+        let req =
+            api::PullRequest { drive: root.display().to_string(), message: Some(message.into()), ..Default::default() };
+        api::pull(&store, &req, &Ctx::silent()).unwrap();
+    };
+    edit(super::super::edits::create("Warmup", false, &paths));
+    pull("with Warmup");
     edit(vec![super::super::edits::delete("Warmup")]);
+    edit(super::super::edits::create("Peak", false, &paths[..1]));
+    pull("with Peak");
 
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
@@ -770,19 +778,39 @@ fn brings_back_a_playlist_from_a_snapshot() {
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info()];
     app.perform(Act::RestorePlaylist, None);
-    assert!(matches!(&app.modal, Some(Modal::Prompt(_))));
-    press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["Peak", "Warmup"], "the newest snapshot's first");
+    press(&mut app, "warm");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list") };
+    let shown: Vec<&str> = p.shown.iter().map(|&i| p.items[i].label.as_str()).collect();
+    assert_eq!(shown, ["Warmup"], "narrowed by what's typed");
+    press(&mut app, "\n");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no snapshots: {}", last_message(&app)) };
-    assert_eq!(p.items[0].label, "the newest snapshot that has it");
-    assert_eq!(p.items.len(), 2, "and the one snapshot");
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels.len(), 2, "the newest that has it, and the one snapshot holding it: {labels:?}");
+    assert_eq!(labels[0], "the newest snapshot that has it");
+    assert!(labels[1].ends_with("with Warmup"), "{labels:?}");
     press(&mut app, "\n");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "playlist.restore");
     assert!(summary.starts_with("bring back Warmup"), "{summary}");
     say_yes(&mut app);
-    let l = app.loaded.as_ref().unwrap();
-    assert_eq!(l.library.find_playlist("Warmup").map(|p| p.track_ids.len()), Some(2));
+    let l = app.loaded.as_mut().unwrap();
+    let warmup = l.library.find_playlist("Warmup").expect("brought back");
+    assert_eq!(warmup.track_ids.len(), 2);
+
+    // Selected in the library's playlists, Warmup (listed second) is where the list starts.
+    let id = NodeId::Playlist(warmup.id);
+    l.reveal(&id);
+    let row = l.tree.iter().position(|n| n.id == id);
+    (app.view, app.focus) = (View::Library, Focus::Playlists);
+    app.playlist_state.select(row);
+    app.perform(Act::RestorePlaylist, None);
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    assert_eq!(p.selected().map(|i| p.items[i].label.as_str()), Some("Warmup"));
 }
 
 /// After rekordbox exports over edits made here, the player offers to replay them: `y`
@@ -1081,14 +1109,20 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
     assert!(app.show_log, "x leaves it open");
     press(&mut app, "\n");
     assert!(!app.show_log, "enter closes it");
-    // A long message wraps, and shows above the deck.
+    // A long message wraps, in rows of its own between the deck and the status row.
     let long = format!("{} end", "word ".repeat(30));
     app.toast(long, Level::Info);
     press(&mut app, "/");
+    let toast = app.toast.take();
+    let quiet = super::super::ui::screen(&mut app, 60, 20);
+    app.toast = toast;
     let s = super::super::ui::screen(&mut app, 60, 20);
     let rows: Vec<&str> = s.lines().collect();
     assert!(rows[19].starts_with("  SEARCH  / "), "{s}");
-    assert!(rows[14].contains("end") && rows[13].contains("word"), "{s}");
+    assert!(rows[17].contains("end") && rows[15].contains("word"), "{s}");
+    // The strip stays whole, three rows up: the rows it had are the message's.
+    let quiet: Vec<&str> = quiet.lines().collect();
+    assert_eq!(rows[12..15], quiet[15..18], "{s}");
 }
 
 #[test]
@@ -1994,7 +2028,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.drive_state.select(Some(1));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", root.as_path()));
@@ -2005,7 +2039,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![b]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 }
@@ -2027,7 +2061,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.handle_msg(Msg::Drives(vec![stranger.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 
@@ -2035,7 +2069,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.handle_msg(Msg::Drives(vec![ours.clone()]));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![elsewhere.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", moved.as_path()));
@@ -3071,11 +3105,12 @@ fn the_snapshots_view_lists_the_store() {
     assert_eq!(app.history_state.selected(), Some(1));
     mouse(&mut app, MouseEventKind::ScrollUp, second);
     assert_eq!(app.history_state.selected(), Some(0));
-    // Enter brings back a playlist from the snapshot selected: named, then planned (here, it's
-    // on the drive as it is in the snapshot).
+    // Enter brings back a playlist from the snapshot selected: picked from what it holds, then
+    // planned (here, it's on the drive as it is in the snapshot).
     press(&mut app, "\n");
-    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {}", last_message(&app)) };
-    assert_eq!(p.label, format!("Bring back from {} the playlist or folder", ids[0]));
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list: {}", last_message(&app)) };
+    assert_eq!(p.title, format!("Bring back from {} · which playlist or folder?", ids[0]));
     press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "nothing to change");
@@ -3746,10 +3781,12 @@ fn prop_the_deck_plays_any_analysis(tc: hegel::TestCase) {
 fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { grid = \"beats\", wave = \"waveform\" }\n";
-    let manifest = std::fs::read_to_string(dir.path().join("echo.toml")).unwrap();
-    std::fs::write(dir.path().join("echo.toml"), manifest + heard).unwrap();
+    super::testing::edit_echo(dir.path(), |m| {
+        let heard = serde_json::json!({
+            "name": "heard", "title": "Heard", "version": "1", "fields": { "grid": "beats", "wave": "waveform" },
+        });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
     let device = Device::open_export(&root).unwrap();
     let t = device.library().unwrap().tracks[0].clone();
     // The drive has no analysis for it: rekordbox's files are gone.
@@ -3792,11 +3829,12 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
 fn an_analyzers_key_is_the_playing_tracks_where_it_has_none() {
     use locallibrary::fields::Role;
     let (dir, root) = demo_drive();
-    echo_plugin(dir.path());
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { tone = \"string\" }\nroles = { key = \"tone\" }\n";
-    let manifest = std::fs::read_to_string(dir.path().join("echo.toml")).unwrap();
-    std::fs::write(dir.path().join("echo.toml"), manifest + heard).unwrap();
+    echo_plugin_with(dir.path(), |m| {
+        let heard = serde_json::json!({
+            "name": "heard", "title": "Heard", "version": "1", "fields": { "tone": "string" }, "roles": { "key": "tone" },
+        });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
     let device = Device::open_export(&root).unwrap();
     let own = device.library().unwrap().tracks[0].clone();
     assert!(Camelot::parse(&own.key).is_some(), "rekordbox analysed it: {}", own.key);
@@ -4105,13 +4143,10 @@ fn a_drive_plugged_in_is_listed_and_told_to_plugins() {
     let dir = tempfile::tempdir().unwrap();
     echo_plugin(dir.path());
     mounted(dir.path());
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap().replacen(
-        r#"capabilities = ["library:read", "library:plan""#,
-        r#"capabilities = ["library:read", "library:plan", "events:drives""#,
-        1,
-    );
-    std::fs::write(&file, manifest + "\n[[contributes.events]]\non = [\"drive.mounted\"]\n").unwrap();
+    super::testing::edit_echo(dir.path(), |m| {
+        super::testing::also_asking(m, &["events:drives"]);
+        m["contributes"]["events"] = serde_json::json!([{ "on": ["drive.mounted"] }]);
+    });
     let logs = Arc::new(Mutex::new(Vec::<String>::new()));
     let logged = logs.clone();
     crate::plugins::log_to(Some(Arc::new(move |_, line| logged.lock().unwrap().push(line.into()))));

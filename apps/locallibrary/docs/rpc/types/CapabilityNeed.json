@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "capability": {
+      "$ref": "#/$defs/Capability",
+      "description": "What it may do."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why it needs to, in the plugin's own words: never blank."
+    }
+  },
+  "required": [
+    "capability",
+    "reason"
+  ],
+  "description": "A capability a manifest asks for, and why: the reason is shown wherever someone decides whether\nto trust the plugin (`plugin info`, `plugin check`, the prompt before it first runs)."
+}

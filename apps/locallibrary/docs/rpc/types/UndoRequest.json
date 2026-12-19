@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "The drive [default: the only mounted drive with backups].",
+      "description": "The drive [default: the mounted drive holding `backup`, else the only mounted drive with\nbackups].",
       "default": null
     },
     "backup": {
@@ -15,12 +15,12 @@
         "string",
         "null"
       ],
-      "description": "A backup other than the one `undo` takes (see [`super::list_backups`]).",
+      "description": "Go back to before this change, by its id in [`undo_list`], taking back every later one on\nits drive too [default: the last change].",
       "default": null
     },
     "force": {
       "type": "boolean",
-      "description": "Put it back even if the drive changed since its change, or its database lists audio\nthat's no longer on the drive (the library was replaced since).",
+      "description": "Put it back even if the drive changed since its change, a backup made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
       "default": false
     },
     "overwrite_archive": {

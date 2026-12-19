@@ -4,21 +4,22 @@
 use super::*;
 
 /// `keep`: the test plugin's command planned first, about the collection alone, running long.
-const KEEP: &str = "
-[[contributes.commands]]
-name = \"keep\"
-title = \"Keep a copy\"
-mode = \"headless\"
-where = [\"collection\"]
-plan = true
-long_running = true
-params = { type = \"object\" }
-";
+fn keep() -> serde_json::Value {
+    serde_json::json!({
+        "name": "keep",
+        "title": "Keep a copy",
+        "mode": "headless",
+        "where": ["collection"],
+        "plan": true,
+        "long_running": true,
+        "params": { "type": "object" },
+    })
+}
 
 /// An [`Env`] with the echo plugin and `keep`.
 fn keeping() -> Env {
     let mut env = Env::new();
-    env.plugins(&[&format!("{}{KEEP}", echo())]);
+    env.plugins(&[&crate::manifests::adding(&echo(), "/contributes/commands", keep())]);
     env
 }
 

@@ -12,7 +12,7 @@ use crate::support::Env;
 
 /// Reads that take a library or drive, or every one mounted when given none.
 const READS: [&[&str]; 5] =
-    [&["playlist", "ls"], &["tracks"], &["drive", "info"], &["tags", "list"], &["drive", "backups"]];
+    [&["playlist", "ls"], &["tracks"], &["drive", "info"], &["tags", "list"], &["drive", "space"]];
 
 /// The keys of an object.
 fn keys(v: &Value) -> BTreeSet<&str> {

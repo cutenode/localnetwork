@@ -557,7 +557,7 @@ fn serve_service(req: StartService, host: &Host) -> Result<(), RpcError> {
     }
 }
 
-/// Any source: the files in its folders granted (and below), but `.json` files, each a track with
+/// Any source: the files in its folders chosen (and below), but `.json` files, each a track with
 /// what the `.json` file named after it (`a.wav.json`) gives besides its path, once the files that
 /// file's `blobs` give are in the scratch folder; and the playlists a folder's `playlists.json`
 /// gives (`{"Sets/Friday": ["a.wav"]}`, files by their path in the folder). Its options: `also`,

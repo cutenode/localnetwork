@@ -830,6 +830,44 @@ export const migrations = {
 		async up(db) {
 			await sql.raw('DROP TABLE epk_view').execute(db);
 		}
+	},
+	// What an admin lets a moderator do is a permission now, in the staff.role record and here.
+	'031_staff_permissions': {
+		async up(db) {
+			await sql.raw('ALTER TABLE staff_role RENAME COLUMN grants TO permissions').execute(db);
+		}
+	},
+	// A private event's link token is read from its record in the party's space, only to check a link, so no row keeps a
+	// copy (pre-launch, so the rows are rewritten in place).
+	'032_event_without_link_token': {
+		async up(db) {
+			await sql.raw(`UPDATE event SET record = json_remove(record, '$.linkToken')`).execute(db);
+		}
+	},
+	// A party's events and a venue's approvals are read from their spaces, and listed from the root's calendar copies, so
+	// nothing keeps them here (pre-launch, so nothing is kept).
+	'033_no_events': {
+		async up(db) {
+			await sql.raw('DROP TABLE event').execute(db);
+			await sql.raw('DROP TABLE venue_approval').execute(db);
+		}
+	},
+	// Groups that granted Local Network a shared session (ADR 0022).
+	'034_group_session': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE group_session (
+						did TEXT PRIMARY KEY,
+						kind TEXT NOT NULL,
+						granted_scope TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						updated_at TEXT NOT NULL,
+						ended_at TEXT
+					)`
+				)
+				.execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

@@ -1,7 +1,7 @@
 //! Whether a plugin's accounts will do for what it's about to start (a destination, publishing a
 //! set), checked before it starts, so nothing begins (a render, an upload) that a request of its
 //! would fail half way through: of each type it asks for, it has a default access, to an account
-//! signed in, with every scope the plugin needs, each granted what it asks, and, when the account
+//! signed in, with every scope the plugin needs, each given what it asks, and, when the account
 //! isn't refreshed, signed in for an hour yet besides how long sending its files may take.
 
 use std::time::Duration;
@@ -34,7 +34,7 @@ pub enum Unready {
     Expiring(Access),
     /// The access hasn't these of the scopes (by name) the plugin needs.
     Ungiven(Access, Vec<String>),
-    /// The account wasn't granted what these of the scopes (by name) the plugin needs ask.
+    /// The account wasn't given what these of the scopes (by name) the plugin needs ask.
     Ungranted(Access, Vec<String>),
 }
 
@@ -96,8 +96,10 @@ impl Plugin {
 
     /// Fails `account` when its accounts won't do for sending `bytes` of files in `store` (see
     /// [`Plugin::unready`]): of the first that won't, with the reason (`no_access`,
-    /// `not_signed_in`, `missing_scope`), its type, and what resolves it (see [`actions`]).
+    /// `not_signed_in`, `missing_scope`), its type, and what resolves it (see [`actions`]). A
+    /// plugin its flags hold back fails first, saying so: signing in wouldn't help.
     pub(crate) fn check_accounts(&self, store: &Store, bytes: u64) -> Result<()> {
+        self.held_back(Some(store))?;
         let Some(u) = self.unready(store, bytes)?.into_iter().next() else { return Ok(()) };
         let name = &self.manifest.name;
         let (reason, why, about) = match &u {
@@ -121,7 +123,7 @@ impl Plugin {
             }
             Unready::Ungranted(a, scopes) => {
                 let why = format!(
-                    "the {} account {} wasn't granted what {} asks: sign in again",
+                    "the {} account {} wasn't given what {} asks: sign in again",
                     a.kind,
                     a.name,
                     scopes.join(", ")

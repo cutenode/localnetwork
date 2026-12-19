@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { djSetSchema } from '#lib/dj-schema.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
@@ -7,11 +7,15 @@
 	import { DEMO_DJ_SETS } from '../../../../../scripts/seed-data.ts';
 	import Layout from '../../../+layout.svelte';
 	import Page from './+page.svelte';
+	import { page as pageState } from '$app/state';
 
 	/** One DJ's set at its own page: where and when, the event it was part of, its player and tracklist, and the mixes that record it. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Set page',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/@neon.test/sets/3kset') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			pageState.url = new URL('https://localnetwork.computer/@neon.test/sets/3kset');
+		}
 	});
 
 	const DID = 'did:plc:neon';
@@ -66,6 +70,8 @@
 		// The set's name links its page everywhere else.
 		await expect(canvas.queryByRole('link', { name: 'Tidal Hours' })).toBeNull();
 		await expect(canvas.queryByRole('heading', { name: 'Shared as a mix' })).toBeNull();
+		const share = new URL(canvas.getByRole('link', { name: 'Share on Bluesky' }).getAttribute('href') ?? '');
+		await expect(share.searchParams.get('text')).toBe(`${PAGE_META.title}\n${PAGE_META.url}`);
 	}}
 >
 	{@render page(club)}

@@ -3,6 +3,7 @@
 OAuth, scopes, sessions, token exchange, roles and capabilities. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Sign-in sequence](#sign-in-sequence)
+- [Linking a group](#linking-a-group)
 - [Scope fallback](#scope-fallback)
 - [Optional scope opt-in](#optional-scope-opt-in)
 - [Who writes a record](#who-writes-a-record)
@@ -33,10 +34,10 @@ sequenceDiagram
   B->>A: GET /oauth/callback
   alt Declined
     A-->>B: 303 to /login?error=denied
-  else Anything else fails
+  else Anything else fails, or the account is a group Local Network holds a session with
     A-->>B: 303 to /login?error=login
   else Approved
-    A->>P: Trade the code for DPoP-bound tokens
+    A->>P: Trade the code for DPoP-bound tokens, signed with the client key when there is one
     A->>D: Save OAuth session, grant and account
     A->>D: Store the SHA-256 of a new web session
     A->>D: Audit auth.login
@@ -45,6 +46,53 @@ sequenceDiagram
 ```
 
 Source: [`src/routes/login/+page.server.ts`](../../src/routes/login/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts)
+
+## Linking a group
+
+A member links an act, party or venue so Local Network keeps a shared session with it ([ADR 0022](../../../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#local-networks-session)). Their own sign-in as the group only proves they're in it. Local Network's bot, a member the group admitted, approves the session the site keeps. Behind the `atmosphereGroups` flag.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as App
+  participant H as Group's host
+  participant R as Root's PDS
+  participant D as SQLite
+  B->>A: POST /dashboard/groups/connect with the group and its kind
+  A->>D: Save OAuth state with the group and who started it
+  A-->>B: 303 to the host
+  B->>H: Sign in through their own PDS, approve as a member
+  H-->>B: Redirect to /oauth/callback
+  B->>A: GET /oauth/callback
+  alt Finished by someone else, or as another group
+    A-->>B: 303 back with group=failed
+  else
+    A->>H: Trade the code, then sign the member's session out
+    alt Another kind than the group has, and they're not staff
+      A-->>B: 303 back with group=forbidden
+    else
+      A->>H: Start Local Network's own sign-in as the group
+      A->>R: Service auth for approveAuthorization
+      A->>H: approveAuthorization as the bot
+      alt The group hasn't admitted the bot
+        H-->>A: Forbidden
+        A-->>B: 303 back with group=not-admitted
+      else
+        A->>H: Trade the code for the group's tokens
+        alt The grant has no writes in Local Network's space
+          A->>H: Revoke them
+          A-->>B: 303 back with group=no-space
+        else
+          A->>D: Save them apart from people's sessions, and the group_session row
+          A->>D: Audit group.connect
+          A-->>B: 303 back with group=connected
+        end
+      end
+    end
+  end
+```
+
+Source: [`src/routes/dashboard/groups/connect/+server.ts`](../../src/routes/dashboard/groups/connect/+server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
 
 ## Scope fallback
 
@@ -134,6 +182,7 @@ stateDiagram-v2
   MustSignIn --> SignedIn: signs in again
   SignedIn --> SignedOut: SESSION_DAYS pass (30 by default), cookie deleted
   SignedIn --> SignedOut: POST /logout
+  SignedIn --> SignedOut: POST /logout?everywhere from Your data, ending every session of the account
 ```
 
 Source: [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/routes/logout/+server.ts`](../../src/routes/logout/+server.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
@@ -215,7 +264,7 @@ flowchart TD
   Account -- "create or claim approved,<br/>or an admin adds them" --> Manager["Manager of a performer:<br/>on its managers list, at most 10"]
   Account -- "promoter sections on,<br/>sends an inquiry" --> Asker["Promoter side of a thread"]
   Account -- "grant" --> Reader["Reader of a press kit's private part"]
-  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>sets venues' OpenStreetMap places,<br/>reads the audit log, and flags or<br/>flag groups if an admin grants them"]
+  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>sets venues' OpenStreetMap places,<br/>reads the audit log, and flags or<br/>flag groups if an admin allows them"]
   Account -- "staff.role, or ADMIN_DIDS" --> Admin["Admin: all that, plus flags, flag groups,<br/>direct edits, staff, verifications, System page"]
 ```
 

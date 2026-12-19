@@ -78,19 +78,23 @@ deny contains msg if {
 	msg := sprintf("%s: add a `passed` job that fails when any other job fails (see localtoolbox-ci.yml)", [path])
 }
 
-# It starts a runner only to fail, so its conditions are the job's own `if`, after `always()`:
-# a job skipped by its `if` counts as passing.
+# It starts a runner only to fail, so its conditions are the job's own `if`, after `!cancelled()`:
+# a job skipped by its `if` counts as passing. Under `always()` it also ran in a run that a newer one
+# cancelled, saw its needs cancelled and failed, so a red check sat beside the newer run's
+# (LOC-1527). Under `!cancelled()` a cancelled run leaves it cancelled, which the ruleset doesn't
+# count as passing either, while a job cancelled on its own (a timeout) still fails it.
 deny contains msg if {
 	some path, wf in gated
 	passed := wf.jobs.passed
-	not startswith(object.get(passed, "if", ""), "always() && (")
-	msg := sprintf("%s: the passed job's `if` should be `always() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped", [path])
+	not startswith(object.get(passed, "if", ""), "!cancelled() && (")
+	msg := sprintf("%s: the passed job's `if` should be `!cancelled() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped, but not in a run a newer one cancelled", [path])
 }
 
+# A job that needs passed runs after it (ci.yml's production job), so passed can't need it back.
 deny contains msg if {
 	some path, wf in gated
 	passed := wf.jobs.passed
-	others := {id | some id, _ in wf.jobs; id != "passed"}
+	others := {id | some id, job in wf.jobs; id != "passed"; not "passed" in needs(job)}
 	some id in ((others - needs(passed)) - outside_passed)
 	msg := sprintf("%s: the passed job should need %q", [path, id])
 }

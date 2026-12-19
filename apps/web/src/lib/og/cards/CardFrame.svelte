@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import mark from '#lib/assets/favicon.svg?raw';
-	import { CARD, ink, MONO, SANS } from '../style.ts';
+	import { CARD, GUTTER, ink, MONO, SANS, TITLE } from '../style.ts';
 
 	/**
 	 * A card's canvas and its footer, the site's mark and name, small. `background` goes under everything, edge to
@@ -12,14 +12,17 @@
 	const markSrc = `data:image/svg+xml;base64,${btoa(mark)}`;
 </script>
 
-<div style="display: flex; flex-direction: column; position: relative; width: {CARD.width}px; height: {CARD.height}px; padding: 64px 72px 44px; background-color: {ink.canvas}; color: {ink.fg}; font-family: {SANS}; overflow: hidden;">
+<!-- No `overflow: hidden`: the card's edges cut it off anyway (the SVG's, or CardPreview's in a browser). Satori turns it
+into a clip and a mask on everything inside, which resvg draws as card-sized layers, and a card over a photo took 700
+ms to draw at 2400 px with it and 400 ms without. -->
+<div style="display: flex; flex-direction: column; position: relative; width: {CARD.width}px; height: {CARD.height}px; padding: 64px {GUTTER}px 44px; background-color: {ink.canvas}; color: {ink.fg}; font-family: {SANS};">
 	{#if background}{@render background()}{/if}
 	<!-- Positioned, so a browser paints them over the background as Satori does, in the order they're written. -->
 	<div style="display: flex; flex-direction: column; flex-grow: 1; min-height: 0; position: relative;">{@render children()}</div>
 	<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 32px; position: relative;">
 		<div style="display: flex; align-items: center;">
 			<img src={markSrc} alt="" width="40" height="40" style="width: 40px; height: 40px; border-radius: 8px;" />
-			<span style="margin-left: 14px; font-size: 26px; font-weight: 600; color: {ink.fg};">Local Network</span>
+			<span style="margin-left: 14px; {TITLE} font-size: 24px;">Local Network</span>
 		</div>
 		<span style="font-family: {MONO}; font-size: 22px; color: {ink.fgMuted};">localnetwork.computer</span>
 	</div>

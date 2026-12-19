@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { epkFormDefaults } from '#lib/epk.ts';
 	import { light } from '#lib/testing/light.ts';
@@ -7,6 +7,7 @@
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import NewKitScreen from './NewKitScreen.svelte';
 	import PressKitScreen from './PressKitScreen.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * A press kit's page as its route draws it: its editor (opened with `?edit`) with a notice and someone waiting, or
@@ -16,7 +17,11 @@
 	const { Story } = defineMeta({
 		title: 'Press kits/Screen',
 		component: PressKitScreen,
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { params: { rkey: '3kclubs' }, url: new URL('https://localnetwork.computer/@neon.test/press-kits/3kclubs?edit') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.params = { rkey: '3kclubs' };
+			page.url = new URL('https://localnetwork.computer/@neon.test/press-kits/3kclubs?edit');
+		}
 	});
 
 	const epk = neonKit('3kclubs', 'Clubs');

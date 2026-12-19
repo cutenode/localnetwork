@@ -13,7 +13,7 @@
 import { BOT, DOCUMENT, LABELS, OURS, REPOSITORY, TEAM } from './config.ts';
 import { stacksOf as stacksSection, withStacks } from './document.ts';
 import { type Change, type Client, batch } from './graphql.ts';
-import { namedIssues } from './issues.ts';
+import { namedIssues } from '../pr-meta/pr-meta.ts';
 import type { Label } from './labels.ts';
 import { PULLS_QUERY, type Pull, type Pulls, stacksTable } from './stacks.ts';
 

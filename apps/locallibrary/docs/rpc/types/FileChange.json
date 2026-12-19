@@ -7,7 +7,7 @@
     },
     "change": {
       "type": "string",
-      "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't\nhave)."
+      "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (it wasn't there before the\nchange)."
     },
     "bytes": {
       "type": "integer",

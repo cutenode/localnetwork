@@ -22,7 +22,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::store::{self, AccountFile, AccountLock};
-use super::{AccountInfo, block_on, grants, net, restore};
+use super::{AccountInfo, allows, block_on, net, restore};
 use crate::atmosphere::repo::at_uri;
 use crate::error::Reason;
 use crate::export::one_line;
@@ -204,7 +204,7 @@ pub fn request_index(root: &Path, info: &AccountInfo) -> Result<Option<String>> 
     }
     let website = website();
     let Some(aud) = service_did(&website) else { return note(&format!("{website:?} isn't a URL")) };
-    if !grants(info, [Scope::rpc(REQUEST_INDEX)]) {
+    if !allows(info, [Scope::rpc(REQUEST_INDEX)]) {
         return note("the session doesn't allow it: sign in again, allowing publishing");
     }
     let token = store::lock(root).and_then(|lock| service_token(&lock, root, &aud, REQUEST_INDEX));

@@ -14,7 +14,7 @@ use loclib_progress::{Event, Phase, Steps};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub const MANIFEST: &str = include_str!("locallibrary-plugin.toml");
+pub const MANIFEST: &str = include_str!("locallibrary-plugin.json");
 
 /// Its hooks: one of each kind.
 pub fn hooks() -> Hooks {

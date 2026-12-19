@@ -1,3 +1,4 @@
+import { placeValues } from './places.ts';
 import type { ShowDetails, ShowEvent } from './types';
 
 /** The most upcoming shows a performer's page lists. */
@@ -61,9 +62,12 @@ export function showHours(show: Pick<ShowEvent, 'startsAt' | 'endsAt'>): string 
 
 export const isCancelled = (show: Pick<ShowEvent, 'status'>) => show.status === EVENT_STATUS.cancelled;
 
-/** The announce form filled in from a booking's show details, whose date is the venue's clock stored as UTC. */
-export function bookingValues(show: ShowDetails): ShowFormValues {
-	const place = show.location;
+/**
+ * The announce form filled in from a booking's show details, whose date is the venue's clock stored as UTC, and
+ * `point`, the coordinates of the show's city (`CityPoints`), when it has one.
+ */
+export function bookingValues(show: ShowDetails, point: { latE6: number; lngE6: number } | null): ShowFormValues {
+	const { city, region, country } = placeValues(show.location);
 
 	return {
 		...showFormDefaults,
@@ -71,11 +75,11 @@ export function bookingValues(show: ShowDetails): ShowFormValues {
 		date: show.date ? venueDay(show.date) : '',
 		start: show.date ? venueClock(show.date) : showFormDefaults.start,
 		venue: show.venue ?? '',
-		city: place?.city ?? '',
-		region: place?.region ?? '',
-		country: place?.country ?? '',
-		latE6: place?.latE6?.toString() ?? '',
-		lngE6: place?.lngE6?.toString() ?? ''
+		city,
+		region,
+		country,
+		latE6: point?.latE6.toString() ?? '',
+		lngE6: point?.lngE6.toString() ?? ''
 	};
 }
 

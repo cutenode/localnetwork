@@ -47,11 +47,21 @@ pub enum EventName {
     /// A plan was applied (`payload.operation`, `payload.summary`).
     #[serde(rename = "plan.applied")]
     PlanApplied,
+    /// rekordbox's library on this computer changed: its `master.db` was written.
+    #[serde(rename = "collection.changed")]
+    CollectionChanged,
+    /// rekordbox started on this computer.
+    #[serde(rename = "rekordbox.started")]
+    RekordboxStarted,
+    /// rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time
+    /// for a collection backup.
+    #[serde(rename = "rekordbox.quit")]
+    RekordboxQuit,
 }
 
 impl EventName {
     /// Every event.
-    pub const ALL: [EventName; 7] = [
+    pub const ALL: [EventName; 10] = [
         EventName::DriveMounted,
         EventName::DriveUnmounted,
         EventName::DriveChanged,
@@ -59,6 +69,9 @@ impl EventName {
         EventName::SetReturned,
         EventName::JobFinished,
         EventName::PlanApplied,
+        EventName::CollectionChanged,
+        EventName::RekordboxStarted,
+        EventName::RekordboxQuit,
     ];
 
     /// As a manifest names it (`drive.mounted`).
@@ -71,10 +84,13 @@ impl EventName {
             EventName::SetReturned => "set.returned",
             EventName::JobFinished => "job.finished",
             EventName::PlanApplied => "plan.applied",
+            EventName::CollectionChanged => "collection.changed",
+            EventName::RekordboxStarted => "rekordbox.started",
+            EventName::RekordboxQuit => "rekordbox.quit",
         }
     }
 
-    /// What a plugin must be granted to be told of it.
+    /// The capability a plugin needs to be told of it.
     pub fn capability(self) -> Capability {
         match self {
             EventName::DriveMounted
@@ -84,6 +100,9 @@ impl EventName {
             | EventName::SetReturned => Capability::EventsDrives,
             EventName::JobFinished => Capability::EventsJobs,
             EventName::PlanApplied => Capability::EventsPlans,
+            EventName::CollectionChanged | EventName::RekordboxStarted | EventName::RekordboxQuit => {
+                Capability::EventsCollection
+            }
         }
     }
 }
@@ -226,7 +245,7 @@ pub enum HostAction {
     #[serde(rename = "analyze")]
     Analyze(AnalyzeAction),
     /// Run one of its commands with these params, as from a menu where the user is: one planned
-    /// first (`plan = true`) is planned and confirmed as any.
+    /// first (`"plan": true`) is planned and confirmed as any.
     #[serde(rename = "command")]
     Command(CommandAction),
     /// Save a drive in the store as a snapshot (`locallibrary pull`).
@@ -406,14 +425,14 @@ impl HostAction {
     }
 }
 
-/// `[[contributes.events]]`: what the plugin is told of (`event/notify`).
+/// `contributes.events`: what the plugin is told of (`event/notify`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Listener {
     /// The events, none listened for twice, each needing its capability.
     pub on: Vec<EventName>,
 }
 
-/// `[[contributes.events]]`: each names an event, none twice, each granted.
+/// `contributes.events`: each names an event, none twice, each one its capabilities allow.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let at = "contributes.events";
     let mut seen = FxHashSet::default();

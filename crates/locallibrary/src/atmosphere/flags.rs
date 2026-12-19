@@ -15,7 +15,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 
 use super::directory::{service_did, service_token, website};
-use super::{AccountInfo, block_on, grants, net, status, store};
+use super::{AccountInfo, allows, block_on, net, status, store};
 use crate::error::Reason;
 use crate::flags::{CACHE_FILE, Cache, Flag, PUBLIC_TIMEOUT};
 
@@ -28,7 +28,7 @@ const TOKEN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Whether the session may ask about targeting: one signed in before [`super::FLAGS_SCOPE`]
 /// wasn't given it, and those last up to two weeks.
 pub fn may_ask(info: &AccountInfo) -> bool {
-    grants(info, [Scope::rpc(GET_FLAGS)])
+    allows(info, [Scope::rpc(GET_FLAGS)])
 }
 
 /// Why the website gave no answer.

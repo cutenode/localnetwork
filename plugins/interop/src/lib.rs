@@ -14,7 +14,7 @@
 //!
 //! It reads Traktor's `collection.nml` too (`traktor_read`): an importer, for the keys, tempos and
 //! cues it has for a drive's tracks, and a library source, for building a drive from the files it
-//! lists in the folders the user grants (`fs:read`). What either leaves out comes back as warnings,
+//! lists in the folders the user chooses (`fs:read`). What either leaves out comes back as warnings,
 //! the source's counted over its whole read and given with its last page.
 
 use std::io::{Read, Write};
@@ -38,8 +38,8 @@ mod set_export;
 pub mod traktor_read;
 mod write;
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// Serves the plugin over `input` and `output` (stdin and stdout, for a real plugin) until `input`
 /// closes.

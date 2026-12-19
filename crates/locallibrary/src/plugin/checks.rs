@@ -1,11 +1,11 @@
 //! Plugins' checks (`check/run`, `plan/check`, the `checks` feature). What a check finds on a
 //! drive joins the check before a set and doctor, each finding named `<plugin>.<check>` and with
-//! the plugin's operation that fixes it, when it says. What a guard (a check run `when = "apply"`)
+//! the plugin's operation that fixes it, when it says. What a guard (a check run `"when": "apply"`)
 //! says about a plan that edits a library (edits, cues, a playlist restored, a contact's
 //! playlist) is among the plan's warnings, and once the user makes the guard blocking, a warning
 //! or a problem it finds keeps the plan from being applied. A check that fails, answers what it
 //! may not, or takes longer than the `checks.timeout` setting is a warning, never a failure. Each
-//! runs unless the user turns it off, or (`default_on = false`) once they turn it on. The app
+//! runs unless the user turns it off, or (`"default_on": false`) once they turn it on. The app
 //! hands the check before a set, doctor and those plans its host ([`set_hosted`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};

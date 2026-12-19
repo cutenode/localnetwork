@@ -19,7 +19,7 @@ use super::*;
 
 /// The account type the plugin asks for, as the Internet Archive account plugin provides it.
 fn account_type() -> AccountType {
-    let manifest = Manifest::parse(include_str!("../../accounts/archive-account/locallibrary-plugin.toml"));
+    let manifest = Manifest::parse(include_str!("../../accounts/archive-account/locallibrary-plugin.json"));
     let [account_type] = &manifest.unwrap().contributes.account_types[..] else { panic!("one account type") };
     account_type.clone()
 }
@@ -349,7 +349,7 @@ fn published(id: &str, warnings: &[&str]) -> Published {
 #[test]
 fn the_manifest_is_a_built_in_set_destination_on_the_archive() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let hosts = ["archive.org", "s3.us.archive.org"].map(|h| Capability::Net(h.into()));
     assert_eq!(manifest.capabilities, hosts);
     let [destination] = &manifest.contributes.destinations[..] else { panic!("{manifest:?}") };

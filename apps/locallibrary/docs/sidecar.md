@@ -66,14 +66,12 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   (`{"method": "sync.apply"}` for one method). They come from the one list of methods the sidecar
   dispatches from, and a test fails when the files in `docs/rpc` are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
-  `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. Names
+  `<op>.apply`, and `drive.eject.plan` makes `eject` plans. Names
   are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
   methods are a single word, as their commands are: `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
-  without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
-  `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
+  without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
   name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes a library's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
@@ -198,9 +196,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   adds `library`, the store's name for the library `library_id` is.
 - `version` lists every method. Most mirror a command ([Commands and methods](#commands-and-methods) maps
   each command to its methods): `drives.status` (each mounted drive's status; the CLI's `status` is `fleet.status`), `drives.list`, `drive.info`,
-  `drive.adopt.plan/apply`, `drive.library`, `drive.backups`, `drive.restore.plan/apply` (`{drive,
-  backup?, force?}`), `undo.list`, `undo.plan/apply` (`{drive?, backup?, force?}`; either apply
-  takes the other's `plan_id`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
+  `drive.adopt.plan/apply`, `drive.library`, `undo.list`, `undo.plan/apply` (`{drive?, backup?,
+  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
   `pull.plan/apply` (refuses a `library` the store doesn't have unless `new_library: true`; `label`
   names the snapshot), `snapshot.label` (`{label, snapshot}`, or `{label, remove: true}`),
   `snapshot.library` (`{snapshot, offset?, limit?}`: the library players saw when it was taken,
@@ -414,7 +411,7 @@ here or a method is misnamed.
 | `completions` | none |
 | `convert` | `convert.plan`, `convert.apply` |
 | `cues auto` | `cues.plan`, `cues.apply` |
-| `cues colour` | `cues.plan`, `cues.apply` |
+| `cues color` | `cues.plan`, `cues.apply` |
 | `cues copy` | `cues.plan`, `cues.apply` |
 | `cues list` | `cues.list` |
 | `cues rename` | `cues.plan`, `cues.apply` |
@@ -424,7 +421,6 @@ here or a method is misnamed.
 | `diff` | `diff`, `compare` |
 | `doctor` | `doctor`, `doctor.orphans.plan`, `doctor.orphans.apply` |
 | `drive adopt` | `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply` |
-| `drive backups` | `drive.backups` |
 | `drive contact` | `drive.contact.plan`, `drive.contact.apply` |
 | `drive disks` | `disks.list` |
 | `drive firmware` | `firmware.plan`, `firmware.apply`, `firmware.remove.plan`, `firmware.remove.apply` |
@@ -440,7 +436,7 @@ here or a method is misnamed.
 | `drive recordings` | `recordings.list`, `recordings.collect.plan`, `recordings.collect.apply` |
 | `drive reidentify` | `drive.reidentify.plan`, `drive.reidentify.apply` |
 | `drive rename` | `drive.rename.plan`, `drive.rename.apply` |
-| `drive restore` | `drive.restore.plan`, `drive.restore.apply`, `playlist.restore.plan`, `playlist.restore.apply` |
+| `drive restore` | `playlist.restore.plan`, `playlist.restore.apply` |
 | `drive retire` | `drive.retire` |
 | `drive role` | `drive.role` |
 | `drive space` | `drive.space` |
@@ -595,7 +591,7 @@ through, `signs_out` when it signs itself out: as `expires` when it isn't refres
 refresh token runs out when the service said), then each one signed out that a plugin had access
 to, `signed_in: false`; and each access (`{id, plugin, type, account: {plugin, subject},
 name, scopes, default, declined?}`, `declined` the scopes the user declined when the plugin asked
-for them, or the service didn't grant at a sign-in for that plugin, until they're given again).
+for them, or the service didn't give at a sign-in for that plugin, until they're given again).
 With any, `remembered` lists the accesses signing out (or a session ending) removed, until they're
 restored or reset, and `restore_automatically` the Automatically Restore Access settings
 (`{account?, on}`, without `account` for every account without one of its own).
@@ -611,7 +607,7 @@ redirect_uri}`. Open `url` in the browser, then `accounts.sign_in.finish {id, ti
 waits for it to come back (300 seconds unless it says, an hour at most) and answers the account,
 with `instead_of` when the browser signed in to another than `account` (the plugin it was for
 isn't given access then), `access` when it was for a plugin: the access that plugin was given, and
-`declined`: the scopes asked for that plugin that the service didn't grant. The plugin gets those
+`declined`: the scopes asked for that plugin that the service didn't give. The plugin gets those
 it needs all the same, and goes without the others. `restored` lists the access the sign-in gave
 back, and `remembered` what's still waiting, for the front end to ask about.
 A type signed in to with keys answers `{id, type, plugin, url, keys, named?}` instead: `url` is
@@ -820,24 +816,24 @@ changes.
 answers `{kind, asked, offers: [{track, name, candidates: [{provider, source, label, score,
 artwork?, metadata?}], picked}], images, warnings}`: each track's candidates best first (`artwork`
 the id of its image in `images`, `metadata` `{title?, artist?, album?, year?, genre?, label?,
-isrc?}`), `picked` the one picked for the user, when it alone scores the `auto_pick` setting or
-more, `images` each image once, however many tracks it's offered for, by id (its content's hash)
+isrc?}`), `picked` the one picked for the user, when the `auto_pick` setting is set and it alone
+scores it or more, `images` each image once, however many tracks it's offered for, by id (its content's hash)
 in base64, and in `warnings` a provider that failed, or answered more than is kept (25 candidates
 a track, 50,000 in all, images coming to 512 MiB in base64: the rest are left out). Show the rest,
 then `plugins.provide.plan {kind, drive, picks: [{track, candidate}], images?, replace?}` (each
 candidate as it was offered, with the images picked, or all of `images`) answers an edit plan
 (`plugins.provide`) setting the images or writing the tags (only where a track has none, unless
 `replace`), applied by `plugins.provide.apply {plan_id}`. `plugins.providers` answers `{providers:
-[{plugin, name, title, kind}], auto_pick}`, and `plugins.providers.set {auto_pick}` (0 to 1, more
-than 1: never; `null`: back to 0.9) sets it.
+[{plugin, name, title, kind}], auto_pick}` (`null` by default: nothing is picked for the user), and
+`plugins.providers.set {auto_pick}` (0 to 1, more than 1: never; `null`: none again) sets it.
 
 ### Library sources
 
-`plugins.source.plan {plugin, source, options, grants, drive, playlists?, all?, replace?}`
-(`grants`: absolute folders the plugin may read files in, for this build) answers a
+`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?}`
+(`folders`: absolute folders the plugin may read files in, for this build) answers a
 `collection.export.plan`-shaped plan (`<plugin>.source.<source>`, with `source`:
 `<plugin>:<source>`) building the drive or folder `drive` from what the plugin reads: only audio
-files in the folders granted are copied, and what's left out is in its `warnings`. Applied by
+files in the folders given are copied, and what's left out is in its `warnings`. Applied by
 `plugins.source.apply {plan_id}`, answering what `collection.export.apply` does.
 
 ### Roles

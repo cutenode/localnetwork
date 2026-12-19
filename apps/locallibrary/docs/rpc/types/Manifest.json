@@ -1,6 +1,13 @@
 {
   "type": "object",
   "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it."
+    },
     "id": {
       "type": "string",
       "description": "Lowercase letters, digits, `-` and `_`, starting with a letter."
@@ -15,14 +22,25 @@
     },
     "protocol": {
       "type": "string",
-      "description": "The protocol versions it speaks, as a semver requirement (`^0.2`)."
+      "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
+    },
+    "flag": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why."
+    },
+    "kill_switch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out."
     },
     "capabilities": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Capability"
-      },
-      "description": "What it may call back for (see [`Capability`]).",
+      "$ref": "#/$defs/Capabilities",
+      "description": "What it may call back for, each with why (see [`Capability`]).",
       "default": []
     },
     "accounts": {
@@ -74,5 +92,5 @@
     "capabilities",
     "contributes"
   ],
-  "description": "Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses\nit only in a plugin locallibrary ships (see [`Manifest::unknown`])."
+  "description": "Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a\nmanifest locallibrary ships may have none, which its build checks."
 }

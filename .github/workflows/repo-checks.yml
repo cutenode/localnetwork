@@ -105,10 +105,13 @@ jobs:
       - run: pnpm check:tools
       # Every shell script, which actionlint's ShellCheck pass doesn't see: only the workflows' own
       # `run:` blocks. A pinned image, as `pnpm policy` runs its tools.
+      - uses: ./.github/actions/pull-image
+        with:
+          images: koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
       - name: ShellCheck
         run: |
-          git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
-            koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
+          git ls-files -z '*.sh' | xargs -0 docker run --rm --pull=never -v "$PWD:/mnt:ro" -w /mnt \
+            koalaman/shellcheck:v0.11.0
       # Every TOML file's format (taplo.toml).
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
@@ -171,8 +174,8 @@ jobs:
       - run: pnpm lexicons:goat breaking
 
   # Every pull request, Markdown alone too: a diagram (apps/*/README.md and apps/*/docs/diagrams/)
-  # whose Source: files changed needs its own file changed, or a `diagrams-checked:` line in the
-  # body saying why it still holds (.github/CONTRIBUTING.md#checks).
+  # whose Source: files changed needs its own file changed, or a Diagrams checked row in the
+  # body's table saying why it still holds (.github/CONTRIBUTING.md#checks).
   diagrams:
     if: inputs.diagrams
     runs-on: ubuntu-latest

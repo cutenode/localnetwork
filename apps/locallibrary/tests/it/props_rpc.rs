@@ -316,7 +316,6 @@ const STEADY_READS: &[&str] = &[
     "plays.history",
     "plays.stats",
     "undo.list",
-    "drive.backups",
     "edits.list",
     "art.missing",
     "art.get",

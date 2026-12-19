@@ -206,7 +206,7 @@ fn drives() {
     });
     app.modal = Some(Modal::Report(super::drives::Report {
         title: "Check · DEMO".into(),
-        lines: super::drives::check_lines(&report),
+        lines: super::drives::check_lines(&report, &[]),
         scroll: 0,
     }));
     check(&mut app, "a check", &["Check · DEMO", "1 untitled", "fix it from the commands (:)", "esc close"], &[]);
@@ -226,9 +226,11 @@ fn snapshots() {
         &["▸ Snapshots", "Library", "Demo", &short[..8], "f5 refresh", "enter bring back"],
         &["after Friday's export"],
     );
-    // Enter: a playlist from the selected snapshot, onto the drive open in the library.
+    // Enter: the playlists the selected snapshot holds, to bring one back onto the drive open in
+    // the library. The demo export has none.
     key(&mut app, KeyCode::Enter);
-    check(&mut app, "bringing back from a snapshot", &[&format!("Bring back from {} the playlist", &short[..8])], &[]);
+    settle(&mut app);
+    check(&mut app, "bringing back from a snapshot", &[&format!("nothing to bring back from {}", &short[..8])], &[]);
 }
 
 #[test]
@@ -316,11 +318,19 @@ fn undo_replay_and_restore() {
     );
     app.replay_offer = None;
 
+    // A snapshot holding Friday, to bring it back from.
+    let lib = Device::open_export(&root).unwrap().library().unwrap();
+    let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
+    let drive = root.display().to_string();
+    let edits = super::edits::create("Friday", false, &paths);
+    api::edit_apply(&api::EditRequest { drive: drive.clone(), edits, options: EditOptions::default() }, &Ctx::silent())
+        .unwrap();
+    let store = Store::open(&app.store_root).unwrap();
+    api::pull(&store, &PullRequest { drive, ..Default::default() }, &Ctx::silent()).unwrap();
     app.perform(super::keymap::Act::RestorePlaylist, None);
-    check(&mut app, "naming the playlist to bring back", &["Bring back the playlist or folder:"], &[]);
-    for c in "Friday\n".chars() {
-        key(&mut app, if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) });
-    }
+    settle(&mut app);
+    check(&mut app, "what the snapshots hold, to bring back", &["Bring back from Demo", "Friday"], &[]);
+    key(&mut app, KeyCode::Enter);
     settle(&mut app);
     check(
         &mut app,
@@ -438,12 +448,9 @@ fn plugins_fields() {
 fn plugins_field_hints() {
     let Fixture { _dir, mut app, root } = fixture();
     super::app::testing::echo_plugin(_dir.path());
-    let file = _dir.path().join("echo.toml");
-    let hinted = std::fs::read_to_string(&file).unwrap().replace(
-        "fields = { bytes = \"integer\" }",
-        "fields = { bytes = \"integer\" }\ndisplay.bytes = { unit = \"B\", width = 12 }",
-    );
-    std::fs::write(&file, hinted).unwrap();
+    super::app::testing::edit_echo(_dir.path(), |m| {
+        m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": "B", "width": 12 } });
+    });
     let lib = app.loaded.as_ref().unwrap().library.clone();
     std::fs::write(root.join(lib.tracks[1].file_path.trim_start_matches('/')), "x".repeat(4000)).unwrap();
     let store = Store::open(&app.store_root).unwrap();

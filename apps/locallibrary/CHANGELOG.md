@@ -61,7 +61,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   rekordbox exports again. One plan can mix them all, under one backup. `undo` takes the last change
   back (run again, the one before) and is refused when the drive changed since (a rekordbox export,
   a sync, history players recorded) unless `--force`; putting a backup back backs up what it
-  replaces, so an undo can be redone. `drive backups` and `drive restore` reach older ones, and each
+  replaces, so an undo can be redone. `undo --list` and `undo ID` reach older ones, and each
   drive keeps its newest 10 backups of each kind, so small edits never prune the only copy of a
   deleted track.
 - **Plans before changes.** Every command that changes or deletes something (on a drive, in the
@@ -231,9 +231,9 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   analyzers' fields and each plugin's settings, and never starts one from an elevated process.
   An edit plan is destructive, and says so, when it leaves a playlist with fewer entries or
   deletes cues or My Tags, too.
-- **Plugins.** The plugins built into locallibrary (only built-in ones run) add commands and
-  operations to the command line (`locallibrary ID NAME`, or where the plugin puts them, like
-  `playlist import`), with flags made from their params' JSON Schemas; an operation's plan is
+- **Plugins.** The plugins built into locallibrary (and one given for a run with
+  `--dev-plugin`) add commands and operations to the command line (`locallibrary ID NAME`, or
+  where the plugin puts them, like `playlist import`), with flags made from their params' JSON Schemas; an operation's plan is
   shown and asked about like any edit. `analyze` runs their analyzers on a library's tracks and
   `track` shows what they worked out (`sound.bpm`); `library export --format` takes their formats, showing
   each file, what goes in and what the format can't hold, and asking before overwriting a file;
@@ -260,7 +260,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   --auto-pick` (0.9) or more chosen for you, and locallibrary plans the edits itself, confirmed
   as any are (the player's actions menu has both, and its palette the auto-pick; the sidecar
   `plugins.provide`, `plugins.provide.plan/apply`, `plugins.providers` and `plugins.providers.set`).
-  Checks (`[[contributes.checks]]`, `check/run`, the `checks` feature) find what's wrong with a
+  Checks (`contributes.checks`, `check/run`, the `checks` feature) find what's wrong with a
   drive: what they find is in `check` and `doctor` (`--only checks`), named `PLUGIN.CHECK`, a
   problem counting as one, with the command line of the plugin's operation that fixes it when
   there is one; a check that fails or takes longer than 10 seconds is a warning. Guards (`when =
@@ -320,7 +320,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
     streaming playlists, rekordbox text or XML, "Artist - Title" lines), asking which track an
     entry is when it could be several. It reads rekordbox XML collections whole too: `library
     import rekordbox.xml LIBRARY` adds their keys, tempos, hot cues, memory cues and loops to the
-    drive's tracks, and `collection export DRIVE --from tracklist:rekordbox-xml --grant FOLDER
+    drive's tracks, and `collection export DRIVE --from tracklist:rekordbox-xml --folder FOLDER
     --option file=rekordbox.xml` builds a drive from one, with its tags, cues, beat grids and
     playlists. Values out of range in the file are left out, counted in the plan's warnings.
   - `interop`: the library for Traktor (`collection.nml`), Serato (crates, and cue points in
@@ -398,8 +398,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   sidecar's `plugins.apply_analysis.plan/apply`), a grid setting the track's BPM; operations plan
   the same edit with `analysis:plan`. Checked against rekordbox's files, not yet on players.
 - **Drives built from a plugin's library source.** `collection export DRIVE --from PLUGIN:SOURCE
-  --grant FOLDER` builds a drive from a library a plugin reads (feature `sources`, capability
-  `fs:read`), as rekordbox's collection is written: the plugin is given only the folders granted,
+  --folder FOLDER` builds a drive from a library a plugin reads (feature `sources`, capability
+  `fs:read`), as rekordbox's collection is written: the plugin is given only the folders named,
   and only audio files players play in them (links resolved) are copied, each read and hashed by
   locallibrary itself and checked as it's copied; the rest is left out with a warning, as is what
   the plugin says it couldn't read, and a read past 64 million beats and cues is stopped. Cues,
@@ -433,7 +433,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   encodes, and ID3 chapters in a copy of an MP3 that goes up as it is (an AAC or M4A file that goes
   up as it is gets none). They name tracks as the set's record does, `--hide` included.
 - **Account plugins.** An account plugin provides one account type and nothing else: a manifest
-  (`[[contributes.account_types]]`) saying how to sign in to the service, who signed in, and the
+  (`contributes.account_types`) saying how to sign in to the service, who signed in, and the
   scopes a plugin may be given, each with the requests it covers. It has no code, so locallibrary
   never starts one (`plugin serve` refuses), and only the ones it ships may use Local Network's
   token exchange. Five ship, a folder each in `plugins/accounts/`: google-account (its scope
@@ -544,8 +544,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   - `loclib-waveform`: the player's ratatui widgets (overview and detail waveforms, cue lane,
     phrase strip, spectrum, scope, cover art in half blocks), in the colours of a palette the
     caller passes, a theme's (`Palette::of`).
-  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.2.0; each family of hooks
-    an optional feature named in its handshake), the `locallibrary-plugin.toml` manifest (read
+  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.3.0; each family of hooks
+    an optional feature named in its handshake), the `locallibrary-plugin.json` manifest (read
     tolerantly, keys a newer locallibrary adds left out) and its checks, a JSON-RPC peer over a
     pair of pipes and an SDK for writing plugins in Rust, a hook per request type, with typed
     reads of a drive, `net/fetch` through the host, files in a request's scratch folder for big
@@ -575,7 +575,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - The commands are grouped by what they're for, and `locallibrary --help` lists them under headings
   (Everyday, Drives, Library and store, Editing, Plays and players, Other) with common tasks. Drive
   commands are under `drive` (`drive ls`, `info`, `adopt`, `disks`, `format`, `verify`, `fsck`,
-  `space`, `tidy`, `recordings`, `firmware`, `backups`, `restore`), snapshot history under `export`
+  `space`, `tidy`, `recordings`, `firmware`, `restore`), snapshot history under `export`
   (`export log`, `push`, `prune`), history lists and play counts under `plays` (`plays lists`,
   `stats`, `export`, `import`), the playlist tree is `playlist ls`, copying one drive onto another
   is `sync --from` and which of two drives is newer is `diff --summary`. `drive`,
@@ -630,7 +630,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   redo), and `undo` run again steps back to the change before instead of putting the same backup
   back. Backups are numbered in the order they're made on the drive and keep files' modification
   times, and each drive keeps the newest 10 of each kind: backups holding removed tracks' audio
-  and backups undos took are counted apart (`drive backups` shows which hold audio).
+  and backups undos took are counted apart (`undo --list` shows which hold audio).
 - Files players and rekordbox keep for one drive (`PIONEER/LOG`, `CDJ`, `MPJ`, `TRASHBOX`,
   `RBFLTR.DAT`, `playlists3*.sync`) aren't copied, deleted or counted in the library's
   fingerprint. Without lineage, `sync` doesn't take the drive with more tracks as newer on that

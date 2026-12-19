@@ -8,6 +8,7 @@
 	import ManageLink from '#lib/components/ManageLink.svelte';
 	import PerformerFacts, { performerFacts } from '#lib/components/PerformerFacts.svelte';
 	import ProfileTabs from '#lib/components/ProfileTabs.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
@@ -25,7 +26,10 @@
 
 	const promoter = $derived(data.profile?.record.promoter);
 
-	const place = $derived(basics?.location && placeLabel({ location: basics.location }));
+	const place = $derived(placeLabel(basics?.location));
+
+	// The cities a promoter books in that this app can name: another app's kind of place has no label.
+	const cities = $derived(promoter?.cities?.map(placeLabel).filter(Boolean) ?? []);
 
 	// What a promoter books on, which leads the page on a phone and tops the side column on a wide screen.
 	const glance = $derived(performer && performerFacts(performer).length ? performer : null);
@@ -61,7 +65,7 @@
 				{#each performer.genres as genre, index (index)}<li><Tag href="/djs?genres={encodeURIComponent(genre)}">{genre}</Tag></li>{/each}
 			</ul>
 		{/if}
-		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}</div>
+		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}<ShareOnBluesky meta={data.meta} /></div>
 	</div>
 </div>
 
@@ -90,11 +94,11 @@
 	</div>
 
 	<aside class={['flex min-w-0 flex-col gap-6 empty:hidden lg:col-start-2', glance ? 'lg:row-start-2' : 'lg:row-span-2 lg:row-start-1']}>
-		{#if promoter?.cities?.length}
+		{#if cities.length}
 			<section aria-labelledby="books-in" class="card flex flex-col gap-3 p-5 text-small">
 				<h2 id="books-in" class="section-title">Books shows in</h2>
 				<ul class="flex flex-col gap-1.5">
-					{#each promoter.cities as city, index (index)}<li>{placeLabel({ location: city })}</li>{/each}
+					{#each cities as city, index (index)}<li>{city}</li>{/each}
 				</ul>
 			</section>
 		{/if}

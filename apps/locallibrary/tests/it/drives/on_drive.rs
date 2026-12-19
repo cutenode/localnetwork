@@ -218,16 +218,16 @@ fn every_change_leaves_a_backup_listed_newest_first() {
     let env = Env::new();
     let main = env.drive("Main");
     let other = env.drive("Other");
-    assert_eq!(env.ok(&["drive", "backups", path(&main)]), "no backups\n");
+    assert_eq!(env.ok(&["undo", "--list", path(&main)]), "Nothing to undo on the mounted drives.\n");
     env.ok(&["--yes", "drive", "contact", path(&main), "sam@example.com"]);
     env.ok(&["--yes", "convert", path(&main), "--to", "onelibrary"]);
-    let out = env.ok(&["drive", "backups", path(&main)]);
+    let out = env.ok(&["undo", "--list", path(&main)]);
     let reasons: Vec<&str> = out.lines().map(|l| l.split("  ").nth(2).unwrap()).collect();
     assert_eq!(reasons, ["before converting to exportLibrary.db", "before writing the contact"], "{out}");
-    assert!(out.lines().all(|l| l.ends_with("file(s)")), "{out}");
+    assert!(out.lines().all(|l| l.contains("  Main: ") && l.contains(" file(s)")), "{out}");
 
-    // Of every mounted drive, each under its name.
-    let out = env.ok(&["drive", "backups"]);
-    assert!(out.contains(&format!("Main  {}\n", main.display())), "{out}");
-    assert!(out.contains(&format!("Other  {}\nno backups", other.display())), "{out}");
+    // Of every mounted drive, each naming its drive: Other has none.
+    let out = env.ok(&["undo", "--list"]);
+    assert_eq!(out.lines().count(), 2, "{out}");
+    assert!(!out.contains(&format!("  {}: ", other.file_name().unwrap().to_string_lossy())), "{out}");
 }
