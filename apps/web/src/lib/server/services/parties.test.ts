@@ -4,6 +4,7 @@ import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
+import { indexParty } from './party-index';
 
 const ADMIN = 'did:plc:admin';
 
@@ -240,5 +241,13 @@ describe('PartyService', () => {
 			name: 'Night Shift Late',
 			fields: { basics: { name: 'Night Shift Late' } }
 		});
+	});
+
+	it('reads the card colors a party record picks', async () => {
+		const space = await start();
+		const own = { background: '#14213d', accent: '#fca311' };
+
+		await indexParty(t.db, space, { ...page(space)!.value, cardColors: own });
+		expect((await t.parties.bySpace(space))?.cardColors).toEqual(own);
 	});
 });

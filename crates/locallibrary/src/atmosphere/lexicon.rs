@@ -54,6 +54,8 @@ pub const PICKS: &str = "computer.localnetwork.dj.picks";
 pub const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";
+/// What Local Network's records share, like card colors: a DJ set's come from here. Not a record type.
+pub const SHARED: &str = "computer.localnetwork.defs";
 /// A street address, from Lexicon Community: where a set was played. Not a record type.
 pub const ADDRESS: &str = "community.lexicon.location.address";
 /// A bug report (or any feedback) posted to a space on userinput.app (record key: a TID).
@@ -69,7 +71,7 @@ pub mod network;
 
 /// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share. Other
 /// authorities' come from the network ([`network::NETWORK`]).
-pub const DOCUMENTS: [(&str, &str); 9] = [
+pub const DOCUMENTS: [(&str, &str); 10] = [
     (SETTINGS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/settings.json")),
     (KEYBINDS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/keybinds.json")),
     (LOCK, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/lock.json")),
@@ -79,6 +81,7 @@ pub const DOCUMENTS: [(&str, &str); 9] = [
     (PICKS, include_str!("../../../../lexicons/computer/localnetwork/dj/picks.json")),
     (PLAYLIST, include_str!("../../../../lexicons/computer/localnetwork/dj/playlist.json")),
     (DEFS, include_str!("../../../../lexicons/computer/localnetwork/dj/defs.json")),
+    (SHARED, include_str!("../../../../lexicons/computer/localnetwork/defs.json")),
 ];
 
 static PARSED: LazyLock<FxHashMap<&'static str, Value>> = LazyLock::new(|| {

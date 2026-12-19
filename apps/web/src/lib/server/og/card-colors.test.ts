@@ -70,12 +70,12 @@ describe('card colors', () => {
 	});
 
 	it("change a mix's clip, card frame and all", async () => {
-		const [plain, colored] = await Promise.all([
-			drawMixClip(mix, sampleReport),
-			drawMixClip({ ...mix, colors: own }, sampleReport)
-		]);
+		// Two plays draw two frames, enough to see every one change without drawing a whole mix's.
+		const report = { ...sampleReport, plays: sampleReport.plays.slice(0, 2), unidentified: [] };
+		const plain = await drawMixClip(mix, report);
+		const colored = await drawMixClip({ ...mix, colors: own }, report);
 
-		expect(colored.frames).toHaveLength(plain.frames.length);
+		expect(colored.frames).toHaveLength(2);
 
 		for (const [index, frame] of colored.frames.entries()) expect(frame.png).not.toEqual(plain.frames[index].png);
 	});
