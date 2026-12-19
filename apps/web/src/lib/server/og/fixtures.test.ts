@@ -1,16 +1,21 @@
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import EventCard from '#lib/og/cards/EventCard.svelte';
 import {
 	avatar,
+	event,
 	longName,
 	nextGig,
+	party,
 	performer,
 	photo,
 	rightToLeftName,
 	scripts,
 	set,
+	venue,
 	waveform
 } from '#lib/og/cards/fixtures.ts';
 import MixCard from '#lib/og/cards/MixCard.svelte';
@@ -18,11 +23,12 @@ import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { isDrawable } from '#lib/og/drawable.ts';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
-import { cardImage, unclaimedDjCard } from './cards';
+import { cardImage, coverImage, unclaimedDjCard } from './cards';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**
@@ -80,6 +86,26 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	['an unclaimed DJ', () => renderCard(PerformerCard, unclaimedDjCard({ name: 'Mira Okonkwo', links: [] }))],
 	['a set', () => renderCard(SetCard, set)],
 	['a set with a long title', () => renderCard(SetCard, { ...set, title: longName, dj: longName })],
+	[
+		'a venue over its generated cover',
+		async () => renderCard(SpaceCard, { ...venue, picture: await coverImage('3lfvenue', 216, 216) })
+	],
+	[
+		'a party with nothing coming up and no picture',
+		() => renderCard(SpaceCard, { ...party, picture: null, nights: [] })
+	],
+	[
+		'an event over its generated cover',
+		async () =>
+			renderCard(EventCard, {
+				...event,
+				cover: {
+					src: await coverImage('3lfevent', CARD.width, CARD.height),
+					ground: groundOf(defaultCover('3lfevent'))
+				}
+			})
+	],
+	['a cancelled event with a long name', () => renderCard(EventCard, { ...event, name: longName, cancelled: true })],
 	['the site', () => renderCard(SiteCard, {})],
 	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
 		`a performer named in ${script}`,
@@ -88,6 +114,14 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	...Object.entries(scripts).map(([script, title]): [string, () => Promise<Png>] => [
 		`a set named in ${script}`,
 		() => renderCard(SetCard, { ...set, title })
+	]),
+	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
+		`a venue named in ${script}`,
+		() => renderCard(SpaceCard, { ...venue, name })
+	]),
+	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
+		`an event named in ${script}`,
+		() => renderCard(EventCard, { ...event, name })
 	])
 ];
 

@@ -13,7 +13,7 @@ import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
 import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
-import { pageMeta } from './meta';
+import { eventMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
 import { type EventView, venueZone, ZoneChangeError } from './services/events';
@@ -102,8 +102,8 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 	return { name: 'Someone no longer here', href: null, value: '', ...times };
 }
 
-/** The event as its page draws it, without its link token. */
-async function eventView(
+/** The event as its page (and its card) draws it, without its link token. */
+export async function eventView(
 	app: Locals['app'],
 	{ rkey, record, venue, standing, neverConfirmed }: EventView
 ): Promise<EventPageView> {
@@ -152,12 +152,9 @@ export async function eventPage(
 	if (isPrivate || locals.viewer) event.setHeaders({ 'cache-control': 'no-store', vary: 'Cookie' });
 	else cacheBriefly(event, 60, context.can ?? []);
 
-	const meta = pageMeta(locals.app.config.publicUrl, {
-		title: record.name,
-		description: record.description ?? `${record.name}, a night by ${party.basics.name}.`,
-		path,
-		noindex: isPrivate || !record.publishedAt
-	});
+	const view = await eventView(locals.app, shown);
+	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
+	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
 
 	const editing = await openEditor(locals, url, context, record.name);
 
@@ -167,7 +164,7 @@ export async function eventPage(
 		timeZones: editing ? TIME_ZONES : [],
 		version: shown.cid,
 		status,
-		event: await eventView(locals.app, shown),
+		event: view,
 		party: {
 			name: party.basics.name,
 			href: spacePagePath('party', party.skey, party.basics.name),

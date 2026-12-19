@@ -1,4 +1,5 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
+import type { EventPageView, EventSummary, ListedEvent } from '#lib/events.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import CLIP_ENCODE from '#lib/og/clip-encode.json' with { type: 'json' };
@@ -8,10 +9,14 @@ import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
+import { eventCard } from './og/event-card';
 import { cardPaths } from './og/paths';
 import { setCard } from './og/set-card';
+import { partyCard, venueCard } from './og/space-cards';
 import { rkeyOf } from './atproto/spaces';
+import type { PartyView } from './services/parties';
 import type { UnclaimedDjView } from './services/unclaimed-djs';
+import type { VenueView } from './services/venues';
 import { djShown, type ShownPerformer } from './shown-performer';
 import { jsonLdScript } from '#lib/structured-data.ts';
 import { type JsonLdBuilder, jsonLdFor } from './structured-data';
@@ -274,4 +279,94 @@ export async function listed(
 	locals.crawlerHead = head.filter(Boolean).join('');
 
 	return shown;
+}
+
+/** What a venue's or a party's card says of its nights. */
+const nightsAlt = (nights: unknown[]) => (nights.length ? ', with its next nights' : '');
+
+/**
+ * A venue's page at `path`, with its card (its cover, address and next nights), or the site's for a name the card's
+ * fonts can't draw.
+ */
+export function venueMeta(
+	publicUrl: string,
+	venue: Pick<VenueView, 'skey' | 'name' | 'address'>,
+	events: ListedEvent[],
+	path: string
+): PageMeta {
+	const { name, address } = venue;
+	const { props, version } = venueCard(venue, events);
+
+	return pageMeta(publicUrl, {
+		title: name,
+		description: `${name} in ${[address.locality, address.country].filter(Boolean).join(', ')}: upcoming events on Local Network.`,
+		path,
+		image: isDrawable(name)
+			? card(cardPaths.venue(venue.skey, version), `${name}, a venue at ${props.place}${nightsAlt(props.nights)}`)
+			: undefined
+	});
+}
+
+/**
+ * A party's page at `path`, with its card (its picture, place and next nights), or its picture for a name the card's
+ * fonts can't draw. A draft, which only its people see, has no card and is kept out of search.
+ */
+export function partyMeta(
+	publicUrl: string,
+	party: Pick<PartyView, 'skey' | 'basics' | 'avatarUrl' | 'publishedAt'>,
+	events: EventSummary[],
+	path: string
+): PageMeta {
+	const { name, bio } = party.basics;
+	const { props, version } = partyCard(party, events);
+	const alt = `${name}, a party${props.place ? ` in ${props.place}` : ''}${nightsAlt(props.nights)}`;
+
+	return pageMeta(publicUrl, {
+		title: name,
+		description: bio ?? `${name}, a party on Local Network.`,
+		path,
+		image:
+			party.publishedAt && isDrawable(name)
+				? card(cardPaths.party(party.skey, version), alt)
+				: party.avatarUrl
+					? { path: party.avatarUrl, alt: name }
+					: undefined,
+		noindex: !party.publishedAt
+	});
+}
+
+/**
+ * An event's page at `path`, with its card (its cover, night, place and lineup) while it's listed: published, public
+ * and not left unconfirmed by its venue. Any other, which only some see, has neither a card nor a place in search.
+ */
+export function eventMeta(
+	publicUrl: string,
+	party: Pick<PartyView, 'skey' | 'basics'>,
+	event: EventPageView,
+	{ path, isListed }: { path: string; isListed: boolean }
+): PageMeta {
+	const drawn = isListed && isDrawable(event.name) ? eventCard(party.basics.name, event) : null;
+
+	return pageMeta(publicUrl, {
+		title: event.name,
+		description: event.description ?? `${event.name}, a night by ${party.basics.name}.`,
+		path,
+		image: drawn ? card(cardPaths.event(party.skey, event.rkey, drawn.version), eventAlt(drawn.props)) : undefined,
+		noindex: !isListed
+	});
+}
+
+/** What an event's card says: "Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin, with Ada, Kiln and 2 more". */
+function eventAlt({
+	name,
+	party,
+	night,
+	place,
+	cancelled,
+	lineup
+}: NonNullable<ReturnType<typeof eventCard>>['props']) {
+	const names = lineup.length > 3 ? [...lineup.slice(0, 2), `${lineup.length - 2} more`] : lineup;
+	const playing = names.length ? `, with ${new Intl.ListFormat('en').format(names)}` : '';
+
+	return `${name} by ${party}, ${cancelled ? 'cancelled, ' : ''}${night}${place ? ` at ${place}` : ''}${playing}`;
 }

@@ -1,7 +1,24 @@
+import { createHash } from 'node:crypto';
+import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
+import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
+import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { PerformerTeam } from '#lib/types.ts';
 
 /** Where a DJ's cards live: by their DID. */
 const performerBase = (ref: PerformerTeam['ref']) => `/og/dj/${ref.did}`;
+
+/**
+ * The version that names a card drawn from more than one record (a set and its DJ's profile, a venue and its events): a
+ * hash of what it shows (its props, and the blob of a picture it draws from a record), so a change to any of them makes
+ * a new address.
+ */
+export const versionOf = (shown: {
+	props:
+		| Omit<SetCardProps, 'avatar'>
+		| Omit<SpaceCardProps, 'picture'>
+		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] });
+	avatar?: string | null;
+}) => createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 24);
 
 /**
  * Where each card lives. A card drawn from a record carries the record's CID, so one address always shows the same card
@@ -18,6 +35,11 @@ export const cardPaths = {
 	unclaimedDj: (dj: { rkey: string; cid: string }) => `/og/unclaimed-dj/${dj.rkey}/${dj.cid}.png`,
 	/** A press kit's key is the root's. */
 	pressKit: (epk: { rkey: string; cid: string }) => `/og/press-kit/${epk.rkey}/${epk.cid}.png`,
+	/** A venue's and a party's cards draw their events too, so a hash of what they show names them (space-cards.ts). */
+	venue: (key: string, version: string) => `/og/venue/${key}/${version}.png`,
+	party: (key: string, version: string) => `/og/party/${key}/${version}.png`,
+	/** An event's, under its party's key as its page is, named by a hash of what it shows (event-card.ts). */
+	event: (key: string, rkey: string, version: string) => `/og/party/${key}/${rkey}/${version}.png`,
 	artist: (mbid: string) => `/og/artist/${mbid}.png`,
 	site: '/og/site.png'
 };

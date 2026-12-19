@@ -1,10 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { type Capability, capabilitiesIn } from '#lib/capabilities.ts';
-import type { ListedEvent } from '#lib/events.ts';
-import { listedEvent } from '#lib/server/events-list.ts';
+import { venueEvents } from '#lib/server/events-list.ts';
 import { pageContext } from '#lib/server/edit-mode.ts';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { venueMeta } from '#lib/server/meta.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
 import { venueCredits } from '#lib/venues.ts';
@@ -42,9 +41,8 @@ export const load: PageServerLoad = async (event) => {
 	const path = spacePagePath('venue', venue.skey, venue.name);
 
 	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
-	const listed = await Promise.all((await app.events.listed(venue.space)).map((shown) => listedEvent(app, shown)));
+	const events = await venueEvents(app, venue.space);
 	const { name, address } = venue;
-	const place = [address.locality, address.country].filter(Boolean).join(', ');
 
 	const person = viewer
 		? (await app.sharedSpaces.people(venue.space, viewer)).find((someone) => someone.did === viewer.did)
@@ -59,12 +57,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		venue: { name, address, geo: venue.geo ?? null },
 		credits: venueCredits(venue.sources),
-		events: listed.filter((shown): shown is ListedEvent => !!shown),
+		events,
 		dashboard: flags.peopleSpaces && viewer ? dashboardLinks(venue, viewer, person, held) : [],
-		meta: pageMeta(app.config.publicUrl, {
-			title: name,
-			description: `${name} in ${place}: upcoming events on Local Network.`,
-			path
-		})
+		meta: venueMeta(app.config.publicUrl, venue, events, path)
 	};
 };

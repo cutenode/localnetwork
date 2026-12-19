@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import type { EventPageView, ListedEvent } from '#lib/events.ts';
+import { EVENT_STATUS } from '#lib/shows.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
 import {
 	artistMeta,
+	eventMeta,
 	listed,
 	mixMeta,
 	pageMeta,
+	partyMeta,
 	performerImage,
 	pressKitMeta,
 	profileMeta,
-	unclaimedDjMeta
+	unclaimedDjMeta,
+	venueMeta
 } from './meta';
 import type { ShownPerformer } from './shown-performer';
 import { ADDRESS } from '#lib/places.ts';
@@ -159,6 +164,8 @@ describe('performers', () => {
 			alt: 'Neon Tide, a DJ from Berlin'
 		});
 		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+		// A kind in words is set in lower case, after an when it starts with a vowel.
+		expect(performerImage({ ...dj, kind: 'Electronic duo' })?.alt).toBe('Neon Tide, an electronic duo from Berlin');
 
 		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafyreport' }, mimeType: 'application/json', size: 1 };
 
@@ -256,6 +263,104 @@ describe('unclaimed DJs', () => {
 			'DJ Ada, a DJ not on Local Network yet'
 		);
 		expect(unclaimedDjMeta(SITE, { ...ada, name: 'نيون' }, '/dj/3kada').image).toEqual(SITE_CARD);
+	});
+});
+
+describe('venues, parties and events', () => {
+	const tresor = {
+		skey: '3lfv',
+		name: 'Tresor',
+		address: { street: 'Köpenicker Str. 70', locality: 'Berlin', country: 'DE' }
+	};
+
+	const opening: ListedEvent = {
+		kind: 'event',
+		uri: 'at://did:plc:root/computer.localnetwork.event/3lfe',
+		href: '/party/3lfp/3lfe/winter-opening',
+		name: 'Winter Opening',
+		startsAt: '2026-12-05T23:00:00+01:00',
+		status: EVENT_STATUS.scheduled,
+		party: { name: 'Night Shift', href: '/party/3lfp/night-shift' },
+		venue: { name: 'Tresor', href: '/venue/3lfv/tresor' },
+		confirmed: true
+	};
+
+	const nightShift = {
+		skey: '3lfp',
+		basics: { name: 'Night Shift', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
+		avatarUrl: '/media/did:plc:root/bafyflyer',
+		publishedAt: '2026-11-01T00:00:00Z'
+	};
+
+	const winter: EventPageView = {
+		name: 'Winter Opening',
+		startsAt: '2026-12-05T23:00:00+01:00',
+		status: EVENT_STATUS.scheduled,
+		rkey: '3lfe',
+		audience: 'public',
+		venue: { space: 'at://did:plc:root/space/3lfv', skey: '3lfv', name: 'Tresor', locality: 'Berlin', country: 'DE' },
+		timeZone: 'Europe/Berlin',
+		confirmed: true,
+		neverConfirmed: false,
+		lineup: ['Crew', '@dj.test', 'DJ Ada', 'Kiln'].map((name) => ({ name, href: null, value: name }))
+	};
+
+	it("shows a venue's card, with its address and whether it has nights coming up", () => {
+		const meta = venueMeta(SITE, tresor, [opening], '/venue/3lfv/tresor');
+
+		expect(meta).toMatchObject({
+			title: 'Tresor',
+			description: 'Tresor in Berlin, DE: upcoming events on Local Network.'
+		});
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/venue\/3lfv\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Tresor, a venue at Köpenicker Str. 70, Berlin, DE, with its next nights');
+		expect(venueMeta(SITE, tresor, [], '/venue/3lfv/tresor').image?.alt).toBe(
+			'Tresor, a venue at Köpenicker Str. 70, Berlin, DE'
+		);
+		expect(venueMeta(SITE, { ...tresor, name: 'نيون' }, [], '/venue/3lfv').image).toEqual(SITE_CARD);
+	});
+
+	it("shows a published party's card, and a draft's or an undrawable name's picture", () => {
+		const meta = partyMeta(SITE, nightShift, [], '/party/3lfp/night-shift');
+
+		expect(meta).toMatchObject({ description: 'Night Shift, a party on Local Network.', noindex: false });
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/party\/3lfp\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Night Shift, a party in Berlin, DE');
+
+		const picture = { url: `${SITE}/media/did:plc:root/bafyflyer`, alt: 'Night Shift' };
+
+		expect(partyMeta(SITE, { ...nightShift, publishedAt: null }, [], '/party/3lfp')).toMatchObject({
+			image: picture,
+			noindex: true
+		});
+		expect(
+			partyMeta(SITE, { ...nightShift, basics: { name: 'نيون' }, avatarUrl: null }, [], '/party/3lfp').image
+		).toEqual(SITE_CARD);
+	});
+
+	it("shows a listed event's card, naming the first of its lineup, and keeps a private one or a draft to the site's", () => {
+		const meta = eventMeta(SITE, nightShift, winter, { path: '/party/3lfp/3lfe/winter-opening', isListed: true });
+
+		expect(meta).toMatchObject({ description: 'Winter Opening, a night by Night Shift.', noindex: false });
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/party\/3lfp\/3lfe\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe(
+			'Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin, with Crew, @dj.test, and 2 more'
+		);
+
+		const alt = (event: Partial<EventPageView>) =>
+			eventMeta(SITE, nightShift, { ...winter, ...event }, { path: '/', isListed: true }).image?.alt;
+
+		expect(alt({ lineup: winter.lineup.slice(0, 2), venue: null, status: EVENT_STATUS.cancelled })).toBe(
+			'Winter Opening by Night Shift, cancelled, Sat 5 Dec, with Crew and @dj.test'
+		);
+		expect(alt({ lineup: [] })).toBe('Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin');
+		expect(eventMeta(SITE, nightShift, winter, { path: '/', isListed: false })).toMatchObject({
+			image: SITE_CARD,
+			noindex: true
+		});
+		expect(eventMeta(SITE, nightShift, { ...winter, name: 'نيون' }, { path: '/', isListed: true }).image).toEqual(
+			SITE_CARD
+		);
 	});
 });
 
