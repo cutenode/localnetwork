@@ -189,7 +189,7 @@ it('gives the editor the card colors its people picked', async () => {
 	});
 	key = parseSpaceUri(space)!.skey;
 
-	expect((await opened(HOST)).party.cardColors).toEqual(cardColors);
+	expect(await opened(HOST)).toMatchObject({ party: { cardColors } });
 });
 
 it('saves the page and goes back to its view, and publishes a draft', async () => {
