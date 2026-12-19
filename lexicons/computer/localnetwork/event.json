@@ -53,6 +53,11 @@
 						"description": "When it was published. Absent while it's a draft, which only its party's people and staff see."
 					},
 					"lineup": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#credit" } },
+					"theme": {
+						"type": "ref",
+						"ref": "com.atproto.repo.strongRef",
+						"description": "The look of this event's page: a computer.localnetwork.theme in its party's repo, the group's own. Without one, the event uses its party's theme."
+					},
 					"createdBy": { "type": "string", "format": "did" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }

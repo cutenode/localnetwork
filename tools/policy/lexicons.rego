@@ -34,6 +34,7 @@ shared := {
 	"show",
 	"space",
 	"staff",
+	"theme",
 	"venue",
 }
 
