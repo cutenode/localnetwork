@@ -514,6 +514,7 @@ here or a method is misnamed.
 | `refresh` | `refresh.plan`, `refresh.apply` |
 | `rekordbox-backup backup` | `plugins.command.plan`, `plugins.command.apply` |
 | `rekordbox-backup backups` | `plugins.run` |
+| `rekordbox-backup scheduled` | `plugins.run` |
 | `rekordbox-backup verify` | `plugins.run` |
 | `sets delete` | `sets.delete` |
 | `sets edit` | `sets.edit` |

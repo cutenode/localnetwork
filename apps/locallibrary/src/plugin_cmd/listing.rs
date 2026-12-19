@@ -59,6 +59,7 @@ pub(super) fn list(all: &[Listed]) {
             named("import format", &p.importers),
             named("provider", &p.providers),
             named("panel", &p.panels),
+            named("schedule", &p.schedules),
             named("service", &p.services),
             named("library source", &p.sources),
             named("theme", &p.themes),
@@ -189,6 +190,12 @@ pub(super) fn info(d: &Described) {
         (s.name.clone(), format!("{}: {}", s.title, if on { "on" } else { "off" }))
     });
     section(&format!("Services (locallibrary plugin settings {} services.NAME on):", m.id), services.collect());
+    let schedules = c.schedules.iter().map(|s| {
+        let on = d.settings.get(&format!("{}{}", locallibrary::plugin::SCHEDULES, s.name)) == Some(&Value::Bool(true));
+        (s.name.clone(), format!("{}, {}: {}", s.title, s.every(), if on { "on" } else { "off" }))
+    });
+    let turn_on = format!("locallibrary plugin settings {} schedules.NAME true", m.id);
+    section(&format!("Schedules, run on this computer ({turn_on}):"), schedules.collect());
     let sources = c.sources.iter().map(|x| (format!("{}:{}", m.id, x.name), x.title.clone()));
     let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(&format!("Library sources ({build}):"), sources.collect());
@@ -298,7 +305,8 @@ pub(super) fn settings(
         question,
         || {
             let store = crate::open_store(store_path)?;
-            let settings = plugins.set_setting(&plugin, &store, &setting.key, value.clone())?;
+            let settings =
+                crate::plugins::schedules::set_setting(plugins, &plugin, &store, &setting.key, value.clone())?;
             let secrets = Secrets::of(plugins, &plugin, Some(&store))?;
             Ok(Settings { plugin: plugin.clone(), settings, secrets })
         },

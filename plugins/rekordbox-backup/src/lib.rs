@@ -7,8 +7,8 @@
 //!   folder, and with `music` copies the audio into `rekordbox_bak/` beside it.
 //! - `backups` lists the backups there.
 //! - `verify` checks that one is whole: the zip, its `contents.xml` and its `master.db`.
-//! - The `schedule` service makes one (without music) every `every_days`, keeping the newest
-//!   `keep` of its own.
+//! - `scheduled`, which the `backup` schedule runs, makes one (without music) every `every_days`,
+//!   keeping the newest `keep` of its own.
 //!
 //! It never restores: rekordbox's Restore Library does that.
 
@@ -36,7 +36,7 @@ pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 /// Serves the plugin over `input` and `output` (stdin and stdout, for a real plugin) until `input`
 /// closes.
 pub fn serve(input: impl Read + Send + 'static, output: impl Write + Send + 'static) {
-    let hooks = Hooks::new().on(run_command).on(schedule::run);
+    let hooks = Hooks::new().on(run_command);
     loclib_plugin::serve(MANIFEST, hooks, input, output);
 }
 
@@ -48,6 +48,7 @@ fn run_command(req: RunCommand, host: &Host) -> Result<Value, RpcError> {
     match req.command.as_str() {
         "backup" => backup::command(&req, host),
         "backups" => list::command(&req),
+        "scheduled" => schedule::command(&req, host),
         // `verify`, the last of them: the SDK answers only the manifest's commands.
         _ => verify::command(&req, host),
     }
@@ -66,7 +67,7 @@ pub(crate) struct Settings {
     pub credentials: Credentials,
     /// Days between scheduled backups; 0 for none.
     every_days: f64,
-    /// How many of its own scheduled backups the schedule keeps; 0 for all.
+    /// How many of its own scheduled backups it keeps; 0 for all.
     keep: f64,
 }
 
