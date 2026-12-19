@@ -1,7 +1,7 @@
 //! The `rekordbox-xml` library source (`library/read`): a rekordbox XML file's collection as a
 //! library to build a drive from, a page at a time. Each track is its audio file (`Location`)
 //! with its tags, key, tempo, cues and the beat grid its `TEMPO`s make; the playlists and what was
-//! left out come with the last page. The host checks every file is in a folder it was granted,
+//! left out come with the last page. The host checks every file is in a folder it was given,
 //! and leaves the others out, so the source answers every track the file has.
 
 use std::path::{Path, PathBuf};

@@ -231,9 +231,9 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   analyzers' fields and each plugin's settings, and never starts one from an elevated process.
   An edit plan is destructive, and says so, when it leaves a playlist with fewer entries or
   deletes cues or My Tags, too.
-- **Plugins.** The plugins built into locallibrary (only built-in ones run) add commands and
-  operations to the command line (`locallibrary ID NAME`, or where the plugin puts them, like
-  `playlist import`), with flags made from their params' JSON Schemas; an operation's plan is
+- **Plugins.** The plugins built into locallibrary (and one given for a run with
+  `--dev-plugin`) add commands and operations to the command line (`locallibrary ID NAME`, or
+  where the plugin puts them, like `playlist import`), with flags made from their params' JSON Schemas; an operation's plan is
   shown and asked about like any edit. `analyze` runs their analyzers on a library's tracks and
   `track` shows what they worked out (`sound.bpm`); `library export --format` takes their formats, showing
   each file, what goes in and what the format can't hold, and asking before overwriting a file;
@@ -320,7 +320,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
     streaming playlists, rekordbox text or XML, "Artist - Title" lines), asking which track an
     entry is when it could be several. It reads rekordbox XML collections whole too: `library
     import rekordbox.xml LIBRARY` adds their keys, tempos, hot cues, memory cues and loops to the
-    drive's tracks, and `collection export DRIVE --from tracklist:rekordbox-xml --grant FOLDER
+    drive's tracks, and `collection export DRIVE --from tracklist:rekordbox-xml --folder FOLDER
     --option file=rekordbox.xml` builds a drive from one, with its tags, cues, beat grids and
     playlists. Values out of range in the file are left out, counted in the plan's warnings.
   - `interop`: the library for Traktor (`collection.nml`), Serato (crates, and cue points in
@@ -398,8 +398,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   sidecar's `plugins.apply_analysis.plan/apply`), a grid setting the track's BPM; operations plan
   the same edit with `analysis:plan`. Checked against rekordbox's files, not yet on players.
 - **Drives built from a plugin's library source.** `collection export DRIVE --from PLUGIN:SOURCE
-  --grant FOLDER` builds a drive from a library a plugin reads (feature `sources`, capability
-  `fs:read`), as rekordbox's collection is written: the plugin is given only the folders granted,
+  --folder FOLDER` builds a drive from a library a plugin reads (feature `sources`, capability
+  `fs:read`), as rekordbox's collection is written: the plugin is given only the folders named,
   and only audio files players play in them (links resolved) are copied, each read and hashed by
   locallibrary itself and checked as it's copied; the rest is left out with a warning, as is what
   the plugin says it couldn't read, and a read past 64 million beats and cues is stopped. Cues,

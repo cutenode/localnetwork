@@ -2,11 +2,13 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
 import { SESSION_COOKIE, WebSessions } from '#lib/server/auth/session.ts';
+import { GroupSessions } from '#lib/server/groups/sessions.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { NotificationChannels } from '#lib/server/notifications/channels.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { FakeNetwork } from '#lib/server/testing/fakes.ts';
+import { FakeGroupHost } from '#lib/server/testing/group-host.ts';
 import { routeEvent } from '#lib/testing/route-event.ts';
 import { GET } from './+server.ts';
 
@@ -17,6 +19,8 @@ const MOD = 'did:plc:mod';
 const DJ = 'did:plc:dj';
 
 const PDS = 'https://pds.test';
+
+const GROUP = 'did:plc:actgroup';
 
 const createRecordInput = z.object({
 	space: z.string(),
@@ -31,6 +35,10 @@ let sessions: WebSessions;
 
 let oauth: FakeOAuth;
 
+let groups: GroupSessions;
+
+let host: FakeGroupHost;
+
 /** The PDS behind the OAuth sessions, apart from the network the app's own clients write to. */
 let pds: FakeNetwork;
 
@@ -39,6 +47,16 @@ beforeEach(async () => {
 	pds = new FakeNetwork();
 	sessions = new WebSessions(t.db, 30);
 	oauth = new FakeOAuth();
+	host = new FakeGroupHost();
+
+	groups = new GroupSessions({
+		db: t.db,
+		logger: silentLogger,
+		identity: host.identity,
+		audit: t.audit,
+		rootDid: ROOT,
+		client: async (group) => t.net.client(group)
+	});
 	await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
 });
 
@@ -55,6 +73,8 @@ type Approval = { did: string; state: string | null; scope: string };
  * the fake network as the account. The state it keeps for declined ones is what OAuthService.failedState reads.
  */
 class FakeOAuth {
+	/** The sessions it was asked to revoke, by DID. */
+	readonly revoked: string[] = [];
 	private readonly approvals = new Map<string, Approval>();
 	private readonly declined = new Map<string, string>();
 
@@ -80,6 +100,10 @@ class FakeOAuth {
 		if (!approval) throw new Error('Unknown authorization session');
 
 		return { session: oauthSession(approval.did), state: approval.state, scope: approval.scope };
+	}
+
+	async revoke(did: string): Promise<void> {
+		this.revoked.push(did);
 	}
 
 	async failedState(params: URLSearchParams): Promise<string | undefined> {
@@ -111,6 +135,7 @@ const app = (publicUrl = 'https://localnetwork.test') => ({
 	rootDid: ROOT,
 	oauth,
 	sessions,
+	groups,
 	config: { publicUrl },
 	identity: {
 		resolve: async (did: string) => {
@@ -287,4 +312,15 @@ it('says sign-in failed, and signs no one in, for a callback the client cannot f
 	await expect(landed).rejects.toMatchObject(redirectTo('/login?error=login'));
 	expect(cookies.get(SESSION_COOKIE)).toBeUndefined();
 	expect(await logins()).toEqual([]);
+});
+
+it('signs no one in as a group Local Network holds a session with, and revokes what it got', async () => {
+	await groups.connect({ group: GROUP, kind: 'performer', actor: await t.viewer(DJ), scope: 'atproto' });
+	const { landed, cookies } = land(oauth.approve({ did: GROUP, state: null, scope: SCOPES.full }));
+
+	await expect(landed).rejects.toMatchObject(redirectTo('/login?error=login'));
+	expect(cookies.get(SESSION_COOKIE)).toBeUndefined();
+	expect(oauth.revoked).toEqual([GROUP]);
+	expect(await t.accounts.get(GROUP)).toBeFalsy();
+	expect(await groups.connection(GROUP)).toBe('connected');
 });

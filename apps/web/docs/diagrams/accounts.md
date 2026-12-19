@@ -33,7 +33,7 @@ sequenceDiagram
   B->>A: GET /oauth/callback
   alt Declined
     A-->>B: 303 to /login?error=denied
-  else Anything else fails
+  else Anything else fails, or the account is a group Local Network holds a session with
     A-->>B: 303 to /login?error=login
   else Approved
     A->>P: Trade the code for DPoP-bound tokens, signed with the client key when there is one

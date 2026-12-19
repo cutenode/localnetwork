@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use loclib_plugin::{Context, Hooks, Host, RpcError, RunCommand, View};
+use loclib_plugin::{Capability, Context, Hooks, Host, RpcError, RunCommand, View};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -61,6 +61,8 @@ pub(crate) struct Settings {
     destination: Option<PathBuf>,
     /// Copy the music too.
     pub music: bool,
+    /// Not a setting: whether the user agreed to `collection:sign-in` (see [`Settings::of`]).
+    #[serde(skip)]
     pub credentials: Credentials,
     /// Days between scheduled backups; 0 for none.
     every_days: f64,
@@ -69,20 +71,25 @@ pub(crate) struct Settings {
 }
 
 /// What a backup does with rekordbox's sign-in tokens.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Credentials {
-    /// As rekordbox's own backup does: a restore stays signed in.
-    #[default]
+    /// As rekordbox's own backup does, once the user agreed to `collection:sign-in`: a restore
+    /// stays signed in.
     Keep,
     /// Out of `master.db`, `rekordbox3.settings` and `activations.xml`: a restore signs in again.
+    #[default]
     Strip,
 }
 
 impl Settings {
     pub(crate) fn of(context: &Context) -> Result<Settings, RpcError> {
         let map: serde_json::Map<String, Value> = context.settings.clone().into_iter().collect();
-        serde_json::from_value(Value::Object(map)).map_err(|e| RpcError::failed("invalid", format!("settings: {e}")))
+        let mut settings: Settings = serde_json::from_value(Value::Object(map))
+            .map_err(|e| RpcError::failed("invalid", format!("settings: {e}")))?;
+        if context.agreed.contains(&Capability::CollectionSignIn) {
+            settings.credentials = Credentials::Keep;
+        }
+        Ok(settings)
     }
 
     /// The backup folder, which must be there: one on a drive that isn't plugged in mustn't be

@@ -85,7 +85,7 @@ fn clipped_runs(pcm: &[i32]) -> u64 {
 #[test]
 fn describes_one_analyzer_and_hears_of_drives_changing() {
     let manifest = manifest();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "analysis:read", "events:drives"]);
     let on = vec![EventName::DriveMounted, EventName::DriveChanged];

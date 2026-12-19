@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { isRedirect, redirect } from '@sveltejs/kit';
 import { Agent } from '@atproto/api';
 import { z } from 'zod';
 import { grantsPublicRecords, grantsSpaces } from '#lib/server/atproto/oauth.ts';
@@ -44,6 +44,13 @@ export const GET: RequestHandler = async ({ url, locals, cookies, request }) => 
 		const parsed = parseState(state);
 		const intent = parsed?.intent;
 		next = safeNext(parsed?.next);
+
+		// A group Local Network holds a session with signs no one in: whoever approved this would become the group.
+		if ((await app.groups.connection(did)) !== 'none') {
+			log.warn('someone signed in as a group for themselves', { did });
+			await app.oauth.revoke(did);
+			redirect(303, '/login?error=login');
+		}
 
 		// Only a grant of every space write the app asks for lets it write there as the user. Anything less (no
 		// spaces support, or scopes the user declined) falls back to the root account writing on their behalf.
@@ -91,6 +98,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies, request }) => 
 			{ actorClient: spacesCapable ? new AgentRepoClient(did, new Agent(session)) : null }
 		);
 	} catch (error) {
+		if (isRedirect(error)) throw error;
 		log.warn('OAuth callback failed', { err: error });
 		redirect(303, '/login?error=login');
 	}

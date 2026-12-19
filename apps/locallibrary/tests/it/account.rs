@@ -183,7 +183,7 @@ fn the_status_says_what_the_session_allows_and_until_when() {
     }
     assert!(out.contains("  client https://dj.example.com/c.json\n"), "{out}");
 
-    // Signed in to publish: the server granted the permission set's scopes in its place.
+    // Signed in to publish: the server gave the permission set's scopes in its place.
     // Within its last two days, it's a warning.
     sign_in(&env.store, pds, &PUBLISHING, json!({ "sign_in_again_by": from_now(2) }));
     let out = env.ok(&["account", "status"]);

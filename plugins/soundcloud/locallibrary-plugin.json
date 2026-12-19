@@ -4,6 +4,7 @@
 	"name": "SoundCloud",
 	"version": "0.1.0",
 	"protocol": "^0.3",
+	"flag": "soundcloudDestination",
 	"capabilities": [
 		{
 			"capability": "net:api.soundcloud.com",

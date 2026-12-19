@@ -12,6 +12,12 @@ may only be at a host its scopes' requests go to, since it's sent the keys, so a
 account plugin can't send someone's keys anywhere else. Nothing refreshes keys: when a service
 refuses them, the plugin gets the answer as it is, and the account stays signed in.
 
+The same goes for an OAuth token wherever an account type can choose: in the `Authorization`
+header. A service that takes its token only in a query (Mixcloud's `access_token`) gets it there,
+and locallibrary keeps it out of everything else: every token it fills in, as written and
+URL-encoded, is said as `<secret>` in the plugin's log, its errors and the errors of its requests,
+redirects included, and the plugin is handed back its placeholder, never the token.
+
 ## Consequences
 
 - The archive and plyr plugins upload with an `archive` or `plyr` account instead of secret

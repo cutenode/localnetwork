@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { longName, performer } from './fixtures.ts';
+	import { longName, performer, scripts } from './fixtures.ts';
 	import PerformerCard from './PerformerCard.svelte';
 
 	/** The link preview of a performer's pages, drawn at 1200×630 and shown here scaled to fit. */
@@ -19,6 +19,14 @@
 
 <Story name="Long name" asChild>
 	<CardPreview><PerformerCard {...performer} name={longName} kind="Collective / crew" avatar={null} /></CardPreview>
+</Story>
+
+<Story name="Other scripts and emoji" asChild>
+	<div style="display: flex; flex-direction: column; gap: 16px;">
+		{#each Object.values(scripts) as name (name)}
+			<CardPreview><PerformerCard {...performer} {name} /></CardPreview>
+		{/each}
+	</div>
 </Story>
 
 <Story name="On a phone" asChild globals={phone}>

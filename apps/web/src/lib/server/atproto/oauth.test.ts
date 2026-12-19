@@ -758,6 +758,19 @@ describe('OAuthService sessions', () => {
 		expect(await oauth.repoClient(did)).toBeNull();
 	});
 
+	it("keeps a group's session apart from people's own, so signing in or out as a person never reaches it", async () => {
+		const { oauth, revoked } = await service();
+		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
+
+		const { session } = await oauth.groups.callback(params);
+		expect(session.did).toBe(did);
+		expect(await oauth.restore(did)).toBeNull();
+		await oauth.revoke(did);
+
+		expect(revoked).toEqual([]);
+		expect((await oauth.groupClient(did)).did).toBe(did);
+	});
+
 	it('signs out without throwing when revoking fails, as it does for a DID the client refuses', async () => {
 		const { oauth } = await service();
 
