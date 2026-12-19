@@ -883,6 +883,146 @@ fn my_tags_cues_rating_and_colour_from_a_pulled_drive_are_kept_with_track_prep()
     assert!(cues[0].to_string().contains("Drop"), "{cues:?}");
 }
 
+/// For any run of snapshots of either export: a library's playlists go to the space by track
+/// identity as its latest snapshot holds them, and its prep in batches under its prefix, each
+/// prepped track once. A snapshot of the export sent last sends nothing, and a computer without the
+/// library keeps the copy and sends nothing.
+#[hegel::test(test_cases = 6)]
+fn prop_a_library_keeps_its_playlists_and_prep_as_its_latest_snapshot_holds_them(tc: TestCase) {
+    let exports: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(vec![DEMO_PDB, PLAYLIST_PDB])).min_size(1).max_size(3));
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    let (_b, there) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    turn(&there, true, &[]).unwrap();
+    let mut sent = None;
+    for (i, pdb) in exports.into_iter().enumerate() {
+        let (library, _) = library_with_snapshot(&here, pdb, &format!("pulled {i}"));
+        let report = sync(&here, None).unwrap();
+        assert_eq!(report.pushed.is_empty(), sent == Some(pdb), "{pdb}: {report:?}");
+        sent = Some(pdb);
+        let lib = crate::pdb::read_library(&fixture(pdb)).unwrap();
+        let at = format!("export.{library}");
+        let record = pds.space_record(&uri(DID), DID, lexicon::SPACE_PLAYLIST, &at).unwrap();
+        let kept: Value = serde_json::from_str(record["playlist"].as_str().unwrap()).unwrap();
+        assert_eq!(kept, playlists::library_content("Home", &lib, &keys(&lib)));
+        let mut prepped = Map::new();
+        for (k, record) in pds.space_records(&uri(DID), DID, lexicon::PREP) {
+            let batch = k.strip_prefix(&format!("{at}.")).and_then(|n| n.parse::<usize>().ok());
+            assert!(batch.is_some_and(|n| n < prep::BATCHES), "{k}");
+            let batch: Value = serde_json::from_str(record["prep"].as_str().unwrap()).unwrap();
+            for (track, prep) in batch["tracks"].as_object().unwrap() {
+                assert!(prepped.insert(track.clone(), prep.clone()).is_none(), "{track} is kept once");
+            }
+        }
+        let has_prep = |t: &&crate::model::Track| t.rating > 0 || t.color.is_some() || !t.comment.trim().is_empty();
+        for k in lib.tracks.iter().filter(has_prep).filter_map(key) {
+            assert!(prepped.contains_key(&k), "{pdb}: {k}");
+        }
+    }
+    sync(&there, None).unwrap();
+    assert!(there.libraries().unwrap().is_empty());
+    assert!(sync(&there, None).unwrap().pushed.is_empty());
+}
+
+/// For any rules saved on either computer in turn: once it syncs and then the other does, the
+/// other has the same rules, changed in place, added and removed as the first did.
+#[hegel::test(test_cases = 10)]
+fn prop_smart_playlists_follow_the_dj(tc: TestCase) {
+    let pds = MockPds::start();
+    let computers = [computer(&pds), computer(&pds)];
+    for (_, store) in &computers {
+        turn(store, true, &[]).unwrap();
+    }
+    let by_path = |store: &Store| {
+        let mut rules = store.smart_playlists().unwrap().playlists;
+        rules.sort_by(|a, b| a.path.cmp(&b.path));
+        rules
+    };
+    let rounds: usize = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
+    for _ in 0..rounds {
+        let who: usize = tc.draw(gs::sampled_from(vec![0usize, 1]));
+        let paths: Vec<&str> = tc.draw(gs::subsequences(vec!["Smart/Closing", "Smart/Peak time", "Smart/Warm-up"]));
+        let mut rules = Vec::new();
+        for path in paths {
+            let filter: &str = tc.draw(gs::sampled_from(vec!["bpm:118-124", "bpm:126-132", "bpm:128-134"]));
+            let limit: Option<usize> = tc.draw(gs::optional(gs::integers::<usize>().min_value(1).max_value(100)));
+            rules.push(crate::smart::SmartPlaylist {
+                path: path.into(),
+                filter: filter.into(),
+                sort: None,
+                limit,
+                drives: Vec::new(),
+            });
+        }
+        let (store, other) = (&computers[who].1, &computers[1 - who].1);
+        let mut smart = store.smart_playlists().unwrap();
+        smart.playlists = rules;
+        store.save_smart_playlists(&smart).unwrap();
+        sync(store, None).unwrap();
+        sync(other, None).unwrap();
+        assert_eq!(by_path(other), by_path(store));
+        assert!(sync(store, None).unwrap().pulled.is_empty(), "settled");
+    }
+}
+
+/// For any number of tracks' prep, each far smaller than a record as a track's is: each track is
+/// kept once, under the prefix, every record fits in a request, and prep that would fit in one
+/// record stays in [`prep::BATCHES`].
+#[hegel::test(test_cases = 20)]
+fn prop_prep_is_batched_each_track_once_and_every_record_fits(tc: TestCase) {
+    use crate::atmosphere::personal_space::RECORD_BYTES;
+    let n: usize = tc.draw(gs::integers::<usize>().max_value(300));
+    let comment: usize = tc.draw(gs::integers::<usize>().max_value(100_000));
+    let prepped = json!({ "rating": 5, "comment": "\"x".repeat(comment) });
+    let tracks: IndexMap<String, Value> = (0..n).map(|i| (format!("isrc:GBAHT17{i:05}"), prepped.clone())).collect();
+    let sent = |r: &Value| serde_json::to_string(&Value::String(r.to_string())).unwrap().len();
+    let fits_one = sent(&json!({ "library": "Home", "tracks": tracks.clone() })) <= RECORD_BYTES;
+    let records = prep::batched("export.x", "Home", tracks);
+    let mut held = Map::new();
+    for (k, record) in &records {
+        assert!(sent(record) <= RECORD_BYTES, "{k}: {}", sent(record));
+        let batch: usize = k.strip_prefix("export.x.").unwrap().parse().unwrap();
+        assert!(!fits_one || batch < prep::BATCHES, "{k}");
+        assert_eq!(record["library"], "Home");
+        for (track, prep) in record["tracks"].as_object().unwrap() {
+            assert!(held.insert(track.clone(), prep.clone()).is_none(), "{track} is kept once");
+        }
+    }
+    assert_eq!(held.len(), n);
+}
+
+/// For either analysis file gone from the vault, and whether it comes back: the library's prep
+/// waits, said once with the file, while the rest goes; back, the prep goes.
+#[hegel::test(test_cases = 4)]
+fn prop_prep_waits_for_a_missing_analysis_file(tc: TestCase) {
+    let ext: &str = tc.draw(gs::sampled_from(vec![".EXT", ".DAT"]));
+    let back: bool = tc.draw(gs::booleans());
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    crate::tags::tests::tagged_drive(drive.path());
+    let mut device = crate::Device::open(drive.path()).unwrap();
+    crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
+    let snapshot = here.load_snapshot(&here.libraries().unwrap()[0].head.unwrap()).unwrap();
+    let file = snapshot.files.iter().find(|f| f.path.contains("USBANLZ") && f.path.ends_with(ext)).unwrap();
+    let missing = here.object_path(&file.hash.unwrap());
+    let bytes = std::fs::read(&missing).unwrap();
+    std::fs::remove_file(&missing).unwrap();
+    let report = sync(&here, None).unwrap();
+    let said = format!("prep of {}: {}", here.libraries().unwrap()[0].name, missing.display());
+    assert!(report.left_out.len() == 1 && report.left_out[0].starts_with(&said), "{:?}", report.left_out);
+    assert!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty());
+    assert!(!pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).is_empty(), "the rest went");
+    if back {
+        std::fs::write(&missing, bytes).unwrap();
+    }
+    let report = sync(&here, None).unwrap();
+    assert_eq!(report.left_out.is_empty(), back, "{:?}", report.left_out);
+    assert_eq!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty(), !back);
+}
+
 /// An imported play log of two plays a minute apart, the first with an ISRC.
 fn imported(store: &Store) -> String {
     import(store, "0123456789abcdef0123456789abcdef")
