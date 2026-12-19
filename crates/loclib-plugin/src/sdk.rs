@@ -18,7 +18,7 @@ use crate::protocol::{
 };
 use crate::{
     Contributions, EnsureAccount, Ensured, EventNotify, FEATURES, HostNotify, Incoming, ListItem, Manifest,
-    PROTOCOL_VERSION, Peer, PutRecord, Request, RpcError, StrongRef,
+    PROTOCOL_VERSION, Peer, PutRecord, Request, RpcError, StrongRef, UploadBlob,
 };
 
 /// A request the host sends a hook: its method, what it answers, and the contribution it's for,
@@ -185,6 +185,13 @@ impl Host {
     /// at:// URI and CID. The host asks the user first: this waits for them.
     pub fn put_record(&self, req: &PutRecord) -> Result<StrongRef, RpcError> {
         self.call(method::ATMOSPHERE_PUT_RECORD, req)
+    }
+
+    /// `atmosphere/upload_blob`: uploads a file the hook may send to the Atmosphere account signed
+    /// in to the host (see [`UploadBlob`]): the blob, for a record [`Host::put_record`] writes to
+    /// link to.
+    pub fn upload_blob(&self, req: &UploadBlob) -> Result<Value, RpcError> {
+        self.call(method::ATMOSPHERE_UPLOAD_BLOB, req)
     }
 
     /// Sends the host the next rows of the table a view command will answer (`partial`), to

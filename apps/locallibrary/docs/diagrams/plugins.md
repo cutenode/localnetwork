@@ -149,7 +149,7 @@ sequenceDiagram
     H->>P: describe
     P-->>H: Its manifest, which must match
     H->>P: A hook: track/analyze, op/plan...
-    P->>H: A read, net/fetch, accounts/ensure<br/>or atmosphere/put_record
+    P->>H: A read, net/fetch, accounts/ensure<br/>or atmosphere/put_record, upload_blob
     H-->>P: Checked, then answered
     P->>H: progress, partial, host/notify
     opt You stop it
@@ -193,7 +193,7 @@ flowchart LR
     plugin["Plugin process"] -->|"reads its capabilities allow"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
     plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook<br/>or below a folder its settings chose"]
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
-    plugin -->|"atmosphere/put_record"| record["Records of the types its atmosphere:write:<br/>capabilities name, in the DJ account, each one you confirm"]
+    plugin -->|"atmosphere/put_record,<br/>upload_blob"| record["Records of the types its atmosphere:write:<br/>capabilities name, and files they link to,<br/>in the DJ account, each record you confirm"]
     plugin -->|"its answers"| scratch["Its request's scratch folder"]
     plugin -->|"its files"| work["STORE/plugins/ID/work/"]
     plugin -->|"what it keeps"| data["STORE/plugins/ID/data/"]

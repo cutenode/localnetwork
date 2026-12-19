@@ -43,7 +43,8 @@ What a command is going to change, worked out and shown before anything is writt
 command can make one too. It's applied only as shown: once what it read has changed since (the
 drive, or the collection a plugin's command read), it's refused and worked out again. Making one
 writes nothing to a drive, with one exception: a plan of a big write may time a new drive, or one
-whose drive speed has gone stale, and says so.
+whose drive speed has gone stale, and says so. Confirming the Atmosphere records a plugin writes is
+a plan too.
 _Avoid_: preview, dry run, diff
 
 **Drive speed**:
