@@ -1,6 +1,6 @@
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
@@ -51,6 +51,20 @@ const camera = async () => {
 	return cardImage(grain, { ...CARD, accept: PHOTO_TYPES }, silentLogger);
 };
 
+/** The camera photo as a card's data URL, made once before the cards are drawn. */
+let cameraPhoto: string | null;
+
+/**
+ * The first card drawn in a process reads the fonts and sets up resvg's and Satori's wasm, and sharp's first picture is
+ * slower too: about 1 s more in all under coverage. The cards run in a new order each time, and the press kit over the
+ * camera photo, the heaviest at 0.76 s warm, went past 5 s in CI's coverage run when it came first (LOC-1626). So that
+ * setup happens here, under the hook's own timeout, along with the camera photo.
+ */
+beforeAll(async () => {
+	await renderCard(SiteCard, {});
+	cameraPhoto = await camera();
+});
+
 /**
  * Every card the stories show, drawn with the props they're shown with, one over a camera photo, and a performer's and a
  * set's with a name in each script the cards draw.
@@ -76,7 +90,7 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	['a press kit over its photo', () => renderCard(PressKitCard, { performer, headline: 'Rolling techno', photo })],
 	[
 		'a press kit over a camera photo',
-		async () => renderCard(PressKitCard, { performer, headline: 'Rolling techno', photo: await camera() })
+		() => renderCard(PressKitCard, { performer, headline: 'Rolling techno', photo: cameraPhoto })
 	],
 	[
 		'an artist',
