@@ -86,6 +86,7 @@ fn published(set: &Set, unnamed: &Unnamed) -> (PublishedSet, Vec<TracklistEntry>
         venue: set.venue.clone(),
         city: set.city.clone(),
         country: set.country.clone(),
+        recording: set.recording_record.clone(),
     };
     (details, set.tracklist(&unnamed.positions))
 }
