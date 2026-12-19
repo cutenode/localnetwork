@@ -15,6 +15,7 @@ import {
 describe('lexicon arbitraries', () => {
 	it('cover every record collection', () => {
 		expect(RECORD_COLLECTIONS).toContain('computer.localnetwork.dj.set');
+		expect(RECORD_COLLECTIONS).toContain('computer.localnetwork.theme');
 		expect(RECORD_COLLECTIONS).toContain('app.bsky.actor.profile');
 		expect(RECORD_COLLECTIONS).toContain('community.lexicon.calendar.event');
 	});
