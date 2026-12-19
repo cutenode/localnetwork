@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { longName, party, scripts, venue } from './fixtures.ts';
+	import { longName, ownColors, party, scripts, venue } from './fixtures.ts';
 	import SpaceCard from './SpaceCard.svelte';
 
 	/** The link preview of a venue or a party, drawn at 1200×630 and shown here scaled to fit. */
@@ -35,4 +35,8 @@
 
 <Story name="On a phone" asChild globals={phone}>
 	<CardPreview><SpaceCard {...venue} /></CardPreview>
+</Story>
+
+<Story name="Own colors" asChild>
+	<CardPreview><SpaceCard {...venue} colors={ownColors} /></CardPreview>
 </Story>

@@ -46,6 +46,11 @@ export const rightToLeftName = 'نيون تايد';
 
 export const { waveform } = sampleReport;
 
+/** Card colors an owner picked: a pair that reads as it is, and a light one the card darkens until its words read. */
+export const ownColors = { background: '#14213d', accent: '#fca311' };
+
+export const lightColors = { background: '#f4e4c8', accent: '#f0dc28' };
+
 /** A DJ's next gig, as their card writes it. */
 export const nextGig = { night: 'Sat 14 Nov', place: 'Tidal Hours · Halle Nord, Berlin' };
 
