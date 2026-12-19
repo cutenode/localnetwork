@@ -113,6 +113,7 @@ export async function saveDraftForm(
 		headline: parsed.headline,
 		bio: parsed.bio,
 		access: parsed.access,
+		cardColors: parsed.cardColors,
 		mixes: parsed.publicMixes,
 		photos: publicPhotos,
 		content: { ...parsed.content, mixes: parsed.privateMixes, photos: privatePhotos }
@@ -128,6 +129,7 @@ const FIELD_LABELS: Record<EpkField, string> = {
 	mixes: 'Mixes for everyone',
 	photos: 'Photos for everyone',
 	access: 'Who can ask',
+	cardColors: 'Card colors',
 	'content.bio': 'Full bio',
 	'content.mixes': 'Mixes on request',
 	'content.photos': 'Photos on request',
@@ -151,6 +153,10 @@ function describe(field: EpkField, value: EpkFieldValue | undefined): string {
 		mixes: fields.mixes?.map((mix) => mix.title).join(', '),
 		photos: count(fields.photos, 'photo'),
 		access: fields.access && (presetFor(fields.access)?.label ?? 'Your own mix'),
+		cardColors:
+			fields.cardColors && 'background' in fields.cardColors
+				? `${fields.cardColors.background} / ${fields.cardColors.accent}`
+				: undefined,
 		'content.bio': content?.bio,
 		'content.mixes': content?.mixes?.map((mix) => mix.title).join(', '),
 		'content.photos': count(content?.photos, 'photo'),
