@@ -79,6 +79,29 @@ describe('PartyService', () => {
 		]);
 	});
 
+	it("keeps a party's own card colors, and leaves them to its name when a save leaves them out", async () => {
+		const ada = await t.viewer(ADA);
+		const own = { background: '#14213d', accent: '#fca311' };
+		const space = await t.parties.start(ada, { basics, cardColors: own, avatar: 'keep', publish: true });
+
+		expect(page(space)?.value.cardColors).toEqual(own);
+		expect(() => validateRecord(COLLECTION.party, page(space)!.value)).not.toThrow();
+		expect((await t.parties.bySpace(space))?.cardColors).toEqual(own);
+
+		await t.parties.updatePage(ada, space, { basics, avatar: 'keep', publish: true, swap: page(space)!.cid });
+		expect(page(space)?.value).not.toHaveProperty('cardColors');
+		expect(await t.parties.bySpace(space)).not.toHaveProperty('cardColors');
+
+		await t.parties.updatePage(ada, space, {
+			basics,
+			cardColors: own,
+			avatar: 'keep',
+			publish: true,
+			swap: page(space)!.cid
+		});
+		expect(page(space)?.value.cardColors).toEqual(own);
+	});
+
 	it('starts a draft with its picture, and lets two parties share a name', async () => {
 		const viewer = await t.viewer(ADA);
 		const draft = await t.parties.start(viewer, { basics, avatar: png, publish: false });

@@ -36,7 +36,8 @@
 
 	const adjusted = $derived(cardLook(colors)?.adjusted ?? false);
 
-	// Without scripts the pickers always show, and are ignored unless the owner picks their own.
+	// Without scripts the pickers always show and count only with "Pick my own". The preview waits for the browser, which
+	// some cards need to draw, like an event's cover.
 	let hydrated = $state(false);
 
 	$effect(() => {
@@ -65,5 +66,5 @@
 		</div>
 	</div>
 	{#if adjusted}<p class="hint">Adjusted so the card's text stays readable.</p>{/if}
-	<div class="max-w-md"><CardPreview>{@render preview(colors)}</CardPreview></div>
+	{#if hydrated}<div class="max-w-md"><CardPreview>{@render preview(colors)}</CardPreview></div>{/if}
 </div>
