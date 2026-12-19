@@ -16,15 +16,15 @@ const track = (title: string, supports: number, artist?: string): SupportedTrack
 const NEON = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
 describe("the charts' card", () => {
-	it('ranks the five most played tracks, each with its plays as a bar against the first', () => {
+	it('ranks the five most played tracks', () => {
 		const tracks = [6, 4, 3, 2, 1, 1].map((plays, i) => track(`Track ${i + 1}`, plays, i ? undefined : 'Ferrule'));
 
 		expect(chartsCard({ tracks }).rows).toEqual([
-			{ lead: '1', name: 'Track 1', note: 'Ferrule', detail: '6 plays', share: 1 },
-			{ lead: '2', name: 'Track 2', note: null, detail: '4 plays', share: 4 / 6 },
-			{ lead: '3', name: 'Track 3', note: null, detail: '3 plays', share: 0.5 },
-			{ lead: '4', name: 'Track 4', note: null, detail: '2 plays', share: 2 / 6 },
-			{ lead: '5', name: 'Track 5', note: null, detail: '1 play', share: 1 / 6 }
+			{ lead: '1', name: 'Track 1', note: 'Ferrule', detail: '6 plays' },
+			{ lead: '2', name: 'Track 2', note: null, detail: '4 plays' },
+			{ lead: '3', name: 'Track 3', note: null, detail: '3 plays' },
+			{ lead: '4', name: 'Track 4', note: null, detail: '2 plays' },
+			{ lead: '5', name: 'Track 5', note: null, detail: '1 play' }
 		]);
 	});
 
@@ -40,8 +40,8 @@ it("ranks the Artists page's most played artists, with how many DJs played each"
 	]);
 
 	expect(card.rows).toEqual([
-		{ lead: '1', name: 'Ferrule', note: '3 DJs', detail: '8 plays', share: 1 },
-		{ lead: '2', name: 'Kiln', note: '1 DJ', detail: '2 plays', share: 0.25 }
+		{ lead: '1', name: 'Ferrule', note: '3 DJs', detail: '8 plays' },
+		{ lead: '2', name: 'Kiln', note: '1 DJ', detail: '2 plays' }
 	]);
 });
 
@@ -57,10 +57,10 @@ it("gives Find DJs' card how many DJs are listed where, and the cities with the 
 
 	expect(card).toMatchObject({
 		summary: '12 DJs in 2 cities, by sound, place, fee and slot',
-		lead: null,
+		lead: 'rank',
 		rows: [
-			{ name: 'Berlin', note: 'DE', detail: '8 DJs', share: 1 },
-			{ name: 'London', note: 'GB', detail: '4 DJs', share: 0.5 }
+			{ name: 'Berlin', note: 'DE', detail: '8 DJs' },
+			{ name: 'London', note: 'GB', detail: '4 DJs' }
 		]
 	});
 });
@@ -77,10 +77,10 @@ it("lists the Shows page's next five nights, shows and events alike, leaving out
 	]);
 
 	expect(card.rows).toEqual([
-		{ lead: 'Sat 7 Nov', name: 'Tidal Hours', note: 'Halle Nord, Berlin', detail: null, share: null },
-		{ lead: 'Sat 5 Dec', name: 'Winter Opening', note: 'Tresor, Berlin', detail: null, share: null },
-		{ lead: 'Sat 5 Dec', name: 'Winter Opening', note: 'Tresor', detail: null, share: null },
-		{ lead: 'Sat 7 Nov', name: 'Tidal Hours', note: 'Berlin', detail: null, share: null },
-		{ lead: 'Sat 7 Nov', name: 'Fifth', note: 'Halle Nord, Berlin', detail: null, share: null }
+		{ lead: 'Sat 7 Nov', name: 'Tidal Hours', note: 'Halle Nord, Berlin', detail: null },
+		{ lead: 'Sat 5 Dec', name: 'Winter Opening', note: 'Tresor, Berlin', detail: null },
+		{ lead: 'Sat 5 Dec', name: 'Winter Opening', note: 'Tresor', detail: null },
+		{ lead: 'Sat 7 Nov', name: 'Tidal Hours', note: 'Berlin', detail: null },
+		{ lead: 'Sat 7 Nov', name: 'Fifth', note: 'Halle Nord, Berlin', detail: null }
 	]);
 });

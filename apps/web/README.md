@@ -471,7 +471,7 @@ src/lib/server/meta.ts          What each public page tells link previews and se
 src/lib/server/meta-records.ts  The records behind a public page, written into its head as at-tags (`at:canonical`, `at:alternate`, `at:author`)
 src/lib/server/structured-data.ts  The schema.org structured data (JSON-LD) a performer, profile, mix or artist page adds to its `meta`
 src/lib/og/cards/               The link-preview pictures (laid out at 1200×630, drawn at twice that), one Svelte component each, with their stories
-src/lib/server/og/              Draws them as PNGs for src/routes/og/ in the site's faces, with Noto for Greek, CJK and emoji, keeping recent ones in memory; with `pauseOgCards` on, only the site's card is drawn and pages point to it. A mix's 6 s looping clip is made in the background from its card, encoded by ffmpeg and kept on the volume; `pauseOgClips` stops new ones
+src/lib/server/og/              Draws them as PNGs for src/routes/og/ in the site's faces, with Noto for Greek, CJK and emoji, keeping recent ones in memory; with `pauseOgCards` on, only the site's card is drawn and pages point to it. A mix's 6 s looping clip, and a list page's 2 s loop, are made in the background from their cards, encoded by ffmpeg and kept on the volume; `pauseOgClips` stops new ones
 src/routes/                     SvelteKit 3 pages, form actions, and endpoints
 tests/integration/              Flows against an in-process spaces PDS and a HappyView container
 tests/e2e/                      Playwright
