@@ -1,3 +1,6 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type HttpError, isHttpError, isRedirect, type Redirect } from '@sveltejs/kit';
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
@@ -13,7 +16,10 @@ import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import type { JsonRecord } from '#lib/server/atproto/repo-client.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
+import { profileMeta, unclaimedDjMeta, withLoop } from '#lib/server/meta.ts';
 import { performerCard } from '#lib/server/og/cards.ts';
+import { createClipStore } from '#lib/server/og/clips.ts';
+import { loopOf } from '#lib/server/og/loops.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { cards } from '#lib/server/og/serve.ts';
@@ -27,13 +33,16 @@ import { BERLIN } from '#lib/server/testing/performers.ts';
 import { ADMIN, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { djShown } from '#lib/server/shown-performer.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
+import { callRoute } from '#lib/testing/route-event.ts';
 import type { Flags, Mix, ProfileView, TrackPlays } from '#lib/types.ts';
 import { GET as artistCard } from './artist/[mbid].png/+server.ts';
 import { GET as djCard } from './dj/[did]/[cid].png/+server.ts';
+import { GET as djLoop } from './dj/[did]/loops/[version].mp4/+server.ts';
 import { GET as djMixCard } from './dj/[did]/mixes/[n]/[cid].png/+server.ts';
 import { GET as djSetCard } from './dj/[did]/sets/[rkey]/[version].png/+server.ts';
 import { GET as pressKitCard } from './press-kit/[rkey]/[cid].png/+server.ts';
 import { GET as siteCard } from './site.png/+server.ts';
+import { GET as loop } from './loops/[version].mp4/+server.ts';
 import { GET as unclaimedDjCard } from './unclaimed-dj/[rkey]/[cid].png/+server.ts';
 
 /** What a route answers: a response, or the HTTP error or redirect it throws. */
@@ -65,6 +74,9 @@ const MIXES: Mix[] = [
 	{ title: 'No tracklist', url: 'https://mixes.test/plain' }
 ];
 
+/** The site's address, which page metadata names its cards and loops under. */
+const SITE = 'https://localnetwork.test';
+
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 const HOURLY = 'public, max-age=3600';
@@ -73,10 +85,22 @@ describe('link-preview cards', () => {
 	let f: Awaited<ReturnType<typeof pressKitServices>>;
 	let t: Awaited<ReturnType<typeof pressKitServices>>['t'];
 	let profile: ProfileView;
+	let dir: string;
+	let clips: ReturnType<typeof createClipStore>;
 
 	beforeEach(async () => {
 		f = await pressKitServices();
 		t = f.t;
+		dir = await mkdtemp(join(tmpdir(), 'og-loops-'));
+		// ffmpeg's stand-in, which CI's runners don't have: it writes the list of frames it was given as the clip.
+		await writeFile(join(dir, 'ffmpeg'), '#!/bin/sh\nfor last; do :; done\ncp frames.txt "$last"\n');
+		await chmod(join(dir, 'ffmpeg'), 0o755);
+		clips = createClipStore({
+			dir: join(dir, 'clips'),
+			budget: 1_000_000,
+			logger: silentLogger,
+			ffmpeg: join(dir, 'ffmpeg')
+		});
 		const cover = `data:image/jpeg;base64,${(await photo(200, 200)).toString('base64')}`;
 		const tracklists = [json(sampleReport), json({ ...sampleReport, mix: { ...sampleReport.mix, cover } })];
 
@@ -92,8 +116,10 @@ describe('link-preview cards', () => {
 		profile = (await t.profiles.get(DJ))!;
 	});
 	afterEach(async () => {
+		await clips.idle();
 		await t.audit.idle();
 		await t.db.destroy();
+		await rm(dir, { recursive: true, force: true });
 	});
 
 	/** Sets, read through the directory. */
@@ -105,7 +131,10 @@ describe('link-preview cards', () => {
 			silentLogger
 		);
 
-	/** What `handler` answers an anonymous GET with, as a crawler asks, with any of the app's services replaced. */
+	/**
+	 * What `handler` answers an anonymous GET with, as a crawler asks, with any of the app's services replaced. It makes
+	 * no loops unless `flags` turn pauseOgClips off.
+	 */
 	const get = async (
 		handler: (event: never) => Response | Promise<Response>,
 		params: Record<string, string>,
@@ -117,10 +146,10 @@ describe('link-preview cards', () => {
 		flags: Partial<Flags> = {}
 	): Promise<Outcome> => {
 		const locals = {
-			app: { ...t, rootDid: ROOT, recordings: recordings(), ...services },
+			app: { ...t, rootDid: ROOT, recordings: recordings(), clips, ...services },
 			viewer: null,
 			log: silentLogger,
-			flags: { ...flagsOff, ...flags }
+			flags: { ...flagsOff, pauseOgClips: true, ...flags }
 		};
 
 		try {
@@ -574,6 +603,97 @@ describe('link-preview cards', () => {
 		it('is a 404 for an artist no set credits, or an address that is no MusicBrainz ID', async () => {
 			expect(await get(artistCard, { mbid: '5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9' })).toMatchObject({ status: 404 });
 			expect(await get(artistCard, { mbid: 'ferrule' })).toMatchObject({ status: 404 });
+		});
+	});
+
+	describe("a card's loop", () => {
+		const making = { pauseOgClips: false };
+
+		/** What `route` answers for the loop at `path`, asked for `range`, or the error it throws. */
+		const serve = async (route: typeof loop | typeof djLoop, path: string, range?: string) =>
+			callRoute(route, {
+				app: { ...t, clips },
+				params: { did: path.split('/')[3], version: path.slice(path.lastIndexOf('/') + 1, -'.mp4'.length) },
+				request: new Request(`https://localnetwork.test${path}`, { headers: range ? { range } : {} }),
+				url: path
+			}).catch((cause: unknown) => cause);
+
+		it("is made in the background when a DJ's card is drawn, then served whole and in ranges until their account goes", async () => {
+			const current = await retagged('Looped');
+			const shown = cardPaths.performer({ kind: 'dj', did: DJ }, current.cid);
+
+			await get(djCard, { did: DJ, cid: current.cid }, {}, making);
+			await clips.idle();
+			const path = loopOf(shown)!;
+
+			expect(path).toMatch(new RegExp(`^/og/dj/${DJ}/loops/[0-9a-f]+\\.mp4$`));
+			expect(await serve(djLoop, path)).toMatchObject({ status: 200 });
+			expect(await serve(djLoop, path, 'bytes=0-3')).toMatchObject({ status: 206 });
+
+			await f.managersAre('deactivated', 'active');
+			expect(await serve(djLoop, path)).toMatchObject({ status: 404 });
+			await f.managersAre('deleted', 'active');
+			expect(await serve(djLoop, path)).toMatchObject({ status: 410 });
+		});
+
+		it("is their page's video once it's made, and the page stays a profile", async () => {
+			const current = await retagged('Looped page');
+			const meta = profileMeta(SITE, await t.accounts.view(DJ), current, 'Neon Tide');
+			const locals = (flags: Partial<Flags> = {}) => ({ app: { clips }, flags: { ...flagsOff, ...flags } });
+
+			expect((await withLoop(locals(), meta)).video).toBeUndefined();
+			await get(djCard, { did: DJ, cid: current.cid }, {}, making);
+			await clips.idle();
+
+			expect(await withLoop(locals(), meta)).toMatchObject({
+				type: 'profile',
+				video: { url: `${SITE}${loopOf(cardPaths.performer({ kind: 'dj', did: DJ }, current.cid))}` }
+			});
+			expect((await withLoop(locals({ pauseOgClips: true }), meta)).video).toBeUndefined();
+		});
+
+		it("is made for a set's card, under its DJ's address", async () => {
+			await putSet(DJ, '3kset6', [{ trackName: 'Night Bus' }]);
+			const sent = await get(djSetCard, { did: DJ, rkey: '3kset6', version: 'old' });
+
+			if (!isRedirect(sent)) throw new Error(`expected a redirect, got ${sent.status}`);
+			await get(
+				djSetCard,
+				{ did: DJ, rkey: '3kset6', version: sent.location.split('/').at(-1)!.replace('.png', '') },
+				{},
+				making
+			);
+
+			expect(loopOf(sent.location)).toMatch(new RegExp(`^/og/dj/${DJ}/loops/[0-9a-f]+\\.mp4$`));
+		});
+
+		it("is made for an unclaimed DJ's card, and served from the site's loops", async () => {
+			const admin = await t.viewer(ADMIN);
+			const party = await t.parties.start(admin, { basics: { name: 'Loop Night' }, avatar: 'keep', publish: true });
+			const { dj } = await t.unclaimedDjs.add(admin, party, { name: 'DJ Loop', links: [] });
+			await get(unclaimedDjCard, { rkey: dj.rkey, cid: dj.cid }, {}, { ...making, spacePages: true });
+			await clips.idle();
+
+			const path = loopOf(cardPaths.unclaimedDj(dj))!;
+			expect(path).toMatch(/^\/og\/loops\/[0-9a-f]+\.mp4$/);
+			expect(await serve(loop, path)).toMatchObject({ status: 200 });
+			expect(
+				await withLoop({ app: { clips }, flags: flagsOff }, unclaimedDjMeta(SITE, dj, `/dj/${dj.rkey}`))
+			).toMatchObject({ type: 'video.other', video: { url: `${SITE}${path}` } });
+			expect(await serve(loop, path.replace(/\w+\.mp4$/, 'missing.mp4'))).toMatchObject({ status: 404 });
+		});
+
+		it("isn't made while pauseOgClips is on, or for a card whose picture didn't load", async () => {
+			const paused = await retagged('Loop paused');
+			await get(djCard, { did: DJ, cid: paused.cid });
+
+			const missing = await retagged('Loop picture missing');
+			t.net.blobs.delete(missing.record.basics.avatar?.ref.$link ?? '');
+			await get(djCard, { did: DJ, cid: missing.cid }, {}, making);
+			await clips.idle();
+
+			expect(loopOf(cardPaths.performer({ kind: 'dj', did: DJ }, paused.cid))).toBeUndefined();
+			expect(loopOf(cardPaths.performer({ kind: 'dj', did: DJ }, missing.cid))).toBeUndefined();
 		});
 	});
 
