@@ -7,7 +7,7 @@ import {
 	artistMeta,
 	eventMeta,
 	listed,
-	listImage,
+	listPreview,
 	mixMeta,
 	pageMeta,
 	partyMeta,
@@ -393,13 +393,21 @@ describe('artists', () => {
 	});
 });
 
-it('gives each list page its own card, which says what it lists', () => {
+it('gives each list page its own card, which says what it lists, and no loop before one is made', async () => {
+	const app = { clips: { stored: async () => false } };
+
 	expect(
-		pageMeta(SITE, { title: 'Charts', description: 'Most played.', path: '/charts', image: listImage('charts') })
+		pageMeta(SITE, {
+			title: 'Charts',
+			description: 'Most played.',
+			path: '/charts',
+			...(await listPreview(app, 'charts'))
+		})
 	).toMatchObject({
-		image: card('/og/list/charts.png', 'The tracks Local Network DJs played most in the last 30 days')
+		image: card('/og/list/charts.png', 'The tracks Local Network DJs played most in the last 30 days'),
+		type: 'website'
 	});
-	expect(listImage('shows')).toEqual({
+	expect((await listPreview(app, 'shows')).image).toEqual({
 		path: '/og/list/shows.png',
 		alt: 'The next shows on Local Network',
 		width: 2400,
