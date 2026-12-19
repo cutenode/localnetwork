@@ -2,7 +2,9 @@ import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { type Capability, capabilitiesIn, type SpaceKind } from '#lib/capabilities.ts';
 import { ATGRP, COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
-import { SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
+import { COMMIT_MAC_PROFILE } from '@atproto/space';
+import { z } from 'zod';
+import { type NotifyRegistration, readAnswer, SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
 import { isValidRecord } from '../atproto/lexicons';
 import type { RepoClient, RootRepoClient } from '../atproto/repo-client';
@@ -36,14 +38,38 @@ type Membership = { roles: string[] };
 type RoleCapabilities = { capabilities: string[] };
 
 /**
+ * A listRepoOps page, values left out. Its ops only point at records, so its commit MAC isn't checked: each record
+ * they name is read on its own, checked against its MAC.
+ */
+const opsPage = z.object({
+	ops: z.array(
+		z.object({
+			rev: z.string(),
+			collection: z.string(),
+			rkey: z.string(),
+			cid: z.string().nullable(),
+			prev: z.string().nullable()
+		})
+	),
+	commit: z.object({ rev: z.string() }),
+	cursor: z.string().optional()
+});
+
+/** The most ops one read of a writer's changes takes. */
+const OPS_PAGE = 500;
+
+/**
  * Local Network's shared session with each group (ADR 0022). Local Network's own account approves the grant as the
  * group's `bot` member, and every member's and staff's writes then go through that one session: the host checks only
  * its own vocabulary against the bot's roles, so each write first asks the writer's capabilities here. A group that ends
  * the session turns off what needs it.
  */
 export class GroupSessions {
-	/** Each group's space reads, by group DID, minting credentials with its session's delegation tokens. */
-	private readonly readers = new Map<string, SpaceReader>();
+	/**
+	 * Each group's space reads, by group DID: credentials minted with its session's delegation tokens, which register the
+	 * spaces read for their notices, and the reader that checks records with them.
+	 */
+	private readonly readers = new Map<string, { credentials: SpaceCredentialManager; records: SpaceReader }>();
 
 	constructor(
 		private readonly deps: {
@@ -63,6 +89,8 @@ export class GroupSessions {
 			 * the scope granted.
 			 */
 			approve: (group: string, kind: SpaceKind) => Promise<string>;
+			/** The registration a read of a group space asks for, so its host sends the space's notices here. */
+			notify?: (space: string) => Promise<NotifyRegistration | null>;
 		}
 	) {}
 
@@ -109,6 +137,13 @@ export class GroupSessions {
 		if (held && held.kind !== kind && !actor.isStaff) {
 			throw new ForbiddenError(`Only staff can make this ${held.kind} a ${kind}`);
 		}
+	}
+
+	/** The kind of a group whose session Local Network holds, or null. */
+	async connectedKind(group: string): Promise<SpaceKind | null> {
+		const row = await this.row(group);
+
+		return row && !row.endedAt ? row.kind : null;
 	}
 
 	async connection(group: string): Promise<GroupConnection> {
@@ -173,21 +208,61 @@ export class GroupSessions {
 	}
 
 	/** A record the group wrote in one of its spaces (`type`, key `self`), read through its session; null if none. */
-	async read(group: string, type: string, collection: string, rkey: string) {
-		const space = spaceUri(group, type, 'self');
+	read(group: string, type: string, collection: string, rkey: string) {
+		return this.readRecord(group, { space: spaceUri(group, type, 'self'), repo: group, collection, rkey });
+	}
 
+	/** A record in one of `group`'s spaces, read through its session and checked against its MAC; null if none. */
+	async readRecord(group: string, input: { space: string; repo: string; collection: string; rkey: string }) {
 		try {
-			const record = await this.ending(group, () => this.reader(group).get({ space, repo: group, collection, rkey }));
+			const record = await this.ending(group, () => this.reader(group).records.get(input));
 
 			return record?.value ?? null;
 		} catch (error) {
-			// A space the group has written nothing to yet has no repo of the group's in it. The space reader wraps what a
-			// host answered in a SpaceUnavailableError.
+			// A space the writer has written nothing to yet has no repo of theirs in it. The space reader wraps what a host
+			// answered in a SpaceUnavailableError.
 			const cause = error instanceof SpaceUnavailableError ? error.cause : error;
 
 			if (cause instanceof XrpcResponseError && cause.error === 'RepoNotFound') return null;
 			throw error;
 		}
+	}
+
+	/**
+	 * What `repo` changed in `group`'s `space` after revision `since` (from its start without one), a page at a time, and
+	 * the revision that reads up to, if any. The ops are only pointers: readRecord reads and checks what they name.
+	 */
+	async changes(group: string, input: { space: string; repo: string; since?: string }) {
+		const { space, repo, since } = input;
+		const reader = this.reader(group).credentials;
+		const nsid = 'com.atproto.space.listRepoOps';
+
+		const page = await this.ending(group, () =>
+			reader.readVerified(repo, async ({ pds }, kemKey) => {
+				const { response } = await reader.macRequest({
+					space,
+					service: pds,
+					audience: repo,
+					nsid,
+					params: { space, repo, since, limit: OPS_PAGE, excludeValues: true },
+					mac: { profile: COMMIT_MAC_PROFILE, kemKey }
+				});
+
+				const text = await response.text();
+
+				return readAnswer(nsid, () => opsPage.parse(JSON.parse(text)));
+			})
+		);
+
+		// A longer log is read on from its last op by the next notice.
+		return { ops: page.ops, rev: page.cursor ? page.ops.at(-1)?.rev : page.commit.rev };
+	}
+
+	/** Asks `group`'s host for a fresh credential for `space`, which registers for its notices again. */
+	async renew(group: string, space: string): Promise<void> {
+		const { credentials } = this.reader(group);
+		credentials.invalidate(space);
+		await this.ending(group, () => credentials.get(space));
 	}
 
 	/** Marks `group`'s session ended, so its pages say Local Network is disconnected. */
@@ -239,14 +314,15 @@ export class GroupSessions {
 		}
 	}
 
-	private reader(group: string): SpaceReader {
+	private reader(group: string) {
 		const existing = this.readers.get(group);
 
 		if (existing) return existing;
 
-		const { identity, logger } = this.deps;
-		const credentials = new SpaceCredentialManager({ source: async () => this.client(group), identity, logger });
-		const created = new SpaceReader({ credentials, identity, logger });
+		const { identity, logger, notify } = this.deps;
+		const source = async () => this.client(group);
+		const credentials = new SpaceCredentialManager({ source, identity, logger, notify });
+		const created = { credentials, records: new SpaceReader({ credentials, identity, logger }) };
 
 		this.readers.set(group, created);
 
