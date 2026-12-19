@@ -1,0 +1,16 @@
+# A `{...}` inside a quoted `style="..."` compiles, in the browser build, to `${value ?? ''}`, a branch
+# that only runs for a missing value. A style never has one, so coverage can't reach that branch, and the
+# link-preview cards' styles took #1149 and #1152 under the web branch floor. Written as one expression,
+# the attribute is the same text with no hidden branch.
+id: no-style-interpolation
+language: Html
+severity: error
+message: 'This style attribute has `{...}` inside quotes, which the browser build checks for a missing value that never comes.'
+note: 'Write the attribute as one expression, like style={`color: ${ink.fg};`}, or build a constant style once in the module script.'
+files:
+  - 'apps/web/**/*.svelte'
+rule:
+  kind: attribute
+  all:
+    - has: { kind: attribute_name, regex: '^style$' }
+    - has: { kind: quoted_attribute_value, regex: '\{' }
