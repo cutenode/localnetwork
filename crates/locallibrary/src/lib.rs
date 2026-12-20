@@ -108,6 +108,8 @@ pub mod paths;
 pub mod pdb;
 #[cfg(feature = "peers")]
 pub mod peers;
+#[cfg(feature = "account")]
+pub mod personal_space;
 pub mod player;
 pub mod plays;
 pub mod plugin;
