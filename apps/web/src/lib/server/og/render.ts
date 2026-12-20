@@ -82,15 +82,21 @@ export async function layoutCard<Props extends Record<string, unknown>>(
 	});
 }
 
-/** `component` drawn as a PNG at SCALE times CARD's size: laid out (layoutCard), then drawn (drawCard). */
-export const renderCard = async <Props extends Record<string, unknown>>(component: Component<Props>, props: Props) =>
-	drawCard(await layoutCard(component, props));
+/**
+ * `component` drawn as a PNG `width` pixels wide, SCALE times CARD's unless a clip's frame asks for its own: laid out
+ * (layoutCard), then drawn (drawCard).
+ */
+export const renderCard = async <Props extends Record<string, unknown>>(
+	component: Component<Props>,
+	props: Props,
+	width?: number
+) => drawCard(await layoutCard(component, props), width);
 
-/** A card's SVG drawn by resvg as a PNG at SCALE times CARD's size, within MAX_CARD_BYTES (fitPng). */
-export async function drawCard(svg: string): Promise<Png> {
+/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
+export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
 	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
 	// given none, so text reaches it only as Satori's paths.
-	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: CARD.width * SCALE } });
+	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
 	const png = new Uint8Array(image.asPng());
 	image.free();
