@@ -83,6 +83,22 @@ async function encodedSize(draw: () => Promise<Clip>) {
 /** Whether `ffmpeg` runs here: CI's runners have none, so what only a real encode shows is checked where it does. */
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
+/**
+ * Each byte at which `frame` and `next` differ. A step changes 2% of a frame at most, so four equal bytes are skipped at
+ * a time: a loop over every byte of 48 frames took most of a second under coverage (LOC-1633).
+ */
+function* changedBytes(frame: Uint8Array, next: Uint8Array) {
+	const [words, nextWords] = [frame, next].map((bytes) => new Uint32Array(bytes.slice().buffer, 0, bytes.length >> 2));
+
+	for (let w = 0; w < words.length; w++) {
+		if (words[w] === nextWords[w]) continue;
+
+		for (let i = w * 4; i < w * 4 + 4; i++) if (frame[i] !== next[i]) yield i;
+	}
+
+	for (let i = words.length * 4; i < frame.length; i++) if (frame[i] !== next[i]) yield i;
+}
+
 describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 	it('moves, and has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
 		const { field, clear } = await layers();
@@ -91,14 +107,7 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 			pixelFrame(field.loop(k / (LOOP_SECS * FPS)), { ...field, clear })
 		);
 
-		const steps = frames.map((frame, k) => {
-			const next = frames[(k + 1) % frames.length];
-			let changed = 0;
-
-			for (let i = 0; i < frame.length; i++) if (frame[i] !== next[i]) changed++;
-
-			return changed;
-		});
+		const steps = frames.map((frame, k) => [...changedBytes(frame, frames[(k + 1) % frames.length])].length);
 
 		const seam = steps.pop()!;
 
@@ -162,11 +171,9 @@ describe("a press kit's loop", () => {
 		const words = await sharp(clip.frames[0].png).ensureAlpha().extractChannel(3).raw().toBuffer();
 
 		const steps = frames.map((frame, k) => {
-			const next = frames[(k + 1) % frames.length];
 			const step = { changed: 0, under: 0 };
 
-			for (let i = 0; i < frame.length; i++) {
-				if (frame[i] === next[i]) continue;
+			for (const i of changedBytes(frame, frames[(k + 1) % frames.length])) {
 				step.changed++;
 				step.under += words[Math.floor(i / 3)] ? 1 : 0;
 			}
