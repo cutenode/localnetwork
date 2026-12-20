@@ -48,6 +48,7 @@ function breaking(pair: (typeof PAIRS)[number]): Palette {
 
 describe('LookEditor', () => {
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
@@ -275,7 +276,8 @@ describe('LookEditor', () => {
 		await expect.element(site).not.toBeInTheDocument();
 	});
 
-	it('copies the code, and says so', async () => {
+	it('copies the code, and says so for two seconds', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 		await open(nightShift);
 
@@ -283,7 +285,11 @@ describe('LookEditor', () => {
 
 		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 		expect(copy.mock.calls[0]?.[0]).toContain('--name: "Night Shift";');
-		await expect.element(page.getByRole('button', { name: 'Copy code' }), { timeout: 3000 }).toBeVisible();
+
+		await vi.advanceTimersByTimeAsync(1999);
+		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+		await vi.advanceTimersByTimeAsync(1);
+		await expect.element(page.getByRole('button', { name: 'Copy code' })).toBeVisible();
 	});
 
 	it('stays on Copy code when the browser won’t copy', async () => {
