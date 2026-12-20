@@ -42,8 +42,10 @@
 </script>
 
 <div>
-	<div data-testid="look-preview" class={['overflow-hidden rounded-sm border border-line', phone && 'mx-auto w-[390px] max-w-full']} style={site}>
-		<div class="flex min-h-14 items-center gap-6 border-b border-line bg-bg px-4 text-fg sm:px-6" aria-hidden="true">
+	<p class="sr-only">Your name, picture and genres in this look, beside sample shows and mixes.</p>
+	<!-- Drawn to be seen: the sample shows and mixes aren't theirs, so screen readers get the line above instead. -->
+	<div data-testid="look-preview" aria-hidden="true" class={['overflow-hidden rounded-sm border border-line', phone && 'mx-auto w-[390px] max-w-full']} style={site}>
+		<div class="flex min-h-14 items-center gap-6 border-b border-line bg-bg px-4 text-fg sm:px-6">
 			<span class="flex items-center gap-2 font-title text-small font-black" style:font-stretch="125%"><Mark class="h-4 text-accent" />Local Network</span>
 			{#if !phone}<span class="flex gap-5 font-title text-small font-extrabold text-muted" style:font-stretch="125%"><span>Find DJs</span><span>Shows</span><span>Tools</span></span>{/if}
 		</div>
@@ -102,6 +104,6 @@
 				<div class="card grid gap-0.5 rounded-lg p-4"><span class="font-semibold">Breaks for Bea</span><span class="text-small text-muted">58 minutes</span></div>
 			</div>
 		</div>
-		<div class="border-t border-line bg-bg px-6 py-5 text-small text-muted" aria-hidden="true">Local Network</div>
+		<div class="border-t border-line bg-bg px-6 py-5 text-small text-muted">Local Network</div>
 	</div>
 </div>

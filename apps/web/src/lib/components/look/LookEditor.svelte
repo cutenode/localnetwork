@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { Check, Copy } from '@lucide/svelte';
-	import { type ComponentProps, onMount, untrack } from 'svelte';
+	import { type ComponentProps, onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import FormActions from '#lib/components/form/FormActions.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { parseThemeCode, printThemeCode, readColor, tidyName, type Note } from '#lib/theme/code.ts';
 	import { FACES, SITE_FACE } from '#lib/theme/faces.ts';
 	import { completePalette, contrastProblems, CORNERS, DISPLAY_FONTS, nudge, ROLES, SCHEMES, SITE_PALETTES, type ContrastProblem, type Look, type Palette, type Role, type Scheme } from '#lib/theme/theme.ts';
-	import { noteSentence, problemSentence, ROLE_NAMES, SCHEME_NAMES } from '#lib/theme/words.ts';
+	import { noteSentence, problemSentence, refusalSentence, ROLE_NAMES, SCHEME_NAMES } from '#lib/theme/words.ts';
 	import LookPreview from './LookPreview.svelte';
 
 	/**
@@ -36,6 +36,9 @@
 	} = $props();
 
 	const id = $props.id();
+
+	/** The site's own title face, which the font list starts with instead of listing it again. */
+	const SITE_FONT = 'archivo-expanded';
 
 	const ROLE_HEX = /^#[0-9a-f]{6}$/;
 
@@ -81,6 +84,18 @@
 
 	let copied = $state(false);
 
+	/** A value a color field put back, and why, said under that field until the look next changes. */
+	let refused = $state<{ role: Role; sentence: string } | null>(null);
+
+	/** What a Fix did, for screen readers: the list only announces what it adds. */
+	let fixed = $state('');
+
+	let menuButton = $state<HTMLButtonElement>();
+
+	let problemList = $state<HTMLUListElement>();
+
+	let publishButton = $state<HTMLButtonElement>();
+
 	const palette = $derived(look[editing]);
 
 	const full = $derived(palette && completePalette(palette));
@@ -101,6 +116,8 @@
 	function changed() {
 		code = printThemeCode(look);
 		notes = [];
+		refused = null;
+		fixed = '';
 	}
 
 	function readCode(source: string) {
@@ -118,22 +135,35 @@
 		typing = setTimeout(() => readCode(code), 250);
 	}
 
-	function setRole(target: Palette, role: Role, raw: string) {
+	/** Sets a role from a swatch or its field, or says why the value can't be used and leaves the role as it was. */
+	function setRole(target: Palette, role: Role, raw: string): string | null {
 		const value = raw.trim();
+		const kept = target[role] ?? 'Auto';
 
 		if (!value) {
-			if (REQUIRED.has(role)) return;
+			if (REQUIRED.has(role)) return refusalSentence(role, 'empty', kept);
 			delete target[role];
 			changed();
 
-			return;
+			return null;
 		}
 
 		const read = readColor(value);
 
-		if (!('hex' in read)) return;
+		if ('error' in read) return refusalSentence(role, { value, reason: read.error }, kept);
 		target[role] = read.hex;
 		changed();
+
+		return null;
+	}
+
+	/** A field left with a value it can't use goes back to the role's color, with the reason under it. */
+	function leaveField(target: Palette, role: Role, field: HTMLInputElement) {
+		const sentence = setRole(target, role, field.value);
+
+		if (!sentence) return;
+		field.value = target[role] ?? '';
+		refused = { role, sentence };
 	}
 
 	function addPalette() {
@@ -152,7 +182,8 @@
 		changed();
 	}
 
-	function fix({ scheme, fg, bg, min }: ContrastProblem) {
+	/** Moves the pair's color until it passes, then puts focus on the next Fix, or Publish once none are left. */
+	async function fix({ scheme, fg, bg, min }: ContrastProblem, index: number) {
 		const target = look[scheme];
 
 		// The list comes from the look's own palettes, so the problem's is always there.
@@ -163,12 +194,18 @@
 
 		editing = scheme;
 		changed();
+		await tick();
+		const left = [...(problemList?.querySelectorAll('button') ?? [])];
+		const next = left[Math.min(index, left.length - 1)] ?? publishButton;
+		next?.focus();
+		fixed = left.length ? `Fixed. ${left.length} more to fix.` : 'Fixed. Every pair passes.';
 	}
 
 	function load(entry: Look | null) {
 		look = $state.snapshot(entry) ?? siteLook();
 		editing = look[look.defaultScheme] ? look.defaultScheme : 'dark';
 		menuOpen = false;
+		menuButton?.focus();
 		changed();
 	}
 
@@ -185,7 +222,11 @@
 	const closeMenu = (event: MouseEvent | KeyboardEvent) => {
 		if (!menuOpen) return;
 
-		if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Element && event.target.closest(`#${id}-load`))) menuOpen = false;
+		if (event instanceof KeyboardEvent) {
+			if (event.key !== 'Escape') return;
+			menuOpen = false;
+			menuButton?.focus();
+		} else if (!(event.target instanceof Element && event.target.closest(`#${id}-load`))) menuOpen = false;
 	};
 </script>
 
@@ -195,7 +236,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<h1 class="title-cursor text-page">Your look</h1>
 		<div id="{id}-load" class="relative">
-			<button type="button" class="btn-secondary" aria-expanded={menuOpen} aria-controls="{id}-menu" onclick={() => (menuOpen = !menuOpen)}>Load a saved look</button>
+			<button bind:this={menuButton} type="button" class="btn-secondary" aria-expanded={menuOpen} aria-controls="{id}-menu" onclick={() => (menuOpen = !menuOpen)}>Load a saved look</button>
 			{#if menuOpen}
 				<ul id="{id}-menu" class="absolute end-0 top-full z-20 mt-1.5 grid min-w-56 gap-0.5 rounded-sm border border-line-strong bg-card p-1.5 shadow-lg max-sm:start-0 max-sm:end-auto">
 					{#if current}
@@ -207,6 +248,7 @@
 		</div>
 	</div>
 
+	<!-- The preview comes between the controls and Publish on a phone, and beside both on a wide screen. -->
 	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
 		<div class="flex flex-col gap-11">
 			<section class="flex flex-col gap-4" aria-labelledby="{id}-colors">
@@ -236,10 +278,12 @@
 									spellcheck="false"
 									autocomplete="off"
 									maxlength="32"
+									aria-describedby={refused?.role === role ? `${id}-refused` : undefined}
 									oninput={(event) => ROLE_HEX.test(event.currentTarget.value.trim().toLowerCase()) && setRole(palette, role, event.currentTarget.value)}
-									onchange={(event) => setRole(palette, role, event.currentTarget.value)}
+									onchange={(event) => leaveField(palette, role, event.currentTarget)}
 								/>
 							</div>
+							{#if refused?.role === role}<p id="{id}-refused" role="status" class="m-0 text-small text-critical">{refused.sentence}.</p>{/if}
 						{/each}
 					</div>
 				{/if}
@@ -262,10 +306,11 @@
 				</div>
 				<div>
 					<label class="label" for="{id}-font">Title font</label>
+					<!-- The site's own face is the first option, so its font isn't listed again. -->
 					<select
 						id="{id}-font"
 						class="input"
-						value={look.displayFont ?? ''}
+						value={look.displayFont === SITE_FONT ? '' : (look.displayFont ?? '')}
 						onchange={(event) => {
 							const value = event.currentTarget.value;
 							look.displayFont = DISPLAY_FONTS.find((font) => font === value);
@@ -273,7 +318,7 @@
 						}}
 					>
 						<option value="">{SITE_FACE.label}</option>
-						{#each DISPLAY_FONTS as font (font)}<option value={font}>{FACES[font].label}</option>{/each}
+						{#each DISPLAY_FONTS.filter((font) => font !== SITE_FONT) as font (font)}<option value={font}>{FACES[font].label}</option>{/each}
 					</select>
 				</div>
 				<div class="flex gap-2" role="group" aria-label="Corners">
@@ -299,18 +344,30 @@
 					</button>
 				</div>
 				<textarea bind:value={code} oninput={typed} aria-labelledby="{id}-code" aria-describedby="{id}-problems" spellcheck="false" rows="16" class="input resize-y p-3.5 font-mono text-small leading-relaxed" style:tab-size="2"></textarea>
-				<ul id="{id}-problems" aria-live="polite" class="m-0 grid list-none gap-2.5 p-0 text-small">
-					{#each problems as problem (`${problem.scheme}-${problem.fg}-${problem.bg}`)}
+				<ul bind:this={problemList} id="{id}-problems" aria-live="polite" class="m-0 grid list-none gap-2.5 p-0 text-small">
+					{#each problems as problem, index (`${problem.scheme}-${problem.fg}-${problem.bg}`)}
+						{@const sentence = `${id}-${problem.scheme}-${problem.fg}-${problem.bg}`}
 						<li class="flex items-center justify-between gap-3">
-							<span><span class="text-critical">{problemSentence(problem, both)}</span>.</span>
-							<button type="button" class="btn-secondary btn-sm" onclick={() => fix(problem)}>Fix</button>
+							<span id={sentence}><span class="text-critical">{problemSentence(problem, both)}</span>.</span>
+							<button type="button" class="btn-secondary btn-sm" aria-describedby={sentence} onclick={() => fix(problem, index)}>Fix</button>
 						</li>
 					{/each}
 					{#each errors as note, index (index)}<li class="text-critical">{noteSentence(note)}.</li>{/each}
 					{#each ignored as note, index (index)}<li class="text-muted">Ignored. {noteSentence(note)}.</li>{/each}
 				</ul>
+				<p role="status" class="sr-only">{fixed}</p>
 			</section>
+		</div>
 
+		<aside class="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-below-header lg:row-span-2" aria-label="Preview">
+			<div class="flex gap-2" role="group" aria-label="Preview width">
+				<button type="button" class="chip-toggle" aria-pressed={width === 'desktop'} onclick={() => (width = 'desktop')}>Desktop</button>
+				<button type="button" class="chip-toggle" aria-pressed={width === 'phone'} onclick={() => (width = 'phone')}>Phone</button>
+			</div>
+			<LookPreview {look} scheme={editing} {width} {owner} />
+		</aside>
+
+		<div class="flex flex-col gap-4">
 			<!-- Its own form posts to sign-in, so it sits outside the publish form: forms can't nest. -->
 			{#if form?.reauth && form.error}<SignInAgain {did} next="/dashboard/look" error={form.error} />{/if}
 			<form
@@ -328,17 +385,19 @@
 				<input type="hidden" name="code" value={code} />
 				<input type="hidden" name="swap" value={profileCid} />
 				<FormActions {form} submitting={publishing} {guardNavigation}>
-					<button class="btn-primary" disabled={blocked || publishing}>{publishing ? 'Publishing' : 'Publish'}</button>
+					{#if current}
+						<button
+							class="btn-ghost"
+							formaction="?/remove"
+							disabled={publishing}
+							onclick={(event) => {
+								if (!confirm('Remove your look? Your profile goes back to the site’s look.')) event.preventDefault();
+							}}>Remove look</button
+						>
+					{/if}
+					<button bind:this={publishButton} class="btn-primary" disabled={blocked || publishing}>{publishing ? 'Publishing' : 'Publish'}</button>
 				</FormActions>
 			</form>
 		</div>
-
-		<aside class="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-below-header" aria-label="Preview">
-			<div class="flex gap-2" role="group" aria-label="Preview width">
-				<button type="button" class="chip-toggle" aria-pressed={width === 'desktop'} onclick={() => (width = 'desktop')}>Desktop</button>
-				<button type="button" class="chip-toggle" aria-pressed={width === 'phone'} onclick={() => (width = 'phone')}>Phone</button>
-			</div>
-			<LookPreview {look} scheme={editing} {width} {owner} />
-		</aside>
 	</div>
 </div>

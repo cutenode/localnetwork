@@ -37,6 +37,7 @@ function breaking(pair: (typeof PAIRS)[number]): Palette {
 		text: '#f5f5f5',
 		accent: '#00e1ff',
 		onAccent: '#000000',
+		accentSoft: '#003a44',
 		surface: '#1a1a1a',
 		textMuted: '#bdbdbd',
 		art: '#000000'
@@ -193,23 +194,41 @@ describe('LookEditor', () => {
 		expect(faces('Archivo Variable')).toBe(archivo);
 	});
 
-	it('picks a color from the swatch, and keeps a required role or a value it can’t read', async () => {
+	it('picks a color from the swatch, and puts back a value it can’t use, saying why under the field', async () => {
 		await open(nightShift);
+		const accent = page.getByRole('textbox', { name: 'Accent', exact: true });
 		const background = page.getByRole('textbox', { name: 'Background', exact: true });
+		const cards = page.getByRole('textbox', { name: 'Cards' });
+
+		const leave = async (field: typeof accent, value: string) => {
+			await field.fill(value);
+			field.element().dispatchEvent(new Event('change', { bubbles: true }));
+		};
 
 		await page.getByLabelText('Accent color').fill('#123456');
 		await expect.element(code).toHaveValue(expect.stringContaining('--accent: #123456;'));
+		await expect.element(accent).toHaveValue('#123456');
 
-		await background.fill('');
-		background.element().dispatchEvent(new Event('change', { bubbles: true }));
-		await page.getByRole('textbox', { name: 'Cards' }).fill('not a color');
-		page
-			.getByRole('textbox', { name: 'Cards' })
-			.element()
-			.dispatchEvent(new Event('change', { bubbles: true }));
+		await leave(accent, 'blurple');
+		await expect.element(accent).toHaveAccessibleDescription('blurple, not a color. Accent stays #123456.');
+		await expect.element(accent).toHaveValue('#123456');
+		await expect.element(page.getByLabelText('Accent color')).toHaveValue('#123456');
 
+		await leave(background, '');
+		await expect.element(page.getByText('Background can’t be empty, so it stays #14061f.')).toBeVisible();
+		await expect.element(background).toHaveValue('#14061f');
 		await expect.element(code).toHaveValue(expect.stringContaining('--background: #14061f;'));
+
+		await leave(cards, 'rgba(0, 0, 0, 0.5)');
+		await expect
+			.element(page.getByText('rgba(0, 0, 0, 0.5), colors can’t be see-through. Cards stays Auto.'))
+			.toBeVisible();
+		await expect.element(cards).toHaveValue('');
 		await expect.element(code).not.toHaveValue(expect.stringContaining('--surface'));
+
+		// The reason stays until the look next changes.
+		await page.getByRole('button', { name: 'round' }).click();
+		await expect.element(page.getByText('Cards stays Auto', { exact: false })).not.toBeInTheDocument();
 	});
 
 	it('switches palettes, and moves the default when its palette goes', async () => {
@@ -343,5 +362,111 @@ describe('LookEditor', () => {
 
 		await expect.element(code).toHaveValue(expect.stringContaining('wobbly'));
 		await expect.element(page.getByText('Fix the code first.')).toBeVisible();
+	});
+
+	it('puts focus on the next Fix, then on Publish, and says what each Fix did', async () => {
+		await open({
+			name: 'Dim',
+			defaultScheme: 'dark',
+			dark: { background: '#14061f', text: '#3a2a45', accent: '#2a1a35', onAccent: '#0a0a0f' }
+		});
+		const fixes = page.getByRole('button', { name: 'Fix' });
+		const status = page.getByText(/^Fixed\./);
+		const presses: { said: string; left: number; focus: Element | null; next: Element }[] = [];
+
+		await expect.element(fixes.nth(1)).toBeVisible();
+
+		while (fixes.all().length > 0 && presses.length < PAIRS.length) {
+			await fixes.first().click();
+			await expect.element(status).toBeInTheDocument();
+			const next = fixes.all()[0]?.element() ?? publish.element();
+			presses.push({
+				said: status.element().textContent,
+				left: fixes.all().length,
+				focus: document.activeElement,
+				next
+			});
+		}
+
+		expect(presses.length).toBeGreaterThan(1);
+		expect(presses.at(-1)?.left).toBe(0);
+		expect(presses.map(({ said }) => said)).toEqual(
+			presses.map(({ left }) => (left ? `Fixed. ${left} more to fix.` : 'Fixed. Every pair passes.'))
+		);
+		expect(presses.map(({ focus }) => focus)).toEqual(presses.map(({ next }) => next));
+	});
+
+	it('describes each Fix by the pair it fixes', async () => {
+		const look: Look = { name: 'Broken', defaultScheme: 'dark', dark: breaking(PAIRS[0]) };
+		const [problem] = contrastProblems(look);
+		await open(look);
+
+		await expect
+			.element(page.getByRole('button', { name: 'Fix' }).first())
+			.toHaveAccessibleDescription(`${problemSentence(problem, false)}.`);
+	});
+
+	it('gives focus back to the menu button when the menu closes on Escape or a load', async () => {
+		await open(nightShift);
+		const menu = page.getByRole('button', { name: 'Load a saved look' });
+
+		await menu.click();
+		page.getByRole('button', { name: 'The site’s look' }).element().focus();
+		await userEvent.keyboard('{Escape}');
+		expect(document.activeElement).toBe(menu.element());
+
+		await menu.click();
+		await page.getByRole('button', { name: 'The site’s look' }).click();
+		expect(document.activeElement).toBe(menu.element());
+	});
+
+	it('lists the site’s title font once, as the site’s', async () => {
+		await open({ ...nightShift, displayFont: 'archivo-expanded' });
+		const font = page.getByRole('combobox', { name: 'Title font' });
+		const labels = [...font.element().querySelectorAll('option')].map((option) => option.text);
+
+		expect(labels.filter((label) => label.includes('Archivo Expanded'))).toEqual(['The site’s (Archivo Expanded)']);
+		await expect.element(font).toHaveValue('');
+	});
+
+	it('puts Publish after the preview, so a phone scrolls past the look before publishing it', async () => {
+		await open(nightShift);
+
+		const order = page.getByTestId('look-preview').element().compareDocumentPosition(publish.element());
+		expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('leaves the preview’s sample shows to the eye, and tells screen readers what it is', async () => {
+		await open(nightShift);
+
+		await expect.element(page.getByTestId('look-preview')).toHaveAttribute('aria-hidden', 'true');
+		await expect
+			.element(page.getByText('Your name, picture and genres in this look', { exact: false }))
+			.toBeInTheDocument();
+	});
+
+	it('offers to remove a published look, asking first', async () => {
+		const server = stubFormAction();
+		const asked = vi.fn<() => boolean>(() => false);
+		vi.stubGlobal('confirm', asked);
+		await open(nightShift);
+		const remove = page.getByRole('button', { name: 'Remove look' });
+
+		await remove.click();
+		expect(asked).toHaveBeenCalledOnce();
+		expect(server.urls).toEqual([]);
+
+		asked.mockReturnValue(true);
+		await remove.click();
+		await expect.poll(() => server.urls).toEqual([expect.stringContaining('?/remove')]);
+		expect(server.sent[0]?.get('swap')).toBe('bafyreiprofile');
+		server.answer();
+	});
+
+	it('has nothing to remove while the profile uses the site’s look', async () => {
+		await open(null);
+
+		await expect.element(publish).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Remove look' })).not.toBeInTheDocument();
 	});
 });

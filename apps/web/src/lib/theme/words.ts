@@ -59,3 +59,17 @@ export function noteSentence(note: Note): string {
 
 	return `${line}${subject}${REASONS[note.reason]}`;
 }
+
+/**
+ * Why a color field put its value back, said under it: "blurple, not a color. Accent stays #f0509a", or "Background
+ * can't be empty, so it stays #07080d".
+ */
+export function refusalSentence(
+	role: Role,
+	refused: { value: string; reason: 'not-a-color' | 'see-through' } | 'empty',
+	kept: string
+): string {
+	if (refused === 'empty') return `${ROLE_NAMES[role]} can’t be empty, so it stays ${kept}`;
+
+	return `${refused.value}, ${REASONS[refused.reason]}. ${ROLE_NAMES[role]} stays ${kept}`;
+}
