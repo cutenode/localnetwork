@@ -117,9 +117,18 @@ describe('contrastProblems', () => {
 			'light textMuted on background',
 			'light textMuted on surface',
 			'light onAccent on accent',
+			'light text on accentSoft',
 			'light accent on background'
 		]);
 		expect(problems[0].ratio).toBeCloseTo(contrast('#bbbbbb', '#ffffff'), 5);
+	});
+
+	test('text on the accent wash counts, since genre chips draw it there', () => {
+		const dark = { ...SITE_PALETTES.dark, accentSoft: SITE_PALETTES.dark.text };
+
+		expect(contrastProblems({ name: '', defaultScheme: 'dark', dark }).map((p) => `${p.fg} on ${p.bg}`)).toEqual([
+			'text on accentSoft'
+		]);
 	});
 
 	test('titles on covers only count once the owner picks the art color', () => {
@@ -141,7 +150,9 @@ describe('contrastProblems', () => {
 
 				for (const { fg, bg, min } of PAIRS.filter((p) => p.bg !== 'art'))
 					expect(contrast(full[fg], full[bg])).toBeGreaterThanOrEqual(min);
-			})
+			}),
+			// Few random palettes pass every pair, so most draws are skipped.
+			{ maxSkipsPerRun: 1000 }
 		);
 	});
 });

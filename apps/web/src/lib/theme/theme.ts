@@ -176,6 +176,7 @@ export const PAIRS: readonly Pair[] = [
 	{ fg: 'textMuted', bg: 'background', min: 4.5 },
 	{ fg: 'textMuted', bg: 'surface', min: 4.5 },
 	{ fg: 'onAccent', bg: 'accent', min: 4.5 },
+	{ fg: 'text', bg: 'accentSoft', min: 4.5 },
 	{ fg: 'text', bg: 'art', min: 4.5 },
 	{ fg: 'accent', bg: 'background', min: 3 }
 ];
