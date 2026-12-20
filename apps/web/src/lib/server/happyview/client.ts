@@ -212,6 +212,12 @@ export const HAPPYVIEW_PERMISSIONS = [
 
 const TIMEOUT_MS = 10_000;
 
+/**
+ * An admin's HappyView sign-in (a `HappyViewSession` from `@happyview/oauth-client-node`), which the manual scripts
+ * use instead of an API key. It sends each admin call itself, signed with its DPoP key.
+ */
+export type AdminSession = { fetchHandler(url: string, init: RequestInit): Promise<Response> };
+
 /** A directory query by name, with the params it sent. Keys only: values hold search text and lists of DIDs. */
 type QueryKeys = { name: string; params: string[] };
 
@@ -235,13 +241,15 @@ export class HappyViewError extends Error {
 export class HappyViewClient {
 	readonly url: string;
 	private readonly apiKey?: string;
+	private readonly session?: AdminSession;
 	/** The API client directory queries identify themselves as. A server proves it with the secret. */
 	private readonly client: Config['happyView']['client'];
 	private readonly fetch: typeof globalThis.fetch;
 
-	constructor(options: Config['happyView'] & { fetch?: typeof globalThis.fetch }) {
+	constructor(options: Config['happyView'] & { fetch?: typeof globalThis.fetch; session?: AdminSession }) {
 		this.url = options.url;
 		this.apiKey = options.apiKey;
+		this.session = options.session;
 		this.client = options.client;
 		this.fetch = options.fetch ?? globalThis.fetch;
 	}
@@ -266,9 +274,9 @@ export class HappyViewClient {
 		return lexicons.assertValidXrpcOutput(nsid, await response.json()) as DirectoryOutputs[K];
 	}
 
-	/** Whether this client can make admin calls, which need HAPPYVIEW_API_KEY. */
+	/** Whether this client can make admin calls, which need HAPPYVIEW_API_KEY or an admin's session. */
 	get admin(): boolean {
-		return this.apiKey !== undefined;
+		return this.apiKey !== undefined || this.session !== undefined;
 	}
 
 	/** Whether HappyView answers at all, within a couple of seconds. */
@@ -413,26 +421,30 @@ export class HappyViewClient {
 	) {
 		const url = new URL(`${this.url}${path}`);
 		const headers = new Headers();
+		const session = options.admin ? this.session : undefined;
 
-		if (options.admin) {
+		if (options.admin && !session) {
 			if (!this.apiKey) throw new Error('HappyView admin calls need HAPPYVIEW_API_KEY');
 			headers.set('authorization', `Bearer ${this.apiKey}`);
-		} else if (this.client) {
+		} else if (!options.admin && this.client) {
 			headers.set('x-client-key', this.client.key);
 			headers.set('x-client-secret', this.client.secret);
 		}
 
 		if (options.body) headers.set('content-type', 'application/json');
 
+		const init: RequestInit = {
+			method: options.method ?? (options.body ? 'POST' : 'GET'),
+			headers,
+			body: options.body && JSON.stringify(options.body),
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		};
+
 		let response: Response;
 
 		try {
-			response = await this.fetch(url, {
-				method: options.method ?? (options.body ? 'POST' : 'GET'),
-				headers,
-				body: options.body && JSON.stringify(options.body),
-				signal: AbortSignal.timeout(TIMEOUT_MS)
-			});
+			// The session signs each call with its DPoP key, so it sends the request itself.
+			response = await (session ? session.fetchHandler(url.href, init) : this.fetch(url, init));
 		} catch (cause) {
 			// Unreachable or too slow reads the same to callers as HappyView saying it's unavailable.
 			throw new HappyViewError(

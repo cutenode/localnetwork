@@ -12,7 +12,10 @@ export type Hpy = (args: string[]) => Promise<void>;
 
 const execHpy = promisify(execFile);
 
-/** The installed `hpy`, with the environment's HPY_HV_URL and HPY_HV_API_KEY, printing the command and its output. */
+/**
+ * The installed `hpy`, with the environment's HPY_HV_URL and HPY_HV_API_KEY, printing the command and its output.
+ * Without the key, hpy uses the session `hpy happyview login` saved for that URL.
+ */
 export const hpy: Hpy = async (args) => {
 	console.log(`hpy ${args.join(' ')}`);
 	const { stdout, stderr } = await execHpy('hpy', args, { env: process.env });
