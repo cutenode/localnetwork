@@ -224,6 +224,15 @@ it('removes the look, back to the site’s, and keeps the rest of the profile', 
 	expect(profileRecord()).not.toHaveProperty('theme');
 	expect(profileRecord()).toMatchObject({ basics: { name: 'Neon' } });
 	expect((await editor()).current).toBeNull();
+
+	// The profile record changed twice more, so the account's activity says so like any other profile save.
+	await t.audit.idle();
+	const saves = await t.audit.list({ action: 'profile.save' });
+	expect(saves.map(({ actorDid, summary }) => `${actorDid} ${summary}`)).toEqual([
+		`${DJ} Took the look off their profile`,
+		`${DJ} Published a look on their profile`,
+		`${DJ} Set up their profile`
+	]);
 });
 
 it('refuses to remove the look from a profile that changed, or without the flag', async () => {

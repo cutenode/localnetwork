@@ -10,6 +10,7 @@ import { type Core, UserError } from '../core';
 import { nowIso } from '../db';
 import type { IndexedRepo } from '../happyview/indexed';
 import { writeOwn } from './own-repo';
+import { actorRole } from './requests';
 
 const REAUTH = 'Sign in again to change your look';
 
@@ -69,7 +70,7 @@ export class ThemeService {
 			throw new UserError(`${problemSentence(problems[0], both)}. Fix it before publishing.`);
 		}
 
-		await this.write(actor, input.swap, (profile) => ({
+		await this.write(actor, input.swap, 'Published a look on their profile', (profile) => ({
 			...profile.value,
 			theme: themeFromLook(look, themeOf(profile)?.basedOn)
 		}));
@@ -77,12 +78,15 @@ export class ThemeService {
 
 	/** Takes the theme off `actor`'s profile, so their pages go back to the site's look. Refuses a profile changed since `swap`. */
 	async remove(actor: Viewer, swap: string): Promise<void> {
-		await this.write(actor, swap, ({ value: { theme: _theme, ...rest } }) => rest);
+		await this.write(actor, swap, 'Took the look off their profile', ({ value: { theme: _theme, ...rest } }) => rest);
 	}
 
-	/** Writes the profile `change` makes of `actor`'s, with their own session, over the version at `swap`. */
-	private async write(actor: Viewer, swap: string, change: (profile: StoredRecord) => JsonRecord) {
-		await writeOwn(this.core, actor.did, REAUTH, async (client) => {
+	/**
+	 * Writes the profile `change` makes of `actor`'s, with their own session, over the version at `swap`, and audits it
+	 * as a profile save, the way ProfileService does for every other write to that record.
+	 */
+	private async write(actor: Viewer, swap: string, summary: string, change: (profile: StoredRecord) => JsonRecord) {
+		const written = await writeOwn(this.core, actor.did, REAUTH, async (client) => {
 			const profile = await ownProfile(client);
 
 			if (!profile) throw new UserError('Set up your profile first, then give it a look.', 409);
@@ -92,7 +96,7 @@ export class ThemeService {
 			const record = validateRecord(COLLECTION.profile, { ...change(profile), updatedAt: nowIso() });
 
 			try {
-				const { cid } = await client.putRecord({
+				const ref = await client.putRecord({
 					collection: COLLECTION.profile,
 					rkey: 'self',
 					record,
@@ -100,12 +104,24 @@ export class ThemeService {
 				});
 
 				// The profile's pages read it from the directory, so they show the new look once it has the write.
-				await this.repos.awaitWrite(actor.did, COLLECTION.profile, 'self', cid);
+				await this.repos.awaitWrite(actor.did, COLLECTION.profile, 'self', ref.cid);
+
+				return ref;
 			} catch (cause) {
 				// The profile changed between reading and writing.
 				if (xrpcErrorName(cause) === 'InvalidSwap') throw new UserError(STALE, 409);
 				throw cause;
 			}
+		});
+
+		await this.core.audit.record({
+			actor: actor.did,
+			actorRole: actorRole(actor),
+			action: 'profile.save',
+			subject: written.uri,
+			subjectKind: 'account',
+			summary,
+			details: { cid: written.cid }
 		});
 	}
 }
