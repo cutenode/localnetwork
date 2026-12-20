@@ -827,8 +827,10 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_only_in_a_terminal(tc: TestCase
     };
     assert_eq!(code, 0, "{said}");
     let allow = if given { "Allow it?" } else { "Sign in again to allow it?" };
-    let question = format!("? Echo wants to write with the Mock account a@mock.example (More). {allow} [y/N]");
+    let question = format!("? Echo wants to write with the mock account a@mock.example (More). {allow} [y/N]");
     assert!(err.contains(&question), "{said}");
+    // Named by its type's name, never the title the account plugin gives it (CodeQL alert 431).
+    assert!(!err.contains("Mock account"), "{said}");
     let answer: Value = serde_json::from_str(&out).unwrap();
     let (allowing, declining) = if yes { (json!(["write"]), json!([])) } else { (json!([]), json!(["write"])) };
     assert_eq!((&answer["allowed"], &answer["declined"]), (&allowing, &declining), "{said}");

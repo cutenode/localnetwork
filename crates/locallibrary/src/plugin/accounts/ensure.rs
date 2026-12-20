@@ -33,8 +33,6 @@ pub struct AccessQuestion {
     pub plugin: String,
     /// Its access to the account.
     pub access: Access,
-    /// The account type's title.
-    pub title: String,
     /// The scopes it asks for, by name, and their titles.
     pub scopes: Vec<String>,
     pub titles: Vec<String>,
@@ -115,7 +113,6 @@ impl Plugin {
             let question = AccessQuestion {
                 plugin: self.manifest.name.clone(),
                 access: a.clone(),
-                title: t.title.clone(),
                 sign_in: !open.iter().all(serviced),
                 scopes: open,
                 titles,
