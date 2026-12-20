@@ -141,18 +141,27 @@ describe('contrastProblems', () => {
 	});
 
 	test('a palette with no problems really reaches every ratio', () => {
-		fc.assert(
-			fc.property(hex, hex, hex, hex, (background, text, accent, onAccent) => {
-				const dark = { background, text, accent, onAccent };
+		// About 1 in 110 random palettes passes every pair, too few for fast-check's skip budget. Moving text, accent and
+		// text on accent to their ratios first leaves about 1 in 8 passing, and the rest are still skipped.
+		const readable = fc.tuple(hex, hex, hex, hex).map(([background, text, accent, onAccent]) => {
+			const readableAccent = nudge(accent, background, 3.05);
 
+			return {
+				background,
+				text: nudge(text, background, 4.55),
+				accent: readableAccent,
+				onAccent: nudge(onAccent, readableAccent, 4.55)
+			};
+		});
+
+		fc.assert(
+			fc.property(readable, (dark) => {
 				fc.pre(contrastProblems({ name: '', defaultScheme: 'dark', dark }).length === 0);
 				const full = completePalette(dark);
 
 				for (const { fg, bg, min } of PAIRS.filter((p) => p.bg !== 'art'))
 					expect(contrast(full[fg], full[bg])).toBeGreaterThanOrEqual(min);
-			}),
-			// Few random palettes pass every pair, so most draws are skipped.
-			{ maxSkipsPerRun: 1000 }
+			})
 		);
 	});
 });
