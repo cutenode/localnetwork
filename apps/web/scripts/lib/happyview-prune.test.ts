@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { HappyViewClient } from '../../src/lib/server/happyview/client.ts';
@@ -87,7 +87,12 @@ describe('emptyProject', () => {
 		expect(readFileSync(join(dir, 'happyview.lock'), 'utf8')).toBe(
 			readFileSync(join(PROJECT, 'happyview.lock'), 'utf8')
 		);
-		expect(readdirSync(join(dir, 'src'))).toEqual([]);
+	});
+
+	it("keeps a src/ once bundled, with only a file HappyView's build skips", () => {
+		const src = bundled(emptyProject(PROJECT)).filter((path) => path.startsWith('src/'));
+
+		expect(src).toEqual(['src/.keep']);
 	});
 });
 
@@ -189,6 +194,20 @@ describe('prune', () => {
 });
 
 // Helpers
+
+/**
+ * The paths `hpy happyview deploy` bundles from `project`: happyview.toml and every regular file under src/. Directories
+ * get no entry of their own, and HappyView makes only those a bundled file sits in, so an empty src/ arrives as none.
+ * HappyView's build skips names starting with a dot.
+ */
+function bundled(project: string): string[] {
+	const src = readdirSync(join(project, 'src'), { recursive: true, withFileTypes: true });
+
+	return [
+		'happyview.toml',
+		...src.filter((entry) => entry.isFile()).map((entry) => relative(project, join(entry.parentPath, entry.name)))
+	];
+}
 
 /**
  * A HappyView whose deployed project serves the show script and lexicon over the dashboard's Lua copies of both, the way
