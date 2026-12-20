@@ -165,33 +165,82 @@ const BACKDROP_PICTURE =
 	/<image x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)" href="data:image\/svg\+xml;utf8,(%3Csvg data-backdrop[^"]*)" preserveAspectRatio="([^"]*)"([^>]*)\/>/g;
 
 /**
- * `svg` with each backdrop's SVG set inline in its place rather than drawn as a picture. resvg draws an SVG picture
- * through layers the size of the card: a list card took 205 ms to draw at 2400 px that way and 36 ms with its backdrop
- * inline, and every card came out the same to the pixel (LOC-1633).
+ * A box Satori clips or masks an element to, as it writes one for an element's overflow: a clip path of one rectangle,
+ * or a mask of one white rectangle.
  */
-const inlineBackdrops = (svg: string) =>
-	svg.replace(BACKDROP_PICTURE, (...[, x, y, width, height, picture, fit, rest]: string[]) => {
-		const backdrop = decodeURIComponent(picture).replace(
-			/^<svg[^>]*/,
-			(tag) =>
-				`${tag.replaceAll(/ (?:width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${fit}"`
-		);
+const BOX =
+	/<(?:clipPath|mask) id="([^"]+)"><rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"(?: fill="#fff")?\/><\/(?:clipPath|mask)>/g;
 
-		return `<g${rest}>${backdrop}</g>`;
-	});
+/** An SVG picture as Satori places one, at its box, and whether it is a backdrop. */
+const SVG_PICTURE =
+	/<image x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)" href="data:image\/svg\+xml;(utf8,%3Csvg data-backdrop)?[^>]*\/>/g;
 
-/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
-export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+/**
+ * `svg` with an SVG picture's clip and mask left off where their box holds all the picture can show, and each backdrop's
+ * SVG set inline in its place rather than drawn as a picture. A backdrop shows only its box once it's inline, and a
+ * picture the size of the card no more than the card; another can draw past its box (a waveform's strokes do). resvg
+ * draws an SVG picture, a clip and a mask each through a layer the size of the card: at 2400 px a list card took 205 ms
+ * to draw with them and 36 ms without, the site's 205 ms and 112 ms, and a press kit's 441 ms and 193 ms. Every card
+ * the og tests draw comes out the same to the pixel (LOC-1633). A photo keeps its clip and mask, as resvg rounds a
+ * photo's pixels differently without them.
+ */
+const forResvg = (svg: string) => {
+	const boxes = new Map(Array.from(svg.matchAll(BOX), ([, id, ...box]) => [id, box.map(Number)] as const));
+
+	return svg
+		.replace(SVG_PICTURE, (picture, ...[x, y, width, height, backdrop]: (string | undefined)[]) => {
+			const box = [Number(x), Number(y), Number(x) + Number(width), Number(y) + Number(height)];
+
+			const fillsCard =
+				!picture.includes(' transform=') && box[0] <= 0 && box[1] <= 0 && box[2] >= CARD.width && box[3] >= CARD.height;
+
+			if (!backdrop && !fillsCard) return picture;
+
+			// What the picture can show: its box, or no more than the card.
+			const [left, top, right, bottom] = backdrop ? box : [0, 0, CARD.width, CARD.height];
+
+			return picture.replaceAll(/ (?:clip-path|mask)="url\(#([^)]*)\)"/g, (use, id: string) => {
+				const [x0, y0, across, down] = boxes.get(id) ?? [];
+				const holdsAll = x0 <= left && y0 <= top && x0 + across >= right && y0 + down >= bottom;
+
+				return holdsAll ? '' : use;
+			});
+		})
+		.replace(BACKDROP_PICTURE, (...[, x, y, width, height, picture, fit, rest]: string[]) => {
+			const backdrop = decodeURIComponent(picture).replace(
+				/^<svg[^>]*/,
+				(tag) =>
+					`${tag.replaceAll(/ (?:width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${fit}"`
+			);
+
+			return `<g${rest}>${backdrop}</g>`;
+		});
+};
+
+/** A card's SVG drawn by resvg `width` pixels wide, read out by `read` before resvg lets the picture go. */
+function drawWith<T>(svg: string, width: number, read: (image: ReturnType<InstanceType<typeof Resvg>['render']>) => T) {
 	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
 	// given none, so text reaches it only as Satori's paths.
-	const drawn = new Resvg(inlineBackdrops(svg), { fitTo: { mode: 'width', value: width } });
+	const drawn = new Resvg(forResvg(svg), { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
-	const png = new Uint8Array(image.asPng());
+	const value = read(image);
 	image.free();
 	drawn.free();
 
-	return fitPng(png);
+	return value;
 }
+
+/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
+export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+	return fitPng(drawWith(svg, width, (image) => new Uint8Array(image.asPng())));
+}
+
+/**
+ * A card's SVG drawn by resvg as RGBA pixels `width` wide, premultiplied by their alpha, for laying over another
+ * picture with no PNG between: a press kit's loop spent about a third of its time making PNGs of its halftone only to
+ * read them back (LOC-1633).
+ */
+export const drawPixels = (svg: string, width: number) => drawWith(svg, width, (image) => image.pixels);
 
 /**
  * `png` within `max` bytes. One drawn at SCALE that's over goes down to CARD's size first (a photo behind a card can take
