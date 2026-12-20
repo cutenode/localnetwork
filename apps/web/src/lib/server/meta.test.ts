@@ -130,17 +130,18 @@ describe('profiles', () => {
 	});
 
 	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
-		const dj = view(
+		const berlinDj = view(
 			{ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, performer: {} },
 			'/media/did:plc:neon/b'
 		);
 
-		expect(profileMeta(SITE, account, dj, 'Neon').image).toEqual(
+		expect(profileMeta(SITE, account, berlinDj, 'Neon').image).toEqual(
 			card('/og/dj/did:plc:neon/bafyprofile.png', 'Neon, a DJ from Berlin')
 		);
 		// A name the cards' fonts can't draw keeps their picture.
 		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'نيون' } } }, 'نيون').image
+			profileMeta(SITE, account, { ...berlinDj, record: { ...berlinDj.record, basics: { name: 'نيون' } } }, 'نيون')
+				.image
 		).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:neon/b',
 			alt: "نيون's picture"

@@ -631,9 +631,9 @@ it("lists the party's upcoming events: public ones for visitors, and drafts, pri
 		}
 	]);
 	expect(
-		(await opened(DOOR, path)).events?.map(({ href, draft, private: isPrivate, neverConfirmed }) => ({
+		(await opened(DOOR, path)).events?.map(({ href, draft: isDraft, private: isPrivate, neverConfirmed }) => ({
 			href,
-			draft,
+			draft: isDraft,
 			isPrivate,
 			neverConfirmed
 		}))

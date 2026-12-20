@@ -90,12 +90,12 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 		return { name: unclaimed.name, href: path, value: path, ...times };
 	}
 
-	const act = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
+	const listedAct = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
 
-	if (act?.kind === 'act') {
-		const { name } = act.act.basics;
+	if (listedAct?.kind === 'act') {
+		const { name } = listedAct.act.basics;
 
-		return { name, href: null, value: spacePagePath('act', act.skey, name), ...times };
+		return { name, href: null, value: spacePagePath('act', listedAct.skey, name), ...times };
 	}
 
 	// Whoever it named has left the site, and the event's service won't save them again, so their row is empty.

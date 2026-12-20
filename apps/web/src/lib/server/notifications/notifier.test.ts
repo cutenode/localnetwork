@@ -124,7 +124,7 @@ describe('Notifier', () => {
 		const third = await inbox.list(neon, { limit: 2, before: second.at(-1)?.id });
 		const times = [...first, ...second, ...third].map((item) => item.occurredAt);
 
-		expect(times).toEqual(times.toSorted().reverse());
+		expect(times).toEqual(times.toSorted().toReversed());
 		expect(new Set(times).size).toBe(5);
 		// Someone else's item is no place to start from.
 		const theirs = (await inbox.list(remy))[0].id;

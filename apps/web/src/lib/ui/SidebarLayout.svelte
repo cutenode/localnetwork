@@ -52,9 +52,14 @@
 
 	$effect(() => {
 		let live = true;
-		void Promise.all(groups.map((group) => group.items)).then((items) => {
+		// Read here, outside the async part, so the effect tracks `groups`.
+		const pending = Promise.all(groups.map((group) => group.items));
+
+		void (async () => {
+			const items = await pending;
+
 			if (live) arrived = items.flat();
-		});
+		})();
 
 		return () => (live = false);
 	});

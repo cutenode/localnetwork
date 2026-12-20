@@ -532,7 +532,7 @@ describe('createProjections', () => {
 			{ awaitDelivery: true }
 		);
 
-		const [copy] = t.net.spaceRecordsIn(t.spaces.audit, ROOT).filter(({ uri }) => uri.endsWith(entry.id));
+		const copy = t.net.spaceRecordsIn(t.spaces.audit, ROOT).find(({ uri }) => uri.endsWith(entry.id))!;
 		await project({
 			kind: 'upsert',
 			space: t.spaces.audit,

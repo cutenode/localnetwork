@@ -251,13 +251,13 @@ describe('the commands', () => {
 
 	describe('noise', () => {
 		it("fails a metric whose runs spread over half its allowance, and lists every metric's spread", () => {
-			for (const [dir, binary] of [
+			for (const [runDir, binary] of [
 				['one', 1000],
 				['two', 1005],
 				['three', 1002]
 			] as const) {
-				mkdirSync(dir);
-				write(`${dir}/size.json`, { binary });
+				mkdirSync(runDir);
+				write(`${runDir}/size.json`, { binary });
 			}
 
 			// A run that didn't measure the metric doesn't count.

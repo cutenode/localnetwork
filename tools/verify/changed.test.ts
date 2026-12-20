@@ -73,31 +73,31 @@ describe('changedFiles', () => {
 	// origin/main with base.txt, and main a commit on from it with branch.txt. fast-import writes the
 	// commits as the stream says, with no identity or signing of the machine's own.
 	const repo = (name: string) => {
-		const root = join(dir, name);
+		const repoDir = join(dir, name);
 
-		git(dir, ['init', '-q', '-b', 'main', root]);
+		git(dir, ['init', '-q', '-b', 'main', repoDir]);
 
-		return root;
+		return repoDir;
 	};
 
 	const stream = (file: string, ref: string, from = '') =>
 		`commit ${ref}\ncommitter t <t@t> 0 +0000\ndata 0\n${from}M 644 inline ${file}\ndata 2\n${file[0]}\n\n`;
 
 	it('lists what the branch and the working tree change, new files too, once each', () => {
-		const root = repo('changed');
+		const work = repo('changed');
 
 		git(
-			root,
+			work,
 			['fast-import', '--quiet'],
 			stream('base.txt', 'refs/remotes/origin/main') +
 				stream('branch.txt', 'refs/heads/main', 'from refs/remotes/origin/main\n')
 		);
-		git(root, ['reset', '-q', '--hard']);
-		writeFileSync(join(root, 'base.txt'), 'changed');
-		writeFileSync(join(root, 'branch.txt'), 'changed');
-		writeFileSync(join(root, 'new.txt'), 'new');
+		git(work, ['reset', '-q', '--hard']);
+		writeFileSync(join(work, 'base.txt'), 'changed');
+		writeFileSync(join(work, 'branch.txt'), 'changed');
+		writeFileSync(join(work, 'new.txt'), 'new');
 
-		expect(changedFiles(root)).toEqual({ files: ['branch.txt', 'base.txt', 'new.txt'] });
+		expect(changedFiles(work)).toEqual({ files: ['branch.txt', 'base.txt', 'new.txt'] });
 	});
 
 	it('says what to do without origin/main, in one line', () => {

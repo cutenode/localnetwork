@@ -1,6 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import { TID } from '@atproto/common-web';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookingActions, bookingGroup, type BookingRole } from '#lib/bookings.page-only.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
@@ -903,11 +903,11 @@ describe('BookingService', () => {
 		const promoter = await t.viewer(PROMOTER);
 		const dj = await t.viewer(DJ);
 
-		const open = () =>
+		const inquire = () =>
 			t.bookings.start({ actor: promoter, performerUri: booked.uri, show: { title: 'x' }, message: 'hi' });
 
 		const status = async (space: string) => (await t.bookings.thread(promoter, space)).thread.status;
-		const space = await open();
+		const space = await inquire();
 
 		// The promoter can't decline their own inquiry, or confirm one nobody has answered.
 		await expect(t.bookings.setStatus({ actor: promoter, space, status: 'declined' })).rejects.toThrow(
@@ -935,11 +935,11 @@ describe('BookingService', () => {
 		);
 		expect(await status(space)).toBe('cancelled');
 
-		const withdrawn = await open();
+		const withdrawn = await inquire();
 		await t.bookings.setStatus({ actor: promoter, space: withdrawn, status: 'cancelled' });
 		expect(await status(withdrawn)).toBe('cancelled');
 
-		const declined = await open();
+		const declined = await inquire();
 		await t.bookings.setStatus({ actor: dj, space: declined, status: 'declined' });
 		await expect(t.bookings.setStatus({ actor: dj, space: declined, status: 'negotiating' })).rejects.toThrow(
 			/negotiating while it's declined/
