@@ -3,6 +3,8 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import { performer } from '#lib/og/cards/fixtures.ts';
+import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import { drawCard, fitPng, layoutCard, renderCard } from './render';
 
 /** A PNG of random pixels, which no palette shrinks much: the worst a photo behind a card could be. */
@@ -75,11 +77,31 @@ describe('drawing a card', () => {
 		);
 	});
 
-	it('draws a backdrop square for square as Satori lays it out', async () => {
-		const svg = await layoutCard(ArtistCard, { name: 'Ferrule', djCount: 2, tracks: [] });
+	it.each([
+		{
+			what: 'a backdrop',
+			has: 'data-backdrop',
+			layout: async () => layoutCard(ArtistCard, { name: 'Ferrule', djCount: 2, tracks: [] })
+		},
+		{
+			what: 'a photo under a halftone',
+			has: 'data:image/png',
+			layout: async () =>
+				layoutCard(PressKitCard, {
+					performer,
+					headline: 'Rolling techno, all night',
+					photo: `data:image/png;base64,${(
+						await sharp({ create: { width: 120, height: 63, channels: 3, background: '#5a5a70' } })
+							.png()
+							.toBuffer()
+					).toString('base64')}`
+				})
+		}
+	])('draws $what square for square as Satori lays it out', async ({ has, layout }) => {
+		const svg = await layout();
 		const asLaidOut = new Resvg(svg, { fitTo: { mode: 'width', value: 2400 } }).render();
 
-		expect(svg).toContain('data-backdrop');
+		expect(svg).toContain(has);
 		expect(await drawCard(svg)).toEqual(await fitPng(new Uint8Array(asLaidOut.asPng())));
 	});
 
