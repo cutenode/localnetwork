@@ -157,11 +157,34 @@ export const renderCard = async <Props extends Record<string, unknown>>(
 	width?: number
 ) => drawCard(await layoutCard(component, props), width);
 
+/**
+ * A backdrop as Satori writes PixelField's `<svg>`: a picture of that SVG, placed, then clipped and masked. Satori
+ * writes its attributes in this order, and encodes the SVG with encodeURIComponent.
+ */
+const BACKDROP_PICTURE =
+	/<image x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)" href="data:image\/svg\+xml;utf8,(%3Csvg data-backdrop[^"]*)" preserveAspectRatio="([^"]*)"([^>]*)\/>/g;
+
+/**
+ * `svg` with each backdrop's SVG set inline in its place rather than drawn as a picture. resvg draws an SVG picture
+ * through layers the size of the card: a list card took 205 ms to draw at 2400 px that way and 36 ms with its backdrop
+ * inline, and every card came out the same to the pixel (LOC-1633).
+ */
+const inlineBackdrops = (svg: string) =>
+	svg.replace(BACKDROP_PICTURE, (...[, x, y, width, height, picture, fit, rest]: string[]) => {
+		const backdrop = decodeURIComponent(picture).replace(
+			/^<svg[^>]*/,
+			(tag) =>
+				`${tag.replaceAll(/ (?:width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${fit}"`
+		);
+
+		return `<g${rest}>${backdrop}</g>`;
+	});
+
 /** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
 export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
 	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
 	// given none, so text reaches it only as Satori's paths.
-	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: width } });
+	const drawn = new Resvg(inlineBackdrops(svg), { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
 	const png = new Uint8Array(image.asPng());
 	image.free();

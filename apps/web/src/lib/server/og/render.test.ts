@@ -1,8 +1,9 @@
+import { Resvg } from '@resvg/resvg-wasm';
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
-import { fitPng, renderCard } from './render';
+import { drawCard, fitPng, layoutCard, renderCard } from './render';
 
 /** A PNG of random pixels, which no palette shrinks much: the worst a photo behind a card could be. */
 const noise = async (width: number, height: number) =>
@@ -72,6 +73,14 @@ describe('drawing a card', () => {
 		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule' })).not.toEqual(
 			await renderCard(ArtistCard, { ...artist, name: 'Mira' })
 		);
+	});
+
+	it('draws a backdrop square for square as Satori lays it out', async () => {
+		const svg = await layoutCard(ArtistCard, { name: 'Ferrule', djCount: 2, tracks: [] });
+		const asLaidOut = new Resvg(svg, { fitTo: { mode: 'width', value: 2400 } }).render();
+
+		expect(svg).toContain('data-backdrop');
+		expect(await drawCard(svg)).toEqual(await fitPng(new Uint8Array(asLaidOut.asPng())));
 	});
 
 	it('draws again after the dev server loads this module anew, which sets up resvg only once a process', async () => {
