@@ -1,6 +1,6 @@
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { EventCardProps } from './EventCard.svelte';
-import type { ListCardProps } from './ListCard.svelte';
+import type { ListCardProps } from './list.ts';
 import type { PerformerCardProps } from './PerformerCard.svelte';
 import type { SetCardProps } from './SetCard.svelte';
 import type { SiteCardProps } from './SiteCard.svelte';
@@ -110,7 +110,7 @@ export const event: EventCardProps = {
 	]
 };
 
-/** The charts as their card shows them: the most played tracks, each with its plays as a bar. */
+/** The charts as their card shows them: the most played tracks, each with its plays over the first's. */
 export const charts: ListCardProps = {
 	title: 'Charts',
 	summary: 'The tracks Local Network DJs played most in the last 30 days',
@@ -158,12 +158,14 @@ export const shows: ListCardProps = {
 			detail: null,
 			share: null
 		},
-		{ lead: 'Wed 9 Dec', name: 'Neon Tide at Café Oto', note: 'London', detail: null, share: null }
+		{ lead: 'Wed 9 Dec', name: 'Neon Tide at Café Oto', note: 'London', detail: null, share: null },
+		{ lead: 'Sat 12 Dec', name: 'Kiln All Night', note: 'Rex, Paris', detail: null, share: null },
+		{ lead: 'Fri 18 Dec', name: 'Glass Floor', note: 'Lisbon', detail: null, share: null }
 	],
 	empty: 'No shows announced yet.'
 };
 
-/** Find DJs as its card shows it: the cities with the most DJs. */
+/** Find DJs as its card shows it: the five cities with the most DJs. */
 export const djs: ListCardProps = {
 	title: 'Find DJs',
 	summary: '128 DJs in 14 cities, by sound, place, fee and slot',
@@ -171,9 +173,26 @@ export const djs: ListCardProps = {
 	rows: [
 		{ lead: '1', name: 'Berlin', note: 'DE', detail: '42 DJs', share: 1 },
 		{ lead: '2', name: 'London', note: 'GB', detail: '31 DJs', share: 31 / 42 },
-		{ lead: '3', name: 'Montréal', note: 'CA', detail: '12 DJs', share: 12 / 42 }
+		{ lead: '3', name: 'Montréal', note: 'CA', detail: '12 DJs', share: 12 / 42 },
+		{ lead: '4', name: 'Lisbon', note: 'PT', detail: '9 DJs', share: 9 / 42 },
+		{ lead: '5', name: 'Tokyo', note: 'JP', detail: '6 DJs', share: 6 / 42 }
 	],
 	empty: 'No DJs listed yet.'
+};
+
+/** The Artists page as its card shows it: the artists whose tracks were played most. */
+export const artists: ListCardProps = {
+	title: 'Artists',
+	summary: 'Whose tracks Local Network DJs play most, and where',
+	lead: 'rank',
+	rows: [
+		{ lead: '1', name: 'Ferrule', note: '4 DJs', detail: '20 plays', share: 1 },
+		{ lead: '2', name: 'Mira Okonkwo', note: '3 DJs', detail: '9 plays', share: 9 / 20 },
+		{ lead: '3', name: 'Kiln', note: '2 DJs', detail: '6 plays', share: 6 / 20 },
+		{ lead: '4', name: 'Ava Lind', note: '2 DJs', detail: '3 plays', share: 3 / 20 },
+		{ lead: '5', name: 'Neon Tide', note: '1 DJ', detail: '1 play', share: 1 / 20 }
+	],
+	empty: 'No tracks played yet.'
 };
 
 /** How many DJs the site's card says are listed. */

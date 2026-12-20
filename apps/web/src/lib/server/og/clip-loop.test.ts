@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { avatar, charts } from '#lib/og/cards/fixtures.ts';
+import { artists, avatar, charts, djs, shows } from '#lib/og/cards/fixtures.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { silentLogger } from '../logger';
 import { type Clip, FPS, createClipStore } from './clips';
@@ -24,14 +24,17 @@ const kinds = {
 			},
 			sampleReport
 		),
-	'charts loop': () => drawListLoop(charts)
+	'charts loop': () => drawListLoop('charts', charts),
+	'artists loop': () => drawListLoop('artists', artists),
+	'djs loop': () => drawListLoop('djs', djs),
+	'shows loop': () => drawListLoop('shows', shows)
 } satisfies Record<string, () => Promise<Clip>>;
 
 /**
- * The most a clip may weigh, in bytes: what iMessage takes for a preview, and for the charts' loop, confetti over a
- * still podium, a fifth of what a mix's comes to.
+ * The most a clip may weigh, in bytes: what iMessage takes for a preview, and for a list page's loop, a fifth of
+ * what a mix's comes to.
  */
-const mostBytes = (kind: string) => (kind === 'charts loop' ? 300_000 : 10_000_000);
+const mostBytes = (kind: string) => (kind.endsWith(' loop') ? 300_000 : 10_000_000);
 
 /** The size frames are compared at: a quarter of the card's, so a stroke or two of motion counts for little. */
 const [WIDTH, HEIGHT] = [300, 158];

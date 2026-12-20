@@ -1,7 +1,6 @@
 import { cacheBriefly } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { listImage, pageMeta } from '#lib/server/meta.ts';
-import { storedListLoop } from '#lib/server/og/list-loop.ts';
+import { listPreview, pageMeta } from '#lib/server/meta.ts';
 import { chartFilters, recentMonths } from '#lib/supports.ts';
 import type { PageServerLoad } from './$types';
 
@@ -20,8 +19,7 @@ export const load: PageServerLoad = async (event) => {
 			title: 'Charts',
 			description: 'The tracks and artists Local Network DJs play most.',
 			path: '/charts',
-			image: listImage('charts'),
-			video: await storedListLoop(locals.app)
+			...(await listPreview(locals.app, 'charts'))
 		})
 	};
 };

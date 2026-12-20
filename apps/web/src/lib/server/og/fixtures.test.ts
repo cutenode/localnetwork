@@ -3,10 +3,12 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import ArtistsCard from '#lib/og/cards/ArtistsCard.svelte';
 import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
+import DjsCard from '#lib/og/cards/DjsCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
-import ListCard from '#lib/og/cards/ListCard.svelte';
 import {
+	artists,
 	avatar,
 	charts,
 	djs,
@@ -29,6 +31,7 @@ import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
+import ShowsCard from '#lib/og/cards/ShowsCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { isDrawable } from '#lib/og/drawable.ts';
@@ -177,16 +180,21 @@ const CARDS: Fixture[] = [
 	['the site', 'site', () => layoutCard(SiteCard, { listed })],
 	['the charts on their podium', 'list', () => layoutCard(ChartsCard, charts)],
 	['the charts with a name in each script', 'list', () => layoutCard(ChartsCard, { ...charts, rows: rowsInScripts })],
-	['the next shows', 'list', () => layoutCard(ListCard, shows)],
-	['the cities with the most DJs', 'list', () => layoutCard(ListCard, djs)],
-	['a list with nothing in it yet', 'list', () => layoutCard(ListCard, { ...shows, rows: [] })],
+	['the next shows on their bill', 'list', () => layoutCard(ShowsCard, shows)],
 	[
-		'a list with long names and places',
+		'shows with long names and places',
 		'list',
 		() =>
-			layoutCard(ListCard, { ...shows, rows: shows.rows.map((row) => ({ ...row, name: longName, note: longName })) })
+			layoutCard(ShowsCard, { ...shows, rows: shows.rows.map((row) => ({ ...row, name: longName, note: longName })) })
 	],
-	['a list with a name in each script', 'list', () => layoutCard(ListCard, { ...charts, rows: rowsInScripts })],
+	['the cities with the most DJs on a radar', 'list', () => layoutCard(DjsCard, djs)],
+	['the artists as a mix', 'list', () => layoutCard(ArtistsCard, artists)],
+	[
+		'the artists with a name in each script',
+		'list',
+		() => layoutCard(ArtistsCard, { ...artists, rows: rowsInScripts })
+	],
+	['nothing listed yet', 'list', () => layoutCard(DjsCard, { ...djs, rows: [] })],
 	...Object.entries(scripts).map(([script, name]): Fixture => [
 		`a performer named in ${script}`,
 		'performer',

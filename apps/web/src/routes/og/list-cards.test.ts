@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { imageSize } from 'image-size';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
-import ListCard from '#lib/og/cards/ListCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { SERVED } from '#lib/og/style.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
@@ -112,21 +110,27 @@ describe("a list page's card", () => {
 	it('draws what the charts list, and serves it again without asking the directory', async () => {
 		const drawn = await get('charts');
 
-		expect(new Uint8Array(await drawn.arrayBuffer())).toEqual(await renderCard(ChartsCard, chartsCard(CHARTS)));
+		expect(new Uint8Array(await drawn.arrayBuffer())).toEqual(
+			await renderCard(LIST_CARDS.charts.card, chartsCard(CHARTS))
+		);
 		expect(await get('charts', down)).toMatchObject({ status: 200 });
 	});
 
 	it('lists what the Shows page shows someone signed out, even for a viewer with more flags on', async () => {
 		const flagged = await get('shows', directory, { spacePages: true });
 
-		expect(new Uint8Array(await flagged.arrayBuffer())).toEqual(await renderCard(ListCard, showsCard([SHOW])));
+		expect(new Uint8Array(await flagged.arrayBuffer())).toEqual(
+			await renderCard(LIST_CARDS.shows.card, showsCard([SHOW]))
+		);
 
 		// The event is there for anyone once spacePages is on for everyone.
 		cards.cache.clear();
 		const everyone = { ...directory, flags: { evaluate: async () => ({ ...flagsOff, spacePages: true }) } };
 		const listed = await get('shows', everyone);
 
-		expect(new Uint8Array(await listed.arrayBuffer())).not.toEqual(await renderCard(ListCard, showsCard([SHOW])));
+		expect(new Uint8Array(await listed.arrayBuffer())).not.toEqual(
+			await renderCard(LIST_CARDS.shows.card, showsCard([SHOW]))
+		);
 	});
 
 	it('asks a crawler to come back in a minute while the directory is down, and keeps nothing', async () => {
@@ -145,12 +149,12 @@ describe("a list page's card", () => {
 	});
 
 	// Drawing the loop's 48 frames takes seconds.
-	it("makes the charts' loop once their card is drawn, then names it as the page's video and serves it", async () => {
+	it("makes a page's loop once its card is drawn, then names it as the page's video and serves it", async () => {
 		const path = clipPaths.list('charts', chartsCard(CHARTS));
 		await get('charts', directory, { pauseOgClips: false });
 		await clips.idle();
 
-		expect(await storedListLoop({ clips })).toBe(path);
+		expect(await storedListLoop({ clips }, 'charts')).toBe(path);
 		const version = path.slice(path.lastIndexOf('/') + 1, -'.mp4'.length);
 
 		// SAFETY: the route reads only params, locals, the request and its address.
@@ -169,7 +173,7 @@ describe("a list page's card", () => {
 		await get('charts', directory, { pauseOgClips: true });
 		await clips.idle();
 
-		expect(await storedListLoop({ clips })).toBeUndefined();
+		expect(await storedListLoop({ clips }, 'charts')).toBeUndefined();
 	});
 
 	it('is a 404 for a page without a list card', async () => {

@@ -3,10 +3,7 @@
 	import { numeral } from '../numeral.ts';
 	import { COLS, lookOf, type Paint, PITCH, ROWS, shade } from '../pixels.ts';
 	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
-	import type { ListCardProps } from './ListCard.svelte';
-
-	/** How many frames the card's loop takes to come round (list-loop.ts): frame LOOP_FRAMES draws as frame 0 does. */
-	export const LOOP_FRAMES = 48;
+	import { type ListCardProps, type ListFrameProps, TAU, turn } from './list.ts';
 
 	/** How wide each block is, and the gap between two, in points. */
 	const [COLUMN, GAP] = [300, 24];
@@ -19,8 +16,6 @@
 
 	/** How many pieces of confetti fall. */
 	const PIECES = 70;
-
-	const TAU = Math.PI * 2;
 
 	/**
 	 * Each part's style, built once from the theme's values, since none of it changes with the props. Written into the
@@ -64,7 +59,7 @@
 	 */
 	function podium(title: string, blocks: ReturnType<typeof podiumOf>, frame: number): Paint {
 		const { colors, ground, seed } = lookOf(title);
-		const turn = (frame % LOOP_FRAMES) / LOOP_FRAMES;
+		const t = turn(frame);
 		const width = COLUMN / PITCH;
 		const random = rng(seed);
 		// Each piece's cell, keyed y * 1000 + x so one swayed past an edge stays off the next row.
@@ -73,8 +68,8 @@
 		for (let n = 0; n < PIECES; n++) {
 			const speed = 1 + Math.floor(random() * 2);
 			const [x, y, phase] = [Math.floor(random() * COLS), random() * ROWS, random()];
-			const fallen = Math.floor((y + turn * speed * ROWS) % ROWS);
-			const sway = Math.round(1.5 * Math.sin(TAU * (turn * speed + phase)));
+			const fallen = Math.floor((y + t * speed * ROWS) % ROWS);
+			const sway = Math.round(1.5 * Math.sin(TAU * (t * speed + phase)));
 			confetti.add(fallen * 1000 + x + sway);
 		}
 
@@ -101,7 +96,7 @@
 
 	/**
 	 * The charts' link preview, the podium: the top three on blocks with their names, artists and plays on top, and the
-	 * fourth and fifth on a line under the title. `frame` is the loop's (LOOP_FRAMES): only the confetti moves.
+	 * fourth and fifth on a line under the title. `frame` is the loop's (list.ts): only the confetti moves.
 	 */
 	let { title, summary, rows, empty, frame = 0 }: ListCardProps & { frame?: number } = $props();
 

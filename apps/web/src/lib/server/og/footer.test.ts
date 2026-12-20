@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import mark from '#lib/assets/favicon.svg?raw';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import ArtistsCard from '#lib/og/cards/ArtistsCard.svelte';
 import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
+import DjsCard from '#lib/og/cards/DjsCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
 import {
+	artists,
 	avatar,
 	charts,
+	djs,
 	event,
 	listed,
 	longName,
@@ -17,11 +21,11 @@ import {
 	venue,
 	waveform
 } from '#lib/og/cards/fixtures.ts';
-import ListCard from '#lib/og/cards/ListCard.svelte';
 import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
+import ShowsCard from '#lib/og/cards/ShowsCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { CARD, GUTTER } from '#lib/og/style.ts';
@@ -84,8 +88,9 @@ const CARDS: [string, string, () => Promise<string>][] = [
 	['EventCard', 'a cancelled event', () => layoutCard(EventCard, { ...event, cancelled: true })],
 	['ChartsCard', 'the charts', () => layoutCard(ChartsCard, charts)],
 	['ChartsCard', 'nothing charted', () => layoutCard(ChartsCard, { ...charts, rows: [] })],
-	['ListCard', 'a full list', () => layoutCard(ListCard, charts)],
-	['ListCard', 'an empty list', () => layoutCard(ListCard, { ...shows, rows: [] })],
+	['ShowsCard', 'the next shows', () => layoutCard(ShowsCard, shows)],
+	['DjsCard', 'the cities with the most DJs', () => layoutCard(DjsCard, djs)],
+	['ArtistsCard', 'the artists', () => layoutCard(ArtistsCard, artists)],
 	[
 		'MixCard',
 		'a mix',

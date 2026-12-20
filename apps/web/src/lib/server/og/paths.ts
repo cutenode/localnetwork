@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
-import type { ListCardProps } from '#lib/og/cards/ListCard.svelte';
+import type { ListCardProps } from '#lib/og/cards/list.ts';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { PerformerTeam } from '#lib/types.ts';

@@ -22,7 +22,7 @@ type Draw = (g: CanvasRenderingContext2D, w: number, h: number, look: Look) => v
 type Look = { seed: number; c1: string; c2: string; c3: string; ptr: Pointer | null };
 
 /** rekordbox's eight track colors, in rekordbox's order. */
-const TRACK = Object.values(colors.trackColors);
+export const TRACK = Object.values(colors.trackColors);
 
 // SAFETY: the keys of colors.trackColors are exactly TrackColor, which is defined as those keys.
 const NAMES = Object.keys(colors.trackColors) as TrackColor[];
