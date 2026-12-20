@@ -3,7 +3,7 @@
 	import { defaultCover } from '#lib/cover/render.ts';
 	import Mark from '#lib/ui/Mark.svelte';
 	import Monogram from '#lib/ui/Monogram.svelte';
-	import { paletteTokens, cornerAndTitleTokens, styleOf } from '#lib/theme/faces.ts';
+	import { addFace, paletteTokens, cornerAndTitleTokens, styleOf } from '#lib/theme/faces.ts';
 	import { SITE_PALETTES, type Look, type Scheme } from '#lib/theme/theme.ts';
 
 	/**
@@ -30,6 +30,8 @@
 	const site = $derived(styleOf(paletteTokens(SITE_PALETTES[scheme])));
 
 	const themed = $derived(palette ? styleOf({ ...paletteTokens(palette), ...cornerAndTitleTokens(look.corners, look.displayFont) }) : '');
+
+	$effect(() => addFace(look.displayFont));
 
 	const phone = $derived(width === 'phone');
 
@@ -74,13 +76,13 @@
 					{#each owner.genres as genre (genre)}<span class="rounded-full bg-acc-soft px-3 py-0.5 text-small font-semibold">{genre}</span>{/each}
 				</div>
 			{/if}
-			<p class="m-0 max-w-[60ch]">Resident at <span class="link">Night Shift</span>, Sundays in the back room.</p>
+			<p class="m-0" style:max-width="60ch">Resident at <span class="link">Night Shift</span>, Sundays in the back room.</p>
 			<div class="flex flex-wrap gap-2">
 				<span class="btn-primary">Follow</span>
 				<span class="btn-secondary">Ask about a booking</span>
 			</div>
 			<div class="flex gap-6 border-b border-line font-semibold">
-				<span class="pb-2.5 text-fg shadow-[inset_0_-3px_0_var(--color-accent)]">Shows</span>
+				<span class="pb-2.5 text-fg" style:box-shadow="inset 0 -3px 0 var(--color-accent)">Shows</span>
 				<span class="pb-2.5 text-muted">Mixes</span>
 				<span class="pb-2.5 text-muted">About</span>
 			</div>

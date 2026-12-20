@@ -1,7 +1,8 @@
 import type { ComponentProps } from 'svelte';
-import { page } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { stubFormAction } from '#lib/testing/form-action.ts';
 import { contrastProblems, PAIRS, type Look, type Palette } from '#lib/theme/theme.ts';
 import { problemSentence } from '#lib/theme/words.ts';
 import LookEditor from './LookEditor.svelte';
@@ -45,6 +46,11 @@ function breaking(pair: (typeof PAIRS)[number]): Palette {
 }
 
 describe('LookEditor', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
 	it('opens on the look in use, its code printed beside the controls', async () => {
 		await open(nightShift);
 
@@ -133,6 +139,201 @@ describe('LookEditor', () => {
 		await page.getByRole('button', { name: 'Load a saved look' }).click();
 		await page.getByRole('button', { name: /^Night Shift/ }).click();
 		await expect.element(name).toHaveValue('Night Shift');
+	});
+
+	it('holds back leaving with changes not published', async () => {
+		const leaving = { guard: (_navigation: { willUnload: boolean; cancel: () => void }) => {} };
+
+		const held = () => {
+			let cancelled = false;
+			leaving.guard({ willUnload: true, cancel: () => (cancelled = true) });
+
+			return cancelled;
+		};
+
+		await open(nightShift, { guardNavigation: (guard) => (leaving.guard = guard) });
+		expect(held()).toBe(false);
+
+		await page.getByRole('button', { name: 'round' }).click();
+
+		await expect.element(page.getByText('Unsaved changes')).toBeVisible();
+		expect(held()).toBe(true);
+	});
+
+	it('writes the name, title font and corners into the code', async () => {
+		await open(nightShift);
+
+		await page.getByRole('textbox', { name: 'Name' }).fill('Back Room');
+		await page.getByRole('combobox', { name: 'Title font' }).selectOptions('Anton');
+		await page.getByRole('button', { name: 'square' }).click();
+
+		await expect
+			.element(code)
+			.toHaveValue(expect.stringContaining('--name: "Back Room";\n--font: anton;\n--corners: square;'));
+		await expect.element(page.getByRole('button', { name: 'square' })).toHaveAttribute('aria-pressed', 'true');
+
+		await page.getByRole('combobox', { name: 'Title font' }).selectOptions('The site’s (Archivo Expanded)');
+		await expect.element(code).not.toHaveValue(expect.stringContaining('--font'));
+	});
+
+	it('adds the font a look uses to the page, once, and none the site already serves', async () => {
+		const faces = (family: string) =>
+			[...document.fonts].filter((face) => face.family.replaceAll('"', '') === family).length;
+
+		const archivo = faces('Archivo Variable');
+		await open({ ...nightShift, displayFont: 'archivo-condensed' });
+		const font = page.getByRole('combobox', { name: 'Title font' });
+
+		await font.selectOptions('Climate Crisis');
+		await font.selectOptions('Anton');
+		await font.selectOptions('Climate Crisis');
+
+		await expect.poll(() => faces('Climate Crisis')).toBe(1);
+		expect(faces('Anton')).toBe(1);
+		expect(faces('Archivo Variable')).toBe(archivo);
+	});
+
+	it('picks a color from the swatch, and keeps a required role or a value it can’t read', async () => {
+		await open(nightShift);
+		const background = page.getByRole('textbox', { name: 'Background', exact: true });
+
+		await page.getByLabelText('Accent color').fill('#123456');
+		await expect.element(code).toHaveValue(expect.stringContaining('--accent: #123456;'));
+
+		await background.fill('');
+		background.element().dispatchEvent(new Event('change', { bubbles: true }));
+		await page.getByRole('textbox', { name: 'Cards' }).fill('not a color');
+		page
+			.getByRole('textbox', { name: 'Cards' })
+			.element()
+			.dispatchEvent(new Event('change', { bubbles: true }));
+
+		await expect.element(code).toHaveValue(expect.stringContaining('--background: #14061f;'));
+		await expect.element(code).not.toHaveValue(expect.stringContaining('--surface'));
+	});
+
+	it('switches palettes, and moves the default when its palette goes', async () => {
+		await open(nightShift);
+		const background = page.getByRole('textbox', { name: 'Background', exact: true });
+
+		await page.getByRole('button', { name: 'Light', exact: true }).click();
+		await expect.element(background).toHaveValue('#fff4f8');
+
+		await page.getByRole('button', { name: 'Dark', exact: true }).click();
+		await page.getByRole('button', { name: 'Remove dark' }).click();
+		await expect.element(background).toHaveValue('#fff4f8');
+
+		// Light stays the default once dark is back.
+		await page.getByRole('button', { name: 'Add a dark palette' }).click();
+		await expect.element(code).toHaveValue(expect.stringContaining('--default: light;'));
+	});
+
+	it('follows typed code to the palette it has', async () => {
+		await open(nightShift);
+
+		await code.fill('--default: light;\n--background: #ffffff;\n--text: #111111;');
+
+		await expect.element(page.getByRole('textbox', { name: 'Background', exact: true })).toHaveValue('#ffffff');
+		await expect
+			.element(page.getByRole('button', { name: 'Light', exact: true }))
+			.toHaveAttribute('aria-pressed', 'true');
+	});
+
+	it('closes the load menu on Escape or a click elsewhere', async () => {
+		await open(nightShift);
+		const menu = page.getByRole('button', { name: 'Load a saved look' });
+		const site = page.getByRole('button', { name: 'The site’s look' });
+
+		await menu.click();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(site).not.toBeInTheDocument();
+
+		await menu.click();
+		await page.getByRole('heading', { name: 'Colors' }).click();
+		await expect.element(site).not.toBeInTheDocument();
+	});
+
+	it('copies the code, and says so', async () => {
+		const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+		await open(nightShift);
+
+		await page.getByRole('button', { name: 'Copy code' }).click();
+
+		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+		expect(copy.mock.calls[0]?.[0]).toContain('--name: "Night Shift";');
+		await expect.element(page.getByRole('button', { name: 'Copy code' }), { timeout: 3000 }).toBeVisible();
+	});
+
+	it('stays on Copy code when the browser won’t copy', async () => {
+		vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+		await open(nightShift);
+
+		await page.getByRole('button', { name: 'Copy code' }).click();
+
+		await expect.element(page.getByRole('button', { name: 'Copy code' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
+	});
+
+	it('previews the owner’s picture and genres', async () => {
+		const avatarUrl = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+		await open(nightShift, { owner: { ...owner, avatarUrl, genres: ['Electro', 'Breaks'] } });
+		const preview = page.getByTestId('look-preview');
+
+		await expect.element(preview.getByText('Breaks')).toBeVisible();
+		expect(preview.element().querySelector('img')?.getAttribute('src')).toBe(avatarUrl);
+	});
+
+	it('previews at a phone’s width or the column’s', async () => {
+		await open(nightShift);
+		const phone = page.getByRole('button', { name: 'Phone' });
+		const desktop = page.getByRole('button', { name: 'Desktop' });
+
+		// The test page is narrow enough that the preview may start at a phone's width.
+		await desktop.click();
+		await phone.click();
+		await expect.element(phone).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(page.getByTestId('look-preview')).toHaveClass(/w-\[390px\]/);
+
+		await desktop.click();
+		await expect.element(desktop).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(page.getByTestId('look-preview')).not.toHaveClass(/w-\[390px\]/);
+	});
+
+	it('sends the code and the profile it swaps on, and says it’s publishing until the answer', async () => {
+		const server = stubFormAction();
+		await open(nightShift);
+
+		await page.getByRole('button', { name: 'round' }).click();
+		await publish.click();
+
+		await expect.element(page.getByRole('button', { name: 'Publishing' })).toBeDisabled();
+		expect(server.sent[0]?.get('code')).toContain('--corners: round;');
+		expect(server.sent[0]?.get('swap')).toBe('bafyreiprofile');
+
+		server.answer();
+		await expect.element(publish).toBeEnabled();
+	});
+
+	it('announces what stops publishing as it changes', async () => {
+		await open(nightShift);
+
+		const list = document.getElementById(code.element().getAttribute('aria-describedby') ?? '');
+
+		expect(list?.getAttribute('aria-live')).toBe('polite');
+		await code.fill('--background: #ffffff;\n--text: #fefefe;');
+		await expect.element(page.getByText('Text on background', { exact: false }).first()).toBeVisible();
+		expect(list?.textContent).toContain('Text on background');
+	});
+
+	it('offers a fresh sign-in, outside the publish form, when the session ran out', async () => {
+		await open(nightShift, { form: { error: 'Sign in again to change your look', reauth: true } });
+		const signIn = page.getByRole('button', { name: 'Sign in again' });
+
+		await expect.element(signIn).toBeVisible();
+		// A form inside the publish form would be dropped by the HTML parser, its button then posting the publish form.
+		const publishForm = publish.element().closest('form');
+		expect(publishForm?.getAttribute('action')).toBe('?/publish');
+		expect(publishForm?.contains(signIn.element())).toBe(false);
 	});
 
 	it('shows the code a refused publish sent back', async () => {

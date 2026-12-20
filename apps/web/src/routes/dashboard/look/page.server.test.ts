@@ -80,6 +80,34 @@ it('asks someone without a profile to set one up, and someone whose session ran 
 	expect((await loaded(LAPSED)).editor).toBe('reauth');
 });
 
+it('refuses to publish before there’s a profile to put the look on', async () => {
+	expect(await publish({ code: NIGHT_SHIFT, swap: 'bafyreinone' })).toMatchObject({
+		status: 409,
+		data: { error: 'Set up your profile first, then give it a look.' }
+	});
+	expect(profileRecord()).toBeUndefined();
+});
+
+it('opens on the site’s look when the profile doesn’t fit its lexicon, since anyone can write one', async () => {
+	await t.net.client(DJ).putRecord({
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: { $type: COLLECTION.profile, basics: { name: 42 }, theme: { name: 'Odd', defaultScheme: 'dark' } }
+	});
+
+	expect((await editor()).current).toBeNull();
+});
+
+it('passes on a write the PDS fails for any other reason', async () => {
+	await profiled();
+	const { profileCid } = await editor();
+
+	t.net.failWrites(DJ, 1, new XRPCError(500, 'InternalServerError', 'PDS down'));
+
+	await expect(publish({ code: NIGHT_SHIFT, swap: profileCid })).rejects.toThrow('PDS down');
+	expect(profileRecord()?.theme).toBeUndefined();
+});
+
 it('opens on the site’s look, with the owner’s name and genres for the preview', async () => {
 	await profiled();
 

@@ -6,10 +6,9 @@
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { parseThemeCode, printThemeCode, readColor, tidyName, type Note } from '#lib/theme/code.ts';
 	import { FACES, SITE_FACE } from '#lib/theme/faces.ts';
-	import { completePalette, contrastProblems, CORNERS, DISPLAY_FONTS, nudge, ROLES, SCHEMES, SITE_PALETTES, type ContrastProblem, type Look, type Role, type Scheme } from '#lib/theme/theme.ts';
+	import { completePalette, contrastProblems, CORNERS, DISPLAY_FONTS, nudge, ROLES, SCHEMES, SITE_PALETTES, type ContrastProblem, type Look, type Palette, type Role, type Scheme } from '#lib/theme/theme.ts';
 	import { noteSentence, problemSentence, ROLE_NAMES, SCHEME_NAMES } from '#lib/theme/words.ts';
 	import LookPreview from './LookPreview.svelte';
-	import '#lib/theme/display-fonts.css';
 
 	/**
 	 * Dashboard → Look: the owner's look as swatches, a font, corners and theme code side by side, with their profile
@@ -119,10 +118,7 @@
 		typing = setTimeout(() => readCode(code), 250);
 	}
 
-	function setRole(role: Role, raw: string) {
-		const target = look[editing];
-
-		if (!target) return;
+	function setRole(target: Palette, role: Role, raw: string) {
 		const value = raw.trim();
 
 		if (!value) {
@@ -147,21 +143,25 @@
 	}
 
 	function removePalette() {
-		const gone = editing;
+		// Read before editing moves, since `other` follows it.
+		const [gone, kept] = [editing, other];
 		delete look[gone];
-		editing = other;
+		editing = kept;
 
-		if (look.defaultScheme === gone) look.defaultScheme = other;
+		if (look.defaultScheme === gone) look.defaultScheme = kept;
 		changed();
 	}
 
-	function fix(problem: ContrastProblem) {
-		const target = look[problem.scheme];
+	function fix({ scheme, fg, bg, min }: ContrastProblem) {
+		const target = look[scheme];
 
-		if (!target) return;
-		const roles = completePalette(target);
-		target[problem.fg] = nudge(roles[problem.fg], roles[problem.bg], problem.min + 0.05);
-		editing = problem.scheme;
+		// The list comes from the look's own palettes, so the problem's is always there.
+		if (target) {
+			const roles = completePalette(target);
+			target[fg] = nudge(roles[fg], roles[bg], min + 0.05);
+		}
+
+		editing = scheme;
 		changed();
 	}
 
@@ -226,19 +226,18 @@
 				{#if palette && full}
 					<div class="grid gap-2.5">
 						{#each ROLES as role (role)}
-							<div class="grid grid-cols-[2.5rem_minmax(0,1fr)_7.5rem] items-center gap-3">
-								<input type="color" class="size-10 cursor-pointer rounded-sm border border-line-strong bg-transparent p-0.5" value={full[role]} aria-label="{ROLE_NAMES[role]} color" oninput={(event) => setRole(role, event.currentTarget.value)} />
+							<div class="grid items-center gap-3" style:grid-template-columns="2.5rem minmax(0, 1fr) 7.5rem">
+								<input type="color" class="size-10 cursor-pointer rounded-sm border border-line-strong bg-transparent p-0.5" value={full[role]} aria-label="{ROLE_NAMES[role]} color" oninput={(event) => setRole(palette, role, event.currentTarget.value)} />
 								<label for="{id}-{role}">{ROLE_NAMES[role]}</label>
-								<input
-									id="{id}-{role}"
+								<input id="{id}-{role}"
 									class="input font-mono text-small"
 									value={palette[role] ?? ''}
 									placeholder={REQUIRED.has(role) ? undefined : 'Auto'}
 									spellcheck="false"
 									autocomplete="off"
 									maxlength="32"
-									oninput={(event) => ROLE_HEX.test(event.currentTarget.value.trim().toLowerCase()) && setRole(role, event.currentTarget.value)}
-									onchange={(event) => setRole(role, event.currentTarget.value)}
+									oninput={(event) => ROLE_HEX.test(event.currentTarget.value.trim().toLowerCase()) && setRole(palette, role, event.currentTarget.value)}
+									onchange={(event) => setRole(palette, role, event.currentTarget.value)}
 								/>
 							</div>
 						{/each}
@@ -299,8 +298,8 @@
 						{#if copied}<Check class="size-4" aria-hidden="true" />Copied{:else}<Copy class="size-4" aria-hidden="true" />Copy code{/if}
 					</button>
 				</div>
-				<textarea bind:value={code} oninput={typed} aria-labelledby="{id}-code" aria-describedby="{id}-problems" spellcheck="false" rows="16" class="input resize-y p-3.5 font-mono text-small leading-relaxed [tab-size:2]"></textarea>
-				<ul id="{id}-problems" class="m-0 grid list-none gap-2.5 p-0 text-small">
+				<textarea bind:value={code} oninput={typed} aria-labelledby="{id}-code" aria-describedby="{id}-problems" spellcheck="false" rows="16" class="input resize-y p-3.5 font-mono text-small leading-relaxed" style:tab-size="2"></textarea>
+				<ul id="{id}-problems" aria-live="polite" class="m-0 grid list-none gap-2.5 p-0 text-small">
 					{#each problems as problem (`${problem.scheme}-${problem.fg}-${problem.bg}`)}
 						<li class="flex items-center justify-between gap-3">
 							<span><span class="text-critical">{problemSentence(problem, both)}</span>.</span>
@@ -312,6 +311,8 @@
 				</ul>
 			</section>
 
+			<!-- Its own form posts to sign-in, so it sits outside the publish form: forms can't nest. -->
+			{#if form?.reauth && form.error}<SignInAgain {did} next="/dashboard/look" error={form.error} />{/if}
 			<form
 				method="POST"
 				action="?/publish"
@@ -326,7 +327,6 @@
 			>
 				<input type="hidden" name="code" value={code} />
 				<input type="hidden" name="swap" value={profileCid} />
-				{#if form?.reauth && form.error}<SignInAgain {did} next="/dashboard/look" error={form.error} />{/if}
 				<FormActions {form} submitting={publishing} {guardNavigation}>
 					<button class="btn-primary" disabled={blocked || publishing}>{publishing ? 'Publishing' : 'Publish'}</button>
 				</FormActions>

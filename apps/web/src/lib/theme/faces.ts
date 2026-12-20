@@ -1,20 +1,36 @@
+import antonio from '@fontsource/antonio/files/antonio-latin-700-normal.woff2?url';
+import anton from '@fontsource/anton/files/anton-latin-400-normal.woff2?url';
+import bigShoulders from '@fontsource/big-shoulders-display/files/big-shoulders-display-latin-900-normal.woff2?url';
+import climateCrisis from '@fontsource/climate-crisis/files/climate-crisis-latin-400-normal.woff2?url';
+import gasoekOne from '@fontsource/gasoek-one/files/gasoek-one-latin-400-normal.woff2?url';
+import instrumentSerif from '@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2?url';
+import leagueGothic from '@fontsource/league-gothic/files/league-gothic-latin-400-normal.woff2?url';
+import sofiaSans from '@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-800-normal.woff2?url';
+import syne from '@fontsource/syne/files/syne-latin-800-normal.woff2?url';
+import unbounded from '@fontsource/unbounded/files/unbounded-latin-800-normal.woff2?url';
 import { completePalette, mix, type Corners, type DisplayFont, type FullPalette, type Palette } from './theme.ts';
 
-/** How a display font draws: its family, and the stretch, style, weight and tracking its one face has. */
+/**
+ * How a display font draws: its family, and the stretch, style, weight and tracking its one face has. `file` is that
+ * face's Latin woff2, for the fonts the site doesn't serve itself.
+ */
 export type Face = {
 	label: string;
+	name: string;
 	family: string;
 	stretch: string;
 	style: 'normal' | 'italic';
 	weight: number;
 	tracking: string;
+	file?: string;
 };
 
 const TITLE_FALLBACK = "'Archivo Fallback', 'Onest Variable', ui-sans-serif, system-ui, sans-serif";
 
-const face = (label: string, family: string, weight: number, extra: Partial<Face> = {}): Face => ({
+const face = (label: string, name: string, weight: number, extra: Partial<Face> = {}): Face => ({
 	label,
-	family: `'${family}', ${TITLE_FALLBACK}`,
+	name,
+	family: `'${name}', ${TITLE_FALLBACK}`,
 	stretch: '100%',
 	style: 'normal',
 	weight,
@@ -28,25 +44,48 @@ export const SITE_FACE = face('The site’s (Archivo Expanded)', 'Archivo Variab
 	tracking: '-0.03em'
 });
 
-/** The record's display fonts as the Style lab draws them. display-fonts.css serves the faces the site doesn't. */
+/**
+ * The record's display fonts (LOC-1220) as the Style lab draws them, Latin only and one weight each. Archivo Condensed
+ * and Expanded are the site's own Archivo at its narrowest and widest, and Dela Gothic One is the site's heading face,
+ * so they have no `file`.
+ */
 export const FACES: Record<DisplayFont, Face> = {
-	'sofia-sans-extra-condensed': face('Sofia Sans Extra Condensed', 'Sofia Sans Extra Condensed', 800),
-	anton: face('Anton', 'Anton', 400),
-	'league-gothic': face('League Gothic', 'League Gothic', 400),
-	'big-shoulders-display': face('Big Shoulders Display', 'Big Shoulders Display', 900),
+	'sofia-sans-extra-condensed': face('Sofia Sans Extra Condensed', 'Sofia Sans Extra Condensed', 800, {
+		file: sofiaSans
+	}),
+	anton: face('Anton', 'Anton', 400, { file: anton }),
+	'league-gothic': face('League Gothic', 'League Gothic', 400, { file: leagueGothic }),
+	'big-shoulders-display': face('Big Shoulders Display', 'Big Shoulders Display', 900, { file: bigShoulders }),
 	'archivo-condensed': face('Archivo Condensed', 'Archivo Variable', 800, { stretch: '62%', tracking: '-0.01em' }),
-	antonio: face('Antonio', 'Antonio', 700),
+	antonio: face('Antonio', 'Antonio', 700, { file: antonio }),
 	'archivo-expanded': face('Archivo Expanded', 'Archivo Variable', 900, { stretch: '125%', tracking: '-0.03em' }),
-	unbounded: face('Unbounded', 'Unbounded', 800, { tracking: '-0.02em' }),
-	syne: face('Syne', 'Syne', 800, { tracking: '-0.02em' }),
+	unbounded: face('Unbounded', 'Unbounded', 800, { tracking: '-0.02em', file: unbounded }),
+	syne: face('Syne', 'Syne', 800, { tracking: '-0.02em', file: syne }),
 	'dela-gothic-one': face('Dela Gothic One', 'Dela Gothic One', 400),
-	'gasoek-one': face('Gasoek One', 'Gasoek One', 400),
-	'climate-crisis': face('Climate Crisis', 'Climate Crisis', 400, { tracking: '-0.02em' }),
+	'gasoek-one': face('Gasoek One', 'Gasoek One', 400, { file: gasoekOne }),
+	'climate-crisis': face('Climate Crisis', 'Climate Crisis', 400, { tracking: '-0.02em', file: climateCrisis }),
 	'instrument-serif-italic': face('Instrument Serif Italic', 'Instrument Serif', 400, {
 		style: 'italic',
-		tracking: '-0.01em'
+		tracking: '-0.01em',
+		file: instrumentSerif
 	})
 };
+
+/** The fonts added to the page so far, so each downloads once. */
+const added = new Set<DisplayFont>();
+
+/**
+ * Adds `font`'s face to the page the first time a look uses it. As a FontFace rather than a stylesheet of all of them,
+ * a page downloads only the one it draws, and the site's CSS carries none of them.
+ */
+export function addFace(font: DisplayFont | undefined) {
+	if (!font || added.has(font)) return;
+	const { name, style, weight, file } = FACES[font];
+
+	if (!file) return;
+	added.add(font);
+	document.fonts.add(new FontFace(name, `url(${file})`, { style, weight: String(weight), display: 'swap' }));
+}
 
 /** The site's radius steps (packages/tokens/theme.css) for each corner style. Soft is the site's own. */
 const RADII: Record<Corners, Record<'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl', number>> = {
