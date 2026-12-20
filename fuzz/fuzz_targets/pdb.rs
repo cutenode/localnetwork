@@ -4,6 +4,9 @@
 // paths: vendor/rekordbox-pdb/src/**
 // paths: crates/locallibrary/src/pdb.rs
 // paths: crates/loclib-model/src/model.rs
+// coverage: vendor/rekordbox-pdb/src/{lib,pdb,ext}.rs
+// coverage: crates/locallibrary/src/pdb.rs
+// floor: lines 54 regions 56
 //! `export.pdb` and `exportExt.pdb` (one page layout): the vendored readers, the My Tags editor's
 //! parse, and the library model locallibrary builds from a database. Called directly, without
 //! the `catch_unwind` locallibrary wraps them in, so a panic here is a crash and not a parse

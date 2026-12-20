@@ -4,6 +4,7 @@ import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
+import { getBlob } from './atproto/blob';
 import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
 import { grantsSpaces, OAuthService } from './atproto/oauth';
@@ -221,8 +222,8 @@ export async function createApp(options: CreateAppOptions) {
 
 	/**
 	 * Asks HappyView to re-read a reinstated account's records, which it dropped at the takedown. Nothing tries again
-	 * later, so a re-read that's paused, failed, skipped or still going after its wait is logged. Staff can run one by
-	 * hand, except on the hosted instance, which skips every one (LOC-1129).
+	 * later, so a re-read that's paused, failed, refused or still going after its wait is logged. Staff can run one by
+	 * hand, except on the hosted instance, which refuses every one (LOC-1129).
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
@@ -276,16 +277,8 @@ export async function createApp(options: CreateAppOptions) {
 		},
 		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
-			// Blobs come from the account's PDS until HappyView serves them.
-			// ast-grep-ignore: no-direct-pds-read
-			const url = new URL('/xrpc/com.atproto.sync.getBlob', (await identity.resolve(did)).pds);
-			url.searchParams.set('did', did);
-			url.searchParams.set('cid', cid);
-
-			const response = await identity.serviceApiFetch(url, {
-				redirect: 'error',
-				signal: AbortSignal.timeout(15_000)
-			});
+			const { pds } = await identity.resolve(did);
+			const response = await getBlob(identity.serviceApiFetch, { pds, did, cid, signal: AbortSignal.timeout(15_000) });
 
 			if (!response.ok) throw new Error(`getBlob ${cid}: HTTP ${response.status}`);
 
@@ -626,7 +619,12 @@ export async function createApp(options: CreateAppOptions) {
 			if (!config.happyView.apiKey) return;
 
 			try {
-				await syncHappyView(happyView, rootDid);
+				const unread = await syncHappyView(happyView, rootDid);
+
+				if (unread.length)
+					logger.info("HappyView re-reads none of the root's records of these collections, so its crawl brings them", {
+						collections: unread
+					});
 				logger.info('synced the HappyView directory');
 				directorySync = { at: nowIso(), error: null };
 				// In the background: the shows Jetstream missed don't hold the app up.

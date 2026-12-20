@@ -97,6 +97,14 @@ Installing and updating plugins from a registry is planned (see
   you have the rights to share: it takes down mixes of other people's records when the rights
   holders ask.
 
+- **atmosphere**: a set destination, `recording`: `locallibrary sets publish SET --to
+  atmosphere:recording` uploads the set's recording to your own Atmosphere account, as it is when
+  browsers play it and it fits, else encoded by ffmpeg as AAC, with the set's timed tracks as
+  chapters. It keeps it as the set's recording record, which the set's record points at, once you
+  confirm the record. Its `max_mib` setting is the most your data server takes (300 MiB unless you
+  set less). It waits on the `atmosphereRecordingUploads` flag, and on `atmospherePublishing` as
+  every record does.
+
 - **youtube**: a set destination, `video`: `locallibrary sets publish SET --to youtube:video`
   uploads the set to YouTube as a video on your channel and keeps its page as the set's link.
   YouTube takes videos, not audio, so the plugin runs [FFmpeg](https://ffmpeg.org/download.html)
@@ -201,8 +209,8 @@ publish (signed in, with `--yes` or a terminal to ask in), for the tracks it nam
 unless `--no-lookup` (or `plugin roles recording --none`, for good); `analyze --plugin
 musicbrainz`; and `sets publish --to plyr:track`, `--to archive:item`, `--to youtube:video`,
 `--to mixcloud:show` or `--to soundcloud:track` once you confirm it. `analyze` alone leaves out the
-analyzers that go online, and says so. youtube is the only one that runs another program
-(FFmpeg), as you, like any plugin.
+analyzers that go online, and says so. youtube and atmosphere run another program (FFmpeg), as
+you, like any plugin, and each says which with an `exec:` capability (`exec:ffmpeg`).
 
 ## What you have
 

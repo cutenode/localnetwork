@@ -1,6 +1,6 @@
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
@@ -35,7 +35,7 @@ import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
 import { cardImage, coverImage, unclaimedDjCard } from './cards';
-import { drawCard, layoutCard, MAX_CARD_BYTES } from './render';
+import { drawCard, layoutCard, MAX_CARD_BYTES, renderCard } from './render';
 
 /**
  * A photo as a camera takes one: a wash of color with grain, which a PNG can't squeeze the way it does the stories'
@@ -56,6 +56,20 @@ const camera = async () => {
 
 	return cardImage(grain, { ...CARD, accept: PHOTO_TYPES }, silentLogger);
 };
+
+/** The camera photo as a card's data URL, made once before the cards are drawn. */
+let cameraPhoto: string | null;
+
+/**
+ * The first card drawn in a process reads the fonts and sets up resvg's and Satori's wasm, and sharp's first picture is
+ * slower too: about 1 s more in all under coverage. The cards run in a new order each time, and the press kit over the
+ * camera photo, the heaviest at 0.76 s warm, went past 5 s in CI's coverage run when it came first (LOC-1626). So that
+ * setup happens here, under the hook's own timeout, along with the camera photo.
+ */
+beforeAll(async () => {
+	await renderCard(SiteCard, { listed });
+	cameraPhoto = await camera();
+});
 
 /**
  * How much each kind of card may draw, in bytes: the SVG Satori lays it out as (its text as paths, its pictures inline),
@@ -113,7 +127,7 @@ const CARDS: Fixture[] = [
 	[
 		'a press kit over a camera photo',
 		'pressKit',
-		async () => layoutCard(PressKitCard, { performer, headline: 'Rolling techno', photo: await camera() })
+		() => layoutCard(PressKitCard, { performer, headline: 'Rolling techno', photo: cameraPhoto })
 	],
 	[
 		'an artist',

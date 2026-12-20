@@ -95,7 +95,7 @@ checks on the server's answer, refresh and revocation) is the
 locallibrary settings publish                 # your My Settings
 locallibrary profile publish --dry-run        # your DJ profile: look first
 locallibrary sets publish last --hide 3,7     # your latest set, without naming tracks 3 and 7
-locallibrary sets publish last --upload       # and its recording, uploaded to your account
+locallibrary sets publish last --to atmosphere:recording   # and its recording, in your account
 locallibrary sets publish last --no-lookup    # without looking up MusicBrainz IDs first
 ```
 
@@ -119,7 +119,7 @@ never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`
 | `settings publish` | `computer.localnetwork.locallibrary.settings`, key `self` | the settings profile's base values |
 | the player, signed in, after a key changes | `computer.localnetwork.locallibrary.keybinds`, key `self` | the keys you set in the player that differ from its own, by action id, and who you imported them from |
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
-| `sets publish <set> --upload` | `computer.localnetwork.dj.recording`, keyed by the set's id, then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
+| `sets publish <set> --to atmosphere:recording` | `computer.localnetwork.dj.recording`, keyed by the set's id (the atmosphere plugin writes it, once you confirm it), then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
 | `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |

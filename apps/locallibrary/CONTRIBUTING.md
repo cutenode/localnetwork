@@ -393,10 +393,13 @@ What reaches new code is kept in `fuzz/corpus/<target>/` and a crash's input in
 
 Each target starts with the paths of what it fuzzes, a `// paths: <glob>` line each (globs from the
 repository root, as `ci.yml`'s filters have them): the target itself, its seeds and dictionary, and
-the code it reaches, down to the modules where it goes through `crates/locallibrary`. Where a path is
-a big file it runs one function of, `// coverage: <glob>` lines under them name the files its coverage
-is measured over instead. Tests, props and Markdown under them never count. `pnpm test:tools` fails a
-target without paths, a glob that matches no file, and a measured file its paths leave out.
+the code it reaches, down to the modules where it goes through `crates/locallibrary`. Its `// coverage:
+<glob>` lines name the files its coverage is measured over: the code it can reach, without the
+callers and shared models its paths name only so a change to them runs it. Tests, props and Markdown
+under them never count. Its `// floor: lines <percent> regions <percent>` line is the least of that
+its corpus may cover, set about a point under what it reaches, since the weekly corpus moves. Raise
+it when new seeds reach more. `pnpm test:tools` fails a target without paths, coverage lines or a
+floor, a glob that matches no file, and a measured file its paths leave out.
 
 CI runs targets through their `fuzz-<target>` aliases, several at once (`.github/actions/fuzz`), so
 a new target needs its alias and its paths and nothing in the workflows. The scheduled workflow
@@ -412,7 +415,8 @@ fuzz actions, `locallibrary-ci.yml` or `tools/fuzz/` picks every target): each f
 of the corpus without fuzzing (`cargo +nightly fuzz coverage <target> <folders>`, the folders its
 alias names) for its coverage of the code its header names. The weekly run replays every target the
 same way and keeps the numbers, and the pull request's comment compares with them; so does the
-next weekly run, whose summary and issue warn of a drop. A drop never fails a run. The HTML reports
+next weekly run, whose summary and issue warn of a drop. A drop only warns, but a target below its
+floor fails the run, once there are weekly numbers to compare with. The HTML reports
 are in the `fuzz-coverage-html` artifact (weekly) and `fuzz-coverage-report` (pull requests).
 
 The SQLite seeds are made from files in the repository, with the `sqlite3` CLI (OneLibrary's

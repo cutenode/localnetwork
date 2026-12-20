@@ -42,10 +42,11 @@ impl App {
         self.next_cue_save();
     }
 
-    /// Start writing the next cue change, if nothing else is being planned or written and no
-    /// dialog is up (its answer would be lost under the plan's). The tick tries again.
+    /// Start writing the next cue change, if nothing else is being planned or written, no grid is
+    /// being saved (its result would be taken for the cue's) and no dialog is up (its answer would
+    /// be lost under the plan's). The tick tries again.
     pub(super) fn next_cue_save(&mut self) {
-        if self.job.is_some() || self.cue_saving.is_some() || self.modal.is_some() {
+        if self.job.is_some() || self.cue_saving.is_some() || self.grid_saving.is_some() || self.modal.is_some() {
             return;
         }
         let Some(save) = self.cue_saves.pop_front() else { return };

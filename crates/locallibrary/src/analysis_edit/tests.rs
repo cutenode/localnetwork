@@ -46,6 +46,17 @@ fn phrases_follow_a_new_grid_by_time() {
     assert_eq!(warned, ["a's phrases 1 move by more than a beat onto the new grid"]);
 }
 
+/// Drawn while a grid is moved by hand, the phrases are where a write would put them, unwarned;
+/// with no grid on either side there are none.
+#[test]
+fn phrases_moved_are_phrases_on_without_warnings() {
+    let (old, new) = (steady(64, 120.0, 1000), steady(64, 120.0, 5000));
+    assert_eq!(phrases_moved(&rekordboxs(), &old, &new), phrases_on(&rekordboxs(), &old, &new, "").0);
+    assert!(phrases_moved(&rekordboxs(), &old, &new).is_some());
+    assert_eq!(phrases_moved(&rekordboxs(), &[], &new), None);
+    assert_eq!(phrases_moved(&rekordboxs(), &old, &[]), None);
+}
+
 #[test]
 fn phrases_that_meet_on_the_new_grid_go() {
     let old = steady(64, 120.0, 1000);

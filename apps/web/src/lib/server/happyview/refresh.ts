@@ -2,6 +2,7 @@ import { AtUri } from '@atproto/syntax';
 import { USERINPUT } from '#lib/bug-report.ts';
 import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, KEYTRACE_CLAIM, VERIFICATION } from '#lib/nsid.ts';
 import type { Core } from '../core';
+import { REFUSED } from './backfills';
 import type { HappyViewClient } from './client';
 
 /**
@@ -73,7 +74,9 @@ export function refreshTargets(
  * (the handler HappyView serves and the modules it imports, `recordScriptVersions`), which only applies to records
  * HappyView reads after it. A deploy that changes the script changes its version, so the re-reads follow the deploy.
  * The version is kept in the app's database once every re-read has started, so a failure or a restart before then tries
- * again, and a later boot doesn't. Starts one job per 500 accounts and doesn't wait for them to finish.
+ * again, and a later boot doesn't. It's kept too when HappyView refuses to re-read accounts of `collection`, as the
+ * hosted instance does, since asking again gets the same answer; that's logged. Starts one job per 500 accounts and
+ * doesn't wait for them to finish.
  */
 export async function refreshForScript(
 	core: Pick<Core, 'db' | 'logger'>,
@@ -89,7 +92,7 @@ export async function refreshForScript(
 	core.logger.info('having HappyView re-read a collection for a new script', counted);
 
 	try {
-		await directory.backfill(collection, dids);
+		if (!(await directory.backfill(collection, dids))) core.logger.info(REFUSED, counted);
 	} catch (error) {
 		core.logger.warn('could not have HappyView re-read a collection', { err: error, ...counted });
 
