@@ -85,8 +85,6 @@ export interface RepoClient {
 	/** A new record in the account's own public repo, under a fresh key: unlike putRecord, it needs no update permission. */
 	createRecord(input: { collection: string; record: JsonRecord }): Promise<RecordRef>;
 	getRecord(input: { collection: string; rkey: string }): Promise<StoredRecord | null>;
-	/** Every record in one collection of the account's own public repo. Unlike a public read, a PDS that's down throws. */
-	listRecords(collection: string): Promise<StoredRecord[]>;
 	/** Several writes to the account's own public repo, made all together or not at all. */
 	applyWrites(writes: RepoWrite[]): Promise<void>;
 	deleteRecord(input: { collection: string; rkey: string }): Promise<void>;
@@ -109,6 +107,8 @@ export interface RootRepoClient extends RepoClient {
 	getServiceAuth(aud: string, lxm: string): Promise<string>;
 	/** Spaces the root holds a repo in (used to rediscover booking spaces). */
 	listSpaces(spaceType: string): Promise<string[]>;
+	/** Every record in one collection of the root's own public repo. Unlike a public read, a PDS that's down throws. */
+	listRecords(collection: string): Promise<StoredRecord[]>;
 }
 
 /** The CID a PDS gives `record` (with its `$type`) when it writes it. */
@@ -307,29 +307,6 @@ export class AgentRepoClient implements RepoClient {
 		return { uri: data.uri, cid: data.cid };
 	}
 
-	async listRecords(collection: string) {
-		const records: StoredRecord[] = [];
-		let cursor: string | undefined;
-
-		do {
-			// The account's own repo; callers are checked where they read (see no-direct-pds-read).
-			// ast-grep-ignore: no-direct-pds-read
-			const { data } = await this.agent.com.atproto.repo.listRecords({
-				repo: this.did,
-				collection,
-				limit: 100,
-				cursor
-			});
-
-			records.push(
-				...data.records.map((record) => ({ uri: record.uri, cid: record.cid, value: asJson(record.value) }))
-			);
-			cursor = data.cursor;
-		} while (cursor);
-
-		return records;
-	}
-
 	async getRecord(input: { collection: string; rkey: string }) {
 		try {
 			// The account's own repo; callers are checked where they read (see no-direct-pds-read).
@@ -389,6 +366,29 @@ export class AgentRootClient extends AgentRepoClient implements RootRepoClient {
 		const { data } = await this.agent.com.atproto.server.getServiceAuth({ aud, lxm });
 
 		return data.token;
+	}
+
+	async listRecords(collection: string) {
+		const records: StoredRecord[] = [];
+		let cursor: string | undefined;
+
+		do {
+			// The root's own repo; callers are checked where they read (see no-direct-pds-read).
+			// ast-grep-ignore: no-direct-pds-read
+			const { data } = await this.agent.com.atproto.repo.listRecords({
+				repo: this.did,
+				collection,
+				limit: 100,
+				cursor
+			});
+
+			records.push(
+				...data.records.map((record) => ({ uri: record.uri, cid: record.cid, value: asJson(record.value) }))
+			);
+			cursor = data.cursor;
+		} while (cursor);
+
+		return records;
 	}
 
 	async listSpaces(spaceType: string) {

@@ -22,7 +22,7 @@ flowchart TD
   Save --> Wait["Waits up to 5 s for HappyView to serve it"]
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
   Wait -- "pronouns changed,<br/>once they allowed it" --> Bsky["Updates the pronouns on their<br/>app.bsky.actor.profile, asks for a re-read"]
-  Page -- "Dashboard → Look,<br/>behind themeEditor" --> Look["Writes a computer.localnetwork.theme and the<br/>profile's theme ref in one write, over the<br/>profile version the editor opened"]
+  Page -- "Dashboard → Look,<br/>behind themeEditor" --> Look["Writes the theme inline on the profile,<br/>over the profile version the editor opened"]
   Look --> Wait
   Page -- "DJ section on: Ask to be listed<br/>in the edit bar's menu" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]

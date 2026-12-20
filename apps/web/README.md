@@ -81,7 +81,7 @@ flowchart LR
   subgraph UserPds["User PDS"]
     UR["User's space repos: requests,<br/>inquiries, messages, drafts,<br/>audit copies"]
     PL[("Planner space")]
-    UP["Public repo: profile, themes,<br/>shows, calendar events, follows,<br/>RSVPs, bug reports"]
+    UP["Public repo: profile, shows,<br/>calendar events, follows,<br/>RSVPs, bug reports"]
     DJ["Public repo: stats, sets,<br/>recordings, settings, keys"]
   end
   subgraph RootPds["Root PDS"]

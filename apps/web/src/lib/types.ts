@@ -8,6 +8,7 @@ import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
 import type { ADDRESS } from './places.ts';
+import type { Theme } from './theme/record.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 
@@ -187,8 +188,8 @@ export type ProfileRecord = LexiconRead<
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
 		langs?: string[];
-		/** The look their pages use: a strongRef to a computer.localnetwork.theme in their own repo. */
-		theme?: { uri: string; cid: string };
+		/** The look their pages use. What it leaves out comes from the site's look. */
+		theme?: Theme;
 		createdAt: string;
 		updatedAt: string;
 	},

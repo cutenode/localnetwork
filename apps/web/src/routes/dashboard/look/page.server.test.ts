@@ -1,3 +1,4 @@
+import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
@@ -62,10 +63,8 @@ const editor = async () => {
 const publish = async (form: Record<string, string>) =>
 	callRoute(actions.publish, { app: app(), viewer: await t.viewer(DJ), url: `${PATH}?/publish`, form, flags: on });
 
-const themes = () => t.net.listed(DJ, COLLECTION.theme);
-
 /** The profile as the fake PDS holds it now. */
-const profileRecord = async () => t.net.listed(DJ, COLLECTION.profile)[0]?.record;
+const profileRecord = () => t.net.listed(DJ, COLLECTION.profile)[0]?.record;
 
 it('is not there while themeEditor is off', async () => {
 	await expect(loadRoute(load, { app: app(), viewer: await t.viewer(DJ), url: PATH })).rejects.toMatchObject({
@@ -86,61 +85,57 @@ it('opens on the site’s look, with the owner’s name and genres for the previ
 
 	const data = await loaded();
 
-	expect(data.editor).toMatchObject({ saved: [], current: null, profileCid: expect.any(String) });
+	expect(data.editor).toEqual({ current: null, profileCid: expect.any(String) });
 	expect(data.owner).toMatchObject({ name: 'Neon', genres: ['techno', 'electro'] });
 });
 
-it('publishes a look and points the profile at it, then opens on it', async () => {
+it('publishes a look as the profile’s theme, then opens on it', async () => {
 	await profiled();
 	const { profileCid } = await editor();
 
-	expect(await publish({ code: NIGHT_SHIFT, rkey: '', swap: profileCid })).toEqual({
+	expect(await publish({ code: NIGHT_SHIFT, swap: profileCid })).toEqual({
 		success: 'Published. Your pages use this look now.'
 	});
 
-	const [written] = themes();
-	expect(written.record).toMatchObject({
-		name: 'Night Shift',
-		defaultScheme: 'dark',
-		displayFont: 'dela-gothic-one',
-		dark: { background: '#14061f' }
-	});
-	expect((await profileRecord())?.theme).toEqual({
-		uri: `at://${DJ}/${COLLECTION.theme}/${written.rkey}`,
-		cid: written.cid
-	});
-	// The rest of the profile stays as it was.
-	expect(await profileRecord()).toMatchObject({
+	expect(profileRecord()).toMatchObject({
+		theme: {
+			name: 'Night Shift',
+			defaultScheme: 'dark',
+			displayFont: 'dela-gothic-one',
+			corners: 'soft',
+			dark: { background: { r: 0x14, g: 0x06, b: 0x1f } }
+		},
+		// The rest of the profile stays as it was.
 		basics: { name: 'Neon' },
 		performer: { genres: ['techno', 'electro'] }
 	});
+	expect(profileRecord()?.theme).not.toHaveProperty('light');
 
-	const reopened = await editor();
-	expect(reopened.current).toBe(written.rkey);
-	expect(reopened.saved).toEqual([{ rkey: written.rkey, look: expect.objectContaining({ name: 'Night Shift' }) }]);
+	expect((await editor()).current).toMatchObject({ name: 'Night Shift', dark: { background: '#14061f' } });
 });
 
-it('replaces the look it was opened on, keeping when it was made, and a later profile save keeps the look', async () => {
+it('replaces the look, keeping what it was copied from, and a later profile save keeps the look', async () => {
 	await profiled();
-	await publish({ code: NIGHT_SHIFT, rkey: '', swap: (await editor()).profileCid });
-	const [first] = themes();
-	const { profileCid } = await editor();
+	const [stored] = t.net.listed(DJ, COLLECTION.profile);
+	const basedOn = { uri: 'at://did:plc:other/computer.localnetwork.profile/self', cid: stored.cid };
 
-	await publish({ code: NIGHT_SHIFT.replace('#f0509a', '#ff8a00'), rkey: first.rkey, swap: profileCid });
+	await t.net.client(DJ).putRecord({
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: { ...stored.record, theme: { name: 'Copied', basedOn } }
+	});
 
-	const after = themes();
-	expect(after).toHaveLength(1);
-	expect(after[0].record).toMatchObject({ createdAt: first.record?.createdAt, dark: { accent: '#ff8a00' } });
+	await publish({ code: NIGHT_SHIFT.replace('#f0509a', '#ff8a00'), swap: (await editor()).profileCid });
+
+	const theme = profileRecord()?.theme;
+	expect(theme).toMatchObject({ name: 'Night Shift', dark: { accent: { r: 0xff, g: 0x8a, b: 0x00 } }, basedOn });
 
 	await t.profiles.save(await t.viewer(DJ), {
 		basics: { name: 'Neon Tide', bio: '' },
 		avatar: 'remove',
 		swap: (await t.profiles.get(DJ))?.cid ?? null
 	});
-	expect((await profileRecord())?.theme).toEqual({
-		uri: `at://${DJ}/${COLLECTION.theme}/${first.rkey}`,
-		cid: after[0].cid
-	});
+	expect(profileRecord()).toMatchObject({ basics: { name: 'Neon Tide' }, theme });
 });
 
 it('refuses a look with a pair too faint, code with an error, or a profile that changed, and writes nothing', async () => {
@@ -149,7 +144,6 @@ it('refuses a look with a pair too faint, code with an error, or a profile that 
 
 	const faint = await publish({
 		code: '--default: light;\n--background: #ffffff;\n--text: #bbbbbb;',
-		rkey: '',
 		swap: profileCid
 	});
 
@@ -158,18 +152,19 @@ it('refuses a look with a pair too faint, code with an error, or a profile that 
 		data: { error: expect.stringContaining('Text on background is 1.9:1 and needs 4.5:1') }
 	});
 
-	const wrong = await publish({ code: `${NIGHT_SHIFT}--corners: wobbly;`, rkey: '', swap: profileCid });
+	const wrong = await publish({ code: `${NIGHT_SHIFT}--corners: wobbly;`, swap: profileCid });
 	expect(wrong).toMatchObject({
 		status: 400,
 		data: { error: expect.stringContaining('corners are square, soft or round') }
 	});
 
-	const stale = await publish({ code: NIGHT_SHIFT, rkey: '', swap: 'bafyreistale' });
+	const stale = await publish({ code: NIGHT_SHIFT, swap: 'bafyreistale' });
 	expect(stale).toMatchObject({ status: 409, data: { error: expect.stringContaining('Your profile changed') } });
 
-	const missing = await publish({ code: NIGHT_SHIFT, rkey: '3kgone', swap: profileCid });
-	expect(missing).toMatchObject({ status: 409 });
+	// The profile changes between the editor's read and its write.
+	t.net.failWrites(DJ, 1, new XRPCError(400, 'InvalidSwap'));
+	const raced = await publish({ code: NIGHT_SHIFT, swap: profileCid });
+	expect(raced).toMatchObject({ status: 409, data: { error: expect.stringContaining('Your profile changed') } });
 
-	expect(themes()).toEqual([]);
-	expect((await profileRecord())?.theme).toBeUndefined();
+	expect(profileRecord()?.theme).toBeUndefined();
 });

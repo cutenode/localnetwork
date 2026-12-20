@@ -26,14 +26,6 @@
 		light: { background: '#fff4f8', text: '#1a0a14', accent: '#b0125b', onAccent: '#ffffff' }
 	};
 
-	const acid: Look = {
-		name: 'Acid rave',
-		defaultScheme: 'dark',
-		displayFont: 'climate-crisis',
-		corners: 'round',
-		dark: { background: '#0a0f00', text: '#eaffd0', accent: '#b6ff00', onAccent: '#0a0f00' }
-	};
-
 	const faint: Look = {
 		name: 'Too faint',
 		defaultScheme: 'light',
@@ -44,11 +36,11 @@
 
 	const base = { owner, did: 'did:plc:neon', profileCid: 'bafyreiprofile', guardNavigation: () => {} };
 
-	const fresh = { ...base, saved: [], current: null };
+	const fresh = { ...base, current: null };
 
-	const inUse = { ...base, saved: [{ rkey: '3night', look: nightShift }, { rkey: '3acid', look: acid }], current: '3night' };
+	const inUse = { ...base, current: nightShift };
 
-	const tooFaint = { ...base, saved: [{ rkey: '3faint', look: faint }], current: '3faint' };
+	const tooFaint = { ...base, current: faint };
 
 	const pasted = {
 		...fresh,

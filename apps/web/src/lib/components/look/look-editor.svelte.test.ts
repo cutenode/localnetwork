@@ -17,8 +17,7 @@ const nightShift: Look = {
 
 const open = (look: Look | null, extra: Partial<ComponentProps<typeof LookEditor>> = {}) =>
 	render(LookEditor, {
-		saved: look ? [{ rkey: '3look', look }] : [],
-		current: look ? '3look' : null,
+		current: look,
 		profileCid: 'bafyreiprofile',
 		owner,
 		did: 'did:plc:neon',
@@ -122,33 +121,18 @@ describe('LookEditor', () => {
 		await expect.element(code).not.toHaveValue(expect.stringContaining('@light'));
 	});
 
-	it('loads a saved look, or the site’s, from the menu', async () => {
-		await render(LookEditor, {
-			saved: [
-				{ rkey: '3night', look: nightShift },
-				{
-					rkey: '3acid',
-					look: {
-						name: 'Acid rave',
-						defaultScheme: 'dark',
-						dark: { background: '#0a0f00', text: '#eaffd0', accent: '#b6ff00', onAccent: '#0a0f00' }
-					}
-				}
-			],
-			current: '3night',
-			profileCid: 'bafyreiprofile',
-			owner,
-			did: 'did:plc:neon',
-			guardNavigation: () => {}
-		});
-
-		await page.getByRole('button', { name: 'Load a saved look' }).click();
-		await page.getByRole('button', { name: 'Acid rave' }).click();
-		await expect.element(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Acid rave');
+	it('loads the site’s look, or the one in use, from the menu', async () => {
+		await open(nightShift);
+		const name = page.getByRole('textbox', { name: 'Name' });
 
 		await page.getByRole('button', { name: 'Load a saved look' }).click();
 		await page.getByRole('button', { name: 'The site’s look' }).click();
 		await expect.element(page.getByRole('textbox', { name: 'Background', exact: true })).toHaveValue('#07080d');
+		await expect.element(name).toHaveValue('');
+
+		await page.getByRole('button', { name: 'Load a saved look' }).click();
+		await page.getByRole('button', { name: /^Night Shift/ }).click();
+		await expect.element(name).toHaveValue('Night Shift');
 	});
 
 	it('shows the code a refused publish sent back', async () => {

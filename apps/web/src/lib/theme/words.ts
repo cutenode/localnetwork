@@ -47,7 +47,7 @@ const REASONS: Record<NoteReason, string> = {
 	'bad-font': 'not one of the fonts',
 	'bad-corners': 'corners are square, soft or round',
 	'bad-default': 'the default is dark or light',
-	'not-a-colour': 'not a color',
+	'not-a-color': 'not a color',
 	'see-through': 'colors can’t be see-through',
 	'no-background': 'a palette needs a background'
 };

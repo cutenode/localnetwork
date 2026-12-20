@@ -4,14 +4,12 @@
 	import { enhance } from '$app/forms';
 	import FormActions from '#lib/components/form/FormActions.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
-	import { parseThemeCode, printThemeCode, readColour, tidyName, type Note } from '#lib/theme/code.ts';
+	import { parseThemeCode, printThemeCode, readColor, tidyName, type Note } from '#lib/theme/code.ts';
 	import { FACES, SITE_FACE } from '#lib/theme/faces.ts';
 	import { completePalette, contrastProblems, CORNERS, DISPLAY_FONTS, nudge, ROLES, SCHEMES, SITE_PALETTES, type ContrastProblem, type Look, type Role, type Scheme } from '#lib/theme/theme.ts';
 	import { noteSentence, problemSentence, ROLE_NAMES, SCHEME_NAMES } from '#lib/theme/words.ts';
 	import LookPreview from './LookPreview.svelte';
 	import '#lib/theme/display-fonts.css';
-
-	type Saved = { rkey: string; look: Look };
 
 	/**
 	 * Dashboard → Look: the owner's look as swatches, a font, corners and theme code side by side, with their profile
@@ -21,7 +19,6 @@
 	 * nearest shade that passes.
 	 */
 	let {
-		saved,
 		current,
 		profileCid,
 		owner,
@@ -29,8 +26,8 @@
 		form = null,
 		guardNavigation
 	}: {
-		saved: Saved[];
-		current: string | null;
+		/** The look on their profile, or null while it uses the site's. */
+		current: Look | null;
 		profileCid: string;
 		owner: { name: string; handle: string | null; avatarUrl: string | null; genres: string[] };
 		did: string;
@@ -57,17 +54,14 @@
 	// The editor's own copy: it starts from what the page loaded, or from the code a refused publish sent back, and goes
 	// its own way from there.
 	const initial = untrack(() => {
-		const entry = saved.find((each) => each.rkey === current);
 		const sent = form?.values?.code;
 		const parsed = sent ? parseThemeCode(sent) : null;
-		const first = parsed?.look ?? $state.snapshot(entry?.look) ?? siteLook();
+		const first = parsed?.look ?? $state.snapshot(current) ?? siteLook();
 
-		return { look: first, notes: parsed?.notes ?? [], code: sent ?? printThemeCode(first), rkey: entry?.rkey ?? null };
+		return { look: first, notes: parsed?.notes ?? [], code: sent ?? printThemeCode(first) };
 	});
 
 	let look = $state<Look>(initial.look);
-
-	let rkey = $state<string | null>(initial.rkey);
 
 	let code = $state(initial.code);
 
@@ -139,7 +133,7 @@
 			return;
 		}
 
-		const read = readColour(value);
+		const read = readColor(value);
 
 		if (!('hex' in read)) return;
 		target[role] = read.hex;
@@ -171,9 +165,8 @@
 		changed();
 	}
 
-	function load(entry: Saved | null) {
-		look = $state.snapshot(entry?.look) ?? siteLook();
-		rkey = entry?.rkey ?? null;
+	function load(entry: Look | null) {
+		look = $state.snapshot(entry) ?? siteLook();
 		editing = look[look.defaultScheme] ? look.defaultScheme : 'dark';
 		menuOpen = false;
 		changed();
@@ -194,8 +187,6 @@
 
 		if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Element && event.target.closest(`#${id}-load`))) menuOpen = false;
 	};
-
-	const lookName = (entry: Saved) => entry.look.name || 'Untitled look';
 </script>
 
 <svelte:window onclick={closeMenu} onkeydown={closeMenu} />
@@ -207,9 +198,9 @@
 			<button type="button" class="btn-secondary" aria-expanded={menuOpen} aria-controls="{id}-menu" onclick={() => (menuOpen = !menuOpen)}>Load a saved look</button>
 			{#if menuOpen}
 				<ul id="{id}-menu" class="absolute end-0 top-full z-20 mt-1.5 grid min-w-56 gap-0.5 rounded-sm border border-line-strong bg-card p-1.5 shadow-lg max-sm:start-0 max-sm:end-auto">
-					{#each saved as entry (entry.rkey)}
-						<li><button type="button" class="flex min-h-10 w-full items-center justify-between gap-3 rounded-xs px-3 text-start hover:bg-raised" onclick={() => load(entry)}>{lookName(entry)}{#if entry.rkey === current}<span class="text-small text-muted">In use</span>{/if}</button></li>
-					{/each}
+					{#if current}
+						<li><button type="button" class="flex min-h-10 w-full items-center justify-between gap-3 rounded-xs px-3 text-start hover:bg-raised" onclick={() => load(current)}>{current.name || 'Untitled look'}<span class="text-small text-muted">In use</span></button></li>
+					{/if}
 					<li><button type="button" class="flex min-h-10 w-full items-center rounded-xs px-3 text-start hover:bg-raised" onclick={() => load(null)}>The site’s look</button></li>
 				</ul>
 			{/if}
@@ -334,7 +325,6 @@
 				}}
 			>
 				<input type="hidden" name="code" value={code} />
-				<input type="hidden" name="rkey" value={rkey ?? ''} />
 				<input type="hidden" name="swap" value={profileCid} />
 				{#if form?.reauth && form.error}<SignInAgain {did} next="/dashboard/look" error={form.error} />{/if}
 				<FormActions {form} submitting={publishing} {guardNavigation}>

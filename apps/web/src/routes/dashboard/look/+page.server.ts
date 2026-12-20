@@ -3,8 +3,8 @@ import { MAX_LENGTH } from '#lib/theme/code.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Where someone gives their pages a look: their saved theme records, the one their profile uses, and their profile's
- * name and genres for the preview. Behind themeEditor while it's new.
+ * Where someone gives their pages a look: the theme on their profile, and their profile's name and genres for the
+ * preview. Behind themeEditor while it's new.
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	requireFlag(locals, 'themeEditor');
@@ -24,18 +24,17 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	/** Publishes the look the code describes and points the profile at it. The server reads the code again itself. */
+	/** Publishes the look the code describes as the profile's theme. The server reads the code again itself. */
 	publish: async ({ locals, url, request }) => {
 		requireFlag(locals, 'themeEditor');
 		const viewer = requireViewer(locals, url);
 		const form = await request.formData();
 		const code = text(form, 'code', MAX_LENGTH + 1);
-		const rkey = text(form, 'rkey', 512) || null;
 		const swap = text(form, 'swap', 200);
 
 		return act(
 			async () => {
-				await locals.app.themes.publish(viewer, { code, rkey, swap });
+				await locals.app.themes.publish(viewer, { code, swap });
 
 				return { success: 'Published. Your pages use this look now.' };
 			},
