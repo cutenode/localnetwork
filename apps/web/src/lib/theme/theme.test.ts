@@ -33,7 +33,7 @@ const TOKEN: Record<Role, string> = {
 };
 
 describe('SITE_PALETTES', () => {
-	test("are the site's own colours", () => {
+	test("are the site's own colors", () => {
 		const css = readFileSync(new URL('../../../../../packages/tokens/theme.css', import.meta.url), 'utf8');
 		const [dark, light] = css.split('The same tokens with light values');
 		const token = (block: string, name: string) => new RegExp(`--color-${name}: (#[0-9a-f]{6});`).exec(block)?.[1];
@@ -46,7 +46,7 @@ describe('SITE_PALETTES', () => {
 });
 
 describe('mix and isDark', () => {
-	test('mix goes from one colour to the other', () => {
+	test('mix goes from one color to the other', () => {
 		expect(mix('#000000', '#ffffff', 0)).toBe('#000000');
 		expect(mix('#000000', '#ffffff', 0.5)).toBe('#808080');
 		expect(mix('#000000', '#ffffff', 1)).toBe('#ffffff');
@@ -122,7 +122,7 @@ describe('contrastProblems', () => {
 		expect(problems[0].ratio).toBeCloseTo(contrast('#bbbbbb', '#ffffff'), 5);
 	});
 
-	test('titles on covers only count once the owner picks the art colour', () => {
+	test('titles on covers only count once the owner picks the art color', () => {
 		const palette = { ...SITE_PALETTES.dark, art: undefined };
 
 		expect(contrastProblems({ name: '', defaultScheme: 'dark', dark: palette })).toEqual([]);
@@ -155,7 +155,7 @@ describe('nudge', () => {
 		);
 	});
 
-	test('keeps as close to the colour as it can', () => {
+	test('keeps as close to the color as it can', () => {
 		expect(nudge('#bbbbbb', '#ffffff', 4.5)).toBe('#747474');
 	});
 

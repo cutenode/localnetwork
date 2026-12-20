@@ -17,7 +17,7 @@ import {
 
 /*
  * Theme code: a look written as text that reads like CSS, so owners can copy it, trade it and tweak it by hand. It is
- * not CSS. The reader takes a fixed list of settings and ignores everything else, so a page only ever gets colours,
+ * not CSS. The reader takes a fixed list of settings and ignores everything else, so a page only ever gets colors,
  * a font from the site's list and a corner style (the theme code proposal on LOC-1195).
  */
 
@@ -63,7 +63,7 @@ export type NoteReason =
 	| 'bad-font'
 	| 'bad-corners'
 	| 'bad-default'
-	| 'not-a-colour'
+	| 'not-a-color'
 	| 'see-through'
 	| 'no-background';
 
@@ -71,7 +71,7 @@ const ERRORS = new Set<NoteReason>([
 	'bad-font',
 	'bad-corners',
 	'bad-default',
-	'not-a-colour',
+	'not-a-color',
 	'see-through',
 	'no-background'
 ]);
@@ -81,7 +81,7 @@ export type Note = { kind: 'ignored' | 'error'; reason: NoteReason; line: number
 
 export type Parsed = { look: Look; notes: Note[] };
 
-type Colour = { hex: string } | { error: 'not-a-colour' | 'see-through' };
+type Color = { hex: string } | { error: 'not-a-color' | 'see-through' };
 
 const NAMED = new Map(Object.entries(colorNames));
 
@@ -89,8 +89,8 @@ const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
 
 const RGB = /^rgba?\((.*)\)$/;
 
-/** A colour as `#rgb`, `#rrggbb`, `rgb()` or a CSS name, as lowercase #rrggbb. Anything see-through is refused. */
-export function readColour(raw: string): Colour {
+/** A color as `#rgb`, `#rrggbb`, `rgb()` or a CSS name, as lowercase #rrggbb. Anything see-through is refused. */
+export function readColor(raw: string): Color {
 	const value = raw.trim().toLowerCase();
 
 	if (value === 'transparent') return { error: 'see-through' };
@@ -111,23 +111,23 @@ export function readColour(raw: string): Colour {
 
 	const args = RGB.exec(value)?.[1];
 
-	return args === undefined ? { error: 'not-a-colour' } : readRgb(args);
+	return args === undefined ? { error: 'not-a-color' } : readRgb(args);
 }
 
 /** The inside of `rgb()`: three channels as numbers or percentages, then an optional alpha that must be opaque. */
-function readRgb(args: string): Colour {
+function readRgb(args: string): Color {
 	const [rgb, slashAlpha, ...rest] = args.split('/');
 	const parts = rgb.includes(',') ? rgb.split(',') : rgb.trim().split(/\s+/);
 	const alpha = slashAlpha ?? (parts.length === 4 ? parts.pop() : undefined);
 
-	if (rest.length || parts.length !== 3) return { error: 'not-a-colour' };
+	if (rest.length || parts.length !== 3) return { error: 'not-a-color' };
 
 	const channels: number[] = [];
 
 	for (const part of parts) {
 		const channel = amount(part, 255);
 
-		if (channel === null) return { error: 'not-a-colour' };
+		if (channel === null) return { error: 'not-a-color' };
 
 		channels.push(channel);
 	}
@@ -135,7 +135,7 @@ function readRgb(args: string): Colour {
 	if (alpha !== undefined) {
 		const opacity = amount(alpha, 1);
 
-		if (opacity === null) return { error: 'not-a-colour' };
+		if (opacity === null) return { error: 'not-a-color' };
 
 		if (opacity < 1) return { error: 'see-through' };
 	}
@@ -238,7 +238,7 @@ function* statements(source: string): Generator<Statement> {
 
 const countLines = (s: string) => s.split('\n').length - 1;
 
-/** What the reader collects before it settles the look: top-level colours, each block's, and the other settings. */
+/** What the reader collects before it settles the look: top-level colors, each block's, and the other settings. */
 type Draft = {
 	name?: string;
 	displayFont?: DisplayFont;
@@ -345,13 +345,13 @@ function declare(said: string, line: number, scheme: Scheme | null, draft: Draft
 
 	if (!role) return note('unknown-setting', line, property);
 
-	const colour = readColour(value);
+	const color = readColor(value);
 
-	if ('error' in colour) return note(colour.error, line, property);
+	if ('error' in color) return note(color.error, line, property);
 
 	const palette = scheme ? (draft.blocks[scheme] ??= {}) : draft.top;
 
-	palette[role] = colour.hex;
+	palette[role] = color.hex;
 }
 
 /** A name is only ever text, so only `!important` after it is worth a note. Quotes are optional. */
@@ -373,9 +373,9 @@ const isOneOf = <T extends string>(list: readonly T[], value: string): value is 
 	list.some((item) => item === value);
 
 /**
- * The look the draft describes. Top-level colours belong to the default scheme's palette, and a block's own values win
+ * The look the draft describes. Top-level colors belong to the default scheme's palette, and a block's own values win
  * over them. A palette needs its background; the other required roles are worked out when left out. With no palette at
- * all, the look starts from the site's colours.
+ * all, the look starts from the site's colors.
  */
 function settle(draft: Draft, notes: Note[]): Look {
 	const blocks = { ...draft.blocks };

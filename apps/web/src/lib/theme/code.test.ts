@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { MAX_LENGTH, parseThemeCode, printThemeCode, readColour, tidyName, type Note } from './code.ts';
+import { MAX_LENGTH, parseThemeCode, printThemeCode, readColor, tidyName, type Note } from './code.ts';
 import { CORNERS, DISPLAY_FONTS, SCHEMES, SITE_PALETTES, type Look, type Palette } from './theme.ts';
 
 const NIGHT_SHIFT = `/* Night Shift */
@@ -41,7 +41,7 @@ describe('parseThemeCode', () => {
 		});
 	});
 
-	test('two lines make a whole look, with the other required colours worked out', () => {
+	test('two lines make a whole look, with the other required colors worked out', () => {
 		const { look, notes } = parseThemeCode('--background: #003b6f;\n--accent: #ff8a00;');
 
 		expect(notes).toEqual([]);
@@ -52,14 +52,14 @@ describe('parseThemeCode', () => {
 		});
 	});
 
-	test('top-level colours on a light background make the light palette', () => {
+	test('top-level colors on a light background make the light palette', () => {
 		const { look } = parseThemeCode('--background: #ffffff;');
 
 		expect(look.defaultScheme).toBe('light');
 		expect(look.light).toEqual({ background: '#ffffff', text: '#0d0e11', accent: '#7c3aed', onAccent: '#ffffff' });
 	});
 
-	test("top-level colours go to the default scheme, and a block's own values win", () => {
+	test("top-level colors go to the default scheme, and a block's own values win", () => {
 		const { look } = parseThemeCode(
 			'--default: light; --background: #eeeeee; --accent: #000000; @light { --accent: #222222 }'
 		);
@@ -74,7 +74,7 @@ describe('parseThemeCode', () => {
 		expect(parseThemeCode('--default: dark; @light { --background: #ffffff }').look.defaultScheme).toBe('light');
 	});
 
-	test("nothing at all starts from the site's colours", () => {
+	test("nothing at all starts from the site's colors", () => {
 		expect(parseThemeCode('').look).toEqual({ name: '', defaultScheme: 'dark', dark: SITE_PALETTES.dark });
 		expect(parseThemeCode('--default: light').look).toEqual({
 			name: '',
@@ -134,8 +134,8 @@ describe('parseThemeCode', () => {
 			'error bad-font 1 comic-sans',
 			'error bad-corners 2 wobbly',
 			'error bad-default 3 green',
-			'error not-a-colour 4 --accent',
-			'error not-a-colour 5 --text'
+			'error not-a-color 4 --accent',
+			'error not-a-color 5 --text'
 		]);
 		expect(look.dark?.background).toBe('#102030');
 	});
@@ -253,7 +253,7 @@ color: red
 	});
 });
 
-describe('readColour', () => {
+describe('readColor', () => {
 	test.each([
 		['#ABC', '#aabbcc'],
 		['#a1b2c3', '#a1b2c3'],
@@ -267,13 +267,13 @@ describe('readColour', () => {
 		['rgba(1, 2, 3, 1)', '#010203'],
 		['rgb(1 2 3 / 100%)', '#010203']
 	])('reads %s', (raw, hex) => {
-		expect(readColour(raw)).toEqual({ hex });
+		expect(readColor(raw)).toEqual({ hex });
 	});
 
 	test.each(['transparent', '#abc8', '#a1b2c380', 'rgba(1, 2, 3, 0.5)', 'rgb(1 2 3 / 50%)'])(
 		'refuses %s as see-through',
 		(raw) => {
-			expect(readColour(raw)).toEqual({ error: 'see-through' });
+			expect(readColor(raw)).toEqual({ error: 'see-through' });
 		}
 	);
 
@@ -286,8 +286,8 @@ describe('readColour', () => {
 		'rgb(1 2 3 / x)',
 		'hsl(0 0% 0%)',
 		''
-	])('refuses %s as not a colour', (raw) => {
-		expect(readColour(raw)).toEqual({ error: 'not-a-colour' });
+	])('refuses %s as not a color', (raw) => {
+		expect(readColor(raw)).toEqual({ error: 'not-a-color' });
 	});
 });
 
@@ -345,7 +345,7 @@ describe('printThemeCode', () => {
 		);
 	});
 
-	test("prints the site's colours for a look with no palette", () => {
+	test("prints the site's colors for a look with no palette", () => {
 		expect(printThemeCode({ name: '', defaultScheme: 'light' })).toContain('--background: #f4f4f1;');
 	});
 

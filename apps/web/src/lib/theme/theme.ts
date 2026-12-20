@@ -1,9 +1,9 @@
 import { contrast } from '#lib/ui/contrast.ts';
 
 /*
- * An owner's look for their pages, shaped like the computer.localnetwork.theme record (LOC-1220): colours by role for
- * dark and light, a display font and corners. Until that lexicon lands the shape is declared here; once it does, these
- * types come from the generated lexicon types.
+ * An owner's look for their pages as theme code carries it: colors by role for dark and light, a display font and
+ * corners. Profiles and events keep it as the computer.localnetwork.defs#theme object, and record.ts converts between
+ * the two.
  */
 
 export const SCHEMES = ['dark', 'light'] as const;
@@ -33,17 +33,17 @@ export const CORNERS = ['square', 'soft', 'round'] as const;
 
 export type Corners = (typeof CORNERS)[number];
 
-/** Colours by what they colour, each lowercase #rrggbb. The four the record requires come first. */
-export type Palette = {
-	background: string;
-	text: string;
-	accent: string;
-	onAccent: string;
-	surface?: string;
-	border?: string;
-	textMuted?: string;
-	accentSoft?: string;
-	art?: string;
+/** Colors by what they color, each lowercase #rrggbb unless `C` says otherwise. The four the lexicon requires come first. */
+export type Palette<C = string> = {
+	background: C;
+	text: C;
+	accent: C;
+	onAccent: C;
+	surface?: C;
+	border?: C;
+	textMuted?: C;
+	accentSoft?: C;
+	art?: C;
 };
 
 export type Role = keyof Palette;
@@ -63,7 +63,7 @@ export const ROLES: readonly Role[] = [
 
 export type FullPalette = Required<Palette>;
 
-/** What theme code carries: the record without its description, basedOn and dates. */
+/** What theme code carries: a theme without basedOn, with its colors as #rrggbb. */
 export type Look = {
 	name: string;
 	defaultScheme: Scheme;
@@ -73,7 +73,7 @@ export type Look = {
 	corners?: Corners;
 };
 
-/** The site's own colours (packages/tokens/theme.css), which a theme starts from and falls back to. */
+/** The site's own colors (packages/tokens/theme.css), which a theme starts from and falls back to. */
 export const SITE_PALETTES: Record<Scheme, FullPalette> = {
 	dark: {
 		background: '#07080d',
@@ -103,14 +103,16 @@ const WHITE = '#ffffff';
 
 const BLACK = '#000000';
 
-/** The near-white and near-black a theme's text defaults to: the site's own text colours. */
+/** The near-white and near-black a theme's text defaults to: the site's own text colors. */
 const LIGHT_INK = SITE_PALETTES.dark.text;
 
 const DARK_INK = SITE_PALETTES.light.text;
 
-const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** A #rrggbb color's red, green and blue, 0 to 255. */
+export const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+/** Red, green and blue as #rrggbb, each rounded to a whole channel. */
+export const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 
 /** `a` moved `t` of the way to `b`, channel by channel. */
 export function mix(a: string, b: string, t: number): string {
@@ -182,7 +184,7 @@ export type ContrastProblem = Pair & { scheme: Scheme; ratio: number };
 
 /**
  * The pairs that don't reach their ratio, in each palette the look has. Titles on covers only count when the owner
- * picked the art colour, since a mixed one is a starting point the covers' own fade takes care of.
+ * picked the art color, since a mixed one is a starting point the covers' own fade takes care of.
  */
 export function contrastProblems(look: Look): ContrastProblem[] {
 	return SCHEMES.flatMap((scheme) => {

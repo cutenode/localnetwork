@@ -270,111 +270,110 @@ describe('the role record', () => {
 	});
 });
 
-describe('the theme record', () => {
+describe('the theme on profiles and events', () => {
 	const at = '2026-12-18T12:00:00.000Z';
 	const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
-	const ref = { uri: `at://did:plc:neon/${COLLECTION.theme}/3mtheme`, cid };
-	const required = { background: '#07080d', text: '#f5f7fb', accent: '#00e1ff', onAccent: '#0a0a0f' };
-	const theme = { name: 'Night Shift', defaultScheme: 'dark', dark: required, createdAt: at };
+	const basedOn = { uri: `at://did:plc:neon/${COLLECTION.profile}/self`, cid };
+	const rgb = (r: number, g: number, b: number) => ({ r, g, b });
+
+	const required = {
+		background: rgb(7, 8, 13),
+		text: rgb(245, 247, 251),
+		accent: rgb(0, 225, 255),
+		onAccent: rgb(10, 10, 15)
+	};
+
+	const profileRecord = { basics: { name: 'Neon Tide' }, createdAt: at, updatedAt: at };
+
+	const eventRecord = {
+		name: 'Warehouse 7',
+		audience: 'public',
+		createdBy: 'did:plc:root',
+		createdAt: at,
+		updatedAt: at
+	};
+
+	const pages = [
+		{ page: 'a profile', collection: COLLECTION.profile, record: profileRecord },
+		{ page: 'an event', collection: COLLECTION.event, record: eventRecord }
+	];
+
+	const withTheme = (record: JsonObject, theme: JsonObject) => ({ ...record, theme });
 
 	const without = (record: JsonObject, key: string) =>
 		Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
-	it('holds both palettes with every role, a display font, corners and where it was copied from', () => {
-		const record = {
-			name: 'Night Shift',
-			description: 'Purple after midnight.',
-			defaultScheme: 'dark',
-			dark: {
-				background: '#14061f',
-				surface: '#1d0b2c',
-				border: '#33204a',
-				text: '#f5f7fb',
-				textMuted: '#b9a8cc',
-				accent: '#f0509a',
-				onAccent: '#0a0a0f',
-				accentSoft: '#3a1030',
-				art: '#0c0313'
-			},
-			light: { background: '#fff4f8', text: '#1a0a14', accent: '#b0125b', onAccent: '#ffffff', art: '#f6e6ee' },
-			displayFont: 'dela-gothic-one',
-			corners: 'soft',
-			basedOn: ref,
-			createdAt: at,
-			updatedAt: at
-		};
-
-		expect(validateRecord(COLLECTION.theme, record)).toEqual({ ...record, $type: COLLECTION.theme });
+	it.each(pages)('validates $page without a theme', ({ collection, record }) => {
+		expect(validateRecord(collection, record)).not.toHaveProperty('theme');
 	});
 
-	it('takes a single palette of only the four roles it needs', () => {
-		expect(validateRecord(COLLECTION.theme, theme)).toEqual({ ...theme, $type: COLLECTION.theme });
-		const { dark, ...rest } = theme;
+	it.each(pages)(
+		'validates $page with both palettes, every role, a display font, corners and where it was copied from',
+		({ collection, record }) => {
+			const theme = {
+				name: 'Night Shift',
+				defaultScheme: 'dark',
+				dark: {
+					background: rgb(20, 6, 31),
+					surface: rgb(29, 11, 44),
+					border: rgb(51, 32, 74),
+					text: rgb(245, 247, 251),
+					textMuted: rgb(185, 168, 204),
+					accent: rgb(240, 80, 154),
+					onAccent: rgb(10, 10, 15),
+					accentSoft: rgb(58, 16, 48),
+					art: rgb(12, 3, 19)
+				},
+				light: { ...required, background: rgb(255, 244, 248) },
+				displayFont: 'dela-gothic-one',
+				corners: 'soft',
+				basedOn
+			};
 
-		expect(validateRecord(COLLECTION.theme, { ...rest, defaultScheme: 'light', light: dark })).toMatchObject({
-			light: required
-		});
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
+		}
+	);
+
+	// An event's theme overrides its party's field by field, so any one field, or none, is a whole theme.
+	it.each(pages)('validates $page whose theme sets one field or none', ({ collection, record }) => {
+		for (const theme of [{}, { corners: 'round' }, { light: required }])
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
 	});
 
 	// Known values, not an enum: a font or corner style added later still validates in an older reader, which draws it in
 	// the base fonts or corners.
 	it("keeps a font, corners or scheme it doesn't know, for its reader to fall back from", () => {
-		expect(
-			validateRecord(COLLECTION.theme, { ...theme, displayFont: 'comic-neue', corners: 'wobbly', defaultScheme: 'dim' })
-		).toMatchObject({ displayFont: 'comic-neue', corners: 'wobbly' });
+		const theme = { displayFont: 'comic-neue', corners: 'wobbly', defaultScheme: 'dim' };
+
+		expect(validateRecord(COLLECTION.profile, withTheme(profileRecord, theme))).toMatchObject({ theme });
 	});
 
 	it.each(['background', 'text', 'accent', 'onAccent'])('refuses a palette without %s', (role) => {
-		expect(() => validateRecord(COLLECTION.theme, { ...theme, dark: without(required, role) })).toThrow(
-			`dark must have the property "${role}"`
-		);
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: without(required, role) }))
+		).toThrow(`must have the property "${role}"`);
 	});
 
 	it.each(['background', 'surface', 'border', 'text', 'textMuted', 'accent', 'onAccent', 'accentSoft', 'art'])(
-		'refuses %s longer or shorter than #rrggbb, as with alpha or #rgb',
+		'refuses %s that is a hex string, out of range or fractional',
 		(role) => {
-			for (const notRrggbb of ['#07080dff', '#000'])
-				expect(() => validateRecord(COLLECTION.theme, { ...theme, dark: { ...required, [role]: notRrggbb } })).toThrow(
-					RecordValidationError
-				);
+			for (const notRgb of ['#07080d', '#zzzzzz', rgb(256, 0, 0), rgb(0, -1, 0), rgb(0, 0, 1.5), { r: 0, g: 0 }])
+				expect(() =>
+					validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: { ...required, [role]: notRgb } }))
+				).toThrow(RecordValidationError);
 		}
 	);
 
-	it.each(['name', 'defaultScheme', 'createdAt'])('refuses a theme without %s', (field) => {
-		expect(() => validateRecord(COLLECTION.theme, without(theme, field))).toThrow(`must have the property "${field}"`);
-	});
-
-	it('keeps names and descriptions short', () => {
-		expect(() => validateRecord(COLLECTION.theme, { ...theme, name: 'n'.repeat(65) })).toThrow(RecordValidationError);
-		expect(() => validateRecord(COLLECTION.theme, { ...theme, description: 'd'.repeat(301) })).toThrow(
+	it('keeps names short', () => {
+		expect(() => validateRecord(COLLECTION.profile, withTheme(profileRecord, { name: 'n'.repeat(65) }))).toThrow(
 			RecordValidationError
 		);
 	});
 
-	it('refuses a basedOn that only names the theme, without the version copied', () => {
-		expect(() => validateRecord(COLLECTION.theme, { ...theme, basedOn: { uri: ref.uri } })).toThrow(
-			'must have the property "cid"'
-		);
-	});
-
-	describe('pages that point at one', () => {
-		const profile = { basics: { name: 'Neon Tide' }, createdAt: at, updatedAt: at };
-		const event = { name: 'Warehouse 7', audience: 'public', createdBy: 'did:plc:root', createdAt: at, updatedAt: at };
-
-		const pages = [
-			{ page: 'a profile', collection: COLLECTION.profile, record: profile },
-			{ page: 'an event', collection: COLLECTION.event, record: event }
-		];
-
-		it.each(pages)('validates $page with and without a theme', ({ collection, record }) => {
-			expect(validateRecord(collection, record)).not.toHaveProperty('theme');
-			expect(validateRecord(collection, { ...record, theme: ref })).toMatchObject({ theme: ref });
-		});
-
-		it.each(pages)("refuses $page whose theme isn't a strongRef", ({ collection, record }) => {
-			for (const notRef of [ref.uri, { uri: ref.uri }, { cid }, { uri: 'not a uri', cid }])
-				expect(() => validateRecord(collection, { ...record, theme: notRef })).toThrow(RecordValidationError);
-		});
+	it('refuses a basedOn that only names the record, without the version copied', () => {
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { basedOn: { uri: basedOn.uri } }))
+		).toThrow('must have the property "cid"');
 	});
 });
 

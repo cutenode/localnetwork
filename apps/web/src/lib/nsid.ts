@@ -75,9 +75,7 @@ export const COLLECTION = {
 	/** A night a party puts on, written by the root into the party's space. */
 	event: `${NS}.event`,
 	/** A named night or series and what its page shows, written by the root at the key `self` in the party's space. */
-	party: `${NS}.party`,
-	/** A look for an owner's pages, in their own repo (a group's, for an act, party or venue), which a page's `theme` points at. */
-	theme: `${NS}.theme`
+	party: `${NS}.party`
 } as const;
 
 /**

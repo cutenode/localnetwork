@@ -37,6 +37,7 @@ include = [
     "community.lexicon.location.place",
     "dev.keytrace.claim",
     "dev.keytrace.signature",
+    "site.standard.theme.color",
 ]
 
 # HappyView indexes every record lexicon in the project unless it's told not to, so each one no script reads is off
@@ -129,9 +130,6 @@ indexed = false
 indexed = false
 
 [lexicons."computer.localnetwork.staff.role"]
-indexed = false
-
-[lexicons."computer.localnetwork.theme"]
 indexed = false
 
 [lexicons."computer.localnetwork.venue"]
