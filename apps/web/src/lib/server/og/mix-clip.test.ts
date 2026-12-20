@@ -229,8 +229,10 @@ describe("a mix clip's sweep", () => {
 		expect(frames).toHaveLength(6 * 24);
 
 		for (const frame of frames.filter((_, k) => k % 5 === 0)) {
+			// Each column stops at its first pixel that isn't the playhead's: a string for every pixel of 29 frames took
+			// about 0.85 s, and over 5 s under CI's load (LOC-1629).
 			const head = Array.from({ length: frame.width }, (_, x) => x).filter((x) =>
-				Array.from({ length: frame.height }, (_, y) => hexAt(frame, x, y)).every((hex) => hex === fg)
+				Array.from({ length: frame.height }, (_, y) => y).every((y) => hexAt(frame, x, y) === fg)
 			);
 
 			expect(head).toEqual([526, 527, 528, 529]);
