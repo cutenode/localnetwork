@@ -327,8 +327,10 @@ fn prop_importing_adds_and_replacing_overwrites(tc: TestCase) {
     replaced(&theirs, &after, Some(&ours), "");
 }
 
-/// A plugin that isn't here keeps its settings for when it is; a value that differs is kept and
-/// listed, and `replace` takes the file's.
+/// A plugin that isn't here keeps its switches and numbers for when it is, but not text, which
+/// could be a folder, nor what was another computer's (its services' switches, schedules and
+/// capabilities agreed to), and this computer's stay as they are; a value that
+/// differs is kept and listed, and `replace` takes the file's.
 #[test]
 fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
     let dir = tempfile::tempdir().unwrap();
@@ -343,8 +345,20 @@ fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
     let doc = json!({
         "version": 1,
         "my_settings": { "base": { "quantize": "off", "jog_mode": "cdj" } },
-        "plugins": { "not-installed": { "language": "a", "services.watch": true } }
+        "plugins": {
+            "not-installed": {
+                "loud": true,
+                "destination": "/Volumes/Elsewhere",
+                "keys.analyze": "a",
+                "services.watch": true,
+                "schedules.nightly": true,
+                "capabilities.library:delete-without-undo-copy": true,
+            }
+        }
     });
+    let kept_file = store.root().join("plugins/not-installed/settings.json");
+    fs::create_dir_all(kept_file.parent().unwrap()).unwrap();
+    fs::write(&kept_file, json!({ "keys.analyze": "b", "schedules.hourly": true }).to_string()).unwrap();
     fs::write(&file, doc.to_string()).unwrap();
     let req = ImportSettingsFile { file: file.clone(), replace: false };
     let plan = api::settings_import_file_plan(&store, &req).unwrap();
@@ -358,9 +372,9 @@ fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
 
     let after = api::settings_import_file(&store, &req).unwrap();
     assert_eq!(after.my_settings["base"], json!({ "jog_mode": "cdj", "quantize": "on" }));
-    assert_eq!(after.plugins["not-installed"], json!({ "language": "a", "services.watch": true }));
-    let kept_file = store.root().join("plugins/not-installed/settings.json");
-    assert_eq!(serde_json::from_slice::<Value>(&fs::read(kept_file).unwrap()).unwrap()["language"], "a");
+    assert_eq!(after.plugins["not-installed"], json!({ "loud": true }));
+    let kept = serde_json::from_slice::<Value>(&fs::read(&kept_file).unwrap()).unwrap();
+    assert_eq!(kept, json!({ "keys.analyze": "b", "schedules.hourly": true, "loud": true }), "this computer's stay");
 
     let again = api::settings_import_file_plan(&store, &req).unwrap();
     assert!(again.noop, "{:?}", again.plan.changes);
