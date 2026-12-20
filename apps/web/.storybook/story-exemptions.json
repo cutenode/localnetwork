@@ -18,7 +18,6 @@
 		"components/home/SocialHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the stories named Social",
 		"components/tools/CommandChoices.svelte": "routes/tools/page.stories.svelte draws it through the real tool page, with each choice picked, in the locallibrary with its installers stories",
 		"components/DatasetCredit.svelte": "routes/venue/[key]/[[name]]/page.stories.svelte draws it for every dataset in its Credits its datasets stories",
-		"og/cards/CardWaveform.svelte": "og/cards/MixCard.stories.svelte draws it in every story, and og/cards/PerformerCard.stories.svelte in its Next gig and latest mix story",
 		"tui/Cast.svelte": "the tui/*.stories.svelte stories that move draw it, through TuiStory",
 		"tui/Terminal.svelte": "every still in tui/*.stories.svelte draws it, through TuiStory",
 		"components/look/LookPreview.svelte": "look/LookEditor.stories.svelte draws it in every story, at desktop and phone widths, dark and light"
