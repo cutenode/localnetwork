@@ -261,8 +261,8 @@ describe('guards', () => {
 	});
 
 	it('guards the dashboard and the staff console by the route matched, and nothing else', () => {
-		const guard = (viewer: Viewer | null, path: string, route: string | null) =>
-			thrown(() => guardArea({ viewer }, new URL(path, 'https://x.test'), route));
+		const guard = (who: Viewer | null, path: string, route: string | null) =>
+			thrown(() => guardArea({ viewer: who }, new URL(path, 'https://x.test'), route));
 
 		expect(guard(null, '/dashboard/bookings?x=1', '/dashboard/bookings')).toMatchObject({
 			status: 303,

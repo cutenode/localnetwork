@@ -80,17 +80,17 @@ function answering(result: ActionResult) {
 	const sent: { action: string; body: FormData }[] = [];
 
 	const enhance: NonNullable<ComponentProps<typeof EventPage>['enhance']> = (form, submit) => {
-		const send = async (event: SubmitEvent) => {
-			event.preventDefault();
+		const send = async (submitEvent: SubmitEvent) => {
+			submitEvent.preventDefault();
 			const action = new URL(form.action);
-			const body = new FormData(form, event.submitter);
+			const body = new FormData(form, submitEvent.submitter);
 			let cancelled = false;
 
 			const callback = await submit?.({
 				action,
 				formData: body,
 				formElement: form,
-				submitter: event.submitter,
+				submitter: submitEvent.submitter,
 				cancel: () => (cancelled = true),
 				controller: new AbortController()
 			});
@@ -101,7 +101,7 @@ function answering(result: ActionResult) {
 			await callback?.({ action, formData: body, formElement: form, update: async () => {}, result: result as never });
 		};
 
-		const listener = (event: SubmitEvent) => void send(event);
+		const listener = (submitEvent: SubmitEvent) => void send(submitEvent);
 		form.addEventListener('submit', listener);
 
 		return { destroy: () => form.removeEventListener('submit', listener) };
@@ -257,8 +257,8 @@ describe('EventPage', () => {
 		await expect.element(page.getByLabelText('Ends')).toHaveValue('06:00');
 		expect(page.getByLabelText('Time zone').elements()).toHaveLength(0);
 
-		const values = (name: string) =>
-			[...document.querySelectorAll<HTMLInputElement>(`input[name=${name}]`)].map((field) => field.value);
+		const values = (field: string) =>
+			[...document.querySelectorAll<HTMLInputElement>(`input[name=${field}]`)].map((input) => input.value);
 
 		expect(values('performer')).toEqual(['/act/3crew/crew', 'dj.test']);
 		expect(values('setStart')).toEqual(['23:00', '']);
