@@ -8,7 +8,7 @@ import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { UNDRAWABLE } from '#lib/og/drawable.ts';
 import { CARD, SCALE } from '#lib/og/style.ts';
-import { type Box, CLEAR } from '#lib/og/pixels.ts';
+import { type Box, CLEAR, type Field, LIFT, type MovingField } from '#lib/og/pixels.ts';
 import { baseFonts, cjkFonts, emojiImage } from './fonts';
 
 /** The most a card may weigh: WhatsApp shows no picture over 600 KB. */
@@ -92,9 +92,43 @@ export async function layoutCard<Props extends Record<string, unknown>>(
 	component: Component<Props>,
 	props: Props
 ): Promise<string> {
-	const [base] = await prepare();
 	const clear: Box[] = [];
-	const context = new Map([[CLEAR, clear]]);
+	const { markup, markupOf, layout } = await layouts(component, props, new Map([[CLEAR, clear]]));
+
+	if (!markup.includes('data-backdrop')) return layout(markup);
+	await layout(markup, (node) => keepsClear(node) && clear.push(node));
+
+	return layout(markupOf());
+}
+
+/**
+ * `component` laid out once as a clip draws it (loops.ts): `words`, the SVG of its words, chips and drawings on a clear
+ * ground, the boxes its backdrop keeps clear of, and the backdrop itself, which PixelField hands over (LIFT) for the clip
+ * to draw a frame at a time. A card without one, or with one that doesn't move, has no clip.
+ */
+export async function layoutLayers<Props extends Record<string, unknown>>(
+	component: Component<Props>,
+	props: Props
+): Promise<{ words: string; clear: Box[]; field: MovingField }> {
+	const clear: Box[] = [];
+	const fields: Field[] = [];
+	const lift = (field: Field) => fields.push(field);
+	const { markup, layout } = await layouts(component, props, new Map([[LIFT, lift]]));
+	const words = await layout(markup, (node) => keepsClear(node) && clear.push(node));
+	const [field] = fields;
+
+	if (!field?.loop) throw new Error('a card without a moving backdrop has no clip');
+
+	return { words, clear, field: { ...field, loop: field.loop } };
+}
+
+/** `component`'s markup rendered with `context` (markupOf), and Satori laying it out at CARD's size with its fonts. */
+async function layouts<Props extends Record<string, unknown>>(
+	component: Component<Props>,
+	props: Props,
+	context: Map<string, unknown>
+) {
+	const [base] = await prepare();
 	const markupOf = () => render(component, { props, context }).body.replaceAll('\n', '').replace(LEFT_OUT, '');
 	const markup = markupOf();
 	const cjk = await cjkFonts(markup);
@@ -108,10 +142,7 @@ export async function layoutCard<Props extends Record<string, unknown>>(
 			onNodeDetected
 		});
 
-	if (!markup.includes('data-backdrop')) return layout(markup);
-	await layout(markup, (node) => keepsClear(node) && clear.push(node));
-
-	return layout(markupOf());
+	return { markup, markupOf, layout };
 }
 
 /**

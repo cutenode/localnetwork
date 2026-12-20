@@ -1,15 +1,16 @@
 import sharp from 'sharp';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
+import MixCard, { type MixCardProps, mixLine } from '#lib/og/cards/MixCard.svelte';
 import { avatar } from '#lib/og/cards/fixtures.ts';
 import { type MixPlay, type MixReport, playColor } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { lookOf } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
 import { onColour } from '#lib/ui/contrast.ts';
+import { backdropUnderFrames } from '#lib/server/testing/backdrops.ts';
 import { clipTimeline, drawMixClip, nowPlaying } from './mix-clip';
-import { renderCard } from './render';
+import { drawCard, layoutLayers, renderCard } from './render';
 
 const card = { title: 'Late Room', performer: 'Neon Tide', cover: avatar, tracks: 31, waveform: sampleReport.waveform };
 
@@ -115,6 +116,9 @@ describe("a mix clip's timeline", () => {
 /** A card with no waveform, as a clip's frames draw it under the sweep. */
 const bare = { ...card, waveform: { low: [], mid: [], high: [] } };
 
+/** The words, chips and drawings of the card `props` draw, as a clip's frame lays them over its backdrop. */
+const words = async (props: MixCardProps) => drawCard((await layoutLayers(MixCard, props)).words, CARD.width);
+
 describe('a mix clip', () => {
 	it("shows each change in turn over the sweep, on its track's color, at the card's size", async () => {
 		const clip = await drawMixClip(card, sampleReport);
@@ -123,12 +127,10 @@ describe('a mix clip', () => {
 		expect(clip.frames.map(({ secs }) => Number(secs.toFixed(2)))).toEqual([1.03, 1.07, 1.28, 1.31, 1.31]);
 		expect(await sharp(clip.frames[0].png).metadata()).toMatchObject(CARD);
 		expect(clip.frames[3].png).toEqual(
-			await renderCard(
-				MixCard,
-				{ ...bare, line: nowPlaying(sampleReport)[4].line, swatch: onColour(playColor(3)) },
-				CARD.width
-			)
+			await words({ ...bare, line: nowPlaying(sampleReport)[4].line, swatch: onColour(playColor(3)) })
 		);
+		// Over the record going round, which the backdrop draws.
+		expect(clip.backdrop).toHaveLength(48);
 	});
 
 	it('is only the card, without its waveform under the sweep, when nothing was found in the mix', async () => {
@@ -136,7 +138,19 @@ describe('a mix clip', () => {
 		const line = mixLine(sampleReport.mix.durationSecs, 0);
 
 		expect(clip.frames.map(({ secs }) => secs)).toEqual([6]);
-		expect(clip.frames[0].png).toEqual(await renderCard(MixCard, { ...bare, line }, CARD.width));
+		expect(clip.frames[0].png).toEqual(await words({ ...bare, line }));
+	});
+
+	it('turns its record under none of the words any of its frames shows', async () => {
+		const clip = await drawMixClip(card, sampleReport);
+		const { field } = await layoutLayers(MixCard, { ...card, line: '' });
+
+		expect(clip.backdrop).toHaveLength(48);
+
+		for (const { under, drawn } of await backdropUnderFrames(clip, field.ground ?? ink.canvas)) {
+			expect(under).toBe(0);
+			expect(drawn).toBeGreaterThan(1000);
+		}
 	});
 
 	it("sweeps the card's waveform: what's drawn between its cover and its footer lies inside, from edge to edge", async () => {

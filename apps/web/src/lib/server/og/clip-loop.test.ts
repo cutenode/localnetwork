@@ -4,10 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { avatar } from '#lib/og/cards/fixtures.ts';
+import MixCard from '#lib/og/cards/MixCard.svelte';
+import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
+import SetCard from '#lib/og/cards/SetCard.svelte';
+import { avatar, nextGig, performer, set, waveform } from '#lib/og/cards/fixtures.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { silentLogger } from '../logger';
 import { type Clip, FPS, createClipStore } from './clips';
+import { drawLoop } from './loops';
 import { drawMixClip } from './mix-clip';
 
 /** Every kind of clip, as its fixtures draw it. */
@@ -22,7 +26,18 @@ const kinds = {
 				waveform: sampleReport.waveform
 			},
 			sampleReport
-		)
+		),
+	"performer card's loop": () => drawLoop(PerformerCard, { ...performer, nextGig, waveform }),
+	"set card's loop": () => drawLoop(SetCard, set),
+	"mix card's loop": () =>
+		drawLoop(MixCard, {
+			title: 'Late Room',
+			performer: 'Neon Tide',
+			cover: avatar,
+			tracks: 31,
+			waveform,
+			line: '31 tracks'
+		})
 } satisfies Record<string, () => Promise<Clip>>;
 
 /** The size frames are compared at: a quarter of the card's, so a stroke or two of motion counts for little. */
