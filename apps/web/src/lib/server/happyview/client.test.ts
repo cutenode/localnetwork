@@ -1,4 +1,5 @@
 import type { JsonValue } from '@atproto/lex-json';
+import { HappyViewSession, importJwk } from '@happyview/oauth-client-node';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION } from '#lib/nsid.ts';
@@ -128,6 +129,38 @@ describe('HappyViewClient', () => {
 			/HAPPYVIEW_API_KEY/
 		);
 		expect(happyView.requests).toHaveLength(1);
+	});
+
+	it("sends admin calls through an admin's session, signed with its DPoP key, and directory queries without it", async () => {
+		const happyView = serving([]);
+		const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+
+		const session = new HappyViewSession({
+			did: 'did:plc:admin',
+			dpopKey: await importJwk(await crypto.subtle.exportKey('jwk', pair.privateKey)),
+			accessToken: 'session-token',
+			clientKey: 'hvc_hpy',
+			instanceUrl: URL_BASE,
+			fetch: happyView.fetch
+		});
+
+		const client = new HappyViewClient({ url: URL_BASE, session, fetch: happyView.fetch });
+
+		expect(client.admin).toBe(true);
+		await client.putScript({ id: 'record.index:computer.localnetwork.show', body: 'export default {}' });
+		await client.query('getShows', { uris: [] }).catch(() => undefined);
+
+		const [admin, query] = happyView.requests;
+		const proof = JSON.parse(Buffer.from(admin.headers.get('dpop')!.split('.')[1], 'base64url').toString());
+
+		expect(admin.headers.get('authorization')).toBe('DPoP session-token');
+		expect(proof).toMatchObject({ htm: 'POST', htu: `${URL_BASE}/admin/scripts` });
+		expect(await admin.json()).toEqual({
+			id: 'record.index:computer.localnetwork.show',
+			body: 'export default {}',
+			script_type: 'typescript'
+		});
+		expect([query.headers.get('authorization'), query.headers.get('dpop')]).toEqual([null, null]);
 	});
 
 	it('names its API client on directory queries, and only there', async () => {

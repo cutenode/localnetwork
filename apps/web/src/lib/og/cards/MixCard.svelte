@@ -38,29 +38,47 @@
 
 	/**
 	 * A mix's backdrop: a record, its label in the title's first color, a groove of the second for each of its tracks
-	 * with a dark gap between them, and a light catching it on two sides. It fades out under the words on its left.
+	 * with a dark gap between them, and a light catching it on two sides. It fades out under the words on its left. In its
+	 * loop the record turns once (30 rpm), its label in two halves and three glints in its grooves going round with it.
 	 */
 	function backdrop(title: string, own: CardColors | null, tracks: number): Backdrop {
 		const { ground, colors } = lookOf(title, own);
 		const grooves = Math.max(1, Math.min(tracks, GROOVES));
 
-		const paint: Paint = (x, y) => {
-			const r = Math.hypot(x - CX, y - CY) / R;
+		/** The record, with its label and grooves drawn by `label` and `groove` from the angle round its middle. */
+		const record =
+			(label: (angle: number) => string, groove: (angle: number) => string): Paint =>
+			(x, y) => {
+				const r = Math.hypot(x - CX, y - CY) / R;
 
-			if (r > 1 || r < 0.05 || y >= ROWS - 26) return null;
-			const fade = 0.1 + 0.9 * ramp(x, COLS * 0.6, COLS * 0.9);
+				if (r > 1 || r < 0.05 || y >= ROWS - 26) return null;
+				const fade = 0.1 + 0.9 * ramp(x, COLS * 0.6, COLS * 0.9);
+				const angle = Math.atan2(y - CY, x - CX);
 
-			if (r < 0.3) return r < 0.27 ? [colors[0], 0.7 * fade] : null;
-			const at = ((r - 0.33) / 0.67) * grooves;
-			const ring = Math.hypot(x - CX, y - CY);
+				if (r < 0.3) return r < 0.27 ? [label(angle), 0.7 * fade] : null;
+				const at = ((r - 0.33) / 0.67) * grooves;
+				const ring = Math.hypot(x - CX, y - CY);
 
-			if (at < 0 || at % 1 > 0.88 || ring % 2 > 1) return null;
-			const sheen = Math.abs(Math.cos(Math.atan2(y - CY, x - CX) - 0.7)) ** 8;
+				if (at < 0 || at % 1 > 0.88 || ring % 2 > 1) return null;
 
-			return [sheen > 0.5 ? INK : colors[1], fade];
+				return [groove(angle), fade];
+			};
+
+		const paint = record(
+			() => colors[0],
+			(angle) => (Math.abs(Math.cos(angle - 0.7)) ** 8 > 0.5 ? INK : colors[1])
+		);
+
+		const loop = (t: number) => {
+			const turn = 2 * Math.PI * t;
+
+			return record(
+				(angle) => (Math.sin(angle - turn) < 0 ? colors[0] : colors[2]),
+				(angle) => (Math.cos(3 * (angle - turn)) > 0.9 ? INK : colors[1])
+			);
 		};
 
-		return { paint, ground };
+		return { paint, ground, loop };
 	}
 </script>
 

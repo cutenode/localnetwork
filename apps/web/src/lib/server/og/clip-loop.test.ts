@@ -4,10 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { avatar } from '#lib/og/cards/fixtures.ts';
+import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import MixCard from '#lib/og/cards/MixCard.svelte';
+import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
+import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
+import SetCard from '#lib/og/cards/SetCard.svelte';
+import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
+import { avatar, listed, nextGig, party, performer, photo, set, venue, waveform } from '#lib/og/cards/fixtures.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { silentLogger } from '../logger';
 import { type Clip, FPS, createClipStore } from './clips';
+import { drawLoop } from './loops';
 import { drawMixClip } from './mix-clip';
 
 /** Every kind of clip, as its fixtures draw it. */
@@ -22,7 +30,24 @@ const kinds = {
 				waveform: sampleReport.waveform
 			},
 			sampleReport
-		)
+		),
+	"performer card's loop": () => drawLoop(PerformerCard, { ...performer, nextGig, waveform }),
+	"set card's loop": () => drawLoop(SetCard, set),
+	"mix card's loop": () =>
+		drawLoop(MixCard, {
+			title: 'Late Room',
+			performer: 'Neon Tide',
+			cover: avatar,
+			tracks: 31,
+			waveform,
+			line: '31 tracks'
+		}),
+	"site card's loop": () => drawLoop(SiteCard, { listed }),
+	"venue card's loop": () => drawLoop(SpaceCard, venue),
+	"party card's loop": () => drawLoop(SpaceCard, party),
+	"artist card's loop": () =>
+		drawLoop(ArtistCard, { name: 'Ferrule', djCount: 12, tracks: [{ title: 'Night Bus', supports: 9 }] }),
+	"press kit card's loop": () => drawLoop(PressKitCard, { performer, headline: 'Rolling techno', photo })
 } satisfies Record<string, () => Promise<Clip>>;
 
 /** The size frames are compared at: a quarter of the card's, so a stroke or two of motion counts for little. */

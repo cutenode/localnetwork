@@ -3,8 +3,8 @@ import SpaceCard, { pictureSize } from '#lib/og/cards/SpaceCard.svelte';
 import { venueEvents } from '#lib/server/events-list.ts';
 import { requireFlag } from '#lib/server/http.ts';
 import { coverImage } from '#lib/server/og/cards.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { venueCard } from '#lib/server/og/space-cards.ts';
 import type { RequestHandler } from './$types';
@@ -28,7 +28,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (locals.flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 	const size = pictureSize(props.nights.length);
 
-	return cards.respond(log, path, async () =>
-		renderCard(SpaceCard, { ...props, picture: await coverImage(venue.skey, size, size, props.colors) })
+	return cards.respond(log, path, async (drawing) =>
+		renderWithLoop(locals, { card: path, drawing }, SpaceCard, {
+			...props,
+			picture: await coverImage(venue.skey, size, size, props.colors)
+		})
 	);
 };

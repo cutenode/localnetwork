@@ -13,11 +13,20 @@
 //! computer, and the sync says so.
 //!
 //! Each kind turns what the vault keeps into records and back: [`sets`] (each set, notes and all),
-//! and [`history`] (each History, its plays by track identity).
+//! [`preferences`] (the private settings, an area per record), [`history`] (each History, its
+//! plays by track identity) and [`playlists`] (smart playlists' rules, and each library's
+//! playlists by track identity) and [`prep`] (each track's cues, loops, rating, colour and
+//! comment, by track identity). [`share`] copies a set
+//! into the DJ's project's backstage for their managers, outside the personal space.
 
 pub mod history;
+pub mod libraries;
 pub mod merge;
+pub mod playlists;
+pub mod preferences;
+pub mod prep;
 pub mod sets;
+pub mod share;
 
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
@@ -26,10 +35,12 @@ use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::atmosphere::personal_space::{self as remote, Host, Write};
 use crate::atmosphere::{self, lexicon};
 use crate::flags;
+use crate::plugin;
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
 use merge::Merged;
@@ -47,17 +58,27 @@ pub const NO_SPACES: &str =
 pub enum Kind {
     /// Sets, published or not, with their notes.
     Sets,
+    /// The private settings: per-drive My Settings, the profile's choices, plugins' settings and
+    /// Automatically Restore Access.
+    Settings,
     /// Each History players recorded, or a log imported from another tool, with its plays.
     History,
+    /// Smart playlists' rules, and each library's playlists by track identity.
+    Playlists,
+    /// Each track's cues, loops, rating, colour and comment, by track identity.
+    Prep,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Sets, Kind::History];
+    pub const ALL: [Kind; 5] = [Kind::Sets, Kind::Settings, Kind::History, Kind::Playlists, Kind::Prep];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Sets => "sets",
+            Kind::Settings => "settings",
             Kind::History => "history",
+            Kind::Playlists => "playlists",
+            Kind::Prep => "prep",
         }
     }
 
@@ -71,7 +92,10 @@ impl Kind {
     fn collection(self) -> &'static str {
         match self {
             Kind::Sets => lexicon::DRAFT,
+            Kind::Settings => lexicon::PREFERENCES,
             Kind::History => lexicon::HISTORY,
+            Kind::Playlists => lexicon::SPACE_PLAYLIST,
+            Kind::Prep => lexicon::PREP,
         }
     }
 
@@ -79,7 +103,10 @@ impl Kind {
     fn field(self) -> &'static str {
         match self {
             Kind::Sets => "set",
+            Kind::Settings => "values",
             Kind::History => "history",
+            Kind::Playlists => "playlist",
+            Kind::Prep => "prep",
         }
     }
 
@@ -87,15 +114,22 @@ impl Kind {
     fn here(self, store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
         match self {
             Kind::Sets => sets::here(store),
+            Kind::Settings => preferences::here(store, saved),
             Kind::History => history::here(store, saved),
+            Kind::Playlists => playlists::here(store, saved),
+            Kind::Prep => prep::here(store, saved),
         }
     }
 
     /// Keeps `changes` (by record key, `None` to remove it) in the vault.
-    fn keep(self, store: &Store, _saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+    fn keep(self, store: &Store, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
         match self {
             Kind::Sets => sets::keep(store, changes),
+            Kind::Settings => preferences::keep(store, saved, changes),
             Kind::History => history::keep(store, changes),
+            Kind::Playlists => playlists::keep(store, changes),
+            // A copy: nothing on this computer changes.
+            Kind::Prep => Ok(()),
         }
     }
 
@@ -107,10 +141,13 @@ impl Kind {
     /// What this version keeps of the record content `content` under `key`, refused when this
     /// version can't read it (a newer one wrote it). What it doesn't keep is put back before a sync
     /// writes the record ([`merge::restore`]).
-    fn known(self, _key: &str, content: &Value) -> Result<Value> {
+    fn known(self, key: &str, content: &Value) -> Result<Value> {
         match self {
             Kind::Sets => sets::known(content),
+            Kind::Settings => preferences::known(key, content),
             Kind::History => history::known(content),
+            Kind::Playlists => playlists::known(key, content),
+            Kind::Prep => Ok(content.clone()),
         }
     }
 
@@ -141,6 +178,31 @@ pub struct Saved {
     /// then record key.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub synced: IndexMap<String, IndexMap<String, Value>>,
+    /// My Settings overrides from the space for drives this computer doesn't know yet, by the
+    /// drive's id. They go to the drive once it's known here.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub waiting: IndexMap<Uuid, Value>,
+    /// Plugins' settings from the space that this computer can't tell are theirs (a plugin it
+    /// doesn't have, or a setting its version doesn't declare), by the plugin's id. They go to the
+    /// plugin once it says what they are.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub waiting_plugins: plugin::ByPlugin,
+    /// By record type, each library's latest snapshot when it was last read for the space: while
+    /// it's the same, the space's copy stands (see [`playlists`] and [`prep`]).
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub heads: IndexMap<String, IndexMap<uuid::Uuid, crate::hash::Hash>>,
+    /// What one sync works out on its way, never kept.
+    #[serde(skip)]
+    pub(crate) run: Run,
+}
+
+/// What a sync works out once for every kind, and what it couldn't read here.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Run {
+    /// Each library's tracks' identity keys, by the library's id ([`libraries`]).
+    keys: rustc_hash::FxHashMap<uuid::Uuid, std::sync::Arc<libraries::Keys>>,
+    /// What this computer couldn't read for the space, the space's copy standing for it.
+    left_out: Vec<String>,
 }
 
 impl Saved {
@@ -186,15 +248,12 @@ pub enum Side {
     PersonalSpace,
 }
 
-/// Why a sync didn't reach the personal space.
+/// Why a sync had nothing to do with the personal space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Skipped {
-    /// The release flag is off for this account.
-    NotYet,
     /// The DJ hasn't turned it on.
     Off,
-    NotSignedIn,
     /// The account's data server doesn't support spaces ([`NO_SPACES`]).
     NoSpaces,
 }
@@ -228,27 +287,29 @@ pub struct SyncReport {
     pub conflicts: Vec<Conflict>,
     /// Records in the space this version can't read, left as they are: `kind/key: why`.
     pub unreadable: Vec<String>,
+    /// What this computer couldn't read for the space (a library's snapshot missing an object
+    /// from the vault, say), so the space's copy stands until a sync can: `what of library: why`.
+    pub left_out: Vec<String>,
 }
 
 /// Syncs every kind the DJ keeps in the personal space (see the module's docs), keeping `prefer`'s
-/// side of a record both changed. Without the flag, the DJ's say-so, an account or a data server
-/// with spaces, it does nothing and says why.
+/// side of a record both changed. Refused without the release flag or an account; without the DJ's
+/// say-so or a data server with spaces, it does nothing and says why.
 pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     let root = store.root();
     let skipped = |why| Ok(SyncReport { skipped: Some(why), ..SyncReport::default() });
-    if !flags::check(root, flags::keys::ATMOSPHERE_PERSONAL_SPACE) {
-        return skipped(Skipped::NotYet);
-    }
+    flags::require(root, flags::keys::ATMOSPHERE_PERSONAL_SPACE, "your personal space")?;
     let mut saved = Saved::load(store)?;
     if !saved.on {
         return skipped(Skipped::Off);
     }
-    let Some(account) = atmosphere::status(root)? else { return skipped(Skipped::NotSignedIn) };
+    let account = atmosphere::status(root)?.ok_or_else(atmosphere::not_signed_in)?;
     if remote::ensure(root, &account.did)? == Host::NoSpaces {
         return skipped(Skipped::NoSpaces);
     }
     if saved.did.as_deref() != Some(&account.did) {
         saved.synced.clear();
+        saved.waiting_plugins.clear();
         saved.did = Some(account.did.clone());
     }
     let mut report = SyncReport::default();
@@ -256,6 +317,7 @@ pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     for kind in kinds {
         sync_kind(store, &account.did, kind, prefer, &mut saved, &mut report)?;
     }
+    report.left_out = std::mem::take(&mut saved.run.left_out);
     saved.synced_at = Some(Utc::now());
     saved.save(store)?;
     Ok(report)

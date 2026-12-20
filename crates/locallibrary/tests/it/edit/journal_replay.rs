@@ -257,3 +257,97 @@ fn a_replay_cut_off_part_way_can_be_undone_without_forcing() {
     assert_eq!(undone.reason, "before replaying edits");
     assert!(common::changed_files(&exported, &common::drive_files(&root)).is_empty(), "back to the export");
 }
+
+/// A replay that fails before changing anything takes its backup away again. When the drive won't
+/// let it (the backup's folder can't be written), the replay still fails as it would have, and
+/// says the backup stays on the drive.
+#[cfg(unix)]
+#[test]
+fn a_backup_a_failed_replay_cant_take_away_stays_and_is_said() {
+    use locallibrary::backup;
+    use locallibrary::cue_edit::{CueChange, CueRef};
+    use locallibrary::edit::Edit;
+    use locallibrary::progress::{CancelToken, Event};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = common::demo_drive(dir.path(), "Main");
+    let state = Device::open(&root).unwrap().state_dir();
+    // A cue edit that no longer applies (skipped, with a warning), then a playlist edit.
+    let edits = [
+        Edit::Cues { tracks: vec!["/Contents/Gone/gone.mp3".into()], change: CueChange::Delete(CueRef::All) },
+        Edit::CreatePlaylist { path: "Replayed".into(), folder: false },
+    ];
+    std::fs::create_dir_all(&state).unwrap();
+    let journal = serde_json::json!({
+        "version": edit::journal::VERSION,
+        "entries": [{ "at": "2026-10-01T12:00:00Z", "edits": edits, "changes": [] }],
+    });
+    std::fs::write(state.join("edits.json"), serde_json::to_vec(&journal).unwrap()).unwrap();
+    let mut d = Device::open_export(&root).unwrap();
+    let opts = EditOptions { lenient: true, no_journal: true };
+    let plan = edit::plan(&d, &edit::journal::edits(&d).unwrap(), &opts, &Ctx::silent()).unwrap();
+
+    let backups = state.join("backups");
+    let set_mode = |mode: u32| {
+        for e in std::fs::read_dir(&backups).unwrap() {
+            std::fs::set_permissions(e.unwrap().path(), std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+    };
+    let warned = std::sync::Mutex::new(Vec::new());
+    // The skipped edit's warning comes once the backup is taken: from then on its folder can't
+    // be emptied.
+    let progress = |e: &Event| {
+        if let Event::Warning { message } = e {
+            set_mode(0o555);
+            warned.lock().unwrap().push(message.clone());
+        }
+    };
+    locallibrary::testing::fail_before_swap(true);
+    let replayed = edit::apply(&plan, &mut d, &Ctx::new(&progress, CancelToken::new()));
+    locallibrary::testing::fail_before_swap(false);
+    set_mode(0o755);
+
+    let err = replayed.unwrap_err();
+    assert!(err.to_string().contains("the replay stopped after 1 of its edits"), "{err}");
+    let kept = backup::list(&d).unwrap();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let said = format!("backup {} stays on the drive: ", kept[0].id);
+    let warned = warned.into_inner().unwrap();
+    assert!(warned.iter().any(|w| w.starts_with(&said)), "{warned:?}");
+}
+
+/// A replay whose backup can't be sealed as it starts (a failing disk) takes the backup away
+/// again and fails, having changed nothing.
+#[test]
+fn a_replay_whose_backup_cant_be_sealed_changes_nothing() {
+    use locallibrary::backup;
+    use locallibrary::cue_edit::{CueChange, CueRef};
+    use locallibrary::edit::Edit;
+    let dir = tempfile::tempdir().unwrap();
+    let root = common::demo_drive(dir.path(), "Main");
+    let state = Device::open(&root).unwrap().state_dir();
+    std::fs::create_dir_all(&state).unwrap();
+    // A cue edit makes it a replay of steps, under a backup taken first.
+    let edits = [
+        Edit::Cues { tracks: vec!["/Contents/Gone/gone.mp3".into()], change: CueChange::Delete(CueRef::All) },
+        Edit::CreatePlaylist { path: "Replayed".into(), folder: false },
+    ];
+    let journal = serde_json::json!({
+        "version": edit::journal::VERSION,
+        "entries": [{ "at": "2026-10-01T12:00:00Z", "edits": edits, "changes": [] }],
+    });
+    std::fs::write(state.join("edits.json"), serde_json::to_vec(&journal).unwrap()).unwrap();
+    let mut d = Device::open_export(&root).unwrap();
+    let opts = EditOptions { lenient: true, no_journal: true };
+    let plan = edit::plan(&d, &edit::journal::edits(&d).unwrap(), &opts, &Ctx::silent()).unwrap();
+    let before = common::drive_files(&root);
+
+    locallibrary::testing::fail_backup_seal(true);
+    let replayed = edit::apply(&plan, &mut d, &Ctx::silent());
+    locallibrary::testing::fail_backup_seal(false);
+
+    let err = replayed.unwrap_err();
+    assert!(err.to_string().contains("failed to seal (test)"), "{err}");
+    assert!(backup::list(&d).unwrap().is_empty(), "the backup is taken away");
+    assert!(common::changed_files(&before, &common::drive_files(&root)).is_empty(), "nothing changed");
+}

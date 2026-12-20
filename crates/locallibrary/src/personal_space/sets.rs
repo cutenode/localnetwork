@@ -8,8 +8,8 @@
 use indexmap::IndexMap;
 
 use serde_json::Value;
-use serde_path_to_error::Segment;
 
+use super::merge::read;
 use crate::sets::{Set, SetBook};
 use crate::store::Store;
 use crate::{Error, Result};
@@ -29,33 +29,9 @@ pub(super) fn here(store: &Store) -> Result<IndexMap<String, Value>> {
     book.sets.iter().map(|s| Ok((s.id.clone(), content(s)?))).collect()
 }
 
-/// A set's content as this version reads it, leaving out each key it has no name for: a newer
-/// version's record may have them, and [`Set`] refuses them, as `sets.json` must.
-/// [`super::merge::restore`] puts them back in the record.
-fn read(set: &Value) -> serde_json::Result<Set> {
-    let mut set = set.clone();
-    loop {
-        let e = match serde_path_to_error::deserialize::<_, Set>(&set) {
-            Ok(set) => return Ok(set),
-            Err(e) => e,
-        };
-        let is_unknown_key = e.inner().to_string().starts_with("unknown field `");
-        let mut path: Vec<_> = e.path().iter().collect();
-        let Some(Segment::Map { key }) = path.pop().filter(|_| is_unknown_key) else { return Err(e.into_inner()) };
-        // A map or enum segment shows as its key, so it indexes the object it came from. Reading a
-        // Value, every key is a string, so no segment is `Unknown`.
-        let parent = path.iter().try_fold(&mut set, |v, at| match at {
-            Segment::Seq { index } => v.get_mut(*index),
-            at => v.get_mut(at.to_string()),
-        });
-        let removed = parent.and_then(Value::as_object_mut).and_then(|fields| fields.remove(key));
-        let Some(_) = removed else { return Err(e.into_inner()) };
-    }
-}
-
 /// What this version keeps of a set's content, refused when it isn't a set this version reads.
 pub(super) fn known(set: &Value) -> Result<Value> {
-    content(&read(set).map_err(|e| Error::invalid(e.to_string()))?)
+    content(&read::<Set>(set).map_err(|e| Error::invalid(e.to_string()))?)
 }
 
 /// Keeps the sets in `changes` (by id) in `sets.json`, and removes those that are `None`.
@@ -72,7 +48,7 @@ pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> 
             }
             continue;
         };
-        let mut set =
+        let mut set: Set =
             read(content).map_err(|e| Error::invalid(format!("the set {id} from the personal space: {e}")))?;
         set.id = id.clone();
         match at {

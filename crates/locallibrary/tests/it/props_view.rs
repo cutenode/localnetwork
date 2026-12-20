@@ -380,3 +380,22 @@ fn prop_closing_deletes_only_a_views_own_links(tc: TestCase) {
 fn make_folder_writable(path: &Path) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
 }
+
+/// A store on a disk that can't keep its files read-only (FAT, exFAT, some network shares) gets
+/// no view, as a write through one would reach a stored file: it's refused, and nothing is left.
+#[test]
+fn a_store_whose_disk_keeps_nothing_read_only_gets_no_view() {
+    let (dir, store) = fixture();
+    let snap = snapshot(&store, Uuid::new_v4(), &[("Contents/a.mp3".to_string(), b"a".to_vec())]);
+    let to = dir.path().join("view");
+    locallibrary::testing::no_read_only_on_this_thread(true);
+    let opened = view::open(&store, &snap.id, Some(&to));
+    locallibrary::testing::no_read_only_on_this_thread(false);
+    let e = opened.unwrap_err().to_string();
+    assert!(
+        e.contains("is on a disk that can't keep files read-only, so a write through a view would reach it"),
+        "{e}"
+    );
+    assert!(!to.exists());
+    assert!(view::list(&store).unwrap().is_empty());
+}

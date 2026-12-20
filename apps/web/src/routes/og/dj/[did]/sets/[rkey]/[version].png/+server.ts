@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import SetCard from '#lib/og/cards/SetCard.svelte';
 import { performerAvatar } from '#lib/server/og/cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { setCard } from '#lib/server/og/set-card.ts';
 import { hideInactiveAccount, personName } from '#lib/server/profile-page.ts';
@@ -28,7 +28,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (locals.flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 
 	return cards.respond(log, path, async (drawing) =>
-		renderCard(SetCard, {
+		renderWithLoop(locals, { card: path, did: params.did, drawing }, SetCard, {
 			...props,
 			avatar:
 				profile &&

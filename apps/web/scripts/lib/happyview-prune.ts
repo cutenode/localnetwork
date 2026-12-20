@@ -50,7 +50,8 @@ export async function prunePlan(client: HappyViewClient, project: string): Promi
  * A copy of `project` with no scripts or lexicons: its happyview.toml without the per-lexicon and per-script settings
  * (which have to name a file the project has), and its happyview.lock, so the plugins and the network lexicons stay as
  * they are. Deploying it takes the project's files off HappyView, which leaves the dashboard copies they shadowed free to
- * delete. The caller removes the directory.
+ * delete. Its src/ holds only a dotfile: hpy bundles files, not directories, so an empty src/ never reaches HappyView,
+ * which then refuses the project for having none, and HappyView's build skips dotfiles. The caller removes the directory.
  */
 export function emptyProject(project: string): string {
 	const dir = mkdtempSync(join(tmpdir(), 'happyview-empty-'));
@@ -61,6 +62,7 @@ export function emptyProject(project: string): string {
 	writeFileSync(join(dir, 'happyview.toml'), stringify(config));
 	copyFileSync(join(project, 'happyview.lock'), join(dir, 'happyview.lock'));
 	mkdirSync(join(dir, 'src'));
+	writeFileSync(join(dir, 'src', '.keep'), '');
 
 	return dir;
 }
