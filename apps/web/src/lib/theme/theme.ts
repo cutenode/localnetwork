@@ -178,7 +178,9 @@ export const PAIRS: readonly Pair[] = [
 	{ fg: 'onAccent', bg: 'accent', min: 4.5 },
 	{ fg: 'text', bg: 'accentSoft', min: 4.5 },
 	{ fg: 'text', bg: 'art', min: 4.5 },
-	{ fg: 'accent', bg: 'background', min: 3 }
+	// Links draw text in the accent, so it reads at the body text's ratio on the page and on cards.
+	{ fg: 'accent', bg: 'background', min: 4.5 },
+	{ fg: 'accent', bg: 'surface', min: 4.5 }
 ];
 
 export type ContrastProblem = Pair & { scheme: Scheme; ratio: number };

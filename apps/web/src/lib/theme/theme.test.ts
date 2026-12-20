@@ -118,9 +118,20 @@ describe('contrastProblems', () => {
 			'light textMuted on surface',
 			'light onAccent on accent',
 			'light text on accentSoft',
-			'light accent on background'
+			'light accent on background',
+			'light accent on surface'
 		]);
 		expect(problems[0].ratio).toBeCloseTo(contrast('#bbbbbb', '#ffffff'), 5);
+	});
+
+	test('accent text needs the body text’s 4.5:1 on the page and on cards, since links draw in it', () => {
+		const light = { background: '#ffffff', text: '#111111', accent: '#e8478b', onAccent: '#000000' };
+
+		expect(
+			contrastProblems({ name: '', defaultScheme: 'light', light }).map(
+				(p) => `${p.fg} on ${p.bg} ${p.ratio.toFixed(2)}`
+			)
+		).toEqual(['accent on background 3.68', 'accent on surface 3.26']);
 	});
 
 	test('text on the accent wash counts, since genre chips draw it there', () => {
@@ -141,14 +152,15 @@ describe('contrastProblems', () => {
 	});
 
 	test('a palette with no problems really reaches every ratio', () => {
-		// About 1 in 110 random palettes passes every pair, too few for fast-check's skip budget. Moving text, accent and
-		// text on accent to their ratios first leaves about 1 in 8 passing, and the rest are still skipped.
+		// About 1 in 140 random palettes passes every pair, too few for fast-check's skip budget. Moving text and accent to
+		// 5:1 on the page, past 4.5:1 so they still pass on the cards mixed toward the text, and text on accent to its
+		// ratio, leaves about 1 in 10 passing. The rest are still skipped.
 		const readable = fc.tuple(hex, hex, hex, hex).map(([background, text, accent, onAccent]) => {
-			const readableAccent = nudge(accent, background, 3.05);
+			const readableAccent = nudge(accent, background, 5);
 
 			return {
 				background,
-				text: nudge(text, background, 4.55),
+				text: nudge(text, background, 5),
 				accent: readableAccent,
 				onAccent: nudge(onAccent, readableAccent, 4.55)
 			};
