@@ -3,14 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { imageSize } from 'image-size';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
 import ListCard from '#lib/og/cards/ListCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { SERVED } from '#lib/og/style.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { listPreview } from '#lib/server/meta.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { createClipStore } from '#lib/server/og/clips.ts';
 import { chartsCard, LIST_CARDS, showsCard } from '#lib/server/og/list-cards.ts';
+import { storedListLoop } from '#lib/server/og/list-loop.ts';
 import { cardPaths, clipPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
 import { cards } from '#lib/server/og/serve.ts';
@@ -111,7 +112,7 @@ describe("a list page's card", () => {
 	it('draws what the charts list, and serves it again without asking the directory', async () => {
 		const drawn = await get('charts');
 
-		expect(new Uint8Array(await drawn.arrayBuffer())).toEqual(await renderCard(ListCard, chartsCard(CHARTS)));
+		expect(new Uint8Array(await drawn.arrayBuffer())).toEqual(await renderCard(ChartsCard, chartsCard(CHARTS)));
 		expect(await get('charts', down)).toMatchObject({ status: 200 });
 	});
 
@@ -143,12 +144,13 @@ describe("a list page's card", () => {
 		expect(answer.headers.get('location')).toBe(cardPaths.site);
 	});
 
-	it("makes the page's loop once its card is drawn, then names it as the page's video and serves it", async () => {
+	// Drawing the loop's 48 frames takes seconds.
+	it("makes the charts' loop once their card is drawn, then names it as the page's video and serves it", async () => {
 		const path = clipPaths.list('charts', chartsCard(CHARTS));
 		await get('charts', directory, { pauseOgClips: false });
 		await clips.idle();
 
-		expect(await listPreview({ clips }, 'charts')).toMatchObject({ video: path });
+		expect(await storedListLoop({ clips })).toBe(path);
 		const version = path.slice(path.lastIndexOf('/') + 1, -'.mp4'.length);
 
 		// SAFETY: the route reads only params, locals, the request and its address.
@@ -161,13 +163,13 @@ describe("a list page's card", () => {
 
 		expect(answer).toMatchObject({ status: 200 });
 		expect(answer.headers.get('content-type')).toBe('video/mp4');
-	});
+	}, 60_000);
 
 	it('makes no loop while clips are paused, so the page names none', async () => {
-		await get('artists', directory, { pauseOgClips: true });
+		await get('charts', directory, { pauseOgClips: true });
 		await clips.idle();
 
-		expect(await listPreview({ clips }, 'artists')).toMatchObject({ video: undefined });
+		expect(await storedListLoop({ clips })).toBeUndefined();
 	});
 
 	it('is a 404 for a page without a list card', async () => {

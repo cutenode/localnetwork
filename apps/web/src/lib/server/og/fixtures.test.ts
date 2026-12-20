@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
 import ListCard from '#lib/og/cards/ListCard.svelte';
 import {
@@ -174,7 +175,8 @@ const CARDS: Fixture[] = [
 		() => layoutCard(EventCard, { ...event, name: longName, cancelled: true })
 	],
 	['the site', 'site', () => layoutCard(SiteCard, { listed })],
-	['the charts', 'list', () => layoutCard(ListCard, charts)],
+	['the charts on their podium', 'list', () => layoutCard(ChartsCard, charts)],
+	['the charts with a name in each script', 'list', () => layoutCard(ChartsCard, { ...charts, rows: rowsInScripts })],
 	['the next shows', 'list', () => layoutCard(ListCard, shows)],
 	['the cities with the most DJs', 'list', () => layoutCard(ListCard, djs)],
 	['a list with nothing in it yet', 'list', () => layoutCard(ListCard, { ...shows, rows: [] })],

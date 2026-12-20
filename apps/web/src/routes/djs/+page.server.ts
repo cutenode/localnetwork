@@ -1,7 +1,7 @@
 import { isValidLatLng } from '#lib/geo.ts';
 import { clientIp } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { listPreview, pageMeta } from '#lib/server/meta.ts';
+import { listImage, pageMeta } from '#lib/server/meta.ts';
 import { FEE_TIERS, FORMATS, isOneOf, SET_TYPES } from '#lib/taxonomy/options.ts';
 import type { PageServerLoad } from './$types';
 
@@ -91,7 +91,7 @@ export const load: PageServerLoad = async (event) => {
 			title: 'Find DJs',
 			description: "Search Local Network's DJs by sound, place, fee and slot.",
 			path: '/djs',
-			...(await listPreview(locals.app, 'djs'))
+			image: listImage('djs')
 		})
 	};
 };

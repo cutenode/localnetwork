@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import mark from '#lib/assets/favicon.svg?raw';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
 import {
 	avatar,
@@ -81,6 +82,8 @@ const CARDS: [string, string, () => Promise<string>][] = [
 			})
 	],
 	['EventCard', 'a cancelled event', () => layoutCard(EventCard, { ...event, cancelled: true })],
+	['ChartsCard', 'the charts', () => layoutCard(ChartsCard, charts)],
+	['ChartsCard', 'nothing charted', () => layoutCard(ChartsCard, { ...charts, rows: [] })],
 	['ListCard', 'a full list', () => layoutCard(ListCard, charts)],
 	['ListCard', 'an empty list', () => layoutCard(ListCard, { ...shows, rows: [] })],
 	[

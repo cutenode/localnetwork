@@ -11,7 +11,6 @@ import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { eventCard } from './og/event-card';
 import { LIST_CARDS, type ListPage } from './og/list-cards';
-import { storedListLoop } from './og/list-loop';
 import { cardPaths } from './og/paths';
 import { setCard } from './og/set-card';
 import { partyCard, venueCard } from './og/space-cards';
@@ -82,11 +81,8 @@ function clip(text: string): string {
 	return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
 }
 
-/** A list page's card (list-cards.ts), with what it lists as its alt text, and its loop once it's made (list-loop.ts). */
-export const listPreview = async (app: Parameters<typeof storedListLoop>[0], page: ListPage) => ({
-	image: card(cardPaths.list(page), LIST_CARDS[page].alt),
-	video: await storedListLoop(app, page)
-});
+/** A list page's card (list-cards.ts), with what it lists as its alt text. */
+export const listImage = (page: ListPage) => card(cardPaths.list(page), LIST_CARDS[page].alt);
 
 /** Someone's own picture, for a page without a card of its own. */
 const pictureOf = (name: string, avatarUrl: string | null) =>

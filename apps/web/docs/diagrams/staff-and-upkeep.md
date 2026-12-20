@@ -225,7 +225,7 @@ flowchart TD
   Site --> Png
   Draw --> Png
   Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
-  Draw -- "a list page's card,<br/>pauseOgClips off" --> ListWarm["Its 2 s loop made in the background:<br/>the card once, its numeral each frame, then ffmpeg"]
+  Draw -- "the charts' card,<br/>pauseOgClips off" --> ListWarm["Its 2 s loop made in the background:<br/>the card each frame as confetti falls, then ffmpeg"]
   Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
   ListWarm --> Clip
   Clip -- "whole or a range" --> Mp4["Served, kept a year"]

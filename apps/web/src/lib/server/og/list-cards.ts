@@ -9,20 +9,27 @@ import type { DirectoryStats } from '../happyview/client';
 
 type Row = ListCardProps['rows'][number];
 
-/** Up to ROWS of `items` as ranked rows. */
-const ranked = <T>(items: T[], row: (item: T) => Omit<Row, 'lead'>) =>
-	items.slice(0, ROWS).map((item, i): Row => ({ lead: String(i + 1), ...row(item) }));
+/** Each of `counts` (most first) over the first, for its row's bar. */
+const shares = (counts: number[]) => counts.map((count) => count / counts[0]);
+
+/** Up to ROWS of `items` as ranked rows, each with its count as a bar and in words. */
+function ranked<T>(items: T[], count: (item: T) => number, row: (item: T) => Pick<Row, 'name' | 'note' | 'detail'>) {
+	const top = items.slice(0, ROWS);
+	const bars = shares(top.map(count));
+
+	return top.map((item, i): Row => ({ lead: String(i + 1), share: bars[i], ...row(item) }));
+}
 
 /** The charts' card: the tracks played most in the last CHART_DAYS days, as the page shows unless a filter is picked. */
 export const chartsCard = ({ tracks }: Pick<Charts, 'tracks'>): ListCardProps => ({
 	title: 'Charts',
 	summary: `The tracks Local Network DJs played most in the last ${CHART_DAYS} days`,
 	lead: 'rank',
-	rows: ranked(tracks, (track) => ({
-		name: track.title,
-		note: track.artist ?? null,
-		detail: pluralize(track.supports, 'play')
-	})),
+	rows: ranked(
+		tracks,
+		(track) => track.supports,
+		(track) => ({ name: track.title, note: track.artist ?? null, detail: pluralize(track.supports, 'play') })
+	),
 	empty: 'Nothing played in that time yet.'
 });
 
@@ -31,11 +38,15 @@ export const artistsCard = (artists: SupportedArtist[]): ListCardProps => ({
 	title: 'Artists',
 	summary: 'Whose tracks Local Network DJs play most, and where',
 	lead: 'rank',
-	rows: ranked(artists, (artist) => ({
-		name: artist.name,
-		note: pluralize(artist.djCount, 'DJ'),
-		detail: pluralize(artist.supports, 'play')
-	})),
+	rows: ranked(
+		artists,
+		(artist) => artist.supports,
+		(artist) => ({
+			name: artist.name,
+			note: pluralize(artist.djCount, 'DJ'),
+			detail: pluralize(artist.supports, 'play')
+		})
+	),
 	empty: 'No tracks played yet.'
 });
 
@@ -47,8 +58,12 @@ export const djsCard = ({
 }: Pick<DirectoryStats, 'total' | 'cityCount' | 'cities'>): ListCardProps => ({
 	title: 'Find DJs',
 	summary: `${pluralize(total, 'DJ')} in ${pluralize(cityCount, 'city', 'cities')}, by sound, place, fee and slot`,
-	lead: 'rank',
-	rows: ranked(cities, (city) => ({ name: city.city, note: city.country, detail: pluralize(city.count, 'DJ') })),
+	lead: null,
+	rows: ranked(
+		cities,
+		(city) => city.count,
+		(city) => ({ name: city.city, note: city.country, detail: pluralize(city.count, 'DJ') })
+	),
 	empty: 'No DJs listed yet.'
 });
 
@@ -71,7 +86,8 @@ export function showsCard(listings: Listing[]): ListCardProps {
 				lead: nightLabel(asShowDate(startsAt)),
 				name,
 				note: place.filter(Boolean).join(', '),
-				detail: null
+				detail: null,
+				share: null
 			})),
 		empty: 'No shows announced yet.'
 	};

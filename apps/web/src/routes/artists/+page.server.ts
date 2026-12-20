@@ -1,9 +1,9 @@
 import { cacheBriefly } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { listPreview, pageMeta } from '#lib/server/meta.ts';
+import { listImage, pageMeta } from '#lib/server/meta.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async (event) => {
+export const load: PageServerLoad = (event) => {
 	const { url, locals } = event;
 	const q = url.searchParams.get('q')?.trim().slice(0, 100) ?? '';
 	cacheBriefly(event);
@@ -16,7 +16,7 @@ export const load: PageServerLoad = async (event) => {
 			title: 'Artists',
 			description: "Find out which Local Network DJs played an artist's tracks, and where.",
 			path: '/artists',
-			...(await listPreview(locals.app, 'artists'))
+			image: listImage('artists')
 		})
 	};
 };
