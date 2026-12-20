@@ -71,7 +71,7 @@ pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
-pub use share::FileBefore;
+pub use share::{AnalysisStamp, FileBefore, analysis_stamps_at};
 pub use sync::{sync_on, sync_on_at};
 
 /// The rekordbox versions a write lays the collection out for: 7.2.18, watched setting a hot cue

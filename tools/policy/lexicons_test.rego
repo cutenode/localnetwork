@@ -49,6 +49,14 @@ test_misspelled_key_in_a_definition if {
 	}
 }
 
+test_a_space_keeps_the_name_happyview_reads if {
+	space := {"id": "computer.localnetwork.space.personal", "defs": {"main": {
+		"type": "space", "key": "literal:self", "title": "Personal", "name": "Personal",
+		"collections": ["computer.localnetwork.locallibrary.draft"],
+	}}}
+	count(lexicons.deny) == 0 with input as fixtures.with_file("lexicons/computer/localnetwork/space/personal.json", space)
+}
+
 test_other_authorities_strings_are_theirs if {
 	address := {"id": "community.lexicon.location.address", "defs": {"main": {"type": "string"}}}
 	denied := lexicons.deny with input as fixtures.with_file("lexicons/community/lexicon/location/address.json", address)

@@ -1,0 +1,23 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.locallibrary.playlist",
+	"description": "A DJ's playlists as locallibrary keeps them, in their personal space (computer.localnetwork.space.personal), so they follow them to another computer: a smart playlist's rule (its path, filter, sort and limit), or one library's playlists, each a path and its tracks by identity key, never a file path. Written and read by locallibrary only.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "A smart playlist's rule is keyed by the first 32 hex digits of the BLAKE3 hash of its path, which is how locallibrary tells rules apart. A library's playlists are keyed lib.<the library's id>.",
+			"record": {
+				"type": "object",
+				"required": ["playlist"],
+				"properties": {
+					"playlist": {
+						"type": "string",
+						"maxLength": 900000,
+						"description": "The playlist as JSON text, like the personal space's other records. The format is locallibrary's and changes with it."
+					}
+				}
+			}
+		}
+	}
+}

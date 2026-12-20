@@ -240,7 +240,7 @@ describe('recordingAudio', () => {
 			{ pulled: 2, cancelled: true },
 			{ pulled: 2, cancelled: true }
 		]);
-		// Checks the route reads the blob from the PDS, which its own ast-grep-ignore allows.
+		// Checks the route reads the blob from the PDS, which blob.ts's own ast-grep-ignore allows.
 		// ast-grep-ignore: no-direct-pds-read
 		expect(new URL(upstream.requests[0].url).pathname).toBe('/xrpc/com.atproto.sync.getBlob');
 		expect(Object.fromEntries(new URL(upstream.requests[0].url).searchParams)).toEqual({ did: DJ, cid: CID });
@@ -336,18 +336,15 @@ describe('recordingAudio', () => {
 		expect(new URL(upstream.requests[0].url).origin).toBe('https://8.8.8.8');
 	});
 
-	it("doesn't follow a PDS that redirects", async () => {
-		let followed = false;
-
+	it('follows a PDS to where it stores the recording', async () => {
 		const server = createServer((request, response) => {
-			if (request.url?.startsWith('/internal')) {
-				followed = true;
+			if (request.url?.startsWith('/storage')) {
 				response.end(Buffer.from(BYTES));
 
 				return;
 			}
 
-			response.writeHead(302, { location: '/internal' }).end();
+			response.writeHead(307, { location: '/storage' }).end();
 		});
 
 		await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
@@ -357,8 +354,8 @@ describe('recordingAudio', () => {
 			const { port } = server.address() as AddressInfo;
 			const response = await ask(null, { endpoint: `http://127.0.0.1:${port}`, fetch: globalThis.fetch });
 
-			expect(response.status).toBe(502);
-			expect(followed).toBe(false);
+			expect(response.status).toBe(200);
+			expect(await body(response)).toEqual([...BYTES]);
 		} finally {
 			await new Promise((closed) => server.close(closed));
 		}

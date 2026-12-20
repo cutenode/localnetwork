@@ -343,6 +343,14 @@ impl App {
                 }
             }
             Act::Pads => deck::toggle_pads(self),
+            Act::GridEdit => crate::tui::grid_edit::toggle(self),
+            Act::GridNudge(ms) => {
+                crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Nudge(i32::from(ms)))
+            }
+            Act::GridBar(by) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Bar(i32::from(by))),
+            Act::GridBarHere => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::BarHere),
+            Act::GridTempo(up) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Tempo(up)),
+            Act::GridRevert => crate::tui::grid_edit::revert(self),
             Act::HotCue => {
                 if let Some(pad) = key.as_ref().and_then(keymap::pad_of) {
                     deck::pad(self, pad);
@@ -542,7 +550,8 @@ impl App {
     }
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
-    /// first; then staying when asked to quit after a write, going back a level in the sidebar
+    /// first; then staying when asked to quit after a write, saving the beat grid being edited
+    /// (as `g` does), going back a level in the sidebar
     /// (from the track list too, landing in the sidebar), leaving player mode, leaving the pads,
     /// asking to stop the job under way, hiding errors, clearing the search, closing the pane with focus, and (pressed twice) the marks. The
     /// sidebar comes before player mode so esc steps back through Browse over the deck, and
@@ -560,6 +569,9 @@ impl App {
         } else if self.quit_after_write {
             self.quit_after_write = false;
             self.toast("staying: not quitting after the write", Level::Info);
+        } else if self.grid_edit.is_some() {
+            // Editing the beat grid: esc saves it, as g does.
+            crate::tui::grid_edit::finish(self);
         } else if self.view == View::Library
             && (self.focus == Focus::Playlists || self.tracks_go_back())
             && !self.deck.pads

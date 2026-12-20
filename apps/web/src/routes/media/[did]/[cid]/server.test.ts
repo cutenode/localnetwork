@@ -59,7 +59,7 @@ const pds =
 	async (input) => {
 		const url = new URL(input instanceof Request ? input.url : input);
 		const blob = t.net.blobs.get(url.searchParams.get('cid') ?? '');
-		// Answers the route's blob read from the PDS, which its own ast-grep-ignore allows.
+		// Answers the route's blob read from the PDS, which blob.ts's own ast-grep-ignore allows.
 		// ast-grep-ignore: no-direct-pds-read
 		const isGetBlob = url.origin === 'https://pds.test' && url.pathname === '/xrpc/com.atproto.sync.getBlob';
 
@@ -129,20 +129,33 @@ it("is a 404 while the directory can't say which avatar a person has", async () 
 	await expect(avatarOf(MARA, avatar, { ...app(), profiles })).rejects.toMatchObject({ status: 404 });
 });
 
-it("is a 404 when a person's PDS can't be reached or sends the request elsewhere", async () => {
+it("is a 404 when a person's PDS can't be reached", async () => {
 	const unreachable = async () => {
 		throw new TypeError('fetch failed');
 	};
 
-	// A PDS answering with a redirect to an address of its choosing, which only a fetch that follows it would serve.
-	const redirecting: typeof fetch = async (input, init) => {
-		if (init?.redirect === 'error') throw new TypeError('fetch failed: unexpected redirect');
+	await expect(avatarOf(MARA, avatar, app(unreachable))).rejects.toMatchObject({ status: 404 });
+});
 
-		return pds()(input, init);
+it("follows a person's PDS to where it stores their avatar, as Bluesky's send theirs to R2", async () => {
+	const storing: typeof fetch = async (input) => {
+		const url = new URL(input instanceof Request ? input.url : input);
+		const cid = url.searchParams.get('cid') ?? '';
+
+		if (url.origin === 'https://pds.test')
+			return new Response(null, { status: 307, headers: { location: `https://storage.test/blocks/${cid}` } });
+
+		const blob = t.net.blobs.get(url.pathname.split('/').at(-1) ?? '');
+
+		return blob
+			? new Response(new Uint8Array(blob.bytes), { headers: { 'content-type': 'image/png' } })
+			: new Response(null, { status: 404 });
 	};
 
-	await expect(avatarOf(MARA, avatar, app(unreachable))).rejects.toMatchObject({ status: 404 });
-	await expect(avatarOf(MARA, avatar, app(redirecting))).rejects.toMatchObject({ status: 404 });
+	const response = await avatarOf(MARA, avatar, app(storing));
+
+	expect(response.status).toBe(200);
+	expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
 });
 
 it('says the image is unavailable when the PDS lacks it, fails, or answers with nothing', async () => {

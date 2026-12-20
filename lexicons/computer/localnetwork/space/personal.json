@@ -1,0 +1,20 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.space.personal",
+	"defs": {
+		"main": {
+			"type": "space",
+			"description": "A person's own space, which Local Network's apps share: what follows them between computers and stays private. It holds locallibrary's records for now, like a DJ's sets with their notes, the settings that say what they hide, their play history, their playlists and their tracks' cues and ratings. Anchored on the person's own DID, one per account. Only they read and write it.",
+			"key": "literal:self",
+			"title": "Local Network personal space",
+			"name": "Local Network personal space",
+			"collections": [
+				"computer.localnetwork.locallibrary.draft",
+				"computer.localnetwork.locallibrary.preferences",
+				"computer.localnetwork.locallibrary.history",
+				"computer.localnetwork.locallibrary.playlist",
+				"computer.localnetwork.locallibrary.prep"
+			]
+		}
+	}
+}
