@@ -13,7 +13,7 @@ import { writeOwn } from './own-repo';
 
 const REAUTH = 'Sign in again to change your look';
 
-const STALE = 'Your profile changed since you opened this. Reload to see the latest, then publish again.';
+const STALE = 'Your profile changed since you opened this. Copy your code, reload, then paste it back to publish.';
 
 /**
  * What the Look editor opens on: the look on the owner's profile (null for the site's look), and their profile's CID,

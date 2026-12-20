@@ -196,7 +196,14 @@ it('refuses a look with a pair too faint, code with an error, or a profile that 
 	});
 
 	const stale = await publish({ code: NIGHT_SHIFT, swap: 'bafyreistale' });
-	expect(stale).toMatchObject({ status: 409, data: { error: expect.stringContaining('Your profile changed') } });
+	expect(stale).toMatchObject({
+		status: 409,
+		// A reload loses the code, so the message says to take it along.
+		data: {
+			error: expect.stringContaining('Copy your code, reload'),
+			values: { code: expect.stringContaining('--name: "Night Shift"') }
+		}
+	});
 
 	// The profile changes between the editor's read and its write.
 	t.net.failWrites(DJ, 1, new XRPCError(400, 'InvalidSwap'));
