@@ -104,7 +104,25 @@ it('opens on the site’s look when the profile doesn’t fit its lexicon, since
 		record: { $type: COLLECTION.profile, basics: { name: 42 }, theme: { name: 'Odd', defaultScheme: 'dark' } }
 	});
 
-	expect((await editor()).current).toBeNull();
+	// Taking the look off wouldn't make it fit, so the editor says the record needs fixing first.
+	expect(await editor()).toMatchObject({ current: null, misfit: 'record' });
+});
+
+it('lets a look that doesn’t fit be replaced or removed, when the rest of the profile fits', async () => {
+	await profiled();
+	const value = profileRecord();
+	await t.net.client(DJ).putRecord({
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: { ...value, theme: { name: 'Odd', defaultScheme: 'dark', dark: { background: 'not a color' } } }
+	});
+
+	const opened = await editor();
+	expect(opened).toMatchObject({ current: null, misfit: 'look' });
+
+	expect(await remove(opened.profileCid)).toEqual({ success: 'Removed. Your profile is back to the site’s look.' });
+	expect(profileRecord()).not.toHaveProperty('theme');
+	expect(await editor()).toMatchObject({ misfit: null });
 });
 
 it('passes on a write the PDS fails for any other reason', async () => {
@@ -122,7 +140,7 @@ it('opens on the site’s look, with the owner’s name and genres for the previ
 
 	const data = await loaded();
 
-	expect(data.editor).toEqual({ current: null, profileCid: expect.any(String) });
+	expect(data.editor).toEqual({ current: null, profileCid: expect.any(String), misfit: null });
 	expect(data.owner).toMatchObject({ name: 'Neon', genres: ['techno', 'electro'] });
 });
 

@@ -126,3 +126,9 @@ export function themeFromLook(look: Look, basedOn?: StrongRef): Theme {
 
 	return theme;
 }
+
+/**
+ * What of the profile record doesn't fit its lexicon, since anyone can write one: only its look, which publishing or
+ * removing replaces, or the rest of it, which only a profile save fixes. Null when it fits.
+ */
+export type Misfit = 'look' | 'record' | null;

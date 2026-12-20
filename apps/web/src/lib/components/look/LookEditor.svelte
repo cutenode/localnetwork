@@ -6,6 +6,7 @@
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { parseThemeCode, printThemeCode, readColor, tidyName, type Note } from '#lib/theme/code.ts';
 	import { FACES, SITE_FACE } from '#lib/theme/faces.ts';
+	import type { Misfit } from '#lib/theme/record.ts';
 	import { completePalette, contrastProblems, CORNERS, DISPLAY_FONTS, nudge, ROLES, SCHEMES, SITE_PALETTES, type ContrastProblem, type Look, type Palette, type Role, type Scheme } from '#lib/theme/theme.ts';
 	import { noteSentence, problemSentence, refusalSentence, ROLE_NAMES, SCHEME_NAMES } from '#lib/theme/words.ts';
 	import LookPreview from './LookPreview.svelte';
@@ -20,6 +21,7 @@
 	let {
 		current,
 		profileCid,
+		misfit = null,
 		owner,
 		did,
 		form = null,
@@ -28,6 +30,7 @@
 		/** The look on their profile, or null while it uses the site's. */
 		current: Look | null;
 		profileCid: string;
+		misfit?: Misfit;
 		owner: { name: string; handle: string | null; avatarUrl: string | null; genres: string[] };
 		did: string;
 		form?: { error?: string; success?: string; reauth?: boolean; values?: { code?: string } } | null;
@@ -119,7 +122,7 @@
 
 	const other = $derived<Scheme>(editing === 'dark' ? 'light' : 'dark');
 
-	const blocked = $derived(problems.length > 0 || errors.length > 0);
+	const blocked = $derived(problems.length > 0 || errors.length > 0 || misfit === 'record');
 
 	const toFix = $derived(problems.length + errors.length);
 
@@ -274,6 +277,13 @@
 		</div>
 	</div>
 
+	<!-- A record anyone wrote may not fit its lexicon. Only the look can be fixed from here, by replacing or removing it. -->
+	{#if misfit === 'record'}
+		<p class="m-0 text-critical">Your profile record needs fixing before a look can be published. <a class="link" href="/@me?edit">Edit your profile</a></p>
+	{:else if misfit === 'look'}
+		<p class="m-0 text-critical">The look on your profile doesn’t fit the record format, so this starts from the site’s. Publish a new one or remove it.</p>
+	{/if}
+
 	<!-- The preview comes between the controls and Publish on a phone, and beside both on a wide screen. -->
 	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
 		<div class="flex flex-col gap-11">
@@ -412,8 +422,8 @@
 				<input type="hidden" name="swap" value={profileCid} />
 				<FormActions {form} submitting={publishing} {guardNavigation}>
 					<!-- A disabled button says nothing, and the problems are a preview's height up on a phone. -->
-					{#if blocked}<p id="{id}-blocked" class="m-0 basis-full! text-end text-small text-muted">Fix {toFix === 1 ? 'the problem' : `the ${toFix} problems`} under Code to publish.</p>{/if}
-					{#if current}
+					{#if blocked}<p id="{id}-blocked" class="m-0 basis-full! text-end text-small text-muted">{misfit === 'record' ? 'Fix your profile record first.' : `Fix ${toFix === 1 ? 'the problem' : `the ${toFix} problems`} under Code to publish.`}</p>{/if}
+					{#if current || misfit === 'look'}
 						<button
 							class="btn-ghost"
 							formaction="?/remove"

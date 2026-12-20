@@ -1,6 +1,6 @@
 import { COLLECTION } from '#lib/nsid.ts';
 import { parseThemeCode } from '#lib/theme/code.ts';
-import { lookFromTheme, themeFromLook } from '#lib/theme/record.ts';
+import { lookFromTheme, type Misfit, themeFromLook } from '#lib/theme/record.ts';
 import { contrastProblems, type Look } from '#lib/theme/theme.ts';
 import { noteSentence, problemSentence } from '#lib/theme/words.ts';
 import type { ProfileRecord, Viewer } from '#lib/types.ts';
@@ -33,11 +33,19 @@ const WRITES = {
  * What the Look editor opens on: the look on the owner's profile (null for the site's look), and their profile's CID,
  * which publishing swaps on. Null without a profile to put a look on.
  */
-export type LookEditorData = { current: Look | null; profileCid: string };
+export type LookEditorData = { current: Look | null; profileCid: string; misfit: Misfit };
 
 /** The theme on a profile as written, or none when the record doesn't fit its lexicon, since anyone can write one. */
 const themeOf = (profile: StoredRecord) =>
 	isValidRecord<ProfileRecord>(COLLECTION.profile, profile.value) ? profile.value.theme : undefined;
+
+function misfitOf(record: JsonRecord): Misfit {
+	const { theme, ...rest } = record;
+
+	if (isValidRecord(COLLECTION.profile, record)) return null;
+
+	return theme !== undefined && isValidRecord(COLLECTION.profile, rest) ? 'look' : 'record';
+}
 
 /**
  * Owners' looks for their pages: the inline `theme` on their profile (`computer.localnetwork.defs#theme`, LOC-1220).
@@ -62,7 +70,7 @@ export class ThemeService {
 
 		const theme = themeOf(profile);
 
-		return { current: theme ? lookFromTheme(theme) : null, profileCid: profile.cid };
+		return { current: theme ? lookFromTheme(theme) : null, profileCid: profile.cid, misfit: misfitOf(profile.value) };
 	}
 
 	/**

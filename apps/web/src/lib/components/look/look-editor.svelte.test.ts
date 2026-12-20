@@ -523,4 +523,26 @@ describe('LookEditor', () => {
 		await expect.element(publish).toHaveAccessibleDescription(/^Fix the \d+ problems under Code to publish\.$/);
 		await expect.element(publish).toBeDisabled();
 	});
+
+	it('says a profile record that doesn’t fit needs fixing first, and keeps Publish off', async () => {
+		await open(null, { misfit: 'record' });
+
+		await expect
+			.element(page.getByText('Your profile record needs fixing before a look can be published.', { exact: false }))
+			.toBeVisible();
+		await expect.element(page.getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/@me?edit');
+		await expect.element(publish).toBeDisabled();
+		await expect.element(publish).toHaveAccessibleDescription('Fix your profile record first.');
+		await expect.element(page.getByRole('button', { name: 'Remove look' })).not.toBeInTheDocument();
+	});
+
+	it('offers to replace or remove a look that doesn’t fit', async () => {
+		await open(null, { misfit: 'look' });
+
+		await expect
+			.element(page.getByText('The look on your profile doesn’t fit the record format', { exact: false }))
+			.toBeVisible();
+		await expect.element(publish).toBeEnabled();
+		await expect.element(page.getByRole('button', { name: 'Remove look' })).toBeVisible();
+	});
 });
