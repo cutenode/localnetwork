@@ -12,8 +12,9 @@ import {
 
 /*
  * A theme as profiles and events keep it, the computer.localnetwork.defs#theme object, and the way to and from a look.
- * Records hold each color as a site.standard.theme.color#rgb object; looks and theme code hold #rrggbb. Until that
- * lexicon lands the shape is declared here; once it does, these types come from the generated lexicon types.
+ * Records hold each color as a site.standard.theme.color#rgb object; looks and theme code hold #rrggbb. The shape is
+ * declared here with the open strings readers need, and ProfileRecord's LexiconRead checks it against the generated
+ * lexicon type.
  */
 
 /** A site.standard.theme.color#rgb: red, green and blue, each a whole number from 0 to 255. */
@@ -66,6 +67,8 @@ function convert<A, B>(palette: Palette<A>, color: (from: A) => B): Palette<B> {
  * An event's whole theme: its own fields, and its party's for the ones it leaves out. A palette counts as one field,
  * so an event's dark palette replaces its party's whole. basedOn says where the party's look came from, not the
  * event's, so it never carries over.
+ *
+ * @public Only its tests call it until event pages show themes (LOC-1221).
  */
 export function inheritTheme(event: Theme, party: Theme): Theme {
 	const { basedOn: _basedOn, ...inherited } = party;
