@@ -36,9 +36,23 @@ export const actions: Actions = {
 			async () => {
 				await locals.app.themes.publish(viewer, { code, swap });
 
-				return { success: 'Published. Your pages use this look now.' };
+				// No page draws a profile's look yet (LOC-1221).
+				return { success: 'Published to your profile. Your pages show it once they support looks.' };
 			},
 			{ code }
 		);
+	},
+
+	/** Takes the look off the profile, back to the site's. */
+	remove: async ({ locals, url, request }) => {
+		requireFlag(locals, 'themeEditor');
+		const viewer = requireViewer(locals, url);
+		const swap = text(await request.formData(), 'swap', 200);
+
+		return act(async () => {
+			await locals.app.themes.remove(viewer, swap);
+
+			return { success: 'Removed. Your profile is back to the site’s look.' };
+		});
 	}
 };

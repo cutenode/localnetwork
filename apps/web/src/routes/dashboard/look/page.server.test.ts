@@ -63,6 +63,15 @@ const editor = async () => {
 const publish = async (form: Record<string, string>) =>
 	callRoute(actions.publish, { app: app(), viewer: await t.viewer(DJ), url: `${PATH}?/publish`, form, flags: on });
 
+const remove = async (swap: string) =>
+	callRoute(actions.remove, {
+		app: app(),
+		viewer: await t.viewer(DJ),
+		url: `${PATH}?/remove`,
+		form: { swap },
+		flags: on
+	});
+
 /** The profile as the fake PDS holds it now. */
 const profileRecord = () => t.net.listed(DJ, COLLECTION.profile)[0]?.record;
 
@@ -122,7 +131,7 @@ it('publishes a look as the profile’s theme, then opens on it', async () => {
 	const { profileCid } = await editor();
 
 	expect(await publish({ code: NIGHT_SHIFT, swap: profileCid })).toEqual({
-		success: 'Published. Your pages use this look now.'
+		success: 'Published to your profile. Your pages show it once they support looks.'
 	});
 
 	expect(profileRecord()).toMatchObject({
@@ -195,4 +204,29 @@ it('refuses a look with a pair too faint, code with an error, or a profile that 
 	expect(raced).toMatchObject({ status: 409, data: { error: expect.stringContaining('Your profile changed') } });
 
 	expect(profileRecord()?.theme).toBeUndefined();
+});
+
+it('removes the look, back to the site’s, and keeps the rest of the profile', async () => {
+	await profiled();
+	await publish({ code: NIGHT_SHIFT, swap: (await editor()).profileCid });
+
+	expect(await remove((await editor()).profileCid)).toEqual({
+		success: 'Removed. Your profile is back to the site’s look.'
+	});
+
+	expect(profileRecord()).not.toHaveProperty('theme');
+	expect(profileRecord()).toMatchObject({ basics: { name: 'Neon' } });
+	expect((await editor()).current).toBeNull();
+});
+
+it('refuses to remove the look from a profile that changed, or without the flag', async () => {
+	await profiled();
+	await publish({ code: NIGHT_SHIFT, swap: (await editor()).profileCid });
+
+	expect(await remove('bafyreistale')).toMatchObject({ status: 409 });
+	expect(profileRecord()).toHaveProperty('theme');
+
+	await expect(
+		callRoute(actions.remove, { app: app(), viewer: await t.viewer(DJ), url: `${PATH}?/remove`, form: {} })
+	).rejects.toMatchObject({ status: 404 });
 });

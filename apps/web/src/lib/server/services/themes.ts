@@ -4,7 +4,7 @@ import { lookFromTheme, themeFromLook } from '#lib/theme/record.ts';
 import { contrastProblems, type Look } from '#lib/theme/theme.ts';
 import { noteSentence, problemSentence } from '#lib/theme/words.ts';
 import type { ProfileRecord, Viewer } from '#lib/types.ts';
-import { type RepoClient, type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
+import { type JsonRecord, type RepoClient, type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { type Core, UserError } from '../core';
 import { nowIso } from '../db';
@@ -69,22 +69,34 @@ export class ThemeService {
 			throw new UserError(`${problemSentence(problems[0], both)}. Fix it before publishing.`);
 		}
 
+		await this.write(actor, input.swap, (profile) => ({
+			...profile.value,
+			theme: themeFromLook(look, themeOf(profile)?.basedOn)
+		}));
+	}
+
+	/** Takes the theme off `actor`'s profile, so their pages go back to the site's look. Refuses a profile changed since `swap`. */
+	async remove(actor: Viewer, swap: string): Promise<void> {
+		await this.write(actor, swap, ({ value: { theme: _theme, ...rest } }) => rest);
+	}
+
+	/** Writes the profile `change` makes of `actor`'s, with their own session, over the version at `swap`. */
+	private async write(actor: Viewer, swap: string, change: (profile: StoredRecord) => JsonRecord) {
 		await writeOwn(this.core, actor.did, REAUTH, async (client) => {
 			const profile = await ownProfile(client);
 
 			if (!profile) throw new UserError('Set up your profile first, then give it a look.', 409);
 
-			if (profile.cid !== input.swap) throw new UserError(STALE, 409);
+			if (profile.cid !== swap) throw new UserError(STALE, 409);
 
-			const theme = themeFromLook(look, themeOf(profile)?.basedOn);
-			const record = validateRecord(COLLECTION.profile, { ...profile.value, theme, updatedAt: nowIso() });
+			const record = validateRecord(COLLECTION.profile, { ...change(profile), updatedAt: nowIso() });
 
 			try {
 				const { cid } = await client.putRecord({
 					collection: COLLECTION.profile,
 					rkey: 'self',
 					record,
-					swapRecord: input.swap
+					swapRecord: swap
 				});
 
 				// The profile's pages read it from the directory, so they show the new look once it has the write.
