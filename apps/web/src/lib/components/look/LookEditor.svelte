@@ -123,6 +123,16 @@
 
 	const toFix = $derived(problems.length + errors.length);
 
+	// The list itself isn't live: read out after every pause in typing, its Fix buttons and half-typed colors were noise.
+	// The count goes in the status line instead, once it changes.
+	let countSaid = untrack(() => toFix);
+
+	$effect(() => {
+		if (toFix === countSaid) return;
+		countSaid = toFix;
+		said = toFix ? `${toFix} ${toFix === 1 ? 'problem' : 'problems'} to fix.` : 'No problems left.';
+	});
+
 	/** After a control changes the look: the code is printed from it again, and the reader's notes no longer apply. */
 	function changed() {
 		code = printThemeCode(look);
@@ -360,7 +370,7 @@
 					</button>
 				</div>
 				<textarea bind:value={code} oninput={typed} aria-labelledby="{id}-code" aria-describedby="{id}-problems" spellcheck="false" rows="16" class="input resize-y p-3.5 font-mono text-small leading-relaxed" style:tab-size="2"></textarea>
-				<ul bind:this={problemList} id="{id}-problems" aria-live="polite" class="m-0 grid list-none gap-2.5 p-0 text-small">
+				<ul bind:this={problemList} id="{id}-problems" class="m-0 grid list-none gap-2.5 p-0 text-small">
 					{#each problems as problem, index (`${problem.scheme}-${problem.fg}-${problem.bg}`)}
 						{@const sentence = `${id}-${problem.scheme}-${problem.fg}-${problem.bg}`}
 						<li class="flex items-center justify-between gap-3">

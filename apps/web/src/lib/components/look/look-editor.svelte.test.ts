@@ -348,15 +348,29 @@ describe('LookEditor', () => {
 		await expect.element(publish).toBeEnabled();
 	});
 
-	it('announces what stops publishing as it changes', async () => {
+	it('announces how many problems stop publishing when the count changes, not the whole list', async () => {
 		await open(nightShift);
-
 		const list = document.getElementById(code.element().getAttribute('aria-describedby') ?? '');
+		const status = page.getByRole('status').filter({ hasText: /problem/ });
 
-		expect(list?.getAttribute('aria-live')).toBe('polite');
-		await code.fill('--background: #ffffff;\n--text: #fefefe;');
+		// The list is what the code box describes, but it isn't read out each time typing pauses.
+		expect(list?.getAttribute('aria-live')).toBeNull();
+		expect(list?.closest('[aria-live], [role="status"]')).toBeNull();
+		// Opening says nothing: the count hasn't changed yet.
+		await expect.element(page.getByRole('status').filter({ hasText: /problem/ })).not.toBeInTheDocument();
+
+		await code.fill('--background: #ffffff;\n--text: #fefefe;\n--accent: #0055cc;\n--on-accent: #ffffff;');
 		await expect.element(page.getByText('Text on background', { exact: false }).first()).toBeVisible();
-		expect(list?.textContent).toContain('Text on background');
+		const count = page.getByRole('button', { name: 'Fix' }).all().length;
+		await expect.element(status).toHaveTextContent(`${count} problems to fix.`);
+
+		await code.fill(
+			'--background: #ffffff;\n--text: #111111;\n--accent: #0055cc;\n--on-accent: #ffffff;\n--corners: wobbly;'
+		);
+		await expect.element(page.getByRole('status').filter({ hasText: '1 problem to fix.' })).toBeInTheDocument();
+
+		await code.fill('--background: #ffffff;\n--text: #111111;\n--accent: #0055cc;\n--on-accent: #ffffff;');
+		await expect.element(page.getByRole('status').filter({ hasText: 'No problems left.' })).toBeInTheDocument();
 	});
 
 	it('offers a fresh sign-in, outside the publish form, when the session ran out', async () => {
