@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
@@ -165,6 +165,9 @@ const KIT = cardOf('a press kit', PressKitCard, {
 	headline: 'Rolling techno, all night',
 	photo
 });
+
+// Its halftone is the slowest loop to draw, so it's drawn once before the tests that read it, whichever comes first.
+beforeAll(KIT.draw);
 
 describe("a press kit's loop", () => {
 	it('breathes its halftone with no seam, and never under its words', async () => {
