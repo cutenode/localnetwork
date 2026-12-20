@@ -38,6 +38,7 @@ mod jobs;
 mod launchd_writes;
 #[cfg(feature = "peers")]
 mod peers;
+mod personal_space;
 // A release has no test plugin to serve, or to read through.
 #[cfg(debug_assertions)]
 mod plugin_reads;
