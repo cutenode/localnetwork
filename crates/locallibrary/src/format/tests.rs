@@ -698,3 +698,21 @@ fn prop_a_plan_says_whether_the_drive_it_erases_is_safe_in_the_vault(tc: TestCas
     assert_eq!(warned("Pull it first to keep a copy."), open && !pulled, "{:?}", p.warnings);
     assert_eq!(warned("Everything on it will be lost."), !open, "{:?}", p.warnings);
 }
+
+/// Where the system mounts the new volume, the drive gets its name and id back on it, and an open
+/// vault knows the drive again. Without a vault, only the drive is changed.
+#[test]
+fn a_formatted_drive_keeps_its_identity_and_its_place_in_the_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    for open in [true, false] {
+        let mount = dir.path().join(format!("fresh-{open}"));
+        std::fs::create_dir(&mount).unwrap();
+        let old = crate::device::DeviceState::new("Main");
+        let name = keep_identity(&mount, old.clone(), open.then_some(&vault)).unwrap();
+        assert_eq!(name, "Main");
+        let d = Device::open(&mount).unwrap();
+        assert_eq!((d.id(), d.name()), (Some(old.id), "Main".to_string()));
+        assert_eq!(vault.drives().unwrap().contains_key(&old.id), open, "vault open: {open}");
+    }
+}

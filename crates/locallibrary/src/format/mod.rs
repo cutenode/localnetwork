@@ -390,16 +390,8 @@ pub fn apply(
         default_cluster: plan.cluster_size == plan.filesystem.default_cluster_size(plan.partition_size),
     };
     let mount = loclib_format::format(&plan.disk, &target, ctx)?;
-
-    let mut drive_name = None;
-    if let (Some(m), Some(old)) = (&mount, keep) {
-        let mut d = Device::open(m)?;
-        d.reset_identity(&old)?;
-        if let Some(vault) = vault {
-            crate::sync::register_drive(vault, &d, None)?;
-        }
-        drive_name = Some(old.name);
-    }
+    // Only where the system mounts the new volume (not on Linux) can the drive keep its identity.
+    let drive_name = mount.as_deref().zip(keep).map(|(m, old)| keep_identity(m, old, vault)).transpose()?;
     Ok(FormatReport {
         disk: plan.disk.id.clone(),
         filesystem: plan.filesystem,
@@ -409,6 +401,17 @@ pub fn apply(
         mount,
         drive_name,
     })
+}
+
+/// Give the freshly formatted volume at `mount` the identity its drive had (`old`), register it
+/// in `vault`, and return the drive's name.
+fn keep_identity(mount: &Path, old: crate::device::DeviceState, vault: Option<&Vault>) -> Result<String> {
+    let mut d = Device::open(mount)?;
+    d.reset_identity(&old)?;
+    if let Some(vault) = vault {
+        crate::sync::register_drive(vault, &d, None)?;
+    }
+    Ok(old.name)
 }
 
 /// Refuse `disk` when its capacity test (`report`) found it fake: some test regions didn't keep
