@@ -394,7 +394,8 @@ export default defineConfig({
 				name: 'server-alone',
 				include: ALONE,
 				sequence: { shuffle: true, groupOrder: 1 },
-				setupFiles: ['./src/lib/server/testing/sharp-threads.setup.ts']
+				// Two files at a time: three at once on CI's 4-core runners ran each test 2 to 3 times as long as here (LOC-1633).
+				maxWorkers: 2
 			}),
 			{
 				extends: './vite.config.ts',
