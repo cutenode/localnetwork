@@ -8,7 +8,7 @@ import { sampleReport } from '#lib/mix/sample.ts';
 import { lookOf } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
 import { onColour } from '#lib/ui/contrast.ts';
-import { backdropUnderFrames } from '#lib/server/testing/backdrops.ts';
+import { backdropUnderFrames, fieldLayers } from '#lib/server/testing/backdrops.ts';
 import { clipTimeline, drawMixClip, nowPlaying } from './mix-clip';
 import { drawCard, layoutLayers, renderCard } from './render';
 
@@ -143,7 +143,7 @@ describe('a mix clip', () => {
 
 	it('turns its record under none of the words any of its frames shows', async () => {
 		const clip = await drawMixClip(card, sampleReport);
-		const { field } = await layoutLayers(MixCard, { ...card, line: '' });
+		const { field } = await fieldLayers(MixCard, { ...card, line: '' });
 
 		expect(clip.backdrop).toHaveLength(48);
 

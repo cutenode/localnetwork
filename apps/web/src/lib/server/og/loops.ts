@@ -1,8 +1,9 @@
 import { LRUCache } from 'lru-cache';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
-import { type Box, type MovingField, pixelFrame } from '#lib/og/pixels.ts';
+import { type Box, type MovingBackdrop, pixelFrame, type SvgBackdrop } from '#lib/og/pixels.ts';
 import { CARD } from '#lib/og/style.ts';
+import { dataUrlBytes } from './cards';
 import { type Clip, FPS } from './clips';
 import { clipPaths } from './paths';
 import { drawCard, layoutLayers, type Png, renderCard } from './render';
@@ -14,20 +15,50 @@ export const LOOP_SECS = 2;
 /** How many video frames a loop has. */
 const LOOP_FRAMES = LOOP_SECS * FPS;
 
+/** How sharp reads a frame's pixels: RGB at the card's size. */
+const RAW = { raw: { ...CARD, channels: 3 } } as const;
+
 /**
- * A backdrop once round its loop, LOOP_FRAMES card-sized pictures clear of `clear`: drawn straight from its paint as pixels
- * (pixelFrame), one at a time, so only one frame's pixels are held at once. The frame after the last is the first.
+ * An SVG backdrop at `t` over its picture, which is read once, leaving `clear` alone. A loop comes back through the same
+ * SVGs on its way round, so each is drawn once.
  */
-export async function backdropFrames({ loop, ground, square }: MovingField, clear: readonly Box[]): Promise<Png[]> {
+async function overPicture({ picture, svg }: SvgBackdrop, clear: readonly Box[]) {
+	const under = await sharp(dataUrlBytes(picture))
+		.resize({ ...CARD, fit: 'cover' })
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+
+	const drawn = new Map<string, Promise<Png>>();
+
+	return async (t: number) => {
+		const source = svg(t, clear);
+		const over = drawn.get(source) ?? drawCard(source, CARD.width);
+
+		drawn.set(source, over);
+
+		return sharp(under, RAW).composite([{ input: Buffer.from(await over) }]);
+	};
+}
+
+/**
+ * A backdrop once round its loop, LOOP_FRAMES card-sized pictures that leave `clear` alone, one at a time, so only one
+ * frame's pixels are held at once: a field drawn straight from its paint as pixels (pixelFrame), or an SVG backdrop drawn
+ * as the card is over its picture (overPicture). The frame after the last is the first.
+ */
+export async function backdropFrames(field: MovingBackdrop, clear: readonly Box[]): Promise<Png[]> {
 	const frames: Png[] = [];
 
+	const frameAt =
+		'svg' in field
+			? await overPicture(field, clear)
+			: async (t: number) => sharp(pixelFrame(field.loop(t), { ...field, clear }), RAW);
+
 	for (let k = 0; k < LOOP_FRAMES; k++) {
-		const pixels = pixelFrame(loop(k / LOOP_FRAMES), { ground, square, clear });
+		const image = await frameAt(k / LOOP_FRAMES);
 
 		// Fast over small: the PNGs only go as far as ffmpeg, which reads them faster than sharp squeezes them.
-		const png = await sharp(pixels, { raw: { ...CARD, channels: 3 } })
-			.png({ compressionLevel: 1 })
-			.toBuffer();
+		const png = await image.png({ compressionLevel: 1 }).toBuffer();
 
 		frames.push(new Uint8Array(png));
 	}

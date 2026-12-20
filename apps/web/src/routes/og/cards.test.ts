@@ -16,7 +16,7 @@ import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import type { JsonRecord } from '#lib/server/atproto/repo-client.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { profileMeta, unclaimedDjMeta, withLoop } from '#lib/server/meta.ts';
+import { pageMeta, profileMeta, unclaimedDjMeta, withLoop } from '#lib/server/meta.ts';
 import { performerCard } from '#lib/server/og/cards.ts';
 import { createClipStore } from '#lib/server/og/clips.ts';
 import { loopOf } from '#lib/server/og/loops.ts';
@@ -681,6 +681,38 @@ describe('link-preview cards', () => {
 				await withLoop({ app: { clips }, flags: flagsOff }, unclaimedDjMeta(SITE, dj, `/dj/${dj.rkey}`))
 			).toMatchObject({ type: 'video.other', video: { url: `${SITE}${path}` } });
 			expect(await serve(loop, path.replace(/\w+\.mp4$/, 'missing.mp4'))).toMatchObject({ status: 404 });
+		});
+
+		it("is made for the site's card and an artist's, and the site's is the video of a page that shows it", async () => {
+			const mbid = '9c3e1a2b-4d5f-4e6a-8b7c-0d1e2f3a4b5c';
+
+			const supports = {
+				artist: async () => ({ artist: { name: 'Ferrule', mbid, supports: 1, djCount: 1 }, tracks: [], djs: {} })
+			};
+
+			cards.cache.delete(cardPaths.site);
+			await get(siteCard, {}, {}, making);
+			await get(artistCard, { mbid }, { supports }, making);
+			await clips.idle();
+			const site = loopOf(cardPaths.site)!;
+
+			expect(site).toMatch(/^\/og\/loops\/[0-9a-f]+\.mp4$/);
+			expect(loopOf(cardPaths.artist(mbid))).toMatch(/^\/og\/loops\/[0-9a-f]+\.mp4$/);
+			expect(
+				await withLoop(
+					{ app: { clips }, flags: flagsOff },
+					pageMeta(SITE, { title: 'Local Network', description: 'Find DJs.', path: '/' })
+				)
+			).toMatchObject({ type: 'video.other', video: { url: `${SITE}${site}` } });
+		});
+
+		it("is made for a press kit's card, under its DJ's address", async () => {
+			const image = await t.net.client(DJ).uploadBlob(await photo(1200, 630), 'image/jpeg');
+			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
+
+			await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid }, {}, making);
+
+			expect(loopOf(cardPaths.pressKit(kit))).toMatch(new RegExp(`^/og/dj/${DJ}/loops/[0-9a-f]+\\.mp4$`));
 		});
 
 		it("isn't made while pauseOgClips is on, or for a card whose picture didn't load", async () => {

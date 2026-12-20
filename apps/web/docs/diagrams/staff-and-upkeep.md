@@ -226,7 +226,7 @@ flowchart TD
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png
   Draw --> Png
-  Draw -- "a performer's or set's card, nothing missing,<br/>pauseOgClips off" --> Loop["Its loop made in the background: its words<br/>over its backdrop going round, then ffmpeg"]
+  Draw -- "the site's card or a performer's, set's,<br/>artist's, venue's, party's or press kit's,<br/>nothing missing,<br/>pauseOgClips off" --> Loop["Its loop made in the background: its words<br/>over its backdrop going round, then ffmpeg"]
   Loop --> Clip
   Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
   Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]

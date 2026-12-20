@@ -58,7 +58,10 @@ let key: string;
 
 let venue: VenueView;
 
-/** What `handler` answers an anonymous GET with, as a crawler asks, with spacePages on and the app's core replaced. */
+/**
+ * What `handler` answers an anonymous GET with, as a crawler asks, with spacePages on and the app's core replaced. Loops
+ * are paused, as the cards test makes them.
+ */
 const get = async (
 	handler: (event: never) => Response | Promise<Response>,
 	params: Record<string, string>,
@@ -68,7 +71,7 @@ const get = async (
 		app: { ...t, core },
 		viewer: null,
 		log: silentLogger,
-		flags: { ...flagsOff, spacePages: true, ...flags }
+		flags: { ...flagsOff, spacePages: true, pauseOgClips: true, ...flags }
 	};
 
 	try {
