@@ -38,6 +38,7 @@ import { PerformerTeams } from '../services/performer-teams';
 import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
+import { ThemeService } from '../services/themes';
 import { RsvpService } from '../services/rsvps';
 import { RequestService } from '../services/requests';
 import { SetService } from '../services/sets';
@@ -180,6 +181,7 @@ export async function createTestServices(
 	const indexedRepo = new IndexedRepo(directory, silentLogger, 0);
 
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
+	const themes = new ThemeService(core, indexedRepo);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const performers = new PerformerSearch(core, directory, profiles);
@@ -350,6 +352,7 @@ export async function createTestServices(
 		handles,
 		indexedRepo,
 		profiles,
+		themes,
 		djListings,
 		performers,
 		performerRegistry,
