@@ -194,11 +194,19 @@ describe('the clip store', () => {
 			return clip();
 		};
 
+		// Waiting is the same whether a clip is then made or not, so those in between fail to draw rather than each start
+		// an encode: 17 stand-in runs took past 5 s on a busy Mac (LOC-1633).
+		const heldThenFails = async () => {
+			await drawn;
+
+			throw new Error('no picture');
+		};
+
 		const warmed = [clips.warm('/og/0.mp4', held)];
 		// The first is being made, so the next 16 wait.
 		await vi.waitFor(() => expect(info).toHaveBeenCalledWith('encoding a clip'));
 
-		for (let i = 1; i <= 17; i++) warmed.push(clips.warm(`/og/${i}.mp4`, held));
+		for (let i = 1; i <= 17; i++) warmed.push(clips.warm(`/og/${i}.mp4`, i < 16 ? heldThenFails : held));
 		draw();
 		await Promise.all(warmed);
 
