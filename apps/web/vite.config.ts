@@ -390,7 +390,12 @@ export default defineConfig({
 			}),
 			// Vitest runs a higher group order after the lower ones finish, the integration tests last of all
 			// (`fileParallelism: false` puts them in a group after every numbered one).
-			serverProject({ name: 'server-alone', include: ALONE, sequence: { shuffle: true, groupOrder: 1 } }),
+			serverProject({
+				name: 'server-alone',
+				include: ALONE,
+				sequence: { shuffle: true, groupOrder: 1 },
+				setupFiles: ['./src/lib/server/testing/sharp-threads.setup.ts']
+			}),
 			{
 				extends: './vite.config.ts',
 				// As in serverProject.
