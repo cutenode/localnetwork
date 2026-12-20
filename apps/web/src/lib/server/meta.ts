@@ -11,6 +11,7 @@ import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { eventCard } from './og/event-card';
 import { LIST_CARDS, type ListPage } from './og/list-cards';
+import { loopOf } from './og/loops';
 import { cardPaths } from './og/paths';
 import { setCard } from './og/set-card';
 import { partyCard, venueCard } from './og/space-cards';
@@ -64,12 +65,18 @@ export function pageMeta(
 	};
 }
 
-/** Whether `image` is a card the site draws for the page (routes/og), not the site's own or a picture someone uploaded. */
-function isDrawnCard(image: PageImage | undefined): boolean {
+/**
+ * The path of `image` if it's one of the cards the site draws (routes/og), its own included, not a picture someone
+ * uploaded.
+ */
+function cardPathOf(image: PageImage | undefined): string | undefined {
 	const path = image && new URL(image.url).pathname;
 
-	return !!path?.startsWith('/og/') && path !== cardPaths.site;
+	return path?.startsWith('/og/') ? path : undefined;
 }
+
+/** Whether `image` is a card the site draws for the page, not the site's own. */
+const isDrawnCard = (image: PageImage | undefined) => ![undefined, cardPaths.site].includes(cardPathOf(image));
 
 function clip(text: string): string {
 	const flat = text.replace(/\s+/g, ' ').trim();
@@ -264,18 +271,40 @@ export function artistMeta(publicUrl: string, name: string | null, path: string,
 }
 
 /**
+ * `meta` with its card's loop (loops.ts) as its video, once the loop is made and unless pauseOgClips is on. A page that
+ * was only a website becomes a video's; any other kind keeps its own.
+ */
+export async function withLoop(
+	{ app, flags }: Pick<App.Locals, 'flags'> & { app: { clips: Pick<App.Locals['app']['clips'], 'stored'> } },
+	meta: PageMeta
+): Promise<PageMeta> {
+	const drawn = flags.pauseOgClips ? undefined : cardPathOf(meta.image);
+	const loop = drawn && loopOf(drawn);
+
+	if (!loop || !(await app.clips.stored(loop))) return meta;
+
+	return {
+		...meta,
+		type: meta.type === 'website' ? 'video.other' : meta.type,
+		video: { url: new URL(loop, meta.url).href, width: CLIP_ENCODE.width, height: CLIP_ENCODE.height }
+	};
+}
+
+/**
  * `meta`, with what only a page search engines may list carries set aside for the server hook to write into its head:
  * the records behind it as at-tags, and its structured data (see crawler-head.ts). A page kept out of search gets
  * neither, and its records aren't even looked up. While pauseOgCards is on, a card drawn for the page gives way to the
- * site's, since the card routes don't draw then.
+ * site's, since the card routes don't draw then; otherwise its loop comes with it (withLoop).
  */
 export async function listed(
-	locals: Pick<App.Locals, 'crawlerHead' | 'flags'>,
+	locals: Pick<App.Locals, 'crawlerHead'> & Parameters<typeof withLoop>[0],
 	meta: PageMeta,
 	{ records, jsonLd }: { records?: () => PageRecords | Promise<PageRecords>; jsonLd?: JsonLdBuilder | null }
 ): Promise<PageMeta> {
 	const shown =
-		locals.flags.pauseOgCards && isDrawnCard(meta.image) ? { ...meta, image: absolute(SITE_CARD, meta.url) } : meta;
+		locals.flags.pauseOgCards && isDrawnCard(meta.image)
+			? { ...meta, image: absolute(SITE_CARD, meta.url) }
+			: await withLoop(locals, meta);
 
 	if (shown.noindex) return shown;
 	const head = [records && recordTags(await records()), jsonLd && jsonLdScript(jsonLdFor(shown, jsonLd))];

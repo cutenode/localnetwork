@@ -125,6 +125,7 @@
 		"@electric-sql/pglite": "^0.5.16",
 		"@guanmingchiu/sqlparser-ts": "0.62.0",
 		"@guidepup/virtual-screen-reader": "^0.33.0",
+		"@happyview/oauth-client-node": "1.0.3",
 		"@inlang/cli": "^3.6.0",
 		"@inlang/paraglide-js": "^3.2.2",
 		"@inlang/plugin-message-format": "^4.6.0",

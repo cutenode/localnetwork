@@ -5,7 +5,7 @@ import { openEditor, pageContext, savePage } from '#lib/server/edit-mode.ts';
 import { answerEvent, changeEvent, eventPage, findEvent, LINK_TOKEN, saveEvent } from '#lib/server/event-page.ts';
 import { parsePartyForm, partyValues } from '#lib/server/forms/party.ts';
 import { cacheBriefly, requireViewer, text } from '#lib/server/http.ts';
-import { partyMeta } from '#lib/server/meta.ts';
+import { partyMeta, withLoop } from '#lib/server/meta.ts';
 import { findParty, upcomingEvents } from '#lib/server/party-page.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -55,7 +55,7 @@ export const load: PageServerLoad = async (event) => {
 			.filter((person) => isListedRole('party', person.role) && !person.hidden)
 			.map(({ did, handle, role }) => ({ did, handle, role })),
 		geocoder: locals.app.geocoder.enabled,
-		meta: partyMeta(locals.app.config.publicUrl, party, events, path)
+		meta: await withLoop(locals, partyMeta(locals.app.config.publicUrl, party, events, path))
 	};
 };
 

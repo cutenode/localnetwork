@@ -69,15 +69,15 @@ describe('card colors', () => {
 		expect(await coverImage('3lfv', 60, 40, own)).not.toBe(await coverImage('3lfv', 60, 40));
 	});
 
-	it("change a mix's clip, card frame and all", async () => {
-		// Two plays draw two frames, enough to see every one change without drawing a whole mix's.
+	it("change a mix's clip, ground and record all the way round", async () => {
+		// Two plays are enough: the colors are in the backdrop under the words, which every frame of the loop draws.
 		const report = { ...sampleReport, plays: sampleReport.plays.slice(0, 2), unidentified: [] };
 		const plain = await drawMixClip(mix, report);
 		const colored = await drawMixClip({ ...mix, colors: own }, report);
 
-		expect(colored.frames).toHaveLength(2);
+		expect(colored.backdrop).toHaveLength(plain.backdrop.length);
 
-		for (const [index, frame] of colored.frames.entries()) expect(frame.png).not.toEqual(plain.frames[index].png);
+		for (const [index, frame] of colored.backdrop.entries()) expect(frame).not.toEqual(plain.backdrop[index]);
 	});
 
 	it('give a set, venue, party and event card a new version when they change, and keep it when unset', () => {

@@ -1,8 +1,8 @@
 import * as fc from 'fast-check';
 import { assert, describe, expect, it } from 'vitest';
 import { contrast } from '#lib/ui/contrast.ts';
-import { ACCENT_CONTRAST, cardLook, COLS, lookOf, pixelPaths, ramp, ROWS, TEXT_CONTRAST } from './pixels';
-import { ink } from './style.ts';
+import { ACCENT_CONTRAST, cardLook, COLS, lookOf, pixelFrame, pixelPaths, ramp, ROWS, TEXT_CONTRAST } from './pixels';
+import { CARD, ink } from './style.ts';
 
 describe('pixelPaths', () => {
 	it('draws nothing for an empty paint', () => {
@@ -39,6 +39,30 @@ describe('pixelPaths', () => {
 		expect(lefts.every((left) => gap(left) >= 12)).toBe(true);
 		expect(lefts).toContain(80);
 		expect(lefts).toContain(170);
+	});
+});
+
+describe('pixelFrame', () => {
+	/** The color of the pixel at `x`, `y`, as #rrggbb. */
+	const at = (frame: Uint8Array, x: number, y: number) =>
+		`#${[...frame.subarray((y * CARD.width + x) * 3, (y * CARD.width + x) * 3 + 3)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+
+	it("draws pixelPaths' squares over its ground, a pixel a point", () => {
+		const frame = pixelFrame((x, y) => (x === 1 && y === 0 ? ['#ff0080', 1] : null), { ground: '#102030' });
+
+		expect(frame).toHaveLength(CARD.width * CARD.height * 3);
+		expect([at(frame, 10, 0), at(frame, 17, 7)]).toEqual(['#ff0080', '#ff0080']);
+		expect([at(frame, 9, 0), at(frame, 18, 0), at(frame, 10, 8), at(frame, 0, 0)]).toEqual(Array(4).fill('#102030'));
+	});
+
+	it("lies on the card's canvas without a ground, and keeps a margin clear of a box of words", () => {
+		const frame = pixelFrame((_, y) => (y === 0 ? ['#ffffff', 1] : null), {
+			square: 4,
+			clear: [{ left: 100, top: 0, width: 50, height: 8 }]
+		});
+
+		expect([at(frame, 80, 0), at(frame, 83, 0)]).toEqual(['#ffffff', '#ffffff']);
+		expect([at(frame, 84, 0), at(frame, 90, 0), at(frame, 120, 0)]).toEqual(Array(3).fill(ink.canvas));
 	});
 });
 

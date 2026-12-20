@@ -1,7 +1,7 @@
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { chartFilters } from '#lib/supports.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { pageMeta, withLoop } from '#lib/server/meta.ts';
 import { socialHome } from '#lib/server/social-home.ts';
 import { SITE_NAME } from '#lib/meta.ts';
 import { toolCards } from '#lib/tools/index.ts';
@@ -20,12 +20,15 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			social: true as const,
 			geocoder: geocoder.enabled,
 			...socialHome(locals, url, cookies),
-			meta: pageMeta(config.publicUrl, {
-				title: SITE_NAME,
-				documentTitle: `${SITE_NAME} · What's on near you`,
-				description: 'Upcoming shows near you, and from the DJs and acts you follow.',
-				path: '/'
-			})
+			meta: await withLoop(
+				locals,
+				pageMeta(config.publicUrl, {
+					title: SITE_NAME,
+					documentTitle: `${SITE_NAME} · What's on near you`,
+					description: 'Upcoming shows near you, and from the DJs and acts you follow.',
+					path: '/'
+				})
+			)
 		};
 	}
 
@@ -39,13 +42,16 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			(await supports.charts(chartFilters(new URLSearchParams(), new Date()))).tracks.slice(0, TRACKS)
 		),
 		tools: toolCards().map(({ id, name, kind, tagline, lines }) => ({ id, name, kind, tagline, lines })),
-		meta: pageMeta(config.publicUrl, {
-			title: SITE_NAME,
-			documentTitle: `${SITE_NAME} · Find local DJs for your show`,
-			description:
-				'Promoters find local DJs who fit their show. DJs get a profile they control, built on the AT Protocol.',
-			path: '/'
-		})
+		meta: await withLoop(
+			locals,
+			pageMeta(config.publicUrl, {
+				title: SITE_NAME,
+				documentTitle: `${SITE_NAME} · Find local DJs for your show`,
+				description:
+					'Promoters find local DJs who fit their show. DJs get a profile they control, built on the AT Protocol.',
+				path: '/'
+			})
+		)
 	};
 
 	let directory;

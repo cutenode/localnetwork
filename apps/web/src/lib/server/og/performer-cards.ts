@@ -13,6 +13,7 @@ import { djShown, nthMix, type ShownPerformer } from '../shown-performer';
 import { cardImage, dataUrlBytes, inTime, nextGig, performerAvatar, performerCard } from './cards';
 import { clipResponse } from './clips';
 import { drawMixClip } from './mix-clip';
+import { renderWithLoop } from './loops';
 import { cardPaths, clipPaths } from './paths';
 import { renderCard } from './render';
 import { cards, type Drawing, HOUR, HOURLY, sendToSiteCard } from './serve';
@@ -65,7 +66,7 @@ export async function performerCardResponse(
 				tracklist && inTime(() => app.tracklists.published(tracklist, shown.repo), drawing, log)
 			]);
 
-			return renderCard(PerformerCard, {
+			return renderWithLoop({ app, flags }, { card: path, did: shown.ref.did, drawing }, PerformerCard, {
 				...performerCard(shown, avatar),
 				nextGig: nextGig(shows ?? []),
 				waveform: report?.waveform
