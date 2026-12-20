@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
-import type { PerformerTeam } from '#lib/types.ts';
+import type { CardColors, PerformerTeam } from '#lib/types.ts';
 import type { ListPage } from './list-cards';
 
 /** Where a DJ's cards live: by their DID. */
@@ -17,7 +17,7 @@ export const versionOf = (shown: {
 	props:
 		| Omit<SetCardProps, 'avatar'>
 		| Omit<SpaceCardProps, 'picture'>
-		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] })
+		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[]; colors?: CardColors })
 		| { cid: string; clip: number }
 		| { card: string; clip: number };
 	avatar?: string | null;

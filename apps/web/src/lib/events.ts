@@ -8,7 +8,10 @@ import type { VenueOption } from './venues';
 export type LineupEntry = { name: string; href: string | null; value: string; start?: string; end?: string };
 
 /** An event as its page draws it. The link token never reaches the page; its people get the whole link instead. */
-export type EventPageView = Pick<EventRecord, 'name' | 'description' | 'startsAt' | 'endsAt' | 'tickets' | 'status'> & {
+export type EventPageView = Pick<
+	EventRecord,
+	'name' | 'description' | 'startsAt' | 'endsAt' | 'tickets' | 'status' | 'cardColors'
+> & {
 	/** Its record key, which its generated cover is seeded from, so the cover stays put when it's renamed. */
 	rkey: string;
 	audience: 'public' | 'private';

@@ -59,6 +59,7 @@
 					"items": { "type": "ref", "ref": "computer.localnetwork.epk.defs#photo" }
 				},
 				"access": { "type": "ref", "ref": "computer.localnetwork.epk.defs#access" },
+				"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 				"content": { "type": "ref", "ref": "#contentFields" }
 			}
 		},

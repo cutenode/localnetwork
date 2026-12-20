@@ -2,6 +2,7 @@ import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import type { EventPageView } from '#lib/events.ts';
 import { asShowDate, nightLabel } from '#lib/format.ts';
 import { type EventCardProps, FACE_SIZE, FACES } from '#lib/og/cards/EventCard.svelte';
+import { cardLook } from '#lib/og/pixels.ts';
 import { CARD } from '#lib/og/style.ts';
 import { isCancelled } from '#lib/shows.ts';
 import type { EventCredit } from '#lib/types.ts';
@@ -17,11 +18,12 @@ type Services = App.Locals['app'];
 /**
  * What an event's card shows but its cover and its lineup's pictures, and the version that names the card: a hash of
  * all of it, since it draws from its party's, venue's and lineup's records too. Someone on the lineup who has left the
- * site is left off it. Null for an event with no night yet (a draft), which has no card.
+ * site is left off it. Null for an event with no night yet (a draft), which has no card. Its card colors are what its
+ * cover is drawn in.
  */
 export function eventCard(
 	party: string,
-	event: Pick<EventPageView, 'name' | 'startsAt' | 'status' | 'venue' | 'lineup'>
+	event: Pick<EventPageView, 'name' | 'startsAt' | 'status' | 'venue' | 'lineup' | 'cardColors'>
 ) {
 	if (!event.startsAt) return null;
 
@@ -31,7 +33,8 @@ export function eventCard(
 		night: nightLabel(asShowDate(event.startsAt)),
 		place: event.venue && [event.venue.name, event.venue.locality].filter(Boolean).join(', '),
 		cancelled: isCancelled(event),
-		lineup: event.lineup.filter((entry) => entry.value).map((entry) => entry.name)
+		lineup: event.lineup.filter((entry) => entry.value).map((entry) => entry.name),
+		colors: event.cardColors
 	};
 
 	return { props, version: versionOf({ props }) };
@@ -78,15 +81,16 @@ export async function eventCardProps(
 	log: Logger
 ): Promise<EventCardProps> {
 	const named = (record.lineup ?? []).filter((_, i) => lineup[i]?.value);
+	const { colors, ...shown } = card;
 
 	const [cover, pictures] = await Promise.all([
-		coverImage(rkey, CARD.width, CARD.height),
+		coverImage(rkey, CARD.width, CARD.height, colors),
 		Promise.all(named.slice(0, FACES).map((credit) => lineupPicture(app, credit, drawing, log)))
 	]);
 
 	return {
-		...card,
-		cover: { src: cover, ground: groundOf(defaultCover(rkey)) },
-		lineup: card.lineup.map((name, i) => ({ name, avatar: pictures[i] ?? null }))
+		...shown,
+		cover: { src: cover, ground: cardLook(colors)?.ground ?? groundOf(defaultCover(rkey)) },
+		lineup: shown.lineup.map((name, i) => ({ name, avatar: pictures[i] ?? null }))
 	};
 }
