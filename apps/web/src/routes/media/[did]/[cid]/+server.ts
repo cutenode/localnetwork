@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { getBlob } from '#lib/server/atproto/blob.ts';
 import { type AvatarPage, avatarPages } from '#lib/server/avatar-page.ts';
 import { AVATAR_TYPES, imageResponse } from '#lib/server/images.ts';
 import { spaceViewer } from '#lib/server/space-viewer.ts';
@@ -44,8 +45,8 @@ async function spaceAvatar(locals: App.Locals, cid: string): Promise<Response> {
  * Serves avatars through our origin (CIDs are immutable, so public ones cache forever): party pictures from the
  * root account's PDS, public ones from its repo and the rest through their space (spaceAvatar), and a person's profile
  * avatar from theirs, only for the CID their indexed profile names as its avatar. Their PDS comes from their DID
- * document, which anyone can publish, so that request goes through the identity resolver's guarded fetch: no
- * redirects, and no private or loopback address, checked as it connects.
+ * document, which anyone can publish, so that request goes through the identity resolver's guarded fetch: no private or
+ * loopback address, checked as it connects, on every redirect getBlob follows.
  */
 export const GET: RequestHandler = async ({ params, locals, fetch }) => {
 	const { app } = locals;
@@ -61,21 +62,15 @@ export const GET: RequestHandler = async ({ params, locals, fetch }) => {
 	}
 
 	const { pds } = await app.identity.resolve(did);
-	// Blobs come from the PDS until HappyView serves them.
-	// ast-grep-ignore: no-direct-pds-read
-	const url = new URL('/xrpc/com.atproto.sync.getBlob', pds);
-	url.searchParams.set('did', did);
-	url.searchParams.set('cid', cid);
-	const signal = AbortSignal.timeout(15_000);
-
 	// The root's PDS is our own.
-	// ast-grep-ignore: no-unguarded-fetch
-	const request = isRoot ? fetch(url, { signal }) : app.identity.fetch(url, { redirect: 'error', signal });
+	const guarded = isRoot ? fetch : app.identity.fetch;
 
-	const upstream = await request.catch((cause: unknown) => {
-		locals.log.warn("couldn't fetch an avatar from an account's PDS", { err: cause, did });
-		error(404, 'Not found');
-	});
+	const upstream = await getBlob(guarded, { pds, did, cid, signal: AbortSignal.timeout(15_000) }).catch(
+		(cause: unknown) => {
+			locals.log.warn("couldn't fetch an avatar from an account's PDS", { err: cause, did });
+			error(404, 'Not found');
+		}
+	);
 
 	// A blob no public record of the root's holds yet: a draft party's avatar.
 	if (isRoot && !upstream.ok) return spaceAvatar(locals, cid);

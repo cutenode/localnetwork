@@ -79,6 +79,8 @@ plugins/accounts/           the account plugins: a manifest each and no crate, w
                             and `read`
 plugins/archive/            the archive plugin: the `item` set destination, a set's recording uploaded to the
                             Internet Archive in one PUT as an item, its tracklist the description, its page the link
+plugins/atmosphere/         the atmosphere plugin: the `recording` set destination, a set's recording uploaded
+                            to your own Atmosphere account as the record the set's record points at
 plugins/coverart/           the coverart plugin: front covers and track details for tracks lacking them (or
                             all, asked to), each album looked up on MusicBrainz and its cover fetched from
                             the Cover Art Archive, offered as candidates locallibrary plans the edits of

@@ -209,28 +209,42 @@ describe('shared press kits on a real atproto spaces network', () => {
 		expect(await readable('pat', shared.epk.space, COLLECTION.epkRequest)).toEqual([]);
 	});
 
-	it("won't follow a redirect from the PDS an account's DID document names when fetching its blob", async () => {
-		// A PDS that sends getBlob somewhere else, as one could to reach an address it couldn't name itself.
+	it("follows the PDS an account's DID document names to where it stores a blob, a few hops at most", async () => {
+		// A PDS that sends getBlob to its storage, as Bluesky's send theirs to R2, and one that never stops sending it on.
 		const pds = createServer((request, response) => {
-			if (request.url?.startsWith('/xrpc/com.atproto.sync.getBlob')) response.writeHead(302, { location: '/inside' });
+			if (request.url?.startsWith('/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Aloops'))
+				response.writeHead(302, { location: request.url });
+			else if (request.url?.startsWith('/xrpc/com.atproto.sync.getBlob'))
+				response.writeHead(307, { location: '/storage' });
 			response.end(PNG);
 		});
 
 		await once(pds.listen(0, '127.0.0.1'), 'listening');
 		// SAFETY: a server listening on a TCP port reports an AddressInfo.
 		const { port } = pds.address() as AddressInfo;
-		const did = 'did:plc:redirects';
 		const resolve = net.app.identity.resolve.bind(net.app.identity);
-		const redirecting = { did, handle: null, pds: `http://127.0.0.1:${port}`, signingKey: '', kemKey: null };
+
+		const hosted = (did: string) => ({
+			did,
+			handle: null,
+			pds: `http://127.0.0.1:${port}`,
+			signingKey: '',
+			kemKey: null
+		});
 
 		const spy = vi
 			.spyOn(net.app.identity, 'resolve')
-			.mockImplementation(async (asked, forceRefresh) => (asked === did ? redirecting : resolve(asked, forceRefresh)));
+			.mockImplementation(async (asked, forceRefresh) =>
+				['did:plc:stores', 'did:plc:loops'].includes(asked) ? hosted(asked) : resolve(asked, forceRefresh)
+			);
 
 		try {
-			await expect(net.app.core.fetchBlob!(did, 'bafkreigh2akiscaildc', 1_000_000)).rejects.toMatchObject({
-				cause: { message: 'unexpected redirect' }
-			});
+			expect((await net.app.core.fetchBlob!('did:plc:stores', 'bafkreigh2akiscaildc', 1_000_000)).bytes).toEqual(
+				new Uint8Array(PNG)
+			);
+			await expect(net.app.core.fetchBlob!('did:plc:loops', 'bafkreigh2akiscaildc', 1_000_000)).rejects.toThrow(
+				'getBlob bafkreigh2akiscaildc: more than 3 redirects'
+			);
 		} finally {
 			spy.mockRestore();
 			await new Promise((done) => pds.close(done));

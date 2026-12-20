@@ -61,28 +61,42 @@ function toVNode(markup: string) {
 }
 
 /**
- * `component` drawn as a PNG at SCALE times CARD's size: Svelte renders its markup, Satori lays it out as an SVG, and
- * resvg draws that. Characters in a script the cards have no font for (see UNDRAWABLE) are left out rather than drawn
- * as empty boxes. Everything else in a card's markup (tags, styles, base64) is ASCII, so they're taken out of the
- * markup as a whole.
+ * `component` laid out as an SVG at CARD's size: Svelte renders its markup and Satori lays it out, with its text as
+ * paths and its pictures inline. Characters in a script the cards have no font for (see UNDRAWABLE) are left out rather
+ * than drawn as empty boxes. Everything else in a card's markup (tags, styles, base64) is ASCII, so they're taken out of
+ * the markup as a whole.
  */
-export async function renderCard<Props extends Record<string, unknown>>(
+export async function layoutCard<Props extends Record<string, unknown>>(
 	component: Component<Props>,
 	props: Props
-): Promise<Png> {
+): Promise<string> {
 	const [base] = await prepare();
 	const markup = render(component, { props }).body.replaceAll('\n', '').replace(UNDRAWABLE, '');
 	const cjk = await cjkFonts(markup);
 
-	const svg = await satori(toVNode(markup), {
+	return satori(toVNode(markup), {
 		...CARD,
 		fonts: cjk.length ? [...base, ...cjk] : base,
 		// Satori asks for what no font has. Only an emoji is drawn, as a picture: the rest is in scripts with no font.
 		loadAdditionalAsset: async (code, grapheme) => (code === 'emoji' ? emojiImage(grapheme) : [])
 	});
+}
 
-	// resvg's wasm build can't read system fonts and is given none, so text reaches it only as Satori's paths.
-	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: CARD.width * SCALE } });
+/**
+ * `component` drawn as a PNG `width` pixels wide, SCALE times CARD's unless a clip's frame asks for its own: laid out
+ * (layoutCard), then drawn (drawCard).
+ */
+export const renderCard = async <Props extends Record<string, unknown>>(
+	component: Component<Props>,
+	props: Props,
+	width?: number
+) => drawCard(await layoutCard(component, props), width);
+
+/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
+export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
+	// given none, so text reaches it only as Satori's paths.
+	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
 	const png = new Uint8Array(image.asPng());
 	image.free();

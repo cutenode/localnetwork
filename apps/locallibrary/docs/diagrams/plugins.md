@@ -85,9 +85,11 @@ flowchart LR
     soundcloud["soundcloud: track<br/>api.soundcloud.com"] --> soundtype["soundcloud account<br/>browser, token exchange"]
     youtube["youtube: video<br/>www.googleapis.com"] --> googletype["google account<br/>browser, token exchange"]
     youtube --> ffmpeg["FFmpeg on this computer"]
+    atmosphere["atmosphere: recording,<br/>uploaded by the host"] --> djaccount["The DJ account the host<br/>is signed in to, no account type"]
+    atmosphere --> ffmpeg
 ```
 
-Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/locallibrary-plugin.json), [`plugins/archive/locallibrary-plugin.json`](../../../../plugins/archive/locallibrary-plugin.json), [`plugins/mixcloud/locallibrary-plugin.json`](../../../../plugins/mixcloud/locallibrary-plugin.json), [`plugins/soundcloud/locallibrary-plugin.json`](../../../../plugins/soundcloud/locallibrary-plugin.json), [`plugins/youtube/locallibrary-plugin.json`](../../../../plugins/youtube/locallibrary-plugin.json), [`plugins/accounts`](../../../../plugins/accounts)
+Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/locallibrary-plugin.json), [`plugins/archive/locallibrary-plugin.json`](../../../../plugins/archive/locallibrary-plugin.json), [`plugins/mixcloud/locallibrary-plugin.json`](../../../../plugins/mixcloud/locallibrary-plugin.json), [`plugins/soundcloud/locallibrary-plugin.json`](../../../../plugins/soundcloud/locallibrary-plugin.json), [`plugins/youtube/locallibrary-plugin.json`](../../../../plugins/youtube/locallibrary-plugin.json), [`plugins/atmosphere/locallibrary-plugin.json`](../../../../plugins/atmosphere/locallibrary-plugin.json), [`plugins/accounts`](../../../../plugins/accounts)
 
 ## Loading plugins
 

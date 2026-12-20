@@ -2,6 +2,7 @@
 // paths: crates/locallibrary/tests/fixtures/rekordcrate/settings/**
 // paths: crates/loclib-mysettings/src/**
 // coverage: crates/loclib-mysettings/src/**
+// floor: lines 88 regions 89
 //! The players' settings files (`MYSETTING.DAT`, `MYSETTING2.DAT`, `DJMMYSETTING.DAT`,
 //! `DEVSETTING.DAT`): parsing each kind, reading every setting, and planning an edit.
 

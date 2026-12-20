@@ -76,9 +76,9 @@ flowchart LR
   Responses["Cache-Control"]
   Responses -- "/charts, /artists, party, venue,<br/>event and unclaimed DJ pages: 60 s" --> Brief["cacheBriefly: public with no session<br/>cookie, else private, Vary: Cookie;<br/>no-store for anyone who can edit it"]
   Responses -- "a DJ's mix page: 5 minutes" --> Brief
-  Responses -- "/media, recordings, most /og cards" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
-  Responses -- "/og artist, DJ and event cards,<br/>/og/site.png" --> Hour["public, an hour and a day"]
-  Responses -- "/og cards drawn without a picture,<br/>tracklist or gig that didn't load" --> Partial["public, 10 minutes"]
+  Responses -- "/media, recordings, most /og cards,<br/>mix clips" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
+  Responses -- "/og artist, DJ, event and list cards,<br/>/og/site.png" --> Hour["public, an hour and a day"]
+  Responses -- "/og cards drawn without a picture,<br/>tracklist, gig or DJ count that didn't load" --> Partial["public, 10 minutes"]
   Responses -- "public press kit photos" --> Day["public, a day, immutable"]
   Responses -- "private and draft photos" --> Private["private, an hour"]
   Responses -- "/api/actors, /api/places" --> Api["private, 5 minutes"]

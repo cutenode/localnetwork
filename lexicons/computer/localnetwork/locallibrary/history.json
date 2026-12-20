@@ -1,0 +1,23 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.locallibrary.history",
+	"description": "One History a DJ's players recorded (or a play log imported from another tool), in their personal space (computer.localnetwork.space.personal): what was played and when, so a copy outlives the drive and the computer without making where the DJ played public. Written and read by locallibrary only.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "One per History, keyed by its fingerprint: the same for the same history list wherever it was read.",
+			"record": {
+				"type": "object",
+				"required": ["history"],
+				"properties": {
+					"history": {
+						"type": "string",
+						"maxLength": 900000,
+						"description": "As JSON text, like the personal space's other records: the list's name, the database or tool it came from, the window it was recorded in (players have no clock), whether the DJ said it wasn't a set, and each play's track by its identity key (a MusicBrainz recording ID, an ISRC, or its artists and title) with its start time when the log has one. Never a file path. The format is locallibrary's and changes with it."
+					}
+				}
+			}
+		}
+	}
+}

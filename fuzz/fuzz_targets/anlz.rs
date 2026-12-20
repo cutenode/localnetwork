@@ -4,6 +4,7 @@
 // paths: crates/loclib-anlz/src/**
 // paths: crates/loclib-model/src/analysis.rs
 // coverage: crates/loclib-anlz/src/**
+// floor: lines 69 regions 66
 //! Analysis files (`ANLZ0000.DAT`, `.EXT`, `.2EX`): every reader, and the rewrites that start
 //! from a file on the drive (a relocated track's path, its cues, its times shifted, its beat grid,
 //! waveforms and phrases).
