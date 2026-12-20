@@ -6,7 +6,7 @@ import { CARD } from '#lib/og/style.ts';
 import { dataUrlBytes } from './cards';
 import { type Clip, FPS } from './clips';
 import { clipPaths } from './paths';
-import { drawCard, layoutLayers, type Png, renderCard } from './render';
+import { drawCard, drawPixels, layoutLayers, type Png, renderCard } from './render';
 import type { Drawing } from './serve';
 
 /** How long a card's loop runs, in seconds: once round its backdrop. */
@@ -29,15 +29,16 @@ async function overPicture({ picture, svg }: SvgBackdrop, clear: readonly Box[])
 		.raw()
 		.toBuffer();
 
-	const drawn = new Map<string, Promise<Png>>();
+	const drawn = new Map<string, Buffer>();
 
 	return async (t: number) => {
 		const source = svg(t, clear);
-		const over = drawn.get(source) ?? drawCard(source, CARD.width);
+		const over = drawn.get(source) ?? Buffer.from(drawPixels(source, CARD.width));
 
 		drawn.set(source, over);
 
-		return sharp(under, RAW).composite([{ input: Buffer.from(await over) }]);
+		// resvg's pixels are premultiplied by their alpha.
+		return sharp(under, RAW).composite([{ input: over, raw: { ...CARD, channels: 4, premultiplied: true } }]);
 	};
 }
 

@@ -180,18 +180,29 @@ const inlineBackdrops = (svg: string) =>
 		return `<g${rest}>${backdrop}</g>`;
 	});
 
-/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
-export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+/** A card's SVG drawn by resvg `width` pixels wide, read out by `read` before resvg lets the picture go. */
+function drawWith<T>(svg: string, width: number, read: (image: ReturnType<InstanceType<typeof Resvg>['render']>) => T) {
 	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
 	// given none, so text reaches it only as Satori's paths.
 	const drawn = new Resvg(inlineBackdrops(svg), { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
-	const png = new Uint8Array(image.asPng());
+	const value = read(image);
 	image.free();
 	drawn.free();
 
-	return fitPng(png);
+	return value;
 }
+
+/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
+export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+	return fitPng(drawWith(svg, width, (image) => new Uint8Array(image.asPng())));
+}
+
+/**
+ * A card's SVG drawn by resvg as RGBA pixels `width` wide, premultiplied by their alpha, for laying over another picture with no PNG between: a press
+ * kit's loop spent about a third of its time making PNGs of its halftone only to read them back (LOC-1633).
+ */
+export const drawPixels = (svg: string, width: number) => drawWith(svg, width, (image) => image.pixels);
 
 /**
  * `png` within `max` bytes. One drawn at SCALE that's over goes down to CARD's size first (a photo behind a card can take
