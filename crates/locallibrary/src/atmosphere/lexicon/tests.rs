@@ -118,9 +118,47 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     assert_eq!(found, documents.collect());
     assert_eq!(
         found.len(),
-        9,
-        "settings, keybinds and lock, and the DJ profile, set, recording, picks, playlist and defs"
+        15,
+        "settings, keybinds, lock, the personal space's five record types, and the DJ profile, set, set draft, recording, picks, playlist and defs"
     );
+}
+
+/// The personal space's records are locallibrary's own, keyed as their documents say, and its
+/// space type lists exactly them. Its `name` says what its `title` does: the spec renamed `name`
+/// to `title`, and HappyView still reads `name`.
+#[test]
+fn the_personal_space_holds_exactly_its_record_types() {
+    for nsid in PERSONAL_SPACE_COLLECTIONS {
+        assert!(nsid.starts_with("computer.localnetwork.locallibrary."), "{nsid}");
+        let main = &document(nsid).unwrap()["defs"]["main"];
+        assert_eq!(main["type"], "record", "{nsid}");
+        assert_eq!(main["key"], if nsid == DRAFT { "tid" } else { "any" }, "{nsid}");
+    }
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/space/personal.json");
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let space = &doc["defs"]["main"];
+    assert_eq!(
+        (&doc["id"], &space["type"], &space["key"]),
+        (&json!(PERSONAL_SPACE), &json!("space"), &json!("literal:self"))
+    );
+    assert_eq!(space["collections"], json!(PERSONAL_SPACE_COLLECTIONS));
+    assert!(space["title"].is_string());
+    assert_eq!(space["name"], space["title"]);
+    // Publishing's permission set grants the DJ this space, under their own DID, and nothing else
+    // in it.
+    let set =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/locallibraryPublishing.json");
+    let set: Value = serde_json::from_str(&std::fs::read_to_string(set).unwrap()).unwrap();
+    let spaces: Vec<&Value> = set["defs"]["main"]["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["resource"] == "space" && p["spaceType"] == PERSONAL_SPACE)
+        .collect();
+    assert_eq!(spaces.len(), 1);
+    assert_eq!((&spaces[0]["spaceType"], &spaces[0]["skey"]), (&json!(PERSONAL_SPACE), &json!("self")));
+    assert_eq!(spaces[0].get("authority"), None, "the DJ's own DID");
+    assert_eq!(spaces[0]["collection"], json!(PERSONAL_SPACE_COLLECTIONS));
 }
 
 #[test]
@@ -715,14 +753,11 @@ fn cids_and_blobs_are_checked() {
 /// media type and a size), of a type it accepts, and no bigger than it allows.
 #[hegel::test(test_cases = 100)]
 fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
+    // The Lexicon's limit, 300 MiB: the atmosphere plugin aims for it.
+    const MAX_BYTES: u64 = 300 * 1024 * 1024;
     let cid = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy";
     let mime = tc.draw(gs::sampled_from(vec!["audio/mp4", "audio/mpeg", "video/mp4", "image/png", "text/plain", ""]));
-    let size = tc.draw(gs::sampled_from(vec![
-        1u64,
-        1000,
-        crate::publish::recording::MAX_BYTES,
-        crate::publish::recording::MAX_BYTES + 1,
-    ]));
+    let size = tc.draw(gs::sampled_from(vec![1u64, 1000, MAX_BYTES, MAX_BYTES + 1]));
     let mut blob = serde_json::json!({ "$type": "blob", "ref": { "$link": cid }, "mimeType": mime, "size": size });
     let broken = tc.draw(gs::sampled_from(vec!["", "$type", "ref", "link"]));
     match broken {
@@ -731,13 +766,13 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
         "link" => blob["ref"]["$link"] = "not a cid".into(),
         _ => {}
     }
-    let record = crate::publish::recording::record(blob, 60, chrono::Utc::now());
+    let record = serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
     let err = validate(RECORDING, &record).err().map(|e| e.to_string());
     let want = if !broken.is_empty() || mime.is_empty() {
         Some("isn't a blob")
     } else if !(mime.starts_with("audio/") || mime.starts_with("video/")) {
         Some("which the Lexicon doesn't take")
-    } else if size > crate::publish::recording::MAX_BYTES {
+    } else if size > MAX_BYTES {
         Some("more than the Lexicon takes")
     } else {
         None

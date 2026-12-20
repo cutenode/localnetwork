@@ -1,3 +1,4 @@
+import { getBlob } from '../atproto/blob';
 import type { IdentityResolver } from '../atproto/identity';
 import { audioResponse, refuse } from '../audio';
 import type { Logger } from '../logger';
@@ -130,11 +131,8 @@ export async function recordingAudio(request: AudioRequest): Promise<Response> {
 	try {
 		// Blobs come from the account's PDS: HappyView serves blob bytes only with its happyview-blobs plugin, which
 		// ours doesn't run.
-		// ast-grep-ignore: no-direct-pds-read
-		const url = new URL('/xrpc/com.atproto.sync.getBlob', (await request.identity.resolve(did)).pds);
-		url.searchParams.set('did', did);
-		url.searchParams.set('cid', cid);
-		upstream = await request.identity.serviceFetch(url, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+		const { pds } = await request.identity.resolve(did);
+		upstream = await getBlob(request.identity.serviceFetch, { pds, did, cid, signal: AbortSignal.timeout(15_000) });
 	} catch (error) {
 		log.warn('could not reach the PDS for a recording', { err: error });
 

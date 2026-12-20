@@ -197,6 +197,16 @@ fn nearest_beat(grid: &[Beat], ms: f64) -> u16 {
     u16::try_from(i + 1).unwrap_or(u16::MAX)
 }
 
+/// The phrases `s` (counted on the beats of `old`) on the grid `new`, as a grid written over
+/// `old` leaves them: each beat moved to the new one nearest its time. `None` when none are left.
+/// For drawing a grid moved by hand before it's written.
+pub fn phrases_moved(s: &SongStructure, old: &[Beat], new: &[Beat]) -> Option<SongStructure> {
+    if old.is_empty() || new.is_empty() {
+        return None;
+    }
+    phrases_on(s, old, new, "").0
+}
+
 /// The phrases `s` (counted on the beats of `old`) on the grid `new` instead, each beat moved to
 /// the new one nearest its time, and what to warn of (the track named `name`): phrases that move by
 /// more than a beat, and those that end up on one beat with the next (left out). `None` when none

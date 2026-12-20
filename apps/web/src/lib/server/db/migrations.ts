@@ -893,6 +893,27 @@ export const migrations = {
 				)
 				.execute(db);
 		}
+	},
+	// Audit copies sent while the app still named the audit space as the alpha did (before 024_space_uris) were refused
+	// as "Invalid space-ref" until they ran out of tries. The space is named as hosts take it now, and nothing a copy holds
+	// was at fault, so those copies start over and the next retry round sends them.
+	'036_audit_space_ref_retry': {
+		async up(db) {
+			const refused = 'Invalid space-ref (got "at://%/space/%';
+			const now = new Date().toISOString();
+
+			for (const copy of ['root', 'actor']) {
+				const status = sql.ref(`${copy}_status`);
+				const error = sql.ref(`${copy}_error`);
+
+				await sql`
+					UPDATE audit_entry
+					SET ${status} = 'pending', ${sql.ref(`${copy}_attempts`)} = 0, ${error} = NULL,
+						next_attempt_at = MIN(COALESCE(next_attempt_at, ${now}), ${now})
+					WHERE ${status} = 'failed' AND ${error} LIKE ${refused}
+				`.execute(db);
+			}
+		}
 	}
 } satisfies Record<string, Migration>;
 

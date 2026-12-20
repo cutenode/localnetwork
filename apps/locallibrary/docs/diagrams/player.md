@@ -378,7 +378,7 @@ Source: [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/crate_
 
 ## Deck controls
 
-Hot cues, jumps and loops, as on a CDJ. Quantize (in `:`) is on until it's turned off.
+Hot cues, jumps and loops, as on a CDJ, and the beat grid moved by hand. Quantize (in `:`) is on until it's turned off.
 
 ```mermaid
 flowchart TD
@@ -400,9 +400,12 @@ flowchart TD
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping
     looping -->|"l, or a seek out of it"| left["Left, playing on"]
+    gridKey["g, in player mode: edit the beat grid"] --> grid["< >: nudge 1 ms, { }: bar 1 a beat over,<br/>| bar 1 at the playhead, x z: double or halve,<br/>drawn at once, phrases moving with it"]
+    grid -->|"r"| asWas["Put back as it was"]
+    grid -->|"g or esc"| saved
 ```
 
-Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
+Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/grid_edit.rs`](../../src/tui/grid_edit.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
 
 ## Output devices
 

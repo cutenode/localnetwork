@@ -108,7 +108,7 @@ pub(crate) fn known_drives(include_blank: bool) -> Vec<Device> {
 }
 
 /// [`known_drives`] with a rekordbox library.
-fn mounted_exports() -> Vec<Device> {
+pub(crate) fn mounted_exports() -> Vec<Device> {
     known_drives(false).into_iter().filter(Device::has_export).collect()
 }
 
