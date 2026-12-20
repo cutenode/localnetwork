@@ -80,17 +80,26 @@
 
 	let menuOpen = $state(false);
 
-	let publishing = $state(false);
+	/** Which of the form's two sends is on its way, for that button's label. */
+	let sending = $state<'publish' | 'remove' | null>(null);
+
+	const publishing = $derived(sending !== null);
 
 	let copied = $state(false);
 
 	/** A value a color field put back, and why, said under that field until the look next changes. */
 	let refused = $state<{ role: Role; sentence: string } | null>(null);
 
-	/** What a Fix did, for screen readers: the list only announces what it adds. */
-	let fixed = $state('');
+	/**
+	 * What a Fix did, or why a field put its value back, for screen readers. It's one region that stays on the page, since
+	 * screen readers often miss a live region that arrives with its text.
+	 */
+	let said = $state('');
 
 	let menuButton = $state<HTMLButtonElement>();
+
+	/** Add or Remove for the second palette: pressing one swaps it for the other, which then takes focus. */
+	let paletteButton = $state<HTMLButtonElement>();
 
 	let problemList = $state<HTMLUListElement>();
 
@@ -112,12 +121,14 @@
 
 	const blocked = $derived(problems.length > 0 || errors.length > 0);
 
+	const toFix = $derived(problems.length + errors.length);
+
 	/** After a control changes the look: the code is printed from it again, and the reader's notes no longer apply. */
 	function changed() {
 		code = printThemeCode(look);
 		notes = [];
 		refused = null;
-		fixed = '';
+		said = '';
 	}
 
 	function readCode(source: string) {
@@ -164,15 +175,18 @@
 		if (!sentence) return;
 		field.value = target[role] ?? '';
 		refused = { role, sentence };
+		said = `${sentence}.`;
 	}
 
-	function addPalette() {
+	async function addPalette() {
 		look[other] = { ...requiredOf(other) };
 		editing = other;
 		changed();
+		await tick();
+		paletteButton?.focus();
 	}
 
-	function removePalette() {
+	async function removePalette() {
 		// Read before editing moves, since `other` follows it.
 		const [gone, kept] = [editing, other];
 		delete look[gone];
@@ -180,6 +194,8 @@
 
 		if (look.defaultScheme === gone) look.defaultScheme = kept;
 		changed();
+		await tick();
+		paletteButton?.focus();
 	}
 
 	/** Moves the pair's color until it passes, then puts focus on the next Fix, or Publish once none are left. */
@@ -198,7 +214,7 @@
 		const left = [...(problemList?.querySelectorAll('button') ?? [])];
 		const next = left[Math.min(index, left.length - 1)] ?? publishButton;
 		next?.focus();
-		fixed = left.length ? `Fixed. ${left.length} more to fix.` : 'Fixed. Every pair passes.';
+		said = left.length ? `Fixed. ${left.length} more to fix.` : 'Fixed. Every pair passes.';
 	}
 
 	function load(entry: Look | null) {
@@ -260,9 +276,9 @@
 						{/each}
 					</div>
 					{#if look[other]}
-						<button type="button" class="btn-ghost btn-sm" onclick={removePalette}>Remove {SCHEME_NAMES[editing].toLowerCase()}</button>
+						<button bind:this={paletteButton} type="button" class="btn-ghost btn-sm" onclick={removePalette}>Remove {SCHEME_NAMES[editing].toLowerCase()}</button>
 					{:else}
-						<button type="button" class="btn-ghost btn-sm" onclick={addPalette}>Add a {SCHEME_NAMES[other].toLowerCase()} palette</button>
+						<button bind:this={paletteButton} type="button" class="btn-ghost btn-sm" onclick={addPalette}>Add a {SCHEME_NAMES[other].toLowerCase()} palette</button>
 					{/if}
 				</div>
 				{#if palette && full}
@@ -283,7 +299,7 @@
 									onchange={(event) => leaveField(palette, role, event.currentTarget)}
 								/>
 							</div>
-							{#if refused?.role === role}<p id="{id}-refused" role="status" class="m-0 text-small text-critical">{refused.sentence}.</p>{/if}
+							{#if refused?.role === role}<p id="{id}-refused" class="m-0 text-small text-critical">{refused.sentence}.</p>{/if}
 						{/each}
 					</div>
 				{/if}
@@ -355,7 +371,7 @@
 					{#each errors as note, index (index)}<li class="text-critical">{noteSentence(note)}.</li>{/each}
 					{#each ignored as note, index (index)}<li class="text-muted">Ignored. {noteSentence(note)}.</li>{/each}
 				</ul>
-				<p role="status" class="sr-only">{fixed}</p>
+				<p role="status" class="sr-only">{said}</p>
 			</section>
 		</div>
 
@@ -373,18 +389,20 @@
 			<form
 				method="POST"
 				action="?/publish"
-				use:enhance={() => {
-					publishing = true;
+				use:enhance={({ action }) => {
+					sending = action.search === '?/remove' ? 'remove' : 'publish';
 
 					return async ({ update }) => {
 						await update({ reset: false });
-						publishing = false;
+						sending = null;
 					};
 				}}
 			>
 				<input type="hidden" name="code" value={code} />
 				<input type="hidden" name="swap" value={profileCid} />
 				<FormActions {form} submitting={publishing} {guardNavigation}>
+					<!-- A disabled button says nothing, and the problems are a preview's height up on a phone. -->
+					{#if blocked}<p id="{id}-blocked" class="m-0 basis-full! text-end text-small text-muted">Fix {toFix === 1 ? 'the problem' : `the ${toFix} problems`} under Code to publish.</p>{/if}
 					{#if current}
 						<button
 							class="btn-ghost"
@@ -392,10 +410,10 @@
 							disabled={publishing}
 							onclick={(event) => {
 								if (!confirm('Remove your look? Your profile goes back to the site’s look.')) event.preventDefault();
-							}}>Remove look</button
+							}}>{sending === 'remove' ? 'Removing' : 'Remove look'}</button
 						>
 					{/if}
-					<button bind:this={publishButton} class="btn-primary" disabled={blocked || publishing}>{publishing ? 'Publishing' : 'Publish'}</button>
+					<button bind:this={publishButton} class="btn-primary" disabled={blocked || publishing} aria-describedby={blocked ? `${id}-blocked` : undefined}>{sending === 'publish' ? 'Publishing' : 'Publish'}</button>
 				</FormActions>
 			</form>
 		</div>

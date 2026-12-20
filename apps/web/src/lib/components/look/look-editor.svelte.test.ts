@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { stubFormAction } from '#lib/testing/form-action.ts';
 import { contrastProblems, PAIRS, type Look, type Palette } from '#lib/theme/theme.ts';
+import { printThemeCode } from '#lib/theme/code.ts';
 import { problemSentence } from '#lib/theme/words.ts';
 import LookEditor from './LookEditor.svelte';
 
@@ -213,19 +214,24 @@ describe('LookEditor', () => {
 		await expect.element(code).toHaveValue(expect.stringContaining('--accent: #123456;'));
 		await expect.element(accent).toHaveValue('#123456');
 
+		// Screen readers often miss a live region that arrives with its text, so the reason goes in one already there.
+		const regions = new Set(document.querySelectorAll('[role="status"]'));
 		await leave(accent, 'blurple');
+		const announced = page.getByRole('status').filter({ hasText: 'blurple, not a color.' });
+		await expect.element(announced).toHaveTextContent('blurple, not a color. Accent stays #123456.');
+		expect(regions.has(announced.element())).toBe(true);
 		await expect.element(accent).toHaveAccessibleDescription('blurple, not a color. Accent stays #123456.');
 		await expect.element(accent).toHaveValue('#123456');
 		await expect.element(page.getByLabelText('Accent color')).toHaveValue('#123456');
 
 		await leave(background, '');
-		await expect.element(page.getByText('Background can’t be empty, so it stays #14061f.')).toBeVisible();
+		await expect.element(page.getByText('Background can’t be empty, so it stays #14061f.').first()).toBeVisible();
 		await expect.element(background).toHaveValue('#14061f');
 		await expect.element(code).toHaveValue(expect.stringContaining('--background: #14061f;'));
 
 		await leave(cards, 'rgba(0, 0, 0, 0.5)');
 		await expect
-			.element(page.getByText('rgba(0, 0, 0, 0.5), colors can’t be see-through. Cards stays Auto.'))
+			.element(page.getByText('rgba(0, 0, 0, 0.5), colors can’t be see-through. Cards stays Auto.').first())
 			.toBeVisible();
 		await expect.element(cards).toHaveValue('');
 		await expect.element(code).not.toHaveValue(expect.stringContaining('--surface'));
@@ -469,7 +475,10 @@ describe('LookEditor', () => {
 		await remove.click();
 		await expect.poll(() => server.urls).toEqual([expect.stringContaining('?/remove')]);
 		expect(server.sent[0]?.get('swap')).toBe('bafyreiprofile');
+		await expect.element(page.getByRole('button', { name: 'Removing' })).toBeDisabled();
+		await expect.element(publish).toBeDisabled();
 		server.answer();
+		await expect.element(remove).toBeEnabled();
 	});
 
 	it('has nothing to remove while the profile uses the site’s look', async () => {
@@ -477,5 +486,27 @@ describe('LookEditor', () => {
 
 		await expect.element(publish).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Remove look' })).not.toBeInTheDocument();
+	});
+
+	it('puts focus on the button that replaces Add or Remove for the second palette', async () => {
+		await open({ name: 'One', defaultScheme: 'dark', dark: nightShift.dark! });
+
+		await page.getByRole('button', { name: 'Add a light palette' }).click();
+		await expect.element(page.getByRole('button', { name: 'Remove light' })).toHaveFocus();
+
+		await page.getByRole('button', { name: 'Remove light' }).click();
+		await expect.element(page.getByRole('button', { name: 'Add a light palette' })).toHaveFocus();
+	});
+
+	it('says beside a disabled Publish what to fix first', async () => {
+		await open(nightShift);
+		await expect.element(publish).toHaveAccessibleDescription('');
+
+		await code.fill(`${printThemeCode(nightShift)}\n--corners: wobbly;`);
+		await expect.element(publish).toHaveAccessibleDescription('Fix the problem under Code to publish.');
+
+		await code.fill('--background: #ffffff;\n--text: #fefefe;');
+		await expect.element(publish).toHaveAccessibleDescription(/^Fix the \d+ problems under Code to publish\.$/);
+		await expect.element(publish).toBeDisabled();
 	});
 });
