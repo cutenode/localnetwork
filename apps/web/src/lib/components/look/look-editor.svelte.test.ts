@@ -177,9 +177,12 @@ describe('LookEditor', () => {
 		await expect.element(code).not.toHaveValue(expect.stringContaining('--font'));
 	});
 
-	it('adds the font a look uses to the page, once, and none the site already serves', async () => {
+	it('adds the font a look uses to the page, once, with its Latin Extended letters, and none the site already serves', async () => {
+		// Each face is its Latin subset and its Latin Extended one, so names like Łódź draw in it whole.
 		const faces = (family: string) =>
-			[...document.fonts].filter((face) => face.family.replaceAll('"', '') === family).length;
+			[...document.fonts].flatMap((face) =>
+				face.family.replaceAll('"', '') === family ? [face.unicodeRange.split(',')[0]?.trim()] : []
+			);
 
 		const archivo = faces('Archivo Variable');
 		await open({ ...nightShift, displayFont: 'archivo-condensed' });
@@ -189,9 +192,9 @@ describe('LookEditor', () => {
 		await font.selectOptions('Anton');
 		await font.selectOptions('Climate Crisis');
 
-		await expect.poll(() => faces('Climate Crisis')).toBe(1);
-		expect(faces('Anton')).toBe(1);
-		expect(faces('Archivo Variable')).toBe(archivo);
+		await expect.poll(() => faces('Climate Crisis')).toEqual(['U+100-2BA', 'U+0-FF']);
+		expect(faces('Anton')).toEqual(['U+100-2BA', 'U+0-FF']);
+		expect(faces('Archivo Variable')).toEqual(archivo);
 	});
 
 	it('picks a color from the swatch, and puts back a value it can’t use, saying why under the field', async () => {
