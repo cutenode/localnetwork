@@ -95,6 +95,7 @@ async function mixCardProps(
 		title: mix.title,
 		performer: shown.name,
 		cover: embedded || (await performerAvatar(core, shown, COVER, drawing, log)),
+		tracks: report.plays.length,
 		waveform: report.waveform
 	};
 }

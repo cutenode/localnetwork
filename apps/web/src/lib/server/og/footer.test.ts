@@ -92,6 +92,7 @@ const CARDS: [string, string, () => Promise<string>][] = [
 				performer: longName,
 				line: mixLine(3720, 18),
 				cover: avatar,
+				tracks: 18,
 				waveform
 			})
 	],

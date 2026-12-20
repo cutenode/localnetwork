@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import { INK } from '#lib/cover/render.ts';
+	import { type Backdrop, COLS, lookOf, type Paint, ramp, shade } from '../pixels.ts';
 	import { clamp, HEADING, ink, MONO, TITLE } from '../style.ts';
 
 	/**
@@ -36,23 +38,65 @@
 		detail: `flex-shrink: 0; position: relative; margin-left: auto; padding-left: 24px; font-family: ${MONO}; font-size: 24px; color: ${ink.fgMuted}; white-space: nowrap;`,
 		empty: `display: flex; padding-top: 18px; font-size: 28px; color: ${ink.fgMuted};`
 	};
+
+	/** The row of squares the backdrop's skyline stands on: level with the foot of the title. */
+	const BASE = 15;
+
+	/**
+	 * A list page's backdrop: its rows as a skyline across the top right, a block each in order, as tall as its share of
+	 * the top row's (or stepping down by rank without one), lit from the top in the title's colors and fading toward the
+	 * title. Blocks stand on the line above the rows.
+	 */
+	function backdrop(title: string, rows: ListCardProps['rows']): Backdrop {
+		const { seed, ground, colors } = lookOf(title);
+		const [from, room] = [Math.round(COLS * 0.5), Math.round(COLS * 0.5)];
+		const shown = rows.length ? rows : [{ share: 0.2 }];
+		const width = room / shown.length;
+		const tall = shown.map((row, i) => Math.max(2, Math.round((row.share ?? 1 - i * 0.18) * (BASE - 1))));
+		const facade = shade(colors[1], ground, 0.75);
+
+		const paint: Paint = (x, y) => {
+			const at = (x - from) / width;
+
+			if (at < 0 || y >= BASE || at % 1 > 0.86) return null;
+			const top = BASE - tall[Math.floor(at)];
+			const fade = 0.6 + 0.4 * ramp(x, from, COLS);
+
+			if (y < top) return null;
+
+			if (y === top) return [colors[0], fade];
+			const lit = Math.imul(x * 374761393 + y * 668265263, seed | 1) >>> 28;
+			const window = (x - Math.ceil(from + Math.floor(at) * width)) % 2 === 1 && y % 2 !== top % 2;
+
+			if (!window || lit < 7) return [facade, fade];
+
+			return [lit > 14 ? INK : colors[1], fade];
+		};
+
+		return { paint, ground };
+	}
 </script>
 
 <script lang="ts">
 	import { titleSize } from '../fit.ts';
 	import { CARD, GUTTER } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
+	import PixelField from './PixelField.svelte';
 
 	/** A list page's link preview: its title and summary, then its first rows, ranked or by night. */
 	let { title, summary, lead, rows, empty }: ListCardProps = $props();
 
 	const size = $derived(titleSize(title, { width: CARD.width - 2 * GUTTER, lines: 1, max: 80, min: 48 }));
+
+	const look = $derived(backdrop(title, rows));
+
 </script>
 
 <CardFrame>
-	<div style={`${styles.title} font-size: ${size}px; line-height: 1;`}>{title}</div>
-	<div style={styles.summary}>{summary}</div>
-	<div style={styles.rows}>
+	{#snippet background()}<PixelField {...look} />{/snippet}
+	<div style={`${styles.title} font-size: ${size}px; line-height: 1; align-self: flex-start; max-width: 100%;`}>{title}</div>
+	<div style={`${styles.summary} align-self: flex-start; max-width: 100%;`}>{summary}</div>
+	<div style={`${styles.rows}`}>
 		{#each rows as row, i (i)}
 			<div style="display: flex; align-items: center; position: relative; height: 56px; padding: 0 16px;">
 				{#if row.share !== null}<div style={`display: flex; position: absolute; left: 0; top: 8px; bottom: 8px; width: ${Math.round(row.share * 100)}%; ${styles.bar}`}></div>{/if}

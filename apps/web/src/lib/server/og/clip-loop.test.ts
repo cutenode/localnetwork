@@ -14,7 +14,13 @@ import { drawMixClip } from './mix-clip';
 const kinds = {
 	mix: () =>
 		drawMixClip(
-			{ title: 'Late Room', performer: 'Neon Tide', cover: avatar, waveform: sampleReport.waveform },
+			{
+				title: 'Late Room',
+				performer: 'Neon Tide',
+				cover: avatar,
+				tracks: sampleReport.plays.length,
+				waveform: sampleReport.waveform
+			},
 			sampleReport
 		)
 } satisfies Record<string, () => Promise<Clip>>;
