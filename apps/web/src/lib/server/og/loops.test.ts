@@ -88,7 +88,9 @@ const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
  * a time: a loop over every byte of 48 frames took most of a second under coverage (LOC-1633).
  */
 function* changedBytes(frame: Uint8Array, next: Uint8Array) {
-	const [words, nextWords] = [frame, next].map((bytes) => new Uint32Array(bytes.slice().buffer, 0, bytes.length >> 2));
+	const [words, nextWords] = [frame, next].map(
+		(bytes) => new Uint32Array(new Uint8Array(bytes).buffer, 0, bytes.length >> 2)
+	);
 
 	for (let w = 0; w < words.length; w++) {
 		if (words[w] === nextWords[w]) continue;
