@@ -316,6 +316,67 @@
 					"maxLength": 3
 				}
 			}
+		},
+		"theme": {
+			"type": "object",
+			"description": "A look for a page, kept in the record it styles: colors by role for dark and light, a display font and corners. Every field is optional. On a profile, a field left out comes from the site's look. On an event, it overrides its party's theme field by field: a field left out comes from the party's theme, then the site's. A palette counts as one field, so an event's dark palette replaces its party's whole. basedOn describes this look only and never comes from the party.",
+			"properties": {
+				"name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+				"defaultScheme": {
+					"type": "string",
+					"maxLength": 16,
+					"knownValues": ["dark", "light"],
+					"description": "The palette shown when the viewer's mode has none of its own. Its palette must be present once inherited fields are filled in."
+				},
+				"dark": { "type": "ref", "ref": "#palette" },
+				"light": { "type": "ref", "ref": "#palette" },
+				"displayFont": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"sofia-sans-extra-condensed",
+						"anton",
+						"league-gothic",
+						"big-shoulders-display",
+						"archivo-condensed",
+						"antonio",
+						"archivo-expanded",
+						"unbounded",
+						"syne",
+						"dela-gothic-one",
+						"gasoek-one",
+						"climate-crisis",
+						"instrument-serif-italic"
+					],
+					"description": "One of the fonts Local Network serves. One it doesn't serve draws in the base fonts."
+				},
+				"corners": { "type": "string", "maxLength": 16, "knownValues": ["square", "soft", "round"] },
+				"basedOn": {
+					"type": "ref",
+					"ref": "com.atproto.repo.strongRef",
+					"description": "The record this look was copied from, at the version copied. Provenance only: a page is never drawn from it."
+				}
+			}
+		},
+		"palette": {
+			"type": "object",
+			"description": "A theme's colors by what they color. A role left out is mixed from background and text.",
+			"required": ["background", "text", "accent", "onAccent"],
+			"properties": {
+				"background": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"surface": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"border": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"text": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"textMuted": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"onAccent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accentSoft": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"art": {
+					"type": "ref",
+					"ref": "site.standard.theme.color#rgb",
+					"description": "Behind cover art and thumbnails, and the fade under a title on a cover."
+				}
+			}
 		}
 	}
 }

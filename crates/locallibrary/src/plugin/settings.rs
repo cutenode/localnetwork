@@ -2,15 +2,19 @@
 //! each hook in its context; secret ones are kept apart (see [`super::secrets`]). Beside them, a
 //! switch for each of a plugin's services (`services.<name>`), which no hook is given. And the
 //! host's own settings for plugins, beside their folders.
+//!
+//! Of all that, only a plugin's own settings follow the user to another computer, through the
+//! personal space or a settings file ([`portable_of`]): the rest is this computer's, and neither
+//! sets it here.
 
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use loclib_plugin::{Capability, Setting, SettingType};
-use serde_json::Value;
+use loclib_plugin::{Capability, Manifest, Setting, SettingType};
+use serde_json::{Map, Value};
 
 use super::process::Plugin;
-use super::{AGREED, Plugins, SCHEDULES, SERVICES};
+use super::{AGREED, Plugins, SCHEDULES, SERVICES, hosted};
 use crate::error::IoContext;
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
@@ -73,6 +77,96 @@ pub(crate) fn all_saved_settings(store: &Store) -> Result<IndexMap<String, Index
 /// Keeps `settings` as the plugin `plugin`'s, whether or not it's here.
 pub(crate) fn save_settings(store: &Store, plugin: &str, settings: &IndexMap<String, Value>) -> Result<()> {
     write(&file(store, plugin), settings)
+}
+
+/// What's kept for a plugin that stays on this computer: a switch for each of its services and
+/// schedules (registered with this computer's system), and the capabilities agreed to here, each
+/// on its own.
+const THIS_COMPUTERS: [&str; 3] = [SERVICES, SCHEDULES, AGREED];
+
+/// Plugins' settings, by the plugin's id.
+pub(crate) type ByPlugin = IndexMap<String, IndexMap<String, Value>>;
+
+/// Plugins' settings as another computer has them (in a settings file, or the personal space):
+/// refused when an id can't name a folder, as each one's settings are kept in its own, or has no
+/// settings.
+pub(crate) fn brought(plugins: &Map<String, Value>) -> Result<ByPlugin> {
+    let settings = plugins.iter().map(|(id, v)| match v.as_object().filter(|_| crate::fields::is_name(id)) {
+        Some(settings) => Ok((id.clone(), settings.clone().into_iter().collect())),
+        None => Err(Error::invalid(format!("{id:?} isn't a plugin's id with its settings"))),
+    });
+    settings.collect()
+}
+
+/// Whether one of a plugin's settings follows the user to another computer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Travels {
+    Yes,
+    /// It's this computer's, and one brought from another is never set here.
+    No,
+    /// This computer can't tell: it isn't set here until the plugin, as this computer has it,
+    /// says what it is.
+    Unknown,
+}
+
+/// Whether the setting `key` (`value`) follows the user, by the plugin's `manifest`: its own
+/// settings do, but not a folder or a file, which name a place on one computer, nor a secret
+/// (kept apart anyway), and never [`THIS_COMPUTERS`]. A setting its manifest doesn't declare
+/// (another version's) is [`Travels::Unknown`]. So is one of a plugin that isn't here, except a
+/// switch or a number: text could be a folder.
+pub(super) fn travels(key: &str, value: &Value, manifest: Option<&Manifest>) -> Travels {
+    if THIS_COMPUTERS.iter().any(|prefix| key.starts_with(prefix)) {
+        return Travels::No;
+    }
+    let Some(m) = manifest else {
+        return if value.is_boolean() || value.is_number() { Travels::Yes } else { Travels::Unknown };
+    };
+    match m.contributes.settings.iter().find(|s| s.key == key).map(|s| s.kind) {
+        None => Travels::Unknown,
+        Some(SettingType::Directory | SettingType::File | SettingType::Secret) => Travels::No,
+        Some(_) => Travels::Yes,
+    }
+}
+
+/// Those of the plugin `id`'s `settings` whose [`travels`] is `which`, by its manifest if the app
+/// has it.
+fn only(id: &str, settings: &IndexMap<String, Value>, which: Travels) -> IndexMap<String, Value> {
+    let manifest = hosted().and_then(|p| p.manifest(id).ok());
+    settings.iter().filter(|(k, v)| travels(k, v, manifest) == which).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+/// The plugin `id`'s `settings` that follow the user to another computer ([`travels`]). What
+/// comes from one goes through this too: nothing brought here sets what's this computer's.
+pub(crate) fn portable_of(id: &str, settings: &IndexMap<String, Value>) -> IndexMap<String, Value> {
+    only(id, settings, Travels::Yes)
+}
+
+/// The plugin `id`'s `settings`, brought from another computer, that this one can't tell are its
+/// own ([`Travels::Unknown`]).
+#[cfg(feature = "account")]
+pub(crate) fn unknown_of(id: &str, settings: &IndexMap<String, Value>) -> IndexMap<String, Value> {
+    only(id, settings, Travels::Unknown)
+}
+
+/// Every plugin's settings that follow the user to another computer ([`portable_of`]), by its id,
+/// leaving out those with none.
+pub(crate) fn portable_settings(store: &Store) -> Result<ByPlugin> {
+    let mut all = all_saved_settings(store)?;
+    for (id, settings) in &mut all {
+        *settings = portable_of(id, settings);
+    }
+    all.retain(|_, settings| !settings.is_empty());
+    Ok(all)
+}
+
+/// Keeps `brought` (from another computer) as the plugin `plugin`'s settings that follow the
+/// user ([`portable_of`]) in place of those here, and what stays on this computer as it is.
+pub(crate) fn keep_portable(store: &Store, plugin: &str, brought: &IndexMap<String, Value>) -> Result<()> {
+    let mut kept: IndexMap<String, Value> = fsutil::read_json_opt(&file(store, plugin))?.unwrap_or_default();
+    let here = portable_of(plugin, &kept);
+    kept.retain(|k, _| !here.contains_key(k));
+    kept.extend(portable_of(plugin, brought));
+    save_settings(store, plugin, &kept)
 }
 
 /// Keeps `settings` as the host's settings for plugins.

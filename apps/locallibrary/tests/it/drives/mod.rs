@@ -4,6 +4,7 @@
 //! print, how they exit, and what they leave on the drives and in the store.
 
 mod clones;
+mod disks;
 mod health;
 mod identity;
 mod library;

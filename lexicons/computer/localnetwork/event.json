@@ -54,6 +54,11 @@
 					},
 					"lineup": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#credit" } },
 					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
+					"theme": {
+						"type": "ref",
+						"ref": "computer.localnetwork.defs#theme",
+						"description": "How this event's page differs from its party's theme, field by field. A field left out comes from the party's theme, then the site's, so without one the event looks like its party."
+					},
 					"createdBy": { "type": "string", "format": "did" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }

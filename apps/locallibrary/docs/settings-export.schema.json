@@ -172,7 +172,7 @@
 			"type": "object"
 		},
 		"plugins": {
-			"description": "Each plugin's settings by its id, as it keeps them, with `services.<name>` (a service kept running) among them. A plugin that isn't installed keeps its settings for when it is.",
+			"description": "Each plugin's own settings by its id, those that follow you to another computer: not its folders and files, its services' and schedules' switches, and the capabilities agreed to on its own, which stay on the computer they were set on and which importing never sets. A plugin that isn't installed keeps its switches and numbers for when it is, and none of its text, which could be a folder.",
 			"type": "object",
 			"propertyNames": { "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9._+-]*$" },
 			"additionalProperties": { "type": "object" }

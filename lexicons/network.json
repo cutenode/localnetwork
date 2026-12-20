@@ -21,7 +21,8 @@
     "org.atgrp.declaration",
     "org.atgrp.membership",
     "org.atgrp.policy",
-    "org.atgrp.role"
+    "org.atgrp.role",
+    "site.standard.theme.color"
   ],
   "resolutions": {
     "app.bsky.actor.profile": {
@@ -107,6 +108,10 @@
     "org.atgrp.role": {
       "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.role",
       "cid": "bafyreiaxqi5glvjeqswoayzlxtdrgwnfn6qsdhuwy52lc23r7udo33melu"
+    },
+    "site.standard.theme.color": {
+      "uri": "at://did:plc:re3ebnp5v7ffagz6rb6xfei4/com.atproto.lexicon.schema/site.standard.theme.color",
+      "cid": "bafyreicps42z5maxdqwml7t3klsrrpk332jthyfgpeb4zjn3wlvp5vyjia"
     }
   }
 }

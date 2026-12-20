@@ -9,7 +9,9 @@
 //! what only one side has. Lists are compared whole, since the order of a set's tracks is part of
 //! it.
 
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+use serde_path_to_error::Segment;
 
 /// What two copies of a record come to.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,6 +112,30 @@ pub fn restore(ours: &Value, base: &Value, known: &Value) -> Value {
             Value::Array(o.iter().map(item).collect())
         }
         _ => ours.clone(),
+    }
+}
+
+/// A record's content as this version reads it, leaving out each key it has no name for, at any
+/// depth: a newer version's record may have them, and the vault's types refuse them, as the vault's
+/// own files must. [`restore`] puts them back in the record.
+pub fn read<T: DeserializeOwned>(content: &Value) -> serde_json::Result<T> {
+    let mut content = content.clone();
+    loop {
+        let e = match serde_path_to_error::deserialize::<_, T>(&content) {
+            Ok(read) => return Ok(read),
+            Err(e) => e,
+        };
+        let is_unknown_key = e.inner().to_string().starts_with("unknown field `");
+        let mut path: Vec<_> = e.path().iter().collect();
+        let Some(Segment::Map { key }) = path.pop().filter(|_| is_unknown_key) else { return Err(e.into_inner()) };
+        let parent = path.iter().try_fold(&mut content, |v, at| match at {
+            Segment::Map { key } | Segment::Enum { variant: key } => v.get_mut(key.as_str()),
+            Segment::Seq { index } => v.get_mut(*index),
+            Segment::Unknown => None,
+        });
+        if parent.and_then(Value::as_object_mut).and_then(|fields| fields.remove(key)).is_none() {
+            return Err(e.into_inner());
+        }
     }
 }
 

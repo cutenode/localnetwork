@@ -1,12 +1,12 @@
 {
 	"lexicon": 1,
 	"id": "computer.localnetwork.locallibrary.prep",
-	"description": "Part of one library's track prep, in the DJ's personal space (computer.localnetwork.space.personal), so it outlives a drive: each track's cues and loops, rating, colour, comment and My Tags, by the track's identity key, never a file path. Written and read by locallibrary only.",
+	"description": "Part of one export's track prep, in the DJ's personal space (computer.localnetwork.space.personal), so it outlives a drive: each track's cues and loops, rating, colour, comment and My Tags, by the track's identity key, never a file path. Written and read by locallibrary only.",
 	"defs": {
 		"main": {
 			"type": "record",
 			"key": "any",
-			"description": "Keyed lib.<the library's id>.<batch>: a library's tracks are spread over 64 batches by a hash of each track's key, or twice as many as often as one would be too big for a request to the data server, so one track's change rewrites one record.",
+			"description": "Keyed export.<the export's id>.<batch>: an export's tracks are spread over 64 batches by a hash of each track's key, or twice as many as often as one would be too big for a request to the data server, so one track's change rewrites one record.",
 			"record": {
 				"type": "object",
 				"required": ["prep"],
@@ -14,7 +14,7 @@
 					"prep": {
 						"type": "string",
 						"maxLength": 900000,
-						"description": "As JSON text, like the personal space's other records: the library's name and each track's prep by its key. The format is locallibrary's and changes with it."
+						"description": "As JSON text, like the personal space's other records: the export's name and each track's prep by its key. The format is locallibrary's and changes with it."
 					}
 				}
 			}
