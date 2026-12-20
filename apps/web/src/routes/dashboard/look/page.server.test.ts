@@ -239,7 +239,10 @@ it('refuses to remove the look from a profile that changed, or without the flag'
 	await profiled();
 	await publish({ code: NIGHT_SHIFT, swap: (await editor()).profileCid });
 
-	expect(await remove('bafyreistale')).toMatchObject({ status: 409 });
+	expect(await remove('bafyreistale')).toMatchObject({
+		status: 409,
+		data: { error: 'Your profile changed since you opened this. Reload, then remove the look again.' }
+	});
 	expect(profileRecord()).toHaveProperty('theme');
 
 	await expect(

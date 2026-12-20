@@ -14,7 +14,20 @@ import { actorRole } from './requests';
 
 const REAUTH = 'Sign in again to change your look';
 
-const STALE = 'Your profile changed since you opened this. Copy your code, reload, then paste it back to publish.';
+/**
+ * Each write's audit summary, and what it says when the profile changed since the editor opened. A reload loses typed
+ * code, so publish says to take it along.
+ */
+const WRITES = {
+	publish: {
+		summary: 'Published a look on their profile',
+		stale: 'Your profile changed since you opened this. Copy your code, reload, then paste it back to publish.'
+	},
+	remove: {
+		summary: 'Took the look off their profile',
+		stale: 'Your profile changed since you opened this. Reload, then remove the look again.'
+	}
+};
 
 /**
  * What the Look editor opens on: the look on the owner's profile (null for the site's look), and their profile's CID,
@@ -70,7 +83,7 @@ export class ThemeService {
 			throw new UserError(`${problemSentence(problems[0], both)}. Fix it before publishing.`);
 		}
 
-		await this.write(actor, input.swap, 'Published a look on their profile', (profile) => ({
+		await this.write(actor, input.swap, 'publish', (profile) => ({
 			...profile.value,
 			theme: themeFromLook(look, themeOf(profile)?.basedOn)
 		}));
@@ -78,20 +91,25 @@ export class ThemeService {
 
 	/** Takes the theme off `actor`'s profile, so their pages go back to the site's look. Refuses a profile changed since `swap`. */
 	async remove(actor: Viewer, swap: string): Promise<void> {
-		await this.write(actor, swap, 'Took the look off their profile', ({ value: { theme: _theme, ...rest } }) => rest);
+		await this.write(actor, swap, 'remove', ({ value: { theme: _theme, ...rest } }) => rest);
 	}
 
 	/**
 	 * Writes the profile `change` makes of `actor`'s, with their own session, over the version at `swap`, and audits it
 	 * as a profile save, the way ProfileService does for every other write to that record.
 	 */
-	private async write(actor: Viewer, swap: string, summary: string, change: (profile: StoredRecord) => JsonRecord) {
+	private async write(
+		actor: Viewer,
+		swap: string,
+		kind: keyof typeof WRITES,
+		change: (profile: StoredRecord) => JsonRecord
+	) {
 		const written = await writeOwn(this.core, actor.did, REAUTH, async (client) => {
 			const profile = await ownProfile(client);
 
 			if (!profile) throw new UserError('Set up your profile first, then give it a look.', 409);
 
-			if (profile.cid !== swap) throw new UserError(STALE, 409);
+			if (profile.cid !== swap) throw new UserError(WRITES[kind].stale, 409);
 
 			const record = validateRecord(COLLECTION.profile, { ...change(profile), updatedAt: nowIso() });
 
@@ -109,7 +127,7 @@ export class ThemeService {
 				return ref;
 			} catch (cause) {
 				// The profile changed between reading and writing.
-				if (xrpcErrorName(cause) === 'InvalidSwap') throw new UserError(STALE, 409);
+				if (xrpcErrorName(cause) === 'InvalidSwap') throw new UserError(WRITES[kind].stale, 409);
 				throw cause;
 			}
 		});
@@ -120,7 +138,7 @@ export class ThemeService {
 			action: 'profile.save',
 			subject: written.uri,
 			subjectKind: 'account',
-			summary,
+			summary: WRITES[kind].summary,
 			details: { cid: written.cid }
 		});
 	}
