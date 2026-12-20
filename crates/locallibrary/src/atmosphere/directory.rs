@@ -21,7 +21,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::store::{self, AccountFile, AccountLock};
+use super::session_store::{self, AccountFile, AccountLock};
 use super::{AccountInfo, allows, block_on, net, restore};
 use crate::atmosphere::repo::at_uri;
 use crate::error::Reason;
@@ -207,7 +207,7 @@ pub fn request_index(root: &Path, info: &AccountInfo) -> Result<Option<String>> 
     if !allows(info, [Scope::rpc(REQUEST_INDEX)]) {
         return note("the session doesn't allow it: sign in again, allowing publishing");
     }
-    let token = store::lock(root).and_then(|lock| service_token(&lock, root, &aud, REQUEST_INDEX));
+    let token = session_store::lock(root).and_then(|lock| service_token(&lock, root, &aud, REQUEST_INDEX));
     let token = match token {
         Ok(token) => token,
         Err(e) if e.reason() == Some(Reason::SessionEnded) => return Err(e),
@@ -218,7 +218,7 @@ pub fn request_index(root: &Path, info: &AccountInfo) -> Result<Option<String>> 
         Ok(false) => return note("it's still reading them"),
         Err(why) => return note(&why),
     }
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     let mut file = AccountFile::load(root)?;
     if !file.indexed.contains(&info.did) {
         file.indexed.push(info.did.clone());

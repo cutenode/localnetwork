@@ -191,7 +191,7 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}: {said}"));
-        let mut want = vec!["--store".to_string(), path(&fx.store).to_string(), "watch".into(), "--pull".into()];
+        let mut want = vec!["--vault".to_string(), path(&fx.vault).to_string(), "watch".into(), "--pull".into()];
         if !no_sync {
             want.push("--sync-group".into());
         }
@@ -216,7 +216,7 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
                     false => format!("journalctl --user -u {UNIT}"),
                 };
                 let expected = format!(
-                    "✓ Drives are now saved into the store as they're plugged in, whenever you're logged in\n  log: \
+                    "✓ Drives are now saved into the vault as they're plugged in, whenever you're logged in\n  log: \
                      {log}; `locallibrary watch --uninstall` stops it\n"
                 );
                 assert_eq!(r.out, expected, "{said}");
@@ -226,7 +226,7 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
 }
 
 /// `setup --watch` ends by installing the login agent, running `watch --pull --sync-group` on this
-/// store, and so doesn't list `watch --install` among the commands to use next.
+/// vault, and so doesn't list `watch --install` among the commands to use next.
 #[test]
 fn setup_installs_the_login_agent_when_asked() {
     let fx = Env::new();
@@ -240,13 +240,13 @@ fn setup_installs_the_login_agent_when_asked() {
         .env("HOME", &home)
         .env("PATH", &tools.bin)
         .env_remove("XDG_CONFIG_HOME")
-        .args(["--yes", "setup", "--library", "Main", "--no-settings", "--watch"])
+        .args(["--yes", "setup", "--export", "Main", "--no-settings", "--watch"])
         .output()
         .unwrap();
     let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "{said}");
     let text = std::fs::read_to_string(definition(&home, None)).unwrap_or_else(|e| panic!("{e}: {said}"));
-    assert_eq!(agent_arguments(&text), ["--store", path(&fx.store), "watch", "--pull", "--sync-group"], "{text}");
-    assert!(said.contains("✓ Drives are now saved into the store as they're plugged in"), "{said}");
+    assert_eq!(agent_arguments(&text), ["--vault", path(&fx.vault), "watch", "--pull", "--sync-group"], "{text}");
+    assert!(said.contains("✓ Drives are now saved into the vault as they're plugged in"), "{said}");
     assert!(!said.contains("locallibrary watch --install"), "{said}");
 }

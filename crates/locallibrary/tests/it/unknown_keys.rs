@@ -1,4 +1,4 @@
-//! What locallibrary reads from a drive's records, the store or a plugin's answer refuses a key it
+//! What locallibrary reads from a drive's records, the vault or a plugin's answer refuses a key it
 //! doesn't know, naming it, as a sidecar request does: a misspelled key is never left out while the
 //! rest is read. A drive's `state.json` is the exception: an older locallibrary reads a newer one's.
 
@@ -18,7 +18,7 @@ use crate::schema;
 use locallibrary::device::Device;
 use locallibrary::edit;
 use locallibrary::hash::Hash;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 
 /// The key nothing has.
 const UNKNOWN: &str = "zzUnknown";
@@ -86,7 +86,7 @@ fn never_left_out<T: DeserializeOwned + Serialize + JsonSchema>(tc: &TestCase) {
 }
 
 /// An edit and what it's made of, the journal of them, a provider's metadata, a drive's records
-/// and the store's files.
+/// and the vault's files.
 #[hegel::test(test_cases = 400)]
 fn prop_a_key_nothing_has_is_refused_by_name_or_kept(tc: TestCase) {
     use locallibrary::*;
@@ -102,15 +102,15 @@ fn prop_a_key_nothing_has_is_refused_by_name_or_kept(tc: TestCase) {
         never_left_out::<plugin::AccountId>,
         never_left_out::<pack::PackRecord>,
         never_left_out::<collection_export::CollectionExportRecord>,
-        never_left_out::<backup::BackupInfo>,
+        never_left_out::<undo_copy::UndoCopyInfo>,
         never_left_out::<offsite::CopyRecord>,
-        never_left_out::<artwork::EmbedBackup>,
-        never_left_out::<store::Snapshot>,
-        never_left_out::<Vec<store::LibraryRecord>>,
-        never_left_out::<store::DriveRecord>,
-        never_left_out::<store::SnapshotLabel>,
-        never_left_out::<store::PrunedSnapshot>,
-        never_left_out::<store::prefs::StorePrefs>,
+        never_left_out::<artwork::EmbedUndoCopy>,
+        never_left_out::<vault::Snapshot>,
+        never_left_out::<Vec<vault::ExportRecord>>,
+        never_left_out::<vault::DriveRecord>,
+        never_left_out::<vault::SnapshotLabel>,
+        never_left_out::<vault::PrunedSnapshot>,
+        never_left_out::<vault::prefs::VaultPrefs>,
         never_left_out::<settings::SettingsProfile>,
         never_left_out::<settings::transfer::SettingsExport>,
         never_left_out::<equipment::Remembered>,
@@ -141,20 +141,20 @@ fn a_journals_misspelled_key_is_refused_naming_it_and_the_file() {
     assert!(e.contains("unknown field `with_trakcs`") && e.contains(&file.display().to_string()), "{e}");
 }
 
-/// A key the store's files or a drive's records don't have is refused, naming it and the file. A
+/// A key the vault's files or a drive's records don't have is refused, naming it and the file. A
 /// drive's identity, which goes between computers, still reads a newer locallibrary's.
 #[test]
-fn a_store_or_drive_record_with_a_key_it_doesnt_have_is_refused() {
+fn a_vault_or_drive_record_with_a_key_it_doesnt_have_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let file = store.root().join("labels.json");
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let file = vault.root().join("labels.json");
     let label = json!({ "name": "Friday", "snapshot": Hash::of(b"x"), "created": "2026-12-10T12:00:00Z" });
     fs::write(&file, json!([label]).to_string()).unwrap();
-    assert_eq!(store.labels().unwrap().len(), 1);
+    assert_eq!(vault.labels().unwrap().len(), 1);
     let mut unknown = label;
     unknown["snapshot_hash"] = json!(true);
     fs::write(&file, json!([unknown]).to_string()).unwrap();
-    let e = store.labels().unwrap_err().to_string();
+    let e = vault.labels().unwrap_err().to_string();
     assert!(e.contains("unknown field `snapshot_hash`") && e.contains("labels.json"), "{e}");
 
     let root = common::bigger_drive(dir.path(), "Main");

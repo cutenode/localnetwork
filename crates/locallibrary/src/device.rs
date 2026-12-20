@@ -7,7 +7,7 @@
 //!   Lineage is what lets [`crate::compare`] say "drive B is behind drive A" with confidence
 //!   instead of guessing from timestamps.
 //! * `index.json`: hash cache (see [`crate::tree::HashIndex`]).
-//! * `backups/`: copies of the database files taken before locallibrary modifies them.
+//! * `undo-copies/`: copies of the database files taken before locallibrary modifies them.
 //!
 //! Players ignore unknown directories, so this is invisible to CDJs/XDJs.
 
@@ -45,9 +45,9 @@ pub struct DeviceState {
     pub id: Uuid,
     pub name: String,
     pub created: DateTime<Utc>,
-    /// Store library this drive is linked to, if any.
+    /// Vault library this drive is linked to, if any.
     #[serde(default)]
-    pub library_id: Option<Uuid>,
+    pub export_id: Option<Uuid>,
     /// Oldest first. The last entry is the state locallibrary last saw or wrote.
     #[serde(default)]
     pub lineage: Vec<LineageEntry>,
@@ -68,7 +68,7 @@ pub struct DeviceState {
     pub player: Option<crate::player::DbIdentity>,
 }
 
-/// A drive holding a library state plus files that state doesn't have: while the drive's
+/// A drive holding an export state plus files that state doesn't have: while the drive's
 /// fingerprint is `fingerprint`, it also goes by `holds`, the state a sync or push copied onto it.
 /// Without this, a drive synced with `--keep-extra` would look changed since, and newer than the
 /// drive it was synced from.
@@ -108,7 +108,7 @@ pub enum LineageOp {
     Convert,
     /// Playlists, tracks or cues edited in place (see [`crate::edit`]).
     Edit,
-    /// A subset of another drive's library written to this one (see [`crate::pack`]).
+    /// A subset of another drive's export written to this one (see [`crate::pack`]).
     Pack,
     /// rekordbox's collection written to this drive (see [`crate::collection_export`]).
     Export,
@@ -127,9 +127,9 @@ pub struct PendingOp {
     pub op: LineageOp,
     pub started: DateTime<Utc>,
     pub description: String,
-    /// The backup it made before changing anything: putting it back takes it back.
+    /// The undo copy it made before changing anything: putting it back takes it back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     /// The player name and colour the drive had before a sync, push or pack replaced its
     /// `exportLibrary.db`, put back once it's done (see [`crate::player::stash`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -142,7 +142,7 @@ impl PendingOp {
     pub fn describe(&self) -> String {
         let command = match self.op {
             LineageOp::Sync => Some("sync"),
-            LineageOp::Push => Some("library push"),
+            LineageOp::Push => Some("export push"),
             LineageOp::Pull => Some("pull"),
             LineageOp::Pack => Some("pack"),
             LineageOp::Export => Some("collection export"),
@@ -162,11 +162,11 @@ impl PendingOp {
 
     /// What finishes it, or takes it back.
     pub fn remedy(&self) -> &'static str {
-        match (self.op, &self.backup) {
+        match (self.op, &self.undo_copy) {
             (LineageOp::Sync | LineageOp::Push, _) => "sync onto it again to finish it",
             (LineageOp::Pack, _) => "pack it again to finish it",
             (LineageOp::Export, _) => "export the collection to it again to finish it",
-            (_, Some(_)) => "`locallibrary undo` puts back the backup it made",
+            (_, Some(_)) => "`locallibrary undo` puts back the undo copy it made",
             _ => "run it again, or make any other change to the drive, to finish it",
         }
     }
@@ -179,7 +179,7 @@ impl DeviceState {
             id: Uuid::new_v4(),
             name: name.into(),
             created: Utc::now(),
-            library_id: None,
+            export_id: None,
             lineage: Vec::new(),
             pending: None,
             hardware: None,
@@ -246,7 +246,7 @@ pub struct DeviceInfo {
     pub volume_name: String,
     pub id: Option<Uuid>,
     pub name: Option<String>,
-    pub library_id: Option<Uuid>,
+    pub export_id: Option<Uuid>,
     /// Either database below.
     pub has_export: bool,
     /// `export.pdb` present (the Device Library every player reads, except the newest).
@@ -271,7 +271,7 @@ pub struct DeviceInfo {
 
 /// Differences between a drive's two databases. rekordbox exports the same collection to both,
 /// but they can drift apart (rekordbox applies some edits to only one of them), and then players
-/// that read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different library from the others.
+/// that read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different export from the others.
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct LibraryDrift {
     /// Tracks only `export.pdb` lists: OneLibrary players don't see them.
@@ -711,26 +711,26 @@ impl Device {
         }
     }
 
-    /// Mark the drive as being modified by `op`, with the backup it made first (the marker
+    /// Mark the drive as being modified by `op`, with the undo copy it made first (the marker
     /// survives a crash, so the next run can tell). The caller holds the drive's lock; the
     /// identity file is read again, as another process may have written it since this one opened
     /// the drive.
     ///
     /// A drive marked already was cut off in the middle of something. Copying a whole library onto
-    /// it (sync, push, pack) or putting a backup back finishes or replaces whatever that was: it
+    /// it (sync, push, pack) or putting an undo copy back finishes or replaces whatever that was: it
     /// takes the marker over, keeping when the cut-off run started (files written since then may
     /// be torn, and the next sync copies them again) and the player name it stashed, and removes
     /// the temp files that run left.
-    /// So does any write after one in place that made no backup (an update file, a repair, a step
+    /// So does any write after one in place that made no undo copy (an update file, a repair, a step
     /// of a replay, or an earlier version's edit): nothing could take that back, and refusing would
     /// leave the drive stuck. Anything else is refused, as an edit on top would hide that the
     /// library is half written.
-    pub fn begin(&mut self, op: LineageOp, description: impl Into<String>, backup: Option<String>) -> Result<()> {
+    pub fn begin(&mut self, op: LineageOp, description: impl Into<String>, undo_copy: Option<String>) -> Result<()> {
         self.reload_state()?;
         let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
         let (started, player) = match self.state.as_ref().and_then(|s| s.pending.as_ref()) {
             None => (Utc::now(), None),
-            Some(p) if copies(op) || op == LineageOp::Restore || (p.backup.is_none() && !copies(p.op)) => {
+            Some(p) if copies(op) || op == LineageOp::Restore || (p.undo_copy.is_none() && !copies(p.op)) => {
                 let kept = (p.started, p.player.clone());
                 crate::tidy::remove_leftovers(self)?;
                 kept
@@ -738,7 +738,7 @@ impl Device {
             Some(p) => return Err(self.interrupted(p)),
         };
         let state = self.state_mut()?;
-        state.pending = Some(PendingOp { op, started, description: description.into(), backup, player });
+        state.pending = Some(PendingOp { op, started, description: description.into(), undo_copy, player });
         self.save_state()
     }
 
@@ -783,7 +783,7 @@ impl Device {
             volume_name: self.volume_name(),
             id: self.id(),
             name: self.state.as_ref().map(|s| s.name.clone()),
-            library_id: self.state.as_ref().and_then(|s| s.library_id),
+            export_id: self.state.as_ref().and_then(|s| s.export_id),
             has_export: self.has_export(),
             has_device_library: self.has_device_library(),
             has_library_plus: self.has_library_plus(),
@@ -950,8 +950,8 @@ thread_local! {
 }
 
 /// The folders `$LOCALLIBRARY_VOLUMES` names (a path list, like `PATH`), when it's set. It's a
-/// test switch, to be set with `$LOCALLIBRARY_STORE`: drives are then looked for only in those
-/// folders (set it empty to see none), never among the OS's mount points or where the store last
+/// test switch, to be set with `$LOCALLIBRARY_VAULT`: drives are then looked for only in those
+/// folders (set it empty to see none), never among the OS's mount points or where the vault last
 /// saw them outside these folders, and the system's disk tools don't run (`disks_shown`).
 /// Harnesses use it so a run never sees, or touches, the drives plugged into the machine.
 pub fn volume_folders() -> Option<Vec<PathBuf>> {

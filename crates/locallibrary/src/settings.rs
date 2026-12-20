@@ -109,8 +109,8 @@ pub fn apply(
     Ok(report)
 }
 
-/// [`apply`] to a drive: the files are written through the drive's write routine, backed up
-/// first so `restore` undoes it.
+/// [`apply`] to a drive: the files are written through the drive's write routine, with an
+/// undo copy first so `restore` undoes it.
 pub fn apply_to_drive(
     device: &mut crate::device::Device,
     desired: &IndexMap<String, String>,
@@ -128,7 +128,7 @@ pub fn apply_to_drive(
     let files = files.into_iter().map(|(f, bytes)| crate::commit::NewFile::bytes(f.key(), bytes)).collect();
     let changes = crate::commit::Changes { files, ..Default::default() };
     let mut opts = crate::commit::Options::new(crate::device::LineageOp::Edit, "write My Settings")
-        .backup("before writing My Settings");
+        .undo_copy("before writing My Settings");
     opts.lineage = false;
     crate::commit::commit(device, changes, opts, ctx)?;
     Ok(report)

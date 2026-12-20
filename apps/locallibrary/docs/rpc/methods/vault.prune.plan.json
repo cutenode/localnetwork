@@ -1,0 +1,21 @@
+{
+  "name": "vault.prune.plan",
+  "kind": "plan",
+  "pair": "vault.prune.apply",
+  "operation": "vault.prune",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PruneOptions"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PruneReport"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

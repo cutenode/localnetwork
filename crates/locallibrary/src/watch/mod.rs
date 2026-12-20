@@ -5,7 +5,7 @@
 //! modification time and file id of each drive's database files, and its `.locallibrary`
 //! state. No database is parsed, so polling every second costs a few `stat` calls per drive.
 //! Each poll reports what happened since the last one as [`WatchEvent`]s: a drive attached,
-//! detached or changed, and, when it watches a store, the store changed.
+//! detached or changed, and, when it watches a vault, the vault changed.
 //!
 //! [`LibraryStamp`] is the same metadata for one drive's databases: equal stamps mean the
 //! library hasn't been rewritten, which is what keeps a parsed library valid for a cache.
@@ -156,10 +156,10 @@ pub enum WatchEvent {
         drive: MountedDrive,
         changed: Vec<DriveChange>,
     },
-    /// The store's libraries, snapshots, labels, drive registry, settings, smart playlists or
+    /// The vault's exports, snapshots, labels, drive registry, settings, smart playlists or
     /// sets changed.
-    #[serde(rename = "store.changed")]
-    StoreChanged { root: PathBuf, changed: Vec<&'static str> },
+    #[serde(rename = "vault.changed")]
+    VaultChanged { root: PathBuf, changed: Vec<&'static str> },
     /// rekordbox's library on this computer changed: its `master.db` (or the log rekordbox
     /// writes beside it) was written.
     #[serde(rename = "collection.changed")]
@@ -179,7 +179,7 @@ impl WatchEvent {
             WatchEvent::Attached(_) => "drive.attached",
             WatchEvent::Detached(_) => "drive.detached",
             WatchEvent::Changed { .. } => "drive.changed",
-            WatchEvent::StoreChanged { .. } => "store.changed",
+            WatchEvent::VaultChanged { .. } => "vault.changed",
             WatchEvent::CollectionChanged => "collection.changed",
             WatchEvent::RekordboxStarted => "rekordbox.started",
             WatchEvent::RekordboxQuit => "rekordbox.quit",
@@ -190,7 +190,7 @@ impl WatchEvent {
     pub fn drive(&self) -> Option<&MountedDrive> {
         match self {
             WatchEvent::Attached(d) | WatchEvent::Detached(d) | WatchEvent::Changed { drive: d, .. } => Some(d),
-            WatchEvent::StoreChanged { .. }
+            WatchEvent::VaultChanged { .. }
             | WatchEvent::CollectionChanged
             | WatchEvent::RekordboxStarted
             | WatchEvent::RekordboxQuit => None,
@@ -198,9 +198,9 @@ impl WatchEvent {
     }
 }
 
-/// The store's files a [`WatchEvent::StoreChanged`] names, by what they hold.
-const STORE_FILES: [(&str, &str); 7] = [
-    ("libraries", "libraries.json"),
+/// The vault's files a [`WatchEvent::VaultChanged`] names, by what they hold.
+const VAULT_FILES: [(&str, &str); 7] = [
+    ("exports", "exports.json"),
     ("labels", "labels.json"),
     ("pruned", "pruned.json"),
     ("drives", "drives.json"),
@@ -209,25 +209,25 @@ const STORE_FILES: [(&str, &str); 7] = [
     ("sets", crate::sets::SETS_FILE),
 ];
 
-/// The store's metadata: its small JSON files, and the snapshots folder (whose modification
+/// The vault's metadata: its small JSON files, and the snapshots folder (whose modification
 /// time changes when a snapshot is added or removed).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct StoreStamp {
-    files: [Option<FileStamp>; STORE_FILES.len()],
+struct VaultStamp {
+    files: [Option<FileStamp>; VAULT_FILES.len()],
     snapshots: Option<(Option<SystemTime>, u64)>,
 }
 
-impl StoreStamp {
-    fn of(root: &Path) -> StoreStamp {
+impl VaultStamp {
+    fn of(root: &Path) -> VaultStamp {
         let dir = root.join("snapshots");
         let snapshots = std::fs::metadata(&dir).ok().map(|m| (m.modified().ok(), fsutil::ids(&dir, &m).1));
-        StoreStamp { files: STORE_FILES.map(|(_, f)| FileStamp::of(&root.join(f))), snapshots }
+        VaultStamp { files: VAULT_FILES.map(|(_, f)| FileStamp::of(&root.join(f))), snapshots }
     }
 
     /// What differs from `other`.
-    fn changes(&self, other: &StoreStamp) -> Vec<&'static str> {
+    fn changes(&self, other: &VaultStamp) -> Vec<&'static str> {
         let mut out: Vec<&'static str> =
-            (0..STORE_FILES.len()).filter(|&i| self.files[i] != other.files[i]).map(|i| STORE_FILES[i].0).collect();
+            (0..VAULT_FILES.len()).filter(|&i| self.files[i] != other.files[i]).map(|i| VAULT_FILES[i].0).collect();
         if self.snapshots != other.snapshots {
             out.push("snapshots");
         }
@@ -314,14 +314,14 @@ impl Seen {
     }
 }
 
-/// Polls the mounted volumes (and optionally a store) and says what changed since the last
+/// Polls the mounted volumes (and optionally a vault) and says what changed since the last
 /// poll. It starts from what's there when it's made: drives already mounted aren't reported.
 #[derive(Debug, Clone)]
 pub struct VolumeWatcher {
     volumes: Volumes,
     /// By mount path.
     seen: IndexMap<PathBuf, Seen>,
-    store: Option<(PathBuf, StoreStamp)>,
+    vault: Option<(PathBuf, VaultStamp)>,
     collection: Option<Collection>,
 }
 
@@ -344,7 +344,7 @@ impl VolumeWatcher {
     }
 
     fn start(volumes: Volumes) -> VolumeWatcher {
-        let mut w = VolumeWatcher { volumes, seen: IndexMap::new(), store: None, collection: None };
+        let mut w = VolumeWatcher { volumes, seen: IndexMap::new(), vault: None, collection: None };
         w.seen = w.list().iter().map(|m| (m.path.clone(), Seen::new(m))).collect();
         w
     }
@@ -366,9 +366,9 @@ impl VolumeWatcher {
         self
     }
 
-    /// Also watch the store at `root` ([`WatchEvent::StoreChanged`]).
-    pub fn with_store(mut self, root: &Path) -> VolumeWatcher {
-        self.store = Some((root.to_path_buf(), StoreStamp::of(root)));
+    /// Also watch the vault at `root` ([`WatchEvent::VaultChanged`]).
+    pub fn with_vault(mut self, root: &Path) -> VolumeWatcher {
+        self.vault = Some((root.to_path_buf(), VaultStamp::of(root)));
         self
     }
 
@@ -385,7 +385,7 @@ impl VolumeWatcher {
     }
 
     /// Looks again, and says what changed since the last look: detachments first, then
-    /// attachments, then changes, each in mount path order, then the store.
+    /// attachments, then changes, each in mount path order, then the vault.
     pub fn poll(&mut self) -> Vec<WatchEvent> {
         let now = self.list();
         let mut detached = Vec::new();
@@ -427,12 +427,12 @@ impl VolumeWatcher {
         let mut out = detached;
         out.append(&mut attached);
         out.append(&mut changed);
-        if let Some((root, stamp)) = &mut self.store {
-            let now = StoreStamp::of(root);
+        if let Some((root, stamp)) = &mut self.vault {
+            let now = VaultStamp::of(root);
             let what = now.changes(stamp);
             if !what.is_empty() {
                 *stamp = now;
-                out.push(WatchEvent::StoreChanged { root: root.clone(), changed: what });
+                out.push(WatchEvent::VaultChanged { root: root.clone(), changed: what });
             }
         }
         if let Some(c) = &mut self.collection {

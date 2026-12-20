@@ -67,12 +67,12 @@ fn a_plugin_is_told_of_what_it_listens_for() {
         [Notice::Watch(WatchEvent::Detached(drive.clone())), Notice::Watch(WatchEvent::Attached(drive.clone()))]
     {
         for event in Event::of(&notice) {
-            f.plugins.deliver(&event, Some(&f.store));
+            f.plugins.deliver(&event, Some(&f.vault));
         }
     }
     let finished = JobEvent::Finished { id: json!(7), method: "sync.apply".into(), ok: true, kind: None };
     for event in Event::of(&Notice::Job(finished)) {
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     eventually("it hears both", || heard(&f).len() == 2);
     let id = drive.id.unwrap().to_string();
@@ -99,8 +99,8 @@ fn events_are_what_the_host_says_happens() {
     let changed = WatchEvent::Changed { drive: drive.clone(), changed: vec![locallibrary::watch::DriveChange::State] };
     let names = |n: Notice| Event::of(&n).into_iter().map(|e| (e.name, e.drive)).collect::<Vec<_>>();
     assert_eq!(names(Notice::Watch(changed)), [(EventName::DriveChanged, Some("USB".into()))]);
-    let store = WatchEvent::StoreChanged { root: "/store".into(), changed: vec!["sets"] };
-    assert_eq!(names(Notice::Watch(store)), []);
+    let vault = WatchEvent::VaultChanged { root: "/vault".into(), changed: vec!["sets"] };
+    assert_eq!(names(Notice::Watch(vault)), []);
     for (watched, name) in [
         (WatchEvent::CollectionChanged, EventName::CollectionChanged),
         (WatchEvent::RekordboxStarted, EventName::RekordboxStarted),
@@ -127,11 +127,11 @@ fn a_plugins_events_wait_in_a_queue_of_their_own() {
     let (f, _) = told(specs, Options { events: 2, ..Options::default() });
     let event = |n: usize| Event { name: EventName::PlanApplied, drive: None, payload: json!({ "n": n }) };
     let said = |what: &str| f.logs.lock().unwrap().iter().filter(|(_, l)| l.starts_with(what)).count();
-    f.plugins.deliver(&event(0), Some(&f.store));
+    f.plugins.deliver(&event(0), Some(&f.vault));
     eventually("it's sending the first, to the plugin starting", || said("paused") == 1);
     let started = Instant::now();
     for n in 1..5 {
-        f.plugins.deliver(&event(n), Some(&f.store));
+        f.plugins.deliver(&event(n), Some(&f.vault));
     }
     assert!(started.elapsed() < Duration::from_millis(150), "it doesn't wait for the plugin");
     assert_eq!(said("dropped a plan.applied event: 2 were waiting"), 2);
@@ -154,7 +154,7 @@ fn shutting_down_drops_the_events_left_waiting() {
     let (f, _) = told(specs, options);
     let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({}) };
     for _ in 0..3 {
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     f.plugins.shutdown();
     let said = |what: &str| f.logs.lock().unwrap().iter().filter(|(_, l)| l.starts_with(what)).count();
@@ -184,7 +184,7 @@ fn what_a_plugin_tells_the_user_is_a_short_line() {
     ];
     for tell in tells {
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     eventually("it tells the user", || notices.lock().unwrap().len() == 3);
     let notices = notices.lock().unwrap().clone();
@@ -210,13 +210,13 @@ fn a_suggestion_is_one_of_the_plugins_operations() {
     let manifest = listening(&["plan.applied"]).replace("\"name\": \"playlist\"", "\"name\": \"other\"");
     let (f, notices) = told(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let event = Event { name: EventName::PlanApplied, drive: Some("USB".into()), payload: json!({}) };
-    f.plugins.deliver(&event, Some(&f.store));
+    f.plugins.deliver(&event, Some(&f.vault));
     eventually("it tells the user", || !notices.lock().unwrap().is_empty());
     let notice = notices.lock().unwrap()[0].clone();
     assert_eq!((notice.message.as_str(), notice.suggests.is_none()), ("heard plan.applied", true));
     let logs = f.logs.lock().unwrap().clone();
     assert!(logs.iter().any(|(_, l)| l == "it suggests \"playlist\", which isn't one of its operations"));
-    assert_eq!(suggested(&f.store).unwrap().notices, []);
+    assert_eq!(suggested(&f.vault).unwrap().notices, []);
     let suggests = Suggested { name: "playlist".into(), params: json!({}) };
     let kept = |n: usize| PluginNotice {
         message: n.to_string(),
@@ -224,18 +224,18 @@ fn a_suggestion_is_one_of_the_plugins_operations() {
         ..notice.clone()
     };
     for n in 0..locallibrary::plugin::MAX_SUGGESTED + 2 {
-        keep_suggested(&f.store, &kept(n)).unwrap();
+        keep_suggested(&f.vault, &kept(n)).unwrap();
     }
-    let all = suggested(&f.store).unwrap().notices;
+    let all = suggested(&f.vault).unwrap().notices;
     assert_eq!(all.len(), locallibrary::plugin::MAX_SUGGESTED);
     assert_eq!(all[0].message, "2", "the oldest go");
-    assert_eq!(suggested(&f.store).unwrap().notices, all, "kept until reviewed or dismissed");
-    let left = forget_suggested(&f.store, &kept(5)).unwrap();
+    assert_eq!(suggested(&f.vault).unwrap().notices, all, "kept until reviewed or dismissed");
+    let left = forget_suggested(&f.vault, &kept(5)).unwrap();
     assert_eq!(left, [&all[..3], &all[4..]].concat());
-    assert_eq!(forget_suggested(&f.store, &kept(0)).unwrap(), left, "one not kept changes nothing");
-    let file = f.store.root().join("plugins/suggested.json");
+    assert_eq!(forget_suggested(&f.vault, &kept(0)).unwrap(), left, "one not kept changes nothing");
+    let file = f.vault.root().join("plugins/suggested.json");
     std::fs::write(&file, "not json").unwrap();
-    assert!(suggested(&f.store).is_err() && keep_suggested(&f.store, &kept(1)).is_err());
+    assert!(suggested(&f.vault).is_err() && keep_suggested(&f.vault, &kept(1)).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
 }
 
@@ -298,7 +298,7 @@ fn a_plugin_may_suggest_the_hosts_actions() {
     let actions = actions(&drive_id(&f));
     for (tell, _) in &actions {
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     eventually("it tells the user", || notices.lock().unwrap().len() == actions.len());
     let notices = notices.lock().unwrap().clone();
@@ -323,9 +323,9 @@ fn a_plugin_may_suggest_the_hosts_actions() {
     }
     let unknown = "it suggests an action on \"ELSEWHERE\", which isn't a drive known here: ";
     assert!(logs.iter().any(|(_, l)| l.starts_with(unknown)), "{logs:?}");
-    keep_suggested(&f.store, &notices[0]).unwrap();
-    assert_eq!(suggested(&f.store).unwrap().notices, [notices[0].clone()], "kept as it is");
-    assert_eq!(forget_suggested(&f.store, &notices[0]).unwrap(), []);
+    keep_suggested(&f.vault, &notices[0]).unwrap();
+    assert_eq!(suggested(&f.vault).unwrap().notices, [notices[0].clone()], "kept as it is");
+    assert_eq!(forget_suggested(&f.vault, &notices[0]).unwrap(), []);
 }
 
 /// What a plugin suggests that's waiting to be reviewed, or was reviewed or dismissed, isn't
@@ -346,7 +346,7 @@ fn what_was_suggested_before_isnt_told_again() {
         let (told, logged) = (notices.lock().unwrap().len(), left());
         let tell = serde_json::to_value(HostNotify::action("new", action)).unwrap();
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
         eventually("it's told or left out", || notices.lock().unwrap().len() > told || left() > logged);
         notices.lock().unwrap().get(told).map(|n| n.suggests.clone().unwrap())
     };
@@ -359,19 +359,19 @@ fn what_was_suggested_before_isnt_told_again() {
     // Waiting.
     let first = tell(&analyze(vec![1]));
     assert_eq!(first, on(vec![1]));
-    keep_suggested(&f.store, &notice(first.clone())).unwrap();
+    keep_suggested(&f.vault, &notice(first.clone())).unwrap();
     assert_eq!(tell(&analyze(vec![1])), None);
     assert_eq!(tell(&analyze(vec![1, 2])), on(vec![2]));
     // Reviewed or dismissed.
-    forget_suggested(&f.store, &notice(first)).unwrap();
+    forget_suggested(&f.vault, &notice(first)).unwrap();
     assert_eq!(tell(&analyze(vec![1])), None);
     assert_eq!(tell(&analyze(vec![2, 1])), on(vec![2]));
     assert!(matches!(tell(&fetch), Some(Suggestion::Action(HostAction::TrackFetch(_)))), "another action");
     // On every track: all of them were.
-    forget_suggested(&f.store, &notice(on(Vec::new()))).unwrap();
+    forget_suggested(&f.vault, &notice(on(Vec::new()))).unwrap();
     assert_eq!(tell(&analyze(vec![2])), None);
     assert_eq!(tell(&analyze(Vec::new())), None);
-    assert_eq!(suggested(&f.store).unwrap().notices, [], "nothing kept here but what the test kept");
+    assert_eq!(suggested(&f.vault).unwrap().notices, [], "nothing kept here but what the test kept");
 }
 
 /// Suggestions kept by an older version (operations alone) read as they were; ones this version
@@ -380,7 +380,7 @@ fn what_was_suggested_before_isnt_told_again() {
 #[test]
 fn suggestions_kept_by_other_versions_are_read_or_left_be() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let older = json!({ "plugin": "echo", "message": "older", "operation": { "name": "playlist", "params": {} } });
     let newer = json!({ "plugin": "echo", "message": "newer", "action": { "name": "playlist.sort", "params": {} } });
     let odd = json!({ "plugin": "echo" });
@@ -392,11 +392,11 @@ fn suggestions_kept_by_other_versions_are_read_or_left_be() {
         message: "older".into(),
         suggests: Some(Suggestion::Operation(Suggested { name: "playlist".into(), params: json!({}) })),
     };
-    let kept = suggested(&store).unwrap();
+    let kept = suggested(&vault).unwrap();
     assert_eq!((kept.notices, kept.unread), (vec![read.clone()], 2));
     let more = PluginNotice { message: "more".into(), ..read.clone() };
-    assert_eq!(keep_suggested(&store, &more).unwrap(), [read.clone(), more.clone()]);
-    assert_eq!(forget_suggested(&store, &read).unwrap(), std::slice::from_ref(&more));
+    assert_eq!(keep_suggested(&vault, &more).unwrap(), [read.clone(), more.clone()]);
+    assert_eq!(forget_suggested(&vault, &read).unwrap(), std::slice::from_ref(&more));
     let on_disk: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(on_disk, json!([newer, odd, more]), "the ones it can't read are left as they are");
 }
@@ -412,7 +412,7 @@ fn prop_only_the_actions_a_plugin_may_suggest_reach_the_front_end(tc: hegel::Tes
     let picked: Vec<usize> = tc.draw(gs::vecs(gs::integers::<usize>().max_value(all.len() - 1)).max_size(8));
     for &i in &picked {
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": all[i].0 }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     eventually("it tells the user", || notices.lock().unwrap().len() == picked.len());
     let got: Vec<Option<Suggestion>> = notices.lock().unwrap().iter().map(|n| n.suggests.clone()).collect();
@@ -425,7 +425,7 @@ fn prop_only_the_actions_a_plugin_may_suggest_reach_the_front_end(tc: hegel::Tes
 fn shutting_down_sends_the_events_waiting() {
     let (f, _) = told(|dir| vec![spec(dir, &listening(&["plan.applied"]), &[])], Options::default());
     let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "operation": "edit" }) };
-    f.plugins.deliver(&event, Some(&f.store));
+    f.plugins.deliver(&event, Some(&f.vault));
     f.plugins.shutdown();
     assert!(!f.plugins.is_running("echo"));
     eventually("it hears it", || !heard(&f).is_empty());
@@ -444,7 +444,7 @@ fn prop_a_plugin_hears_what_it_listens_for_in_order(tc: hegel::TestCase) {
     let events: Vec<(EventName, Option<String>)> = tc.draw(gs::vecs(drawn).max_size(8));
     for (i, (name, drive)) in events.iter().enumerate() {
         let event = Event { name: *name, drive: drive.clone(), payload: json!({ "n": i }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     let expected: Vec<(String, String, Value)> = events
         .iter()
@@ -465,7 +465,7 @@ fn prop_the_newest_suggestions_are_kept_until_forgotten(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::plugin::MAX_SUGGESTED;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let names: Vec<String> = tc.draw(gs::vecs(gs::from_regex("[a-z]{1,6}\\.[a-z]{1,6}")).max_size(3));
     let unread: Vec<Value> =
         names.iter().map(|name| json!({ "plugin": "echo", "message": "newer", "action": { "name": name } })).collect();
@@ -484,39 +484,39 @@ fn prop_the_newest_suggestions_are_kept_until_forgotten(tc: hegel::TestCase) {
             true => {
                 expected.push(notice.clone());
                 expected.drain(..expected.len().saturating_sub(MAX_SUGGESTED));
-                keep_suggested(&store, &notice).unwrap()
+                keep_suggested(&vault, &notice).unwrap()
             }
             false => {
                 if let Some(i) = expected.iter().position(|n| *n == notice) {
                     expected.remove(i);
                 }
-                forget_suggested(&store, &notice).unwrap()
+                forget_suggested(&vault, &notice).unwrap()
             }
         };
         assert_eq!(now, expected);
     }
-    let kept = suggested(&store).unwrap();
+    let kept = suggested(&vault).unwrap();
     assert_eq!((kept.notices, kept.unread), (expected, unread.len()));
     let on_disk: Vec<Value> = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(on_disk[..unread.len()], unread[..]);
 }
 
 /// For any drive pulled (into any library), it's `drive.pulled`, and `set.returned` too exactly
-/// when it was saved beside the library's newest snapshot (a drive back from a set): both about
+/// when it was saved beside the export's newest snapshot (a drive back from a set): both about
 /// the drive, by id.
 #[hegel::test(test_cases = 1)]
 fn prop_a_drive_pulled_beside_the_newest_is_a_set_returned_too(tc: hegel::TestCase) {
     use hegel::generators as gs;
-    let library: String = tc.draw(gs::from_regex("[A-Za-z]{1,8}").fullmatch(true));
+    let export: String = tc.draw(gs::from_regex("[A-Za-z]{1,8}").fullmatch(true));
     let f = Fixture::echo();
     common::age(&f.drive);
-    let opts = locallibrary::sync::PullOptions { library: None, message: None, force: false };
+    let opts = locallibrary::sync::PullOptions { export: None, message: None, force: false };
     let mut device = locallibrary::Device::open(&f.drive).unwrap();
-    let snapshot = locallibrary::sync::pull(&f.store, &mut device, &opts, &Ctx::silent()).unwrap().snapshot.unwrap();
+    let snapshot = locallibrary::sync::pull(&f.vault, &mut device, &opts, &Ctx::silent()).unwrap().snapshot.unwrap();
     for beside in [false, true] {
         let pulled = WatchAction::Pulled {
             drive: mounted(&f),
-            library: library.clone(),
+            export: export.clone(),
             snapshot: Box::new(snapshot.clone()),
             history_lists: Vec::new(),
             beside,
@@ -564,7 +564,7 @@ fn prop_a_suggestion_that_cant_be_checked_is_told_or_left_out_saying_why_case(tc
     let tell = |action: HostAction| {
         let tell = serde_json::to_value(HostNotify::action(message.clone(), &action)).unwrap();
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     };
     let logged = |line: &str| f.logs.lock().unwrap().iter().any(|(_, l)| l.starts_with(line));
     let export = HostAction::Export(ExportAction {
@@ -572,7 +572,7 @@ fn prop_a_suggestion_that_cant_be_checked_is_told_or_left_out_saying_why_case(tc
         set: Some("Friday".into()),
         ..ExportAction::default()
     });
-    let suggested_file = f.store.root().join("plugins/suggested.json");
+    let suggested_file = f.vault.root().join("plugins/suggested.json");
     std::fs::create_dir_all(suggested_file.parent().unwrap()).unwrap();
     std::fs::write(&suggested_file, "not json").unwrap();
     tell(export.clone());
@@ -592,7 +592,7 @@ fn prop_a_suggestion_that_cant_be_checked_is_told_or_left_out_saying_why_case(tc
 }
 
 /// Where [`suggestions_kept_at_once_by_two_processes_are_all_kept`] runs as one of the two:
-/// the store, then what this one's suggestions start with.
+/// the vault, then what this one's suggestions start with.
 const KEEPER: &str = "LOCALLIBRARY_TEST_SUGGESTION_KEEPER";
 
 /// Two processes (the player and the `watch` agent, say) keeping suggestions at the same time
@@ -608,17 +608,17 @@ fn suggestions_kept_at_once_by_two_processes_are_all_kept() {
     if let Some(keeper) = std::env::var_os(KEEPER) {
         let keeper = keeper.into_string().unwrap();
         let (root, tag) = keeper.rsplit_once('\n').unwrap();
-        let store = Store::open(Path::new(root)).unwrap();
+        let vault = Vault::open(Path::new(root)).unwrap();
         while !Path::new(root).join("go").exists() {
             std::thread::sleep(Duration::from_millis(1));
         }
         for n in 0..EACH {
-            keep_suggested(&store, &notice(format!("{tag} {n}"))).unwrap();
+            keep_suggested(&vault, &notice(format!("{tag} {n}"))).unwrap();
         }
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let name = "plugins::events::suggestions_kept_at_once_by_two_processes_are_all_kept";
     let keepers: Vec<std::process::Child> = ["a", "b"]
         .into_iter()
@@ -636,7 +636,7 @@ fn suggestions_kept_at_once_by_two_processes_are_all_kept() {
     for mut keeper in keepers {
         assert!(keeper.wait().unwrap().success(), "a keeper failed");
     }
-    let mut kept: Vec<String> = suggested(&store).unwrap().notices.into_iter().map(|n| n.message).collect();
+    let mut kept: Vec<String> = suggested(&vault).unwrap().notices.into_iter().map(|n| n.message).collect();
     kept.sort();
     let mut expected: Vec<String> =
         ["a", "b"].iter().flat_map(|t| (0..EACH).map(move |n| format!("{t} {n}"))).collect();
@@ -702,7 +702,7 @@ fn prop_what_a_plugin_tells_is_told_or_left_out_saying_why_case(tc: &hegel::Test
                 message: "kept".into(),
                 suggests: Some(Suggestion::Action(kept.clone())),
             };
-            keep_suggested(&f.store, &notice).unwrap();
+            keep_suggested(&f.vault, &notice).unwrap();
             *kept.scope_mut().0.unwrap() = "USB".into();
             let tell = serde_json::to_value(HostNotify::action(message.clone(), &kept)).unwrap();
             (tell, Some("it suggests only what was reviewed, dismissed or is waiting: left out"))
@@ -731,7 +731,7 @@ fn prop_what_a_plugin_tells_is_told_or_left_out_saying_why_case(tc: &hegel::Test
         }
     };
     let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-    f.plugins.deliver(&event, Some(&f.store));
+    f.plugins.deliver(&event, Some(&f.vault));
     let logs = || f.logs.lock().unwrap().clone();
     match logged {
         Some(why) => eventually("it says why", || logs().iter().any(|(_, l)| l.starts_with(why))),
@@ -771,10 +771,10 @@ fn prop_events_past_the_queue_or_left_at_shutdown_are_dropped_saying_so(tc: hege
     };
     let said = |f: &Fixture, what: &str| f.logs.lock().unwrap().iter().filter(|(_, l)| l.starts_with(what)).count();
     let f = starting(Options { events: 2, ..Options::default() });
-    f.plugins.deliver(&event, Some(&f.store));
+    f.plugins.deliver(&event, Some(&f.vault));
     eventually("it's sending the first, to the plugin starting", || said(&f, "paused") == 1);
     for _ in 0..2 + more {
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     assert_eq!(said(&f, "dropped a plan.applied event: 2 were waiting"), more);
     // Let go of as it sends one: the rest go with it, and it isn't started again.
@@ -790,7 +790,7 @@ fn prop_events_past_the_queue_or_left_at_shutdown_are_dropped_saying_so(tc: hege
     let handshake = Duration::from_millis(300);
     let f = starting(Options { handshake, grace: Duration::from_millis(100), ..Options::default() });
     for _ in 0..40 {
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     f.plugins.shutdown();
     assert_eq!(said(&f, "it's stopping: "), 1);
@@ -869,7 +869,7 @@ fn prop_events_after_a_quiet_while_are_told_all_the_same(tc: hegel::TestCase) {
     let n: u32 = tc.draw(gs::integers());
     for i in 0..2 {
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "n": n, "i": i }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
         eventually("it hears it", || heard(&f).len() == i + 1);
         if i == 0 {
             std::thread::sleep(Duration::from_millis(5500));

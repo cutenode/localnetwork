@@ -98,7 +98,7 @@
         "string",
         "null"
       ],
-      "description": "A recording of the set: identified against `drive`'s library, its report kept in the\nstore. Its tracklist beats the sessions'.",
+      "description": "A recording of the set: identified against `drive`'s library, its report kept in the\nvault. Its tracklist beats the sessions'.",
       "default": null
     },
     "report": {
@@ -106,7 +106,7 @@
         "string",
         "null"
       ],
-      "description": "Or a report kept in the store already (`mix.reports.list`).",
+      "description": "Or a report kept in the vault already (`mix.reports.list`).",
       "default": null
     },
     "drive": {
@@ -114,7 +114,7 @@
         "string",
         "null"
       ],
-      "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in).",
+      "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one export plugged in).",
       "default": null
     },
     "overwrite_archive": {

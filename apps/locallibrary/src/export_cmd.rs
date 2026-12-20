@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::builder::{PossibleValue, PossibleValuesParser};
 use clap::{Args, ValueEnum};
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api;
 use locallibrary::export::{Format, PathStyle};
 use locallibrary::op::Planned;
@@ -23,7 +23,7 @@ use crate::output::{Outcome, Output, bytes, dim, ok, warn};
 /// `library export` (see [`crate::whole_cmd`]).
 #[derive(Args)]
 #[command(after_long_help = "Examples:
-  locallibrary library export -o ~/Desktop/home.m3u8                the only library plugged in
+  locallibrary library export -o ~/Desktop/home.m3u8                the only export plugged in
   locallibrary library export Home --split -o ~/Desktop/home        a file per playlist
   locallibrary library export Home --format rekordbox -o Home.xml   rekordbox XML, to import into rekordbox
   locallibrary library export Home --format traktor -o ~/Desktop/for-traktor --dry-run")]
@@ -39,7 +39,7 @@ pub struct WholeExportArgs {
 #[command(
     allow_missing_positional = true,
     after_long_help = "Examples:
-  locallibrary playlist export \"Sets/2026/Friday\" -o friday.m3u8    from the only library plugged in
+  locallibrary playlist export \"Sets/2026/Friday\" -o friday.m3u8    from the only export plugged in
   locallibrary playlist export Home Sets --split -o ~/Desktop/sets  a file per playlist
   locallibrary playlist export Home Sets --format rekordbox -o sets.xml
   locallibrary playlist export Home Warmup Closing --format rekordbox -o sets.xml"
@@ -125,7 +125,7 @@ impl From<PathsArg> for PathStyle {
     }
 }
 
-/// `--format`'s values: the list formats, and those plugins add for a drive's library.
+/// `--format`'s values: the list formats, and those plugins add for a drive's export.
 pub(crate) fn formats() -> PossibleValuesParser {
     let own = FormatArg::value_variants().iter().filter_map(ValueEnum::to_possible_value);
     PossibleValuesParser::new(own.chain(plugin_formats(ExportFrom::Drive)).collect::<Vec<_>>())
@@ -139,14 +139,14 @@ pub(crate) fn plugin_formats(source: ExportFrom) -> Vec<PossibleValue> {
 }
 
 /// `library export`: the whole of a drive's tracks and playlists.
-pub fn whole(args: WholeExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "export")?;
-    run(drive, Vec::new(), args.to, store, out, ctx)
+pub fn whole(args: WholeExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drive = crate::jobs_cmd::drive_or_default(args.drive, vault, "export")?;
+    run(drive, Vec::new(), args.to, vault, out, ctx)
 }
 
-pub fn playlist(args: PlaylistExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "export from")?;
-    run(drive, args.playlists, args.to, store, out, ctx)
+pub fn playlist(args: PlaylistExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drive = crate::jobs_cmd::drive_or_default(args.drive, vault, "export from")?;
+    run(drive, args.playlists, args.to, vault, out, ctx)
 }
 
 /// `playlists` of `drive`'s library, or (none) the whole library, written as `to` says.
@@ -154,12 +154,12 @@ fn run(
     drive: String,
     mut playlists: Vec<String>,
     to: ExportTo,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let format = match chosen(to.format.as_deref(), &to.options, to.dry_run)? {
-        Chosen::Plugin(f) => return run_plugin(f, drive, playlists, to, store, out, ctx),
+        Chosen::Plugin(f) => return run_plugin(f, drive, playlists, to, vault, out, ctx),
         Chosen::Own(f) => f,
     };
     if playlists.len() > 1 {
@@ -179,8 +179,8 @@ fn run(
         split: to.split,
         replace: to.replace,
     };
-    let store = crate::diff_cmd::existing_store(store)?;
-    let report = api::export_playlist(store.as_ref(), &req, ctx)?;
+    let vault = crate::diff_cmd::existing_vault(vault)?;
+    let report = api::export_playlist(vault.as_ref(), &req, ctx)?;
     out.done(&report, |r| {
         if r.files.is_empty() {
             ok("no playlists there; nothing written");
@@ -214,13 +214,13 @@ pub(crate) fn chosen(format: Option<&str>, options: &[String], dry_run: bool) ->
     Ok(Chosen::Own(own))
 }
 
-/// A plugin's format, for a drive's library or a playlist of it.
+/// A plugin's format, for a drive's export or a playlist of it.
 fn run_plugin(
     format: String,
     drive: String,
     playlists: Vec<String>,
     to: ExportTo,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
@@ -228,9 +228,9 @@ fn run_plugin(
         bail!("--split and --paths are for locallibrary's own formats");
     }
     let source = ExportSource { drive, playlists, ..ExportSource::default() };
-    let store = crate::diff_cmd::existing_store(store)?;
+    let vault = crate::diff_cmd::existing_vault(vault)?;
     let written = Written { output: &to.output, options: &to.options, dry_run: to.dry_run, replace: to.replace };
-    plugin_export(&format, source, written, store.as_ref(), out, ctx)
+    plugin_export(&format, source, written, vault.as_ref(), out, ctx)
 }
 
 /// Where a plugin's export goes and how: its `-o`, its `--option`s, `--dry-run` and `--replace`.
@@ -247,7 +247,7 @@ pub(crate) fn plugin_export(
     format: &str,
     source: ExportSource,
     w: Written<'_>,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
@@ -259,7 +259,7 @@ pub(crate) fn plugin_export(
     let Some((plugin, exporter)) = found else { bail!("no plugin exports {format}") };
     let options = crate::plugin_cmd::options("format", exporter.options.as_ref(), w.options)?;
     let output = std::path::absolute(w.output)?;
-    let plan = plugins.export_plan(plugin, format, source, &output, options, store, ctx)?;
+    let plan = plugins.export_plan(plugin, format, source, &output, options, vault, ctx)?;
     if !out.json {
         render_export(&plan);
     }
@@ -274,7 +274,7 @@ pub(crate) fn plugin_export(
     if let Some(o) = stop {
         return Ok(out.not_applied(&plan, o));
     }
-    let report = plan.apply(store, ctx)?;
+    let report = plan.apply(vault, ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         // Those the plan showed aren't said again.
         for w in report.warnings.iter().filter(|w| !plan.warnings.contains(w)) {

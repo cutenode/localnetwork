@@ -75,7 +75,7 @@ pub(super) fn draw_strip(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 /// `area` less a column at its left where `marked`, for a dim `~` beside what an analyzer put in
-/// (as on the library's keys and BPMs). Where the drive has its own the waveforms keep it.
+/// (as on the export's keys and BPMs). Where the drive has its own the waveforms keep it.
 pub(super) fn after_mark(area: Rect, marked: bool) -> Rect {
     let column = u16::from(marked).min(area.width);
     Rect { x: area.x + column, width: area.width - column, ..area }

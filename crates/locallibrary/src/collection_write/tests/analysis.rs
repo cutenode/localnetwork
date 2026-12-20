@@ -7,7 +7,7 @@ use crate::analysis_edit::NewAnalysis;
 use crate::anlz::{self, Beat};
 use crate::collection_analysis::CollectionAnalysis;
 
-/// [`analysed`]'s collection with its track's `.DAT` and `.EXT` in the share folder, beside a store,
+/// [`analysed`]'s collection with its track's `.DAT` and `.EXT` in the share folder, beside a vault,
 /// as [`Lib`] has a collection; `sql` changes it first.
 struct Analysed {
     lib: Lib,
@@ -62,7 +62,7 @@ fn grid() -> Vec<Beat> {
     (0..64).map(|i| Beat { beat_number: (i % 4 + 1) as u16, bpm: 120.5, time_ms: 1000 + i * 498 }).collect()
 }
 
-/// A grid nudged by hand is written into the track's `.DAT` over a backup in the store, its tempo
+/// A grid nudged by hand is written into the track's `.DAT` over a backup in the vault, its tempo
 /// and `AnalysisUpdated` with it; undo puts the file back from its backup as a new write, and the
 /// counter only goes up.
 #[test]
@@ -73,16 +73,16 @@ fn a_nudged_grid_is_written_and_taken_back() {
     let nudged = anlz::shifted_grid(&grid(), 7);
     let planned = a.plan(nudged.clone());
     assert!(!planned.noop && planned.warnings.is_empty(), "{:?}", planned.warnings);
-    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let w = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks), (1, 1), "{w:?}");
     assert_eq!(a.grid(), nudged);
     assert_ne!(a.row(), before, "AnalysisUpdated goes up");
     let after = w.count.unwrap().1;
-    assert!(w.backup.unwrap().starts_with(a.lib.store.root()), "the backup is the store's");
+    assert!(w.backup.unwrap().starts_with(a.lib.vault.root()), "the backup is the vault's");
 
-    let undo = undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap();
+    let undo = undo_plan(&a.lib.vault, &a.lib.db, DEFAULT_KEY).unwrap();
     assert!(undo.summary[0].contains("move the beat grid"), "{:?}", undo.summary);
-    let back = undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let back = undo.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(back.write.tracks, 1, "{back:?}");
     assert_eq!(std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap(), dat);
     assert!(back.write.count.unwrap().1 > after, "undo moves forward");
@@ -95,11 +95,11 @@ fn a_grid_waits_for_nothing_while_rekordbox_runs() {
     let (db, dat) = (std::fs::read(&a.lib.db).unwrap(), std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap());
     let planned = a.plan(anlz::shifted_grid(&grid(), 7));
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-    let err = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap_err().to_string();
+    let err = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap_err().to_string();
     assert!(err.contains("rekordbox is open"), "{err}");
     assert_eq!(std::fs::read(&a.lib.db).unwrap(), db);
     assert_eq!(std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap(), dat);
-    assert!(staged(&a.lib.store, &a.lib.db).unwrap().is_empty());
+    assert!(staged(&a.lib.vault, &a.lib.db).unwrap().is_empty());
 }
 
 /// A track rekordbox analysed again since the plan is held back, said, and left as it is.
@@ -110,7 +110,7 @@ fn a_track_analysed_again_since_is_held_back() {
     // rekordbox analyses it again meanwhile.
     let again = Analysed::new(&format!("UPDATE djmdContent SET AnalysisUpdated = 9 WHERE ID = '{TRACK}';"));
     std::fs::copy(&again.lib.db, &a.lib.db).unwrap();
-    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let w = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
     assert!(w.warnings.iter().any(|h| h.contains("analysed it again since")), "{w:?}");
     assert_eq!(a.grid(), grid());
@@ -132,14 +132,14 @@ fn a_grid_write_cut_short_after_the_swap_is_finished_and_undone() {
     let dat = std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap();
     let planned = a.plan(anlz::shifted_grid(&grid(), 7));
     CUT.set(Some(Cut::AfterSwap));
-    let cut = planned.apply(Some(&a.lib.store), &Ctx::silent());
+    let cut = planned.apply(Some(&a.lib.vault), &Ctx::silent());
     CUT.set(None);
     assert!(cut.is_err());
-    assert!(written(&a.lib.store, &a.lib.db).unwrap().is_empty(), "not remembered yet");
-    recover(&a.lib.store, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
-    let undo = undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap();
+    assert!(written(&a.lib.vault, &a.lib.db).unwrap().is_empty(), "not remembered yet");
+    recover(&a.lib.vault, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
+    let undo = undo_plan(&a.lib.vault, &a.lib.db, DEFAULT_KEY).unwrap();
     assert!(!undo.noop, "the cut write is remembered once the next look finishes it");
-    undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    undo.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap(), dat);
 }
 
@@ -149,12 +149,12 @@ fn a_grid_write_cut_short_before_the_swap_leaves_nothing() {
     let a = Analysed::new("");
     let planned = a.plan(anlz::shifted_grid(&grid(), 7));
     CUT.set(Some(Cut::BeforeSwap));
-    let cut = planned.apply(Some(&a.lib.store), &Ctx::silent());
+    let cut = planned.apply(Some(&a.lib.vault), &Ctx::silent());
     CUT.set(None);
     assert!(cut.is_err());
     assert_eq!(a.grid(), grid());
-    recover(&a.lib.store, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
-    assert!(undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap().noop);
+    recover(&a.lib.vault, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
+    assert!(undo_plan(&a.lib.vault, &a.lib.db, DEFAULT_KEY).unwrap().noop);
 }
 
 /// A plan of nothing to write, or of a track that isn't in the collection, is a no-op; the track
@@ -184,7 +184,7 @@ fn the_key_the_track_has_writes_nothing() {
     let edit = CollectionAnalysis { key: Some(a.query(&sql)), ..Default::default() };
     let t = AnalysisTrack::new(TRACK.to_string(), "Daft Punk - One More Time".into(), edit);
     let planned = analysis_plan(&a.lib.db, DEFAULT_KEY, "set the key".into(), vec![t]).unwrap();
-    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let w = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
 }
 
@@ -195,7 +195,7 @@ fn a_track_gone_since_the_plan_is_left_out() {
     let planned = a.plan(anlz::shifted_grid(&grid(), 7));
     let gone = Analysed::new(&format!("DELETE FROM djmdContent WHERE ID = '{TRACK}';"));
     std::fs::copy(&gone.lib.db, &a.lib.db).unwrap();
-    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let w = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
     assert!(w.warnings.iter().any(|h| h.contains("isn't in rekordbox's collection now")), "{w:?}");
 }
@@ -208,13 +208,13 @@ fn a_file_that_cant_be_swapped_in_is_said_and_put_in_later() {
     let nudged = anlz::shifted_grid(&grid(), 7);
     let planned = a.plan(nudged.clone());
     mw::FAIL_RENAMES.set(true);
-    let w = planned.apply(Some(&a.lib.store), &Ctx::silent());
+    let w = planned.apply(Some(&a.lib.vault), &Ctx::silent());
     mw::FAIL_RENAMES.set(false);
     let w = w.unwrap();
     assert_eq!(w.written, 1, "{w:?}");
     assert!(w.warnings.iter().any(|h| h.contains("was written")), "{w:?}");
     assert_eq!(a.grid(), grid(), "not in place yet");
-    a.plan(anlz::shifted_grid(&nudged, 1)).apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    a.plan(anlz::shifted_grid(&nudged, 1)).apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(a.grid(), anlz::shifted_grid(&nudged, 1));
 }
 
@@ -256,7 +256,7 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
         let t = AnalysisTrack::new(TRACK.to_string(), "Daft Punk - One More Time".into(), edit);
         let planned = analysis_plan(&a.lib.db, DEFAULT_KEY, "set the key".into(), vec![t]).unwrap();
         assert!(!planned.noop, "{:?}", planned.summary);
-        let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+        let w = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
         assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
         return;
     }
@@ -306,12 +306,12 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
     // While rekordbox runs the write is refused, and nothing changes or waits.
     if tc.draw(gs::weighted_booleans(0.3)) {
         RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-        let e = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap_err().to_string();
+        let e = planned.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap_err().to_string();
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
         assert!(e.contains("rekordbox is open"), "{e}");
         assert_eq!(std::fs::read(&a.lib.db).unwrap(), before);
         assert_eq!(std::fs::read(a.share.join("ANLZ0000.DAT")).unwrap(), dat);
-        assert!(staged(&a.lib.store, &a.lib.db).unwrap().is_empty());
+        assert!(staged(&a.lib.vault, &a.lib.db).unwrap().is_empty());
     }
 
     let writes = since == Since::Nothing;
@@ -319,7 +319,7 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
     let fail = cut.is_none() && writes && tc.draw(gs::weighted_booleans(0.5));
     CUT.set(cut);
     mw::FAIL_RENAMES.set(fail);
-    let made = planned.apply(Some(&a.lib.store), &Ctx::silent());
+    let made = planned.apply(Some(&a.lib.vault), &Ctx::silent());
     CUT.set(None);
     mw::FAIL_RENAMES.set(false);
     let landed = match cut {
@@ -355,7 +355,7 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
         // Cut short, it's finished or dropped by the next look, by what master.db holds.
         Some(c) => {
             assert!(made.is_err());
-            recover(&a.lib.store, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
+            recover(&a.lib.vault, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
             if c == Cut::BeforeSwap {
                 assert_eq!(std::fs::read(&a.lib.db).unwrap(), before, "cut short before the swap");
             }
@@ -363,9 +363,9 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
         }
     };
     assert_eq!(a.grid(), if landed { nudged.clone() } else { grid() });
-    assert!(!writing_path(&a.lib.store, &canonical(&a.lib.db)).exists(), "nothing half done");
+    assert!(!writing_path(&a.lib.vault, &canonical(&a.lib.db)).exists(), "nothing half done");
 
-    let undo = undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap();
+    let undo = undo_plan(&a.lib.vault, &a.lib.db, DEFAULT_KEY).unwrap();
     assert_eq!(undo.noop, !landed, "{:?}", undo.summary);
     if undo.noop {
         return;
@@ -376,11 +376,11 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
     }
     if tc.draw(gs::weighted_booleans(0.2)) {
         RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-        let e = undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap_err().to_string();
+        let e = undo.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap_err().to_string();
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
         assert!(e.contains("rekordbox is open"), "{e}");
     }
-    let back = undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let back = undo.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(back.write.tracks, usize::from(!gone), "{back:?}");
     match gone {
         true => {
@@ -399,11 +399,11 @@ fn prop_grids_land_as_planned_or_say_why_and_undo_puts_them_back(tc: hegel::Test
 #[test]
 fn undo_leaves_a_track_changed_since() {
     let a = Analysed::new("");
-    a.plan(anlz::shifted_grid(&grid(), 7)).apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    a.plan(anlz::shifted_grid(&grid(), 7)).apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     let gone = Analysed::new(&format!("DELETE FROM djmdContent WHERE ID = '{TRACK}';"));
     std::fs::copy(&gone.lib.db, &a.lib.db).unwrap();
-    let undo = undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap();
-    let back = undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let undo = undo_plan(&a.lib.vault, &a.lib.db, DEFAULT_KEY).unwrap();
+    let back = undo.apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(back.write.tracks, 0, "{back:?}");
     assert!(back.write.warnings.iter().any(|h| h.contains("changed since the edit was written")), "{back:?}");
 }

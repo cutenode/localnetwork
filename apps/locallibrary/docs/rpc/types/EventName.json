@@ -18,12 +18,12 @@
     {
       "type": "string",
       "const": "drive.pulled",
-      "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked)."
+      "description": "A drive was saved into the vault as a new snapshot (`payload.history_lists`: the\nhistory lists the vault lacked)."
     },
     {
       "type": "string",
       "const": "set.returned",
-      "description": "A drive back from a set was saved beside its library's newest snapshot."
+      "description": "A drive back from a set was saved beside its export's newest snapshot."
     },
     {
       "type": "string",

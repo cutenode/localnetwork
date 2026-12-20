@@ -113,9 +113,9 @@
       },
       "description": "Tracks with an analysis file that can't be read, or (from a plugin's source) whose cues,\nbeat grid or waveform can't be written: exported without it."
     },
-    "replaces_library": {
+    "replaces_export": {
       "type": "boolean",
-      "description": "The target holds a library that wasn't exported from the collection, or files the export\nremoves though it holds no library."
+      "description": "The target holds a library that wasn't exported from the collection, or files the export\nremoves though it holds no export."
     },
     "made_folder": {
       "type": "boolean",
@@ -130,13 +130,13 @@
           "type": "null"
         }
       ],
-      "description": "What the target holds that the export replaces and only it has (history lists players\nrecorded, changes since the last export): saved in the store first."
+      "description": "What the target holds that the export replaces and only it has (history lists players\nrecorded, changes since the last export): saved in the vault first."
     },
     "needed_bytes": {
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space the export needs on the target: the files it copies, its new databases, the backup\nof what it replaces, and the online-only files it downloads when their cloud folder is on\nthe same disk."
+      "description": "Space the export needs on the target: the files it copies, its new databases, the undo copy\nof what it replaces, and the online-only files it downloads when their cloud folder is on\nthe same disk."
     },
     "free_space": {
       "type": [
@@ -160,7 +160,7 @@
       "items": {
         "$ref": "#/$defs/SmartPlaylist"
       },
-      "description": "Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),\nwhich `smart apply` keeps up to date: kept in the store once the export is applied."
+      "description": "Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),\nwhich `smart apply` keeps up to date: kept in the vault once the export is applied."
     }
   },
   "required": [
@@ -181,7 +181,7 @@
     "missing",
     "syncing",
     "unreadable",
-    "replaces_library",
+    "replaces_export",
     "made_folder",
     "unsaved",
     "needed_bytes",

@@ -30,36 +30,36 @@ fn prop_tracks_named_are_those_the_library_finds(tc: hegel::TestCase) {
 /// plugins' folder's place.
 #[hegel::test(test_cases = 30)]
 fn prop_settings_kept_are_read_back_or_fail_naming_the_file(tc: hegel::TestCase) {
-    use crate::store::Store;
+    use crate::vault::Vault;
     use hegel::generators::{self as gs, Generator};
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let value = || gs::integers::<i64>().map(Value::from);
     let host: IndexMap<String, Value> = tc
         .draw(gs::vecs(gs::tuples!(gs::from_regex("[a-z]{1,4}").fullmatch(true), value())).max_size(3))
         .into_iter()
         .collect();
-    save_host_settings(&store, &host).unwrap();
-    assert_eq!(host_settings(Some(&store)), host);
+    save_host_settings(&vault, &host).unwrap();
+    assert_eq!(host_settings(Some(&vault)), host);
     let ids: Vec<String> =
         tc.draw(gs::vecs(gs::sampled_from(vec!["a".to_string(), "b".into(), "c".into()])).max_size(3));
     let mut expected: IndexMap<String, IndexMap<String, Value>> = IndexMap::new();
     for id in &ids {
         let kept: IndexMap<String, Value> = [("n".to_string(), Value::from(id.len()))].into_iter().collect();
-        save_settings(&store, id, &kept).unwrap();
+        save_settings(&vault, id, &kept).unwrap();
         expected.insert(id.clone(), kept);
     }
     expected.sort_keys();
-    assert_eq!(all_saved_settings(&store).unwrap(), expected);
+    assert_eq!(all_saved_settings(&vault).unwrap(), expected);
     if let Some(id) = ids.first() {
-        let file = store.root().join("plugins").join(id).join("settings.json");
+        let file = vault.root().join("plugins").join(id).join("settings.json");
         std::fs::write(&file, "damaged").unwrap();
-        let e = all_saved_settings(&store).unwrap_err();
+        let e = all_saved_settings(&vault).unwrap_err();
         assert!(e.to_string().contains(&file.display().to_string()), "{e}");
     }
-    std::fs::remove_dir_all(store.root().join("plugins")).unwrap();
-    std::fs::write(store.root().join("plugins"), "").unwrap();
-    assert!(save_host_settings(&store, &host).is_err());
+    std::fs::remove_dir_all(vault.root().join("plugins")).unwrap();
+    std::fs::write(vault.root().join("plugins"), "").unwrap();
+    assert!(save_host_settings(&vault, &host).is_err());
 }
 
 /// For any text in a record a plugin writes, the record as it's shown to the user has no control
@@ -102,8 +102,8 @@ fn prop_a_record_is_shown_without_what_could_hide_it(tc: hegel::TestCase) {
 #[test]
 fn only_a_plugins_own_settings_travel() {
     use super::settings::{Travels, travels};
-    let backup = include_str!("../../../../plugins/rekordbox-backup/locallibrary-plugin.json");
-    let mut manifest = Manifest::parse(backup).unwrap();
+    let undo_copy = include_str!("../../../../plugins/rekordbox-backup/locallibrary-plugin.json");
+    let mut manifest = Manifest::parse(undo_copy).unwrap();
     let kinds = ["string", "number", "boolean", "enum", "file", "directory", "secret"];
     let declared = |key: &str, kind: &str| {
         serde_json::from_value(serde_json::json!({ "key": key, "title": key, "type": kind })).unwrap()

@@ -30,7 +30,7 @@ pub struct Rendered {
 pub fn panels(
     drive: &str,
     tracks: &[u32],
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     ctx: &Ctx<'_>,
 ) -> Result<IndexMap<u32, Vec<Rendered>>> {
     // Plugins that were refused have none.
@@ -39,12 +39,12 @@ pub fn panels(
     if all.is_empty() {
         return Ok(IndexMap::new());
     }
-    let store = crate::diff_cmd::existing_store(store_path)?;
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
     let mut shown = IndexMap::new();
     for &track in tracks {
         let mut each = Vec::new();
         for (plugin, p) in &all {
-            let rendered = plugins.render_panel(plugin, &p.name, drive, track, store.as_ref(), ctx);
+            let rendered = plugins.render_panel(plugin, &p.name, drive, track, vault.as_ref(), ctx);
             let (view, error) = match rendered {
                 Ok(v) => (Some(v), None),
                 Err(Error::Cancelled) => return Err(Error::Cancelled.into()),

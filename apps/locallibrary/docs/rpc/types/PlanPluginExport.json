@@ -11,7 +11,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive to export, or (for a set's or a mix's exporter) whose tracks to give\nit.",
+      "description": "The export or drive to export, or (for a set's or a mix's exporter) whose tracks to give\nit.",
       "default": ""
     },
     "playlists": {
@@ -43,12 +43,12 @@
         "string",
         "null"
       ],
-      "description": "A mix's exporter's mix: the id of its report in the store (`mix.reports.list`).",
+      "description": "A mix's exporter's mix: the id of its report in the vault (`mix.reports.list`).",
       "default": null
     },
     "output": {
       "type": "string",
-      "description": "The file, or folder, to write (absolute), on this computer: never on a drive or in the\nstore."
+      "description": "The file, or folder, to write (absolute), on this computer: never on a drive or in the\nvault."
     },
     "options": {
       "description": "As the exporter's `options` schema says (`plugins.describe`).",

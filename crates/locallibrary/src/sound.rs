@@ -1,7 +1,7 @@
 //! A second opinion on tracks' tempo and key, and how loud each is, from what the analyzers
 //! chosen for those roles worked out (see [`crate::fields::roles`]). Nothing is analysed here:
 //! the app runs the analyzers first (as `doctor --analyze` does), and the values are read from the
-//! store.
+//! vault.
 //!
 //! Doctor compares the library's stored values with the estimates ([`report`]); the set planner
 //! and the check before a set use what's kept already ([`key_confidences`], [`levels`]).
@@ -21,7 +21,7 @@ use crate::fields::roles::RoleValues;
 use crate::fields::{FieldValue, Role, by_role};
 use crate::harmony::Camelot;
 use crate::model::{Library, Track, TrackRef};
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// The roles doctor's analysis reads.
 pub const ROLES: [Role; 7] =
@@ -65,13 +65,13 @@ pub fn key_confidence(stored: &str, heard: Camelot) -> Option<f64> {
 }
 
 /// [`key_confidence`] for each of `tracks` heard in a key already (its `key` role, kept in the
-/// store), by track id: nothing is analysed, and tracks not heard are left out (sure), as are
+/// vault), by track id: nothing is analysed, and tracks not heard are left out (sure), as are
 /// those whose keys agree.
 pub fn key_confidences<'t>(device: &Device, tracks: impl IntoIterator<Item = &'t Track>) -> FxHashMap<u32, f64> {
-    // Without a store nothing was kept.
-    let Some(store) = crate::api::registry() else { return FxHashMap::default() };
+    // Without a vault nothing was kept.
+    let Some(vault) = crate::api::registry() else { return FxHashMap::default() };
     let tracks: Vec<&Track> = tracks.into_iter().collect();
-    let heard = by_role(&store, &[Role::Key], device, &tracks);
+    let heard = by_role(&vault, &[Role::Key], device, &tracks);
     tracks.iter().filter_map(|t| Some((t.id, key_confidence(&t.key, heard_key(heard.get(&t.id)?)?)?))).collect()
 }
 
@@ -156,10 +156,10 @@ impl Level {
     }
 }
 
-/// The levels kept for each of `tracks` (of `device`) in `store`, in their order: those with
+/// The levels kept for each of `tracks` (of `device`) in `vault`, in their order: those with
 /// none are left out. Nothing is analysed.
-pub fn levels<'t>(store: &Store, device: &Device, tracks: &[&'t Track]) -> Vec<(&'t Track, Level)> {
-    let heard = by_role(store, &LEVEL, device, tracks);
+pub fn levels<'t>(vault: &Vault, device: &Device, tracks: &[&'t Track]) -> Vec<(&'t Track, Level)> {
+    let heard = by_role(vault, &LEVEL, device, tracks);
     tracks.iter().filter_map(|t| Some((*t, Level::of(heard.get(&t.id)?)?))).collect()
 }
 
@@ -262,12 +262,12 @@ pub fn loudness_findings(levels: &[(&Track, Level)]) -> Vec<LoudnessFinding> {
         .collect()
 }
 
-/// What the [`ROLES`] kept in `store` say about `library`'s tracks on `device`, for doctor:
+/// What the [`ROLES`] kept in `vault` say about `library`'s tracks on `device`, for doctor:
 /// nothing is analysed (the app analyses them first, and says what it did in `decoded` and
 /// `failed`).
-pub fn report(store: &Store, device: &Device, library: &Library) -> AnalysisReport {
+pub fn report(vault: &Vault, device: &Device, library: &Library) -> AnalysisReport {
     let tracks: Vec<&Track> = library.tracks.iter().collect();
-    findings(library, &by_role(store, &ROLES, device, &tracks))
+    findings(library, &by_role(vault, &ROLES, device, &tracks))
 }
 
 #[cfg(test)]

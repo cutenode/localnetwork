@@ -13,5 +13,5 @@
       "default": false
     }
   },
-  "description": "`store.gc` with a request (rather than a `plan_id`)."
+  "description": "`vault.gc` with a request (rather than a `plan_id`)."
 }

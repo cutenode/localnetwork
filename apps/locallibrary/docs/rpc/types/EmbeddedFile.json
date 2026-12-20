@@ -8,7 +8,7 @@
     },
     "saved": {
       "type": "string",
-      "description": "Its copy as it was, in the backup's folder."
+      "description": "Its copy as it was, in the undo copy's folder."
     },
     "mtime_before": {
       "type": "integer",

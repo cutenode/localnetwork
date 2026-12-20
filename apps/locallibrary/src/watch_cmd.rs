@@ -1,4 +1,4 @@
-//! `locallibrary watch`: save drives into the store as they're plugged in. Plugins are told of
+//! `locallibrary watch`: save drives into the vault as they're plugged in. Plugins are told of
 //! what it notices and does, and their services run while it does (not with `--once`); what they
 //! tell the user is said here, and what they suggest is kept for the player to offer.
 
@@ -13,7 +13,7 @@ use locallibrary::api::{Notice, PluginEvent, WatchAction, WatchOptions, Watched,
 use locallibrary::plugin::{PluginNotice, keep_suggested};
 use locallibrary::progress::Ctx;
 use locallibrary::watch::WatchEvent;
-use locallibrary::{Error, Store};
+use locallibrary::{Error, Vault};
 use serde_json::json;
 
 use crate::autostart;
@@ -22,16 +22,16 @@ use crate::plugins;
 
 #[derive(Args)]
 #[command(after_long_help = "Examples:
-  locallibrary watch                       say which drives hold changes the store lacks
+  locallibrary watch                       say which drives hold changes the vault lacks
   locallibrary watch --pull --sync-group   pull them, then sync the rest of their group
   locallibrary watch --pull --once         look at what's plugged in now, then stop
   locallibrary watch --install             pull drives as they're plugged in and sync the rest of their
                                            group, whenever you're logged in")]
 pub struct WatchArgs {
-    /// Pull drives holding changes the store lacks (without it, only say which)
+    /// Pull drives holding changes the vault lacks (without it, only say which)
     #[arg(long)]
     pull: bool,
-    /// Then sync the library's other mounted drives (its drive group) from the drive, when it's the
+    /// Then sync the export's other mounted drives (its drive group) from the drive, when it's the
     /// newest with confidence
     #[arg(long)]
     sync_group: bool,
@@ -55,13 +55,13 @@ pub struct WatchArgs {
 
 pub const SETTLE: u64 = 5;
 
-/// The arguments `watch --install` runs this executable with: `watch --pull --sync-group` (a
-/// library's drives are clones of it, so one plugged in with changes brings the others up to
-/// date), the store when it's not the default, and the options given.
-pub fn agent_args(store: &Option<PathBuf>, no_sync_group: bool, settle: u64) -> Result<Vec<String>> {
+/// The arguments `watch --install` runs this executable with: `watch --pull --sync-group` (an
+/// export's drives are clones of it, so one plugged in with changes brings the others up to
+/// date), the vault when it's not the default, and the options given.
+pub fn agent_args(vault: &Option<PathBuf>, no_sync_group: bool, settle: u64) -> Result<Vec<String>> {
     let mut args = Vec::new();
-    if let Some(s) = store {
-        args.extend(["--store".into(), std::path::absolute(s)?.display().to_string()]);
+    if let Some(s) = vault {
+        args.extend(["--vault".into(), std::path::absolute(s)?.display().to_string()]);
     }
     args.extend(["watch".into(), "--pull".into()]);
     if !no_sync_group {
@@ -77,7 +77,7 @@ pub fn agent_args(store: &Option<PathBuf>, no_sync_group: bool, settle: u64) -> 
 pub fn install(args: &[String], out: Output) -> Result<PathBuf> {
     let path = autostart::install(args)?;
     if !out.json {
-        ok("Drives are now saved into the store as they're plugged in, whenever you're logged in");
+        ok("Drives are now saved into the vault as they're plugged in, whenever you're logged in");
         say!("  {}", dim(format!("log: {}; `locallibrary watch --uninstall` stops it", autostart::log_location())));
     }
     Ok(path)
@@ -85,9 +85,9 @@ pub fn install(args: &[String], out: Output) -> Result<PathBuf> {
 
 /// Runs until Ctrl-C (or, with `--once`, until the mounted drives have been looked at). With
 /// `--json`, each event is one line of JSON.
-pub fn run(args: WatchArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: WatchArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     if args.install {
-        let command = agent_args(store, args.no_sync_group, args.settle)?;
+        let command = agent_args(vault, args.no_sync_group, args.settle)?;
         let path = install(&command, out)?;
         return Ok(out.done(&json!({ "installed": path, "command": command }), |_| {}));
     }
@@ -98,7 +98,7 @@ pub fn run(args: WatchArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
             None => say!("`watch` wasn't set to run at log in"),
         }));
     }
-    let store_root = store.clone().unwrap_or_else(Store::default_root);
+    let vault_root = vault.clone().unwrap_or_else(Vault::default_root);
     let options = WatchOptions { pull: args.pull, sync_set: args.sync_group, settle: Duration::from_secs(args.settle) };
     let mut watching = Watching::new(plugins::events::volume_watcher(), options);
     if !out.json && !args.once {
@@ -106,15 +106,15 @@ pub fn run(args: WatchArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
             "{}",
             dim(format!(
                 "Watching for drives ({}). Ctrl-C to stop.",
-                if args.pull { "pulling them into the store" } else { "--pull to save them in the store" }
+                if args.pull { "pulling them into the vault" } else { "--pull to save them in the vault" }
             ))
         );
     }
-    let store = Store::open(&store_root).ok();
-    let kept = store.clone();
+    let vault = Vault::open(&vault_root).ok();
+    let kept = vault.clone();
     plugins::events::notices_to(Some(std::sync::Arc::new(move |n| told(out, kept.as_ref(), n))));
     if let (Ok(host), false) = (plugins::host(), args.once) {
-        host.run_services(store.as_ref());
+        host.run_services(vault.as_ref());
     }
     let mut on = |w: Watched<'_>| {
         plugins::events::deliver(&match w {
@@ -124,9 +124,9 @@ pub fn run(args: WatchArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         log(out, w);
     };
     let done = if args.once {
-        watching.until_idle(&store_root, ctx, &mut on)
+        watching.until_idle(&vault_root, ctx, &mut on)
     } else {
-        watching.run(&store_root, ctx, &|| false, &mut on)
+        watching.run(&vault_root, ctx, &|| false, &mut on)
     };
     match done {
         Ok(()) | Err(Error::Cancelled) => Ok(ExitCode::SUCCESS),
@@ -152,10 +152,10 @@ fn log(out: Output, w: Watched<'_>) {
 }
 
 /// What a plugin tells the user while watching: said as an event is, and kept for the player to
-/// offer when it suggests something (in `store`).
-fn told(out: Output, store: Option<&Store>, notice: PluginNotice) {
-    if let Some(store) = store.filter(|_| notice.suggests.is_some())
-        && let Err(e) = keep_suggested(store, &notice)
+/// offer when it suggests something (in `vault`).
+fn told(out: Output, vault: Option<&Vault>, notice: PluginNotice) {
+    if let Some(vault) = vault.filter(|_| notice.suggests.is_some())
+        && let Err(e) = keep_suggested(vault, &notice)
     {
         say!("{}", dim(format!("{}'s suggestion wasn't kept: {e}", notice.plugin)));
     }
@@ -177,13 +177,13 @@ fn describe(w: Watched<'_>) -> Option<String> {
         Watched::Did(a) => {
             let name = &a.drive().name;
             match a {
-                WatchAction::UpToDate { library, .. } => format!("{name}: the store holds it ({library})"),
-                WatchAction::Pending { library, history_lists, beside, .. } => format!(
+                WatchAction::UpToDate { export: library, .. } => format!("{name}: the vault holds it ({library})"),
+                WatchAction::Pending { export: library, history_lists, beside, .. } => format!(
                     "{name}: holds changes {library} lacks{}{}; --pull saves them",
                     lists(history_lists),
                     if *beside { " (back from a set: it would be saved beside the newest snapshot)" } else { "" }
                 ),
-                WatchAction::Pulled { library, snapshot, history_lists, beside, .. } => format!(
+                WatchAction::Pulled { export: library, snapshot, history_lists, beside, .. } => format!(
                     "{} {name}: pulled into {library} as snapshot {}{}{}",
                     style("✓").green().bold(),
                     snapshot.short_id,

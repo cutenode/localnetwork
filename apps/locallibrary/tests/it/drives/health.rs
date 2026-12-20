@@ -11,15 +11,15 @@ use crate::support::{Env, line, path};
 const TRACK_1: &str = "Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3";
 const TRACK_2: &str = "Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3";
 
-/// Good copies fetched `--from` a copy of the store go into the store, so with no store yet a
+/// Good copies fetched `--from` a copy of the vault go into the vault, so with no vault yet a
 /// verify given one is refused as a usage error, whatever it names and whether it repairs, and
-/// leaves no store and the drive as it was.
+/// leaves no vault and the drive as it was.
 #[hegel::test(test_cases = 8)]
-fn prop_verify_from_a_copy_needs_the_store(tc: TestCase) {
+fn prop_verify_from_a_copy_needs_the_vault(tc: TestCase) {
     let env = Env::new();
     let main = env.drive("Main");
     let before = Env::files_in(&env.volumes);
-    let from = tc.draw(gs::sampled_from(&["backup", "archive:stash", "s3:bucket/store", "/elsewhere"][..]));
+    let from = tc.draw(gs::sampled_from(&["backup", "archive:stash", "s3:bucket/vault", "/elsewhere"][..]));
     let mut args = vec!["drive", "verify", path(&main), "--from", from];
     if tc.draw(gs::booleans()) {
         args.push("--repair");
@@ -28,13 +28,13 @@ fn prop_verify_from_a_copy_needs_the_store(tc: TestCase) {
         args.insert(0, "--yes");
     }
     let err = env.fails(2, &args);
-    assert!(err.contains("--from needs the store, and there's none yet"), "{args:?}: {err}");
-    assert!(!env.store.exists(), "{args:?} made a store");
+    assert!(err.contains("--from needs the vault, and there's none yet"), "{args:?}: {err}");
+    assert!(!env.vault.exists(), "{args:?} made a vault");
     assert!(Env::files_in(&env.volumes) == before, "{args:?} changed the drive");
 }
 
 #[test]
-fn verify_finds_damaged_and_missing_files_and_repairs_them_from_the_store() {
+fn verify_finds_damaged_and_missing_files_and_repairs_them_from_the_vault() {
     let env = Env::new();
     let main = env.pulled("Main");
     let out = env.ok(&["drive", "verify", "Main"]);
@@ -45,8 +45,8 @@ fn verify_finds_damaged_and_missing_files_and_repairs_them_from_the_store() {
     let good = damage(&track_1);
     std::fs::remove_file(main.join(TRACK_2)).unwrap();
     let out = env.exits(4, &["drive", "verify", "Main"]);
-    assert!(line(&out, "damaged").ends_with("Demo Track 1.mp3 (good copy in the store)"), "{out}");
-    assert!(line(&out, "missing").ends_with("Demo Track 2.mp3 (good copy in the store)"), "{out}");
+    assert!(line(&out, "damaged").ends_with("Demo Track 1.mp3 (good copy in the vault)"), "{out}");
+    assert!(line(&out, "missing").ends_with("Demo Track 2.mp3 (good copy in the vault)"), "{out}");
     assert!(out.contains("affects 2 track(s) in 1 playlist(s):\n    Loopmasters - Demo Track 1"), "{out}");
     assert!(out.contains("`locallibrary drive verify --repair` rewrites them"), "{out}");
 
@@ -57,7 +57,7 @@ fn verify_finds_damaged_and_missing_files_and_repairs_them_from_the_store() {
     assert!(line(&env.ok(&["drive", "ls", "--known"]), "Main: 1 file(s)").starts_with("! "));
     assert!(line(&env.ok(&["status"]), "last check").contains("1 damaged"));
 
-    // Repairing asks first, then rewrites both from the store.
+    // Repairing asks first, then rewrites both from the vault.
     assert!(env.fails(3, &["drive", "verify", "Main", "--repair"]).contains("not confirmed"));
     assert!(!main.join(TRACK_2).exists());
     assert!(env.ok(&["--yes", "drive", "verify", "Main", "--repair"]).contains("rewrote 2 file(s)"));
@@ -82,8 +82,8 @@ fn without_the_stores_copy_a_file_is_repaired_from_another_drive() {
     let backup = env.blank("Backup");
     env.ok(&["--yes", "sync", "Main", path(&backup)]);
     let good = damage(&main.join(TRACK_1));
-    // The store lost its files (a disk that failed, a folder deleted by hand).
-    std::fs::remove_dir_all(env.store.join("objects")).unwrap();
+    // The vault lost its files (a disk that failed, a folder deleted by hand).
+    std::fs::remove_dir_all(env.vault.join("objects")).unwrap();
     let out = env.exits(4, &["--yes", "drive", "verify", "Main", "--repair"]);
     assert!(line(&out, "damaged").ends_with("Demo Track 1.mp3"), "no good copy: {out}");
     assert!(out.contains("no known-good copy of the damaged files is available"), "{out}");
@@ -132,7 +132,7 @@ fn space_says_what_uses_a_drive_and_whether_the_library_fits_its_group() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, "loose").unwrap();
     }
-    // A backup (made by an edit), a recording, what computers leave, the trash and other files.
+    // An undo copy (made by an edit), a recording, what computers leave, the trash and other files.
     env.ok(&["--yes", "playlist", "new", "Main", "New"]);
     std::fs::create_dir_all(main.join("PIONEER REC")).unwrap();
     std::fs::write(main.join("PIONEER REC/REC001.WAV"), "rec").unwrap();
@@ -146,7 +146,7 @@ fn space_says_what_uses_a_drive_and_whether_the_library_fits_its_group() {
     let out = env.ok(&["drive", "space", "Main"]);
     assert!(out.starts_with("Main: ") && line(&out, "databases").contains("2 files"), "{out}");
     for kind in [
-        "locallibrary undo backups",
+        "locallibrary undo copies",
         "recordings made on the player",
         "macOS/Windows clutter (locallibrary drive tidy)",
         "trash (locallibrary drive tidy --empty-trash)",
@@ -156,9 +156,9 @@ fn space_says_what_uses_a_drive_and_whether_the_library_fits_its_group() {
     ] {
         assert!(line(&out, kind).ends_with(" files"), "{kind}: {out}");
     }
-    assert!(line(&out, "audio outside the library").contains("6 files"), "{out}");
+    assert!(line(&out, "audio outside the export").contains("6 files"), "{out}");
     assert_eq!(out.lines().filter(|l| l.starts_with("    Music/") && l.ends_with(".mp3 (5 B)")).count(), 5, "{out}");
-    assert!(out.contains("... and 1 more not in the library"), "{out}");
+    assert!(out.contains("... and 1 more not in the export"), "{out}");
     assert!(line(&out, "fits on Backup").starts_with("  "), "{out}");
 }
 

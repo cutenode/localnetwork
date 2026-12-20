@@ -10,7 +10,7 @@
         "snapshot": {
           "$ref": "#/$defs/SnapshotInfo"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -20,7 +20,7 @@
       "required": [
         "kind",
         "snapshot",
-        "library"
+        "export"
       ]
     },
     {
@@ -28,15 +28,15 @@
       "properties": {
         "kind": {
           "type": "string",
-          "const": "backup"
+          "const": "undo_copy"
         },
-        "backup": {
-          "$ref": "#/$defs/BackupInfo"
+        "undo_copy": {
+          "$ref": "#/$defs/UndoCopyInfo"
         }
       },
       "required": [
         "kind",
-        "backup"
+        "undo_copy"
       ]
     }
   ],

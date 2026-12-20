@@ -176,7 +176,7 @@ pub struct FirmwareReport {
 }
 
 /// Copy the update file to the drive's root (removing the other update files the plan lists).
-/// Nothing is backed up: update files can be downloaded again.
+/// No undo copy is kept: update files can be downloaded again.
 pub fn apply(plan: &FirmwarePlan, device: &mut Device, force: bool, ctx: &Ctx<'_>) -> Result<FirmwareReport> {
     if !plan.problems.is_empty() && !force {
         return Err(Error::conflict(Reason::FirmwareProblems, plan.problems.join("; "))

@@ -11,15 +11,15 @@
         "string",
         "null"
       ],
-      "description": "A drive to copy the library from [default: push the library's latest snapshot].",
+      "description": "A drive to copy the export from [default: push the export's latest snapshot].",
       "default": null
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
+      "description": "The export to push (without `like`) [default: the one export plugged in, else the only one\nin the vault].",
       "default": null
     },
     "name": {

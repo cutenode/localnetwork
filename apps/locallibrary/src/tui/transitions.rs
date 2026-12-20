@@ -26,7 +26,7 @@ pub struct Shown {
     /// The deck has the screen.
     pub deck: bool,
     pub details: bool,
-    pub crate_panel: bool,
+    pub queue_panel: bool,
     pub help: bool,
     /// The playing track, once it has a waveform.
     pub track: Option<u64>,

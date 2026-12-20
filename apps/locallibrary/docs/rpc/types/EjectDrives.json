@@ -7,7 +7,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Drives, or a library's name for its mounted clones (but archive and retired ones)."
+      "description": "Drives, or an export's name for its mounted clones (but archive and retired ones)."
     },
     "overwrite_archive": {
       "type": "boolean",

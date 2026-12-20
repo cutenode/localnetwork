@@ -54,7 +54,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space needed: the new database, copied artwork, and the backup of the database files."
+      "description": "Space needed: the new database, copied artwork, and the undo copy of the database files."
     },
     "free_space": {
       "type": [

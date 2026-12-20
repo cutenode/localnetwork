@@ -17,7 +17,7 @@ use locallibrary::device::Device;
 use locallibrary::edit::{Edit, journal};
 use locallibrary::progress::Ctx;
 use locallibrary::upgrade::UpgradeOptions;
-use locallibrary::{Error, Library, Store, cue_edit, paths, pdb, testing};
+use locallibrary::{Error, Library, Vault, cue_edit, paths, pdb, testing};
 use loclib_audio::Resampler;
 use loclib_mixid::fingerprint::RATE;
 use loclib_testkit::audio::{synth, wav_of};
@@ -149,17 +149,17 @@ fn beats(root: &Path, lib: &Library, id: u32) -> Vec<u32> {
     anlz::beat_grid(&dat).unwrap().iter().map(|b| b.time_ms).collect()
 }
 
-pub(crate) fn store(dir: &Path) -> Store {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
-    testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
-    store
+pub(crate) fn vault(dir: &Path) -> Vault {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
+    vault
 }
 
 #[test]
 fn a_lossy_track_is_pointed_at_its_lossless_file_with_cues_and_grid_moved() {
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let req = UpgradeRequest {
         drive: common::path(&root),
         options: UpgradeOptions { folders: vec![lossless], ..Default::default() },
@@ -178,7 +178,7 @@ fn a_lossy_track_is_pointed_at_its_lossless_file_with_cues_and_grid_moved() {
             .map(|k| (k.clone(), fs::read(paths::to_fs(&root, &k)).unwrap()))
             .collect();
     let report = plan.apply(None, &Ctx::silent()).unwrap();
-    assert!(report.backup.is_some());
+    assert!(report.undo_copy.is_some());
 
     common::sqlcipher_reads(&root);
     let size = fs::metadata(root.join("Contents/Sound/Song.wav")).unwrap().len();
@@ -233,12 +233,12 @@ fn a_lossy_track_is_pointed_at_its_lossless_file_with_cues_and_grid_moved() {
     assert_eq!(replayed.track(song).unwrap().analyze_path, format!("/{folder}/ANLZ0000.DAT"), "to the same place");
 }
 
-/// Asked to, the old files go (into the backup first); a track already upgraded isn't again.
+/// Asked to, the old files go (into the undo copy first); a track already upgraded isn't again.
 #[test]
 fn the_old_file_goes_only_when_asked() {
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, _) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let options = UpgradeOptions { folders: vec![lossless.clone()], remove_old: true, ..Default::default() };
     let req = UpgradeRequest { drive: common::path(&root), options };
     let plan = api::upgrade_plan(&req, &Ctx::silent()).unwrap();
@@ -262,7 +262,7 @@ fn the_old_file_goes_only_when_asked() {
 fn only_the_same_recording_is_an_upgrade() {
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     fs::write(lossless.join("Album/Song.wav"), recording(5, 40.0, 48_000, 24, 0)).unwrap();
     let req = UpgradeRequest {
         drive: common::path(&root),
@@ -282,7 +282,7 @@ fn only_the_same_recording_is_an_upgrade() {
     fs::remove_file(root.join("Contents/Sound/Song.wav")).unwrap();
     let report = api::upgrade_plan(&req, &Ctx::silent()).unwrap().apply(None, &Ctx::silent()).unwrap();
     let mut d = Device::open_export(&root).unwrap();
-    locallibrary::backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    locallibrary::undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert!(root.join("Contents/Sound/Song.wav").is_file(), "undo leaves the copy");
     let plan = api::upgrade_plan(&req, &Ctx::silent()).unwrap();
     let [u] = plan.upgrades.as_slice() else { panic!("{:?}", plan.not_upgraded) };
@@ -304,7 +304,7 @@ fn only_the_same_recording_is_an_upgrade() {
 fn each_track_that_cant_be_upgraded_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     // The lossless file renamed with a colon (but on Windows, whose own disks take none) and in
     // NFD: the copy's name is made safe.
     let (nfd, safe) = match cfg!(windows) {
@@ -355,7 +355,7 @@ fn an_mp3_rekordbox_times_from_a_frame_early_moves_a_frame_more() {
     for (lead, shift) in [(1152, -DELAY_MS - 26), (0, -DELAY_MS)] {
         let dir = tempfile::tempdir().unwrap();
         let (root, lossless, song) = setup(dir.path());
-        let _store = store(dir.path());
+        let _vault = vault(dir.path());
         let lib = Device::open_export(&root).unwrap().library().unwrap();
         let dat = paths::to_fs(&root, &paths::key(&lib.track(song).unwrap().analyze_path));
         append(&dat.with_extension("EXT"), &waveform(&signal(7919, 40.0, 44_100, DELAY_MS), lead));
@@ -429,7 +429,7 @@ fn prop_an_upgrade_plan_is_refused_stopped_or_says_why_not(_tc: hegel::TestCase)
     let dir = tempfile::tempdir().unwrap();
     #[cfg_attr(not(unix), allow(unused_variables))]
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let d = Device::open_export(&root).unwrap();
     let opts = UpgradeOptions { folders: vec![lossless.clone()], ..Default::default() };
 

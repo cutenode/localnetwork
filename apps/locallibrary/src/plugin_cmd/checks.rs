@@ -20,12 +20,12 @@ pub(super) struct Change {
     pub timeout: Option<f64>,
 }
 
-pub(super) fn checks(plugins: &Plugins, change: Change, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+pub(super) fn checks(plugins: &Plugins, change: Change, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     let Change { check, check_change: c, timeout } = change;
     let Some(check) = check else {
         if timeout.is_none() && !c.reset {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            out.emit(&Checks::of(plugins, store.as_ref()), show);
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            out.emit(&Checks::of(plugins, vault.as_ref()), show);
             return Ok(ExitCode::SUCCESS);
         }
         let said = match timeout {
@@ -33,9 +33,9 @@ pub(super) fn checks(plugins: &Plugins, change: Change, store_path: &Option<Path
             None => format!("give a check {}s to answer, as by default", locallibrary::plugin::TIMEOUT.as_secs()),
         };
         let set = || {
-            let store = crate::open_store(store_path)?;
-            set_check_timeout(&store, timeout)?;
-            Ok(Checks::of(plugins, Some(&store)))
+            let vault = crate::open_vault(vault_path)?;
+            set_check_timeout(&vault, timeout)?;
+            Ok(Checks::of(plugins, Some(&vault)))
         };
         return out.one_step(&said, "Change it?", set, show);
     };
@@ -47,8 +47,8 @@ pub(super) fn checks(plugins: &Plugins, change: Change, store_path: &Option<Path
     // Named wrong, or changed as it can't be, it's said before anything's asked.
     plugins.check_change(plugin, name, c)?;
     if c.on.is_none() && c.blocking.is_none() && !c.reset {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let mut listed = Checks::of(plugins, store.as_ref());
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let mut listed = Checks::of(plugins, vault.as_ref());
         listed.checks.retain(|x| x.plugin == plugin && x.name == name);
         out.emit(&listed, show);
         return Ok(ExitCode::SUCCESS);
@@ -63,9 +63,9 @@ pub(super) fn checks(plugins: &Plugins, change: Change, store_path: &Option<Path
             .map(|b| if b { "stop changes it finds something about" } else { "only warn about changes" }.to_string()),
     );
     let set = || {
-        let store = crate::open_store(store_path)?;
-        plugins.set_check(&store, plugin, name, c)?;
-        Ok(Checks::of(plugins, Some(&store)))
+        let vault = crate::open_vault(vault_path)?;
+        plugins.set_check(&vault, plugin, name, c)?;
+        Ok(Checks::of(plugins, Some(&vault)))
     };
     out.one_step(&format!("{check}: {}", said.join(", ")), "Change it?", set, show)
 }

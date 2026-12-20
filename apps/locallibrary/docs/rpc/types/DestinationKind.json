@@ -2,8 +2,8 @@
   "oneOf": [
     {
       "type": "string",
-      "const": "store",
-      "description": "Copies of the store: `blobs/*` and `manifest/*`."
+      "const": "vault",
+      "description": "Copies of the vault: `blobs/*` and `manifest/*`."
     },
     {
       "type": "string",

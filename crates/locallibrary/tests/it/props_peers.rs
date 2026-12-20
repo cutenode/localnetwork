@@ -1,4 +1,4 @@
-//! Properties of fetching snapshots from another store over the network (`peers`), on this
+//! Properties of fetching snapshots from another vault over the network (`peers`), on this
 //! computer's own network: no relays.
 
 use std::path::Path;
@@ -14,67 +14,67 @@ use uuid::Uuid;
 use locallibrary::device::Device;
 use locallibrary::hash::Hash;
 use locallibrary::peers::{
-    self, FetchOptions, FetchReport, LibraryOutcome, ServeEvent, ServeOptions, ServeReport, ShareCode,
+    self, ExportOutcome, FetchOptions, FetchReport, ServeEvent, ServeOptions, ServeReport, ShareCode,
 };
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
-use locallibrary::store::{LibraryRecord, Store};
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::{ExportRecord, Vault};
 
 use crate::common::{self, Template};
 
-/// The other computer's store, with two libraries ("Home": two snapshots, the first labelled;
+/// The other computer's vault, with two exports ("Home": two snapshots, the first labelled;
 /// "Club": one). Setting it up is the slow part, so it's made once and written out for each case.
 fn laptop() -> &'static Template {
     static LAPTOP: OnceLock<Template> = OnceLock::new();
     LAPTOP.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("laptop")).unwrap();
+        let vault = Vault::open_or_init(dir.path().join("laptop")).unwrap();
         let pull = |d: &mut Device, library: &str| {
-            let opts = PullOptions { library: Some(library.into()), ..Default::default() };
-            sync::pull(&store, d, &opts, &Ctx::silent()).unwrap().snapshot.unwrap().id
+            let opts = PullOptions { export: Some(library.into()), ..Default::default() };
+            sync::pull(&vault, d, &opts, &Ctx::silent()).unwrap().snapshot.unwrap().id
         };
         let mut home = Device::open_export(common::demo_drive(dir.path(), "Home")).unwrap();
         let first = pull(&mut home, "Home");
-        store.add_label(&first, "before NYE").unwrap();
+        vault.add_label(&first, "before NYE").unwrap();
         common::export_new_track(home.root(), "New", "Track");
         pull(&mut home, "Home");
         let club = dir.path().join("club");
         std::fs::create_dir(&club).unwrap();
         pull(&mut Device::open_export(common::demo_drive(&club, "Club")).unwrap(), "Club");
-        Template::of(store.root())
+        Template::of(vault.root())
     })
 }
 
-/// [`laptop`]'s store, in `dir`.
-fn laptop_in(dir: &Path) -> Store {
-    Store::open(laptop().write(&dir.join("laptop"))).unwrap()
+/// [`laptop`]'s vault, in `dir`.
+fn laptop_in(dir: &Path) -> Vault {
+    Vault::open(laptop().write(&dir.join("laptop"))).unwrap()
 }
 
-fn fetch(store: &Store, code: &ShareCode, libraries: &[String], dry_run: bool) -> locallibrary::Result<FetchReport> {
-    let opts = FetchOptions { libraries: libraries.to_vec(), local_only: true, dry_run };
-    peers::fetch(store, code, &opts, &Ctx::silent())
+fn fetch(vault: &Vault, code: &ShareCode, exports: &[String], dry_run: bool) -> locallibrary::Result<FetchReport> {
+    let opts = FetchOptions { exports: exports.to_vec(), local_only: true, dry_run };
+    peers::fetch(vault, code, &opts, &Ctx::silent())
 }
 
 /// The laptop's snapshots, by library.
-fn snapshots_by_library(store: &Store) -> IndexMap<Uuid, FxHashSet<Hash>> {
+fn snapshots_by_library(vault: &Vault) -> IndexMap<Uuid, FxHashSet<Hash>> {
     let mut out: IndexMap<Uuid, FxHashSet<Hash>> = IndexMap::new();
-    for id in store.snapshot_ids().unwrap() {
-        out.entry(store.load_info(&id).unwrap().library_id).or_default().insert(id);
+    for id in vault.snapshot_ids().unwrap() {
+        out.entry(vault.load_info(&id).unwrap().export_id).or_default().insert(id);
     }
     out
 }
 
-fn snapshot_set(store: &Store) -> FxHashSet<Hash> {
-    store.snapshot_ids().unwrap().into_iter().collect()
+fn snapshot_set(vault: &Vault) -> FxHashSet<Hash> {
+    vault.snapshot_ids().unwrap().into_iter().collect()
 }
 
-/// Libraries named by name (any case) or id, at random.
-fn names(tc: &TestCase, libs: &[&LibraryRecord]) -> Vec<String> {
+/// Exports named by name (any case) or id, at random.
+fn names(tc: &TestCase, libs: &[&ExportRecord]) -> Vec<String> {
     libs.iter().map(|l| if tc.draw(gs::booleans()) { l.id.to_string() } else { l.name.to_uppercase() }).collect()
 }
 
 /// What became of "Home" here after it was fetched before: nothing, moved back to its first
-/// snapshot (behind the laptop), or a snapshot of this store's own on top of the laptop's
+/// snapshot (behind the laptop), or a snapshot of this vault's own on top of the laptop's
 /// latest (ahead) or of its first (both changed).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Here {
@@ -86,9 +86,9 @@ enum Here {
 
 /// A snapshot of `studio`'s own on top of `parent`, as an edit here would make, and the library
 /// moved to it.
-fn edit_here(studio: &Store, library: Uuid, parent: Hash) -> Hash {
+fn edit_here(studio: &Vault, library: Uuid, parent: Hash) -> Hash {
     let base = studio.load_snapshot(&parent).unwrap();
-    let mine = locallibrary::store::Snapshot {
+    let mine = locallibrary::vault::Snapshot {
         parents: vec![parent],
         message: Some("edited here".into()),
         created: chrono::Utc::now(),
@@ -99,22 +99,22 @@ fn edit_here(studio: &Store, library: Uuid, parent: Hash) -> Hash {
     id
 }
 
-/// Whatever this store fetched before, and whatever became of it here since, a dry run says what
-/// a fetch of the libraries asked for (all, when none are named) would copy, and copies nothing;
-/// the fetch then copies exactly that: the snapshots of those libraries this store lacks, every
+/// Whatever this vault fetched before, and whatever became of it here since, a dry run says what
+/// a fetch of the exports asked for (all, when none are named) would copy, and copies nothing;
+/// the fetch then copies exactly that: the snapshots of those exports this vault lacks, every
 /// file they list, and the label on a snapshot it now has. A library new here is added at the
 /// other computer's latest; one behind it moves there; one as new, or newer, stays; one changed
 /// on both keeps its own latest. Fetching again copies nothing.
 #[hegel::test(test_cases = 3)]
-fn prop_a_fetch_copies_what_the_other_store_has_and_this_one_lacks(tc: TestCase) {
+fn prop_a_fetch_copies_what_the_other_vault_has_and_this_one_lacks(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let laptop = laptop_in(dir.path());
     let served = serve(&laptop);
-    let libs = laptop.libraries().unwrap();
+    let libs = laptop.exports().unwrap();
     let snaps = snapshots_by_library(&laptop);
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
-    let pick = |tc: &TestCase| -> Vec<&LibraryRecord> {
-        let mut picked: Vec<&LibraryRecord> = tc
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
+    let pick = |tc: &TestCase| -> Vec<&ExportRecord> {
+        let mut picked: Vec<&ExportRecord> = tc
             .draw(gs::vecs(gs::sampled_from((0..libs.len()).collect::<Vec<_>>())).max_size(2))
             .into_iter()
             .map(|i| &libs[i])
@@ -145,30 +145,30 @@ fn prop_a_fetch_copies_what_the_other_store_has_and_this_one_lacks(tc: TestCase)
     };
     let chosen = pick(&tc);
     let asked = names(&tc, &chosen);
-    let chosen: Vec<&LibraryRecord> = if chosen.is_empty() { libs.iter().collect() } else { chosen };
+    let chosen: Vec<&ExportRecord> = if chosen.is_empty() { libs.iter().collect() } else { chosen };
 
-    let (had, had_libraries) = (snapshot_set(&studio), studio.libraries().unwrap());
+    let (had, had_libraries) = (snapshot_set(&studio), studio.exports().unwrap());
     let want: FxHashSet<Hash> =
         chosen.iter().flat_map(|l| snaps[&l.id].iter().copied()).filter(|h| !had.contains(h)).collect();
     let dry = fetch(&studio, &served.code, &asked, true).unwrap();
     assert_eq!(dry.snapshots, want.len());
     assert!(dry.dry_run && (want.is_empty() || dry.files + dry.present > 0), "{dry:?}");
     assert_eq!(snapshot_set(&studio), had, "a dry run copies nothing");
-    assert_eq!(studio.libraries().unwrap().len(), had_libraries.len());
+    assert_eq!(studio.exports().unwrap().len(), had_libraries.len());
 
     let r = fetch(&studio, &served.code, &asked, false).unwrap();
     assert_eq!((r.snapshots, r.files, r.bytes, r.present), (dry.snapshots, dry.files, dry.bytes, dry.present));
-    let outcome = |r: &FetchReport| r.libraries.iter().map(|l| (l.id, l.outcome)).collect::<Vec<_>>();
+    let outcome = |r: &FetchReport| r.exports.iter().map(|l| (l.id, l.outcome)).collect::<Vec<_>>();
     assert_eq!(outcome(&r), outcome(&dry));
-    let expected = |lib: &LibraryRecord| match (had_libraries.iter().any(|h| h.id == lib.id), lib.id == home.id, here) {
-        (false, _, _) => LibraryOutcome::Added,
-        (true, true, Here::Behind) => LibraryOutcome::Updated,
-        (true, true, Here::Diverged) => LibraryOutcome::Diverged,
-        (true, _, _) => LibraryOutcome::UpToDate,
+    let expected = |lib: &ExportRecord| match (had_libraries.iter().any(|h| h.id == lib.id), lib.id == home.id, here) {
+        (false, _, _) => ExportOutcome::Added,
+        (true, true, Here::Behind) => ExportOutcome::Updated,
+        (true, true, Here::Diverged) => ExportOutcome::Diverged,
+        (true, _, _) => ExportOutcome::UpToDate,
     };
-    for (lib, got) in chosen.iter().zip(&r.libraries) {
+    for (lib, got) in chosen.iter().zip(&r.exports) {
         assert_eq!((got.id, got.outcome, got.head), (lib.id, expected(lib), lib.head), "{here:?}");
-        let mine = studio.library_by_id(lib.id).unwrap().unwrap();
+        let mine = studio.export_by_id(lib.id).unwrap().unwrap();
         let head = if lib.id == home.id { own.or(lib.head) } else { lib.head };
         assert_eq!((mine.name.as_str(), mine.head), (lib.name.as_str(), head), "{here:?}");
     }
@@ -180,15 +180,15 @@ fn prop_a_fetch_copies_what_the_other_store_has_and_this_one_lacks(tc: TestCase)
 
     let again = fetch(&studio, &served.code, &asked, false).unwrap();
     assert_eq!((again.snapshots, again.files, again.bytes), (0, 0, 0));
-    for l in &again.libraries {
+    for l in &again.exports {
         let stays =
-            if l.id == home.id && here == Here::Diverged { LibraryOutcome::Diverged } else { LibraryOutcome::UpToDate };
+            if l.id == home.id && here == Here::Diverged { ExportOutcome::Diverged } else { ExportOutcome::UpToDate };
         assert_eq!(l.outcome, stays, "{again:?}");
     }
     served.stop(0);
 }
 
-/// `store` served on the local network on a thread of its own, saying what happens.
+/// `vault` served on the local network on a thread of its own, saying what happens.
 struct Served {
     code: ShareCode,
     cancel: CancelToken,
@@ -217,14 +217,14 @@ impl Served {
     }
 }
 
-fn serve(store: &Store) -> Served {
-    let (store, cancel) = (store.clone(), CancelToken::new());
+fn serve(vault: &Vault) -> Served {
+    let (vault, cancel) = (vault.clone(), CancelToken::new());
     let events: Arc<Mutex<Vec<ServeEvent>>> = Arc::default();
     let (tx, rx) = mpsc::channel();
     let (stop, seen) = (cancel.clone(), events.clone());
     let thread = thread::spawn(move || {
         let ctx = Ctx { progress: &NoProgress, cancel: stop };
-        peers::serve(&store, &ServeOptions { local_only: true }, &ctx, &mut |e| {
+        peers::serve(&vault, &ServeOptions { local_only: true }, &ctx, &mut |e| {
             if let ServeEvent::Ready { code } = e {
                 tx.send(code.clone()).unwrap();
             }
@@ -235,14 +235,14 @@ fn serve(store: &Store) -> Served {
     Served { code: rx.recv().unwrap().parse().unwrap(), cancel, events, thread }
 }
 
-/// Only the code `serve` printed reads the store: any other token is refused, a store's own
+/// Only the code `serve` printed reads the vault: any other token is refused, a vault's own
 /// code is refused, a library the other computer doesn't have is named in the refusal, and a
 /// stored file that comes back other than its snapshot says (damaged, or missing over there)
-/// stops the fetch. Each leaves this store as it was: no library, no snapshot, not the bad file.
+/// stops the fetch. Each leaves this vault as it was: no library, no snapshot, not the bad file.
 /// Serving says who it turned away and who connected, and once stopped, reports what it sent.
 #[hegel::test(test_cases = 2)]
 fn prop_what_isnt_right_is_refused_and_records_nothing(tc: TestCase) {
-    // The laptop's store, copied, with one of its stored files damaged or gone.
+    // The laptop's vault, copied, with one of its stored files damaged or gone.
     let dir = tempfile::tempdir().unwrap();
     let broken = laptop_in(dir.path());
     let mut files: Vec<(Hash, u64)> = Vec::new();
@@ -266,9 +266,9 @@ fn prop_what_isnt_right_is_refused_and_records_nothing(tc: TestCase) {
     }
     let served = serve(&broken);
     let code = served.code.clone();
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     let nothing_here = || {
-        assert!(studio.libraries().unwrap().is_empty() && studio.snapshot_ids().unwrap().is_empty());
+        assert!(studio.exports().unwrap().is_empty() && studio.snapshot_ids().unwrap().is_empty());
         assert!(!studio.has_object(&hash));
     };
 
@@ -282,18 +282,18 @@ fn prop_what_isnt_right_is_refused_and_records_nothing(tc: TestCase) {
     assert!(err.to_string().contains("refused the share code"), "{err}");
     nothing_here();
     let err = peers::fetch(&broken, &code, &opts, &Ctx::silent()).unwrap_err();
-    assert!(err.to_string().contains("this store's own"), "{err}");
+    assert!(err.to_string().contains("this vault's own"), "{err}");
     let name: String = tc.draw(gs::sampled_from(vec!["Nope", "Hom", "Club 2"]).map(String::from));
-    let named = FetchOptions { libraries: vec![name.clone()], ..opts.clone() };
+    let named = FetchOptions { exports: vec![name.clone()], ..opts.clone() };
     let err = peers::fetch(&studio, &code, &named, &Ctx::silent()).unwrap_err().to_string();
-    assert!(err.contains(&format!("library {name:?} on the other computer (it has ")), "{err}");
+    assert!(err.contains(&format!("export {name:?} on the other computer (it has ")), "{err}");
     nothing_here();
     let err = peers::fetch(&studio, &code, &opts, &Ctx::silent()).unwrap_err().to_string();
     let why = if missing { "is missing a stored file a snapshot lists" } else { "came back damaged" };
     assert!(err.contains(why), "{err}");
     nothing_here();
 
-    // The store's own code, the library it lacks and the bad file are told apart after
+    // The vault's own code, the library it lacks and the bad file are told apart after
     // connecting.
     let (events, report) = served.stop(3);
     let count = |kind: &str| events.iter().filter(|e| serde_json::to_value(e).unwrap()["event"] == kind).count();
@@ -301,41 +301,41 @@ fn prop_what_isnt_right_is_refused_and_records_nothing(tc: TestCase) {
     assert_eq!((count("done"), report.peers), (3, 3));
 }
 
-/// A library fetched under a name this store already gives a library of its own (in any case,
+/// A library fetched under a name this vault already gives a library of its own (in any case,
 /// or with the numbers a free name gets) is added under the first free one, `Home 2`, `Home 3`...,
 /// and the fetch says what it was called there; one whose name is free keeps it and says
-/// nothing more. The store's own libraries stay as they were.
+/// nothing more. The vault's own exports stay as they were.
 #[hegel::test(test_cases = 2)]
 fn prop_a_library_fetched_under_a_name_taken_here_gets_a_free_one(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let laptop = laptop_in(dir.path());
     let served = serve(&laptop);
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     let mine: Vec<&str> = tc.draw(
         gs::vecs(gs::sampled_from(vec!["Home", "HOME", "home 2", "Club", "Home 3", "Studio"])).max_size(3).unique(true),
     );
     for name in &mine {
-        // Names here differ ignoring case too: the store refuses a second `home`.
-        let _ = studio.create_library(name);
+        // Names here differ ignoring case too: the vault refuses a second `home`.
+        let _ = studio.create_export(name);
     }
-    let own = studio.libraries().unwrap();
+    let own = studio.exports().unwrap();
     let r = fetch(&studio, &served.code, &[], false).unwrap();
     let taken = |name: &str| own.iter().any(|l| l.name.eq_ignore_ascii_case(name));
     let mut used: Vec<String> = own.iter().map(|l| l.name.to_lowercase()).collect();
-    for got in &r.libraries {
-        let remote = laptop.library_by_id(got.id).unwrap().unwrap();
+    for got in &r.exports {
+        let remote = laptop.export_by_id(got.id).unwrap().unwrap();
         let free = (1..)
             .map(|n| if n == 1 { remote.name.clone() } else { format!("{} {n}", remote.name) })
             .find(|n| !used.contains(&n.to_lowercase()))
             .unwrap();
         used.push(free.to_lowercase());
-        assert_eq!(got.outcome, LibraryOutcome::Added);
+        assert_eq!(got.outcome, ExportOutcome::Added);
         assert_eq!(got.name, free, "{mine:?}");
         assert_eq!(got.was, taken(&remote.name).then(|| remote.name.clone()), "{mine:?}");
-        assert_eq!(studio.library_by_id(got.id).unwrap().unwrap().name, free);
+        assert_eq!(studio.export_by_id(got.id).unwrap().unwrap().name, free);
     }
     for l in &own {
-        let now = studio.library_by_id(l.id).unwrap().unwrap();
+        let now = studio.export_by_id(l.id).unwrap().unwrap();
         assert_eq!((now.name.as_str(), now.head), (l.name.as_str(), l.head));
     }
     served.stop(1);

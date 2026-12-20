@@ -115,7 +115,7 @@ fn a_paused_deck_goes_idle() {
     assert!(!app.animating(), "nothing's moving");
 }
 
-/// A track loading, the deck, details, the crate and the help each fade in; a fade keeps the frame
+/// A track loading, the deck, details, the queue and the help each fade in; a fade keeps the frame
 /// rate up only while it runs, and a player that's still goes idle.
 #[test]
 fn the_player_goes_idle_after_a_fade() {
@@ -162,7 +162,7 @@ fn prop_a_fade_follows_a_change_for_its_length(tc: hegel::TestCase) {
             let shown = Shown {
                 deck: tc.draw(gs::booleans()),
                 details: tc.draw(gs::booleans()),
-                crate_panel: false,
+                queue_panel: false,
                 help: tc.draw(gs::booleans()),
                 track: tc.draw(gs::optional(gs::integers::<u64>().max_value(2))),
             };

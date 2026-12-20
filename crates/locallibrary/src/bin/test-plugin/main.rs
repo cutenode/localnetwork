@@ -27,7 +27,7 @@
 //! it would write `only_dry` and doesn't, and
 //! given a set or a mix writes its
 //! tracklist; its importer answers a JSON file as it is (in a blob with the `blob` option); its
-//! destinations are echo's (a store kept in `destination/` where it runs, and a set published
+//! destinations are echo's (a vault kept in `destination/` where it runs, and a set published
 //! nowhere, or as its `answer` setting says, or sending its recording as its `upload` setting says,
 //! see `plugin::upload`; or answering what the host refuses, as its `misbehave` setting says, see
 //! `plugin::misbehaves`), each request noted as `<method> <what>` in `asked`

@@ -41,7 +41,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space for the copies, the backup and the new databases."
+      "description": "Space for the copies, the undo copy and the new databases."
     },
     "free_space": {
       "type": [

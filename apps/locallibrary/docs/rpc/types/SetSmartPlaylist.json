@@ -29,7 +29,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Only for these libraries, or the libraries of these drives (names, ids or mount paths);\nevery drive when empty.",
+      "description": "Only for these exports, or the exports of these drives (names, ids or mount paths);\nevery drive when empty.",
       "default": []
     },
     "overwrite_archive": {

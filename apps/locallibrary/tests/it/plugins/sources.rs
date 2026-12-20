@@ -126,7 +126,7 @@ fn titles(env: &Env, root: &std::path::Path) -> Vec<String> {
 
 /// For any `collection export --from` drawn (with at most one of these wrong: the source's name,
 /// `--db` beside it, an option it doesn't have, no folder given or one that isn't there; to a
-/// new folder or a drive holding a library, replaced or not; a dry run, `--yes` or neither; in
+/// new folder or a drive holding an export, replaced or not; a dry run, `--yes` or neither; in
 /// text or `--json`): what's wrong, or a library not replaced, is refused, saying why, leaving
 /// the drive as it was.
 /// Otherwise a dry run or a run not confirmed writes nothing (the plan says what the source read),
@@ -211,7 +211,7 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
 
 /// For any `plugins.source.plan` drawn in the sidecar (at most one thing wrong: the plugin, the
 /// source, no folder given or one that isn't there; any page size; to a new folder
-/// or a drive holding a library, replaced or not): what's wrong, or a library not replaced, is an
+/// or a drive holding an export, replaced or not): what's wrong, or a library not replaced, is an
 /// error and the drive stays as it was. Otherwise the plan says what the source read, and
 /// `plugins.source.apply` (when it's applied) builds the drive from the audio files in the folders given.
 #[hegel::test(test_cases = 12)]

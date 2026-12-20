@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use anyhow::{Result, bail};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, PlannedPublish, PublishPlan};
 use locallibrary::atmosphere::{AccountInfo, publishing};
 use locallibrary::local_time;
@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 use crate::browser::BrowserArgs;
 use crate::output::{Outcome, Output, dim, envelope, heading, ok, plural, print_json, warn};
 
-fn root(store: &Option<PathBuf>) -> PathBuf {
-    store.clone().unwrap_or_else(Store::default_root)
+fn root(vault: &Option<PathBuf>) -> PathBuf {
+    vault.clone().unwrap_or_else(Vault::default_root)
 }
 
 /// How a publish command runs.
@@ -143,7 +143,7 @@ fn not_open() -> Option<&'static str> {
 
 /// What allowing publishing lets locallibrary do, before the DJ is asked to.
 const ASKS: &str = "Publishing needs your permission for locallibrary to write and delete your My Settings, player \
-                    keys, profile, sets, recordings, Picks, shared playlists and locks of your libraries in your \
+                    keys, profile, sets, recordings, Picks, shared playlists and locks of your exports in your \
                     account, to upload recordings, to ask Local Network's directory to read your account again, and \
                     to keep your personal space and share sets with your managers before you publish them, and \
                     nothing else. That means signing in again.";
@@ -307,13 +307,13 @@ fn render_settings(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary settings publish`.
 pub fn settings_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let done = publish_flow(
         Run { root: &root, dry_run, browser, out, ctx },
         "your My Settings",
@@ -426,14 +426,14 @@ fn render_profile(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary profile publish`.
 pub fn profile_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::ProfileRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let done = publish_flow(
         Run { root: &root, dry_run, browser, out, ctx },
         "your profile",
@@ -461,14 +461,14 @@ fn render_list(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary playlist publish DRIVE PLAYLIST [--picks]`.
 pub fn playlist_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::PlaylistPublishRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let what = if req.picks { "your Picks" } else { "this playlist" };
     let run = Run { root: &root, dry_run, browser, out, ctx };
     let done = publish_flow(run, what, || api::playlist_publish_plan(&root, req), render_list)?;
@@ -555,14 +555,14 @@ fn unpublish_flow(
 /// `locallibrary playlist unpublish DRIVE PLAYLIST`, `playlist unpublish AT_URI` or `playlist
 /// unpublish --picks`.
 pub fn playlist_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::PlaylistUnpublishRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let what = if req.picks { "your Picks" } else { "this playlist" };
     let run = Run { root: &root, dry_run, browser, out, ctx };
     unpublish_flow(run, what, || api::playlist_unpublish_plan(&root, req), render_list)
@@ -570,25 +570,25 @@ pub fn playlist_unpublish(
 
 /// `locallibrary profile unpublish`.
 pub fn profile_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Profile, render_profile)
 }
 
 /// `locallibrary settings unpublish`.
 pub fn settings_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Settings, render_settings)
 }
 
@@ -688,7 +688,7 @@ fn render_set(record: &Value, current: Option<&Value>) {
 /// or a terminal), or no account is signed in (which the plan says first). What the lookup did is
 /// among the plan's notes.
 pub fn set_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::SetPublishRequest,
     dry_run: bool,
     lookup: bool,
@@ -696,7 +696,7 @@ pub fn set_publish(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<Done> {
-    let root = root(store);
+    let root = root(vault);
     let confirmable = out.yes || (!out.json && std::io::stdin().is_terminal());
     let notes = match lookup && !dry_run && confirmable && locallibrary::atmosphere::status(&root)?.is_some() {
         true => lookup_notes(&crate::plugins::roles::set_lookup(&root, req, ctx)?),
@@ -724,13 +724,13 @@ fn lookup_notes(looked: &api::SetLookup) -> Vec<String> {
 
 /// `locallibrary settings import --from-handle HANDLE` / `--from-account`.
 pub fn settings_import(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::ImportPublishedSettings,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let plan = api::settings_import_published_plan(&root, req)?;
     if !out.json {
         let when = date(&json!({ "t": plan.published.updated_at }), "t");

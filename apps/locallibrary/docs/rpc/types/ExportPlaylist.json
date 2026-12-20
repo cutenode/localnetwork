@@ -23,7 +23,7 @@
     },
     "archived": {
       "type": "boolean",
-      "description": "Also look for `history` among the lists archived in the store.",
+      "description": "Also look for `history` among the lists archived in the vault.",
       "default": false
     },
     "format": {

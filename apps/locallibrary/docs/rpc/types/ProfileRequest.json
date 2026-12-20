@@ -7,20 +7,20 @@
       "items": {
         "type": "string"
       },
-      "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+      "description": "Drives to read. Default: the mounted rekordbox drives in the vault's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
       "default": []
     },
-    "no_store": {
+    "no_vault": {
       "type": "boolean",
-      "description": "Leave the store out (its sets, archived history lists and libraries).",
+      "description": "Leave the vault out (its sets, archived history lists and exports).",
       "default": false
     },
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+      "description": "Only these vault exports (names or ids). Default: the exports the named drives are\nlinked to, or every export.",
       "default": []
     },
     "since": {
@@ -66,7 +66,7 @@
     },
     "no_collection": {
       "type": "boolean",
-      "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+      "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or export is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the vault.",
       "default": false
     }
   }

@@ -346,14 +346,14 @@ fn prop_a_recording_heard_reads_back_bit_for_bit(tc: TestCase) {
     assert!(Recordings::decode(&older).is_none(), "another version's");
 }
 
-/// `store gc` removes what older versions kept beside the fingerprints (prints, recordings heard
+/// `vault gc` removes what older versions kept beside the fingerprints (prints, recordings heard
 /// and indexes) and keeps what this one reads.
 #[test]
 fn gc_removes_what_older_versions_fingerprinted() {
-    use crate::store::Store;
+    use crate::vault::Vault;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let cache = Cache::in_store(&store);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let cache = Cache::in_vault(&vault);
     let heard = recordings(&cache);
     let print = TrackPrint { duration_secs: 1.0, peaks: vec![Peak { t: 1, f: 2 }] };
     cache.put("aa01", &print).unwrap();
@@ -373,12 +373,12 @@ fn gc_removes_what_older_versions_fingerprinted() {
     std::fs::write(index_file(&cache, "Old"), &stale).unwrap();
 
     let older = vec![index_file(&cache, "Old"), cache.file("aa02", "fp"), heard.file("bb02", "heard")];
-    let mut found = crate::audio_cache::unread(&store);
+    let mut found = crate::audio_cache::unread(&vault);
     found.sort();
     let mut want = older.clone();
     want.sort();
     assert_eq!(found, want);
-    let report = store.gc(false).unwrap();
+    let report = vault.gc(false).unwrap();
     assert_eq!(report.removed_objects, 3);
     assert!(older.iter().all(|f| !f.exists()));
     assert_eq!(cache.get("aa01"), Some(print));
@@ -398,7 +398,7 @@ fn warnings_heard() -> (impl Fn(&crate::progress::Event) + Sync, std::sync::Arc<
     (sink, heard)
 }
 
-/// `store gc` finds exactly the prints, recordings heard and indexes an older version wrote:
+/// `vault gc` finds exactly the prints, recordings heard and indexes an older version wrote:
 /// not this version's or a newer one's, not a file too short to say which version wrote it, and
 /// not one some other program wrote.
 #[hegel::test(test_cases = 50)]

@@ -1,5 +1,5 @@
 //! A write cut short at either side of its swap: before it, the drive is as it was; after it,
-//! the backup made first is kept and named, and restoring it puts every file back.
+//! the undo copy made first is kept and named, and restoring it puts every file back.
 
 use crate::common;
 
@@ -9,12 +9,12 @@ use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::tags::{self, TagChange};
-use locallibrary::{backup, paths};
+use locallibrary::{paths, undo_copy};
 
 /// A My Tag edit of any of the drive's tracks that fails just before its swap leaves the drive
-/// as it was, with no backup; one that fails just after it has the tag on those tracks, keeps
-/// the one backup made before the plan and says undoing takes back what it made, and restoring
-/// that backup puts every file back.
+/// as it was, with no undo copy; one that fails just after it has the tag on those tracks, keeps
+/// the one undo copy made before the plan and says undoing takes back what it made, and restoring
+/// that undo copy puts every file back.
 #[hegel::test(test_cases = 4)]
 fn prop_a_write_cut_short_at_its_swap_can_be_taken_back(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -52,8 +52,8 @@ fn prop_a_write_cut_short_at_its_swap_can_be_taken_back(tc: TestCase) {
         let has = rows.any(|r| by_track.of(r).contains(&tag));
         assert!(has, "{t} lacks {tag}: {by_track:?}");
     }
-    let backups = backup::list(&Device::open_export(&root).unwrap()).unwrap();
-    assert_eq!(backups.len(), 1, "{backups:?}");
-    backup::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
+    let undo_copies = undo_copy::list(&Device::open_export(&root).unwrap()).unwrap();
+    assert_eq!(undo_copies.len(), 1, "{undo_copies:?}");
+    undo_copy::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
     assert_eq!(common::changed_files(&before.files, &common::drive_files(&root)), Vec::<String>::new());
 }

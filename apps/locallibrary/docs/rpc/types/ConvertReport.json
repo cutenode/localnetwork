@@ -33,7 +33,7 @@
       "minimum": 0,
       "description": "OneLibrary cue rows made from analysis files."
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -57,7 +57,7 @@
     "artwork",
     "tagged_tracks",
     "cues",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ],
   "description": "What a conversion made (added, when the drive had the database: see [`ConvertPlan::adds`])."

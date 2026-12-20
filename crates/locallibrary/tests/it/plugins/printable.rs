@@ -132,7 +132,7 @@ fn prop_no_control_character_a_plugin_sends_reaches_the_output(tc: TestCase) {
             let (f, notices) = told(|dir| vec![spec(dir, &listening(&["plan.applied"]), &[])], Options::default());
             let tell = json!({ "message": said });
             let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-            f.plugins.deliver(&event, Some(&f.store));
+            f.plugins.deliver(&event, Some(&f.vault));
             eventually("it tells the user", || !notices.lock().unwrap().is_empty());
             serde_json::to_value(&notices.lock().unwrap()[0]).unwrap()
         }

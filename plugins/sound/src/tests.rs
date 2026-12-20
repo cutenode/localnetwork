@@ -110,7 +110,7 @@ fn describes_one_analyzer_and_hears_of_drives_changing() {
 }
 
 /// The plugin served by a fake host, told `events` in order while the host answers each
-/// `drive.library` with tracks 1 to `tracks` and each `track.fields` with those of them in
+/// `drive.contents` with tracks 1 to `tracks` and each `track.fields` with those of them in
 /// `analysed`: what it suggests, and the reads it asked for (each one's method and how many tracks).
 fn told(events: &[EventNotify], tracks: u32, analysed: &[u32]) -> (Vec<HostNotify>, Vec<(String, usize)>) {
     told_failing(events, tracks, analysed, None)
@@ -126,10 +126,10 @@ fn told_failing(
 ) -> (Vec<HostNotify>, Vec<(String, usize)>) {
     let host = FakeHost::start(MANIFEST, serve);
     let fails = |method: &str| failing == Some(method);
-    let (library_fails, fields_fail) = (fails("drive.library"), fails("track.fields"));
+    let (library_fails, fields_fail) = (fails("drive.contents"), fails("track.fields"));
     let gone = || Err::<Value, _>(RpcError::failed("not_found", "not found: drive USB"));
     let (last, handled) = std::sync::mpsc::channel();
-    host.on_call("drive.library", move |params| {
+    host.on_call("drive.contents", move |params| {
         if params["drive"] == "LAST" {
             let _ = last.send(());
             return Response::Hold;
@@ -168,7 +168,7 @@ fn told_failing(
         .filter(|(_, params)| params["drive"] != "LAST")
         .map(|(method, params)| {
             let asked = match method.as_str() {
-                "drive.library" => 0,
+                "drive.contents" => 0,
                 "track.fields" => {
                     assert_eq!(params["plugin"], "sound");
                     serde_json::from_value::<Vec<u32>>(params["tracks"].clone()).unwrap().len()
@@ -204,7 +204,7 @@ fn a_drive_whose_databases_changed_has_its_new_tracks_suggested_for_analysing() 
     let read = |m: &str, n| (m.to_string(), n);
     assert_eq!(
         reads,
-        [read("drive.library", 0), read("track.fields", 1000), read("track.fields", 1000), read("track.fields", 500)]
+        [read("drive.contents", 0), read("track.fields", 1000), read("track.fields", 1000), read("track.fields", 500)]
     );
     // The host takes it: it's its own analyzer.
     let taken = expected.suggestion(&manifest()).unwrap();
@@ -230,20 +230,20 @@ fn a_drive_plugged_in_has_its_new_tracks_suggested_for_analysing() {
     assert_eq!((suggested, reads.len()), (vec![expected], 2), "{reads:?}");
 }
 
-/// Whichever of its reads the host fails (the drive's library, or the fields it keeps), nothing
+/// Whichever of its reads the host fails (the drive's export, or the fields it keeps), nothing
 /// is suggested for that drive, nothing more is read for it, and the events after it are still
 /// handled; a change to a drive's state alone isn't read at all.
 #[hegel::test(test_cases = 10)]
 fn prop_a_read_that_fails_suggests_nothing(tc: TestCase) {
-    let failing = tc.draw(gs::sampled_from(vec!["drive.library", "track.fields"]));
+    let failing = tc.draw(gs::sampled_from(vec!["drive.contents", "track.fields"]));
     let tracks = tc.draw(gs::integers::<u32>().min_value(1).max_value(2500));
     let state = EventNotify { payload: json!({ "changed": ["state"] }), ..databases_changed("USB") };
     let (suggested, reads) = told_failing(&[state, databases_changed("USB")], tracks, &[], Some(failing));
     assert_eq!(suggested, []);
     let methods: Vec<&str> = reads.iter().map(|(m, _)| m.as_str()).collect();
     let read = match failing {
-        "drive.library" => &["drive.library"][..],
-        _ => &["drive.library", "track.fields"][..],
+        "drive.contents" => &["drive.contents"][..],
+        _ => &["drive.contents", "track.fields"][..],
     };
     assert_eq!(methods, read);
 }

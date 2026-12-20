@@ -1,4 +1,4 @@
-//! A made-up collection, for the benchmarks and the exact counters (`tests/counters.rs`): libraries
+//! A made-up collection, for the benchmarks and the exact counters (`tests/counters.rs`): exports
 //! rekordbox-pdb's editor writes from the empty rekordbox export in the test fixtures, with lookup
 //! rows and covers shared the way a real collection shares artists, albums and genres, and
 //! playlists in folders.

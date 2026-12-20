@@ -24,7 +24,7 @@ use crate::harmony::Camelot;
 use crate::model::Library;
 use crate::plugin::Audio;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// The name rekordbox's stored values are scored under. The analyzers' are their own,
@@ -118,7 +118,7 @@ fn rows<T: Copy>(
 }
 
 /// Score the drive's stored values (`library`, when given) and what the analyzers chosen in
-/// `store` for the roles there are annotations of (`key`, `bpm`) hear in the audio (in
+/// `vault` for the roles there are annotations of (`key`, `bpm`) hear in the audio (in
 /// `opts.audio`, or the drive's tracks on `device` whose audio is there) against the annotations.
 /// `measure` runs an analyzer on the audio, keeping nothing (as [`crate::plugin::Plugins::measure`]
 /// does): each file's fields, or why it failed, in the order handed. Without an analyzer for those
@@ -126,7 +126,7 @@ fn rows<T: Copy>(
 pub fn bench(
     opts: &BenchOptions,
     drive: Option<(&crate::Device, &Library)>,
-    store: &Store,
+    vault: &Vault,
     measure: impl Fn(&Analyzer, Audio<'_>) -> Result<Vec<Result<Fields>>>,
     ctx: &Ctx<'_>,
 ) -> Result<BenchReport> {
@@ -164,7 +164,7 @@ pub fn bench(
     let annotates = [(Role::Key, !keys.is_empty()), (Role::Bpm, !tempos.is_empty())];
     let wanted: Vec<Role> = annotates.into_iter().filter(|(_, any)| *any).map(|(role, _)| role).collect();
     let chosen: Vec<(Role, RoleField)> =
-        wanted.iter().filter_map(|&role| Some((role, roles::chosen(Some(store), role)?))).collect();
+        wanted.iter().filter_map(|&role| Some((role, roles::chosen(Some(vault), role)?))).collect();
     if chosen.is_empty() {
         let named: Vec<&str> = wanted.iter().map(|r| r.name()).collect();
         let none = format!("no plugin works out {} (`locallibrary plugin` lists what they do)", named.join(", "));

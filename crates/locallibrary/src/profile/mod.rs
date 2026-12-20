@@ -2,18 +2,18 @@
 //!
 //! Everything comes from data locallibrary already reads: the sets the DJ declared (see
 //! [`crate::sets`]), each track's rekordbox analysis (BPM, key, phrase mood, cues), its tags
-//! (genre, label, year) and the drives' My Settings. A set's tracks are found in every library the
-//! profile reads (mounted drives, the store's latest snapshots and the history lists `pull`
+//! (genre, label, year) and the drives' My Settings. A set's tracks are found in every export the
+//! profile reads (mounted drives, the vault's latest snapshots and the history lists `pull`
 //! archived; see [`crate::plays`]) by file, for their analysis. [`build`] works these out into a
 //! [`ProfileReport`], which stays on this computer.
 //! [`document`] turns a report into a [`ProfileDocument`]: the coarser part the DJ approves for a
 //! public profile (publishing it to the AT Protocol comes later). The DJ's choices (which sections
 //! go out, tracks to name or never name, rounding, genre spellings) are [`ProfilePrefs`], kept in
-//! the store.
+//! the vault.
 //!
 //! Genres, artists, era and energy describe the library, each track once, however often it was
 //! played: rekordbox's own collection on this computer (`master.db`, see [`loclib_rekordbox_db::masterdb`]) when
-//! the profile reads it, else every track in the libraries read (drives' and the store's latest
+//! the profile reads it, else every track in the exports read (drives' and the vault's latest
 //! snapshots), which are copies of it as it was when they were exported. The rest
 //! describe what was *played* (every appearance in a set counts). Until the DJ declares sets, the
 //! history lists players recorded stand in for them ([`Basis::History`]): practice and track checks
@@ -49,7 +49,7 @@ use crate::plays::{self, DriveHistory, HistoryList};
 use crate::progress::{Ctx, Event, Phase, WarningLimiter};
 use crate::sets::{Session, Set, SetBook, SetEntry, session};
 use crate::settings::{self, DriveSettings, SettingValue};
-use crate::store::{Snapshot, Store};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 pub const DEFAULT_MIN_SET_TRACKS: usize = 5;
@@ -118,10 +118,10 @@ impl Default for ProfileOptions {
 /// Where a profile's data comes from.
 pub struct Sources<'a> {
     pub drives: Vec<Device>,
-    /// The store: its archived history lists and its libraries' latest snapshots.
-    pub store: Option<&'a Store>,
-    /// Store libraries to read (`None`: all of them).
-    pub libraries: Option<Vec<Uuid>>,
+    /// The vault: its archived history lists and its exports' latest snapshots.
+    pub vault: Option<&'a Vault>,
+    /// Vault exports to read (`None`: all of them).
+    pub exports: Option<Vec<Uuid>>,
     /// rekordbox's `master.db` on this computer. When it reads, it is the collection: the drives'
     /// and snapshots' tracks still find the sets' and history lists' entries, but don't count.
     pub collection: Option<std::path::PathBuf>,
@@ -138,7 +138,7 @@ pub struct Sources<'a> {
 pub enum Basis {
     /// Tracks as played in the DJ's sets (a track played in three sets counts three times).
     Plays,
-    /// No sets declared (or the store left out): tracks as played in the history lists players
+    /// No sets declared (or the vault left out): tracks as played in the history lists players
     /// recorded with `min_set_tracks` or more tracks, which can be practice as well as gigs.
     History,
     /// Nothing played to count (no sets in the range, or no sets declared and no history lists):
@@ -186,18 +186,18 @@ pub struct ProfileReport {
     /// `None` without analysis files.
     pub prep: Option<PrepSection>,
     pub library: LibrarySection,
-    /// The models the DJ plays on, as the store remembers them (`players.json`): what `check`
+    /// The models the DJ plays on, as the vault remembers them (`players.json`): what `check`
     /// checks drives against.
     pub players: Vec<String>,
-    /// `None` when no drive has My Settings files and the store has no settings profile.
+    /// `None` when no drive has My Settings files and the vault has no settings profile.
     pub style: Option<StyleSection>,
     pub warnings: Vec<String>,
-    /// What came from the store's cache instead of being read again: said, not reported.
+    /// What came from the vault's cache instead of being read again: said, not reported.
     #[serde(skip)]
     pub cached: Cached,
 }
 
-/// Of what a profile reads, how much came from the store's cache: `(cached, read)`.
+/// Of what a profile reads, how much came from the vault's cache: `(cached, read)`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cached {
     /// Snapshots' databases (each set once), for their history lists.
@@ -208,7 +208,7 @@ pub struct Cached {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct SourceInfo {
-    /// `collection` (rekordbox's `master.db` on this computer), `drive` or `store`.
+    /// `collection` (rekordbox's `master.db` on this computer), `drive` or `vault`.
     pub kind: &'static str,
     pub name: String,
     /// History lists (sessions) read.
@@ -244,7 +244,7 @@ pub struct SetsSection {
     /// The days of the oldest and newest sets ([`SetInfo::date`]).
     pub oldest: Option<NaiveDate>,
     pub newest: Option<NaiveDate>,
-    /// Sessions only on a drive, which the store hasn't archived yet.
+    /// Sessions only on a drive, which the vault hasn't archived yet.
     pub not_archived: usize,
     /// Sessions left out for having fewer than `min_set_tracks` tracks.
     pub too_short: usize,
@@ -472,7 +472,7 @@ pub struct LibrarySection {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct StyleSection {
-    /// `settings profile` (the store's) or the drive the files were read from.
+    /// `settings profile` (the vault's) or the drive the files were read from.
     pub source: String,
     pub values: Vec<StyleValue>,
 }
@@ -501,8 +501,8 @@ enum Origin {
 
 struct Files<'a> {
     drives: &'a [Device],
-    store: Option<&'a Store>,
-    /// What the analysis files read said, kept in the store when there is one.
+    vault: Option<&'a Vault>,
+    /// What the analysis files read said, kept in the vault when there is one.
     cache: Option<crate::audio_cache::Cache<reads::Reads>>,
     /// Lower-cased path key to object, per loaded snapshot.
     snapshots: Vec<FxHashMap<String, Hash>>,
@@ -536,8 +536,8 @@ impl<'a> Files<'a> {
             }
             Origin::Snapshot(i) => {
                 let h = self.snapshots[i].get(&key.to_lowercase())?;
-                let store = self.store.expect("Origin::Snapshot is only made from a store");
-                Some((store.object_path(h), Some(h.to_hex())))
+                let vault = self.vault.expect("Origin::Snapshot is only made from a vault");
+                Some((vault.object_path(h), Some(h.to_hex())))
             }
             Origin::Collection => {
                 // A key has lost the path's leading `/`; on Windows it starts with the drive (`C:/`).
@@ -561,7 +561,7 @@ struct CueCounts {
     loops: usize,
 }
 
-/// One recording, however many libraries list it.
+/// One recording, however many exports list it.
 struct Rec {
     track: Track,
     origin: Option<Origin>,
@@ -630,7 +630,7 @@ struct Builder<'a> {
     warnings: Vec<String>,
 }
 
-/// Identity of a recording across libraries: artist, title and length, or the file when a
+/// Identity of a recording across exports: artist, title and length, or the file when a
 /// track has neither artist nor title.
 fn rec_key(t: &Track) -> String {
     if t.artist.trim().is_empty() && t.title.trim().is_empty() {
@@ -693,7 +693,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Adds a history list unless it's already there (the same list on two drives, or on a drive
-    /// and in the store).
+    /// and in the vault).
     fn add_list(&mut self, list: HistoryList, source: String, origin: Origin) {
         if self.lists.iter().any(|l| l.list.same_as(&list)) {
             return;
@@ -804,14 +804,14 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Works out a profile from drives and the store.
+/// Works out a profile from drives and the vault.
 pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> Result<ProfileReport> {
     let mut b = Builder {
         options,
         files: Files {
             drives: &sources.drives,
-            store: sources.store,
-            cache: sources.store.map(crate::audio_cache::Cache::in_store),
+            vault: sources.vault,
+            cache: sources.vault.map(crate::audio_cache::Cache::in_vault),
             snapshots: Vec::new(),
             by_id: FxHashMap::default(),
         },
@@ -848,23 +848,23 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
     }
 
     let mut cached = Cached::default();
-    // The store's history lists, and each drive's: the sessions, without declared sets.
+    // The vault's history lists, and each drive's: the sessions, without declared sets.
     let mut archive = None;
     let mut histories = Vec::new();
-    // The store first, so archived lists keep the date they were first seen.
-    if let Some(store) = sources.store {
-        let libraries: Vec<_> = store
-            .libraries()?
+    // The vault first, so archived lists keep the date they were first seen.
+    if let Some(vault) = sources.vault {
+        let exports: Vec<_> = vault
+            .exports()?
             .into_iter()
-            .filter(|l| sources.libraries.as_ref().is_none_or(|ids| ids.contains(&l.id)))
+            .filter(|l| sources.exports.as_ref().is_none_or(|ids| ids.contains(&l.id)))
             .collect();
         let mut lists = 0;
         let mut tracks = 0;
-        for lib in &libraries {
+        for lib in &exports {
             ctx.check()?;
             let Some(head) = lib.head else { continue };
-            let snap = store.load_snapshot(&head)?;
-            match Databases::from_snapshot(store, &snap) {
+            let snap = vault.load_snapshot(&head)?;
+            match Databases::from_snapshot(vault, &snap) {
                 Ok(dbs) => {
                     let o = b.files.snapshot(&snap);
                     tracks += dbs.primary().tracks.len();
@@ -872,11 +872,11 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
                         b.add_collection(dbs.primary(), Origin::Snapshot(o));
                     }
                 }
-                Err(e) => b.warnings.push(format!("library {}: {e}", lib.name)),
+                Err(e) => b.warnings.push(format!("export {}: {e}", lib.name)),
             }
         }
-        let ids: FxHashSet<Uuid> = libraries.iter().map(|l| l.id).collect();
-        let read = plays::archive_of(store, |l| sources.libraries.is_none() || ids.contains(&l), ctx)?;
+        let ids: FxHashSet<Uuid> = exports.iter().map(|l| l.id).collect();
+        let read = plays::archive_of(vault, |l| sources.exports.is_none() || ids.contains(&l), ctx)?;
         b.warnings.extend(read.warnings.iter().cloned());
         cached.databases = read.cached;
         let mut snapshots: FxHashMap<Hash, Snapshot> = FxHashMap::default();
@@ -884,18 +884,18 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
             lists += 1;
             let id = a.first_seen.snapshot;
             if let std::collections::hash_map::Entry::Vacant(e) = snapshots.entry(id) {
-                e.insert(store.load_snapshot(&id)?);
+                e.insert(vault.load_snapshot(&id)?);
             }
             let o = b.files.snapshot(&snapshots[&id]);
-            let source = a.first_seen.drive.clone().unwrap_or_else(|| a.first_seen.library.clone());
+            let source = a.first_seen.drive.clone().unwrap_or_else(|| a.first_seen.export.clone());
             b.add_list(a.list.clone(), source, Origin::Snapshot(o));
         }
         archive = Some(read);
-        let n = libraries.len();
+        let n = exports.len();
         if n > 0 || lists > 0 {
             b.sources.push(SourceInfo {
-                kind: "store",
-                name: format!("store ({n} librar{})", if n == 1 { "y" } else { "ies" }),
+                kind: "vault",
+                name: format!("vault ({n} export{})", if n == 1 { "" } else { "s" }),
                 history_lists: lists,
                 tracks,
             });
@@ -932,13 +932,13 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
 
     if b.sources.is_empty() {
         return Err(Error::NotFound(
-            "nothing to build a profile from: no drive, no library in the store and no rekordbox collection".into(),
+            "nothing to build a profile from: no drive, no export in the vault and no rekordbox collection".into(),
         ));
     }
 
     // The sets: the DJ's own, played in the range, newest first. Once there are any, sessions
     // never count, whatever the range.
-    let book = sources.store.map(SetBook::load).transpose()?.unwrap_or_default();
+    let book = sources.vault.map(SetBook::load).transpose()?.unwrap_or_default();
     let mut in_range: Vec<_> = book
         .sets
         .iter()
@@ -985,7 +985,7 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
     let mut report = compute(&b, counted, too_short, generated);
     report.cached = cached;
     report.style = style;
-    report.players = sources.store.map(Store::player_models).transpose()?.map(|r| r.models()).unwrap_or_default();
+    report.players = sources.vault.map(Vault::player_models).transpose()?.map(|r| r.models()).unwrap_or_default();
     report.summary = summarise(&report);
     Ok(report)
 }
@@ -1444,7 +1444,7 @@ fn signature_section(recs: &[Rec], sets: &[SetData], top: usize) -> SignatureSec
     SignatureSection { tracks, transitions, openers, closers, played }
 }
 
-/// My Settings that describe a playing style: the store's settings profile when it sets any of
+/// My Settings that describe a playing style: the vault's settings profile when it sets any of
 /// them, otherwise the first drive with settings files.
 fn style(sources: &Sources<'_>) -> Option<StyleSection> {
     let describe = |key: &str, value: &str| -> Option<StyleValue> {
@@ -1457,7 +1457,7 @@ fn style(sources: &Sources<'_>) -> Option<StyleSection> {
             value_label: choice.label.to_string(),
         })
     };
-    if let Some(profile) = sources.store.and_then(|s| s.settings_profile().ok()) {
+    if let Some(profile) = sources.vault.and_then(|s| s.settings_profile().ok()) {
         let values: Vec<StyleValue> =
             STYLE_SETTINGS.iter().filter_map(|k| profile.base.get(*k).and_then(|v| describe(k, v))).collect();
         if !values.is_empty() {

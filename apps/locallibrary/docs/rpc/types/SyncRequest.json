@@ -36,7 +36,7 @@
     },
     "keep_player_changes": {
       "type": "boolean",
-      "description": "With an explicit direction: the target came back from a set, so save it in the store\nfirst (as an automatic sync does; see [`SyncPreview::after_set`]).",
+      "description": "With an explicit direction: the target came back from a set, so save it in the vault\nfirst (as an automatic sync does; see [`SyncPreview::after_set`]).",
       "default": false
     }
   },

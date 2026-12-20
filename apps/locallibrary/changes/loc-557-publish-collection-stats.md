@@ -1,8 +1,8 @@
 ### Changed
 
-- **Your published profile describes your collection, not your plays.** Publish now sends only
+- **Your published profile describes your library, not your plays.** Publish now sends only
   Energy, Genres, Artists, Era and Sets, plus Collection if you turn it on. Genres, Artists, Era and
-  Energy count each track in your collection once, played or not, so a track you played ten times
+  Energy count each track in your library once, played or not, so a track you played ten times
   no longer counts ten times, and one played off a drive locallibrary hasn't seen doesn't skew
   them. Energy is the mix of high, mid and low mood across every collection track with rekordbox's
   phrase analysis. Summary, Tempo, Set shape, Mixing, Keys, Labels, Signature tracks, Prep and

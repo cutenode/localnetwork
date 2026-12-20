@@ -22,7 +22,7 @@ use locallibrary::error::Reason;
 use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::{self, Filter, QueryContext, TrackSelector};
-use locallibrary::{Library, Store, Track, paths};
+use locallibrary::{Library, Track, Vault, paths};
 use loclib_model::diff;
 
 /// The twelve-track export with a playlist and two history lists, in a folder of its own.
@@ -125,7 +125,7 @@ fn prop_edits_agree_with_edit_and_undo_and_replay(tc: TestCase) {
     common::copy_dir(&a, &b);
     let original = fs::read(a.join(paths::EXPORT_PDB)).unwrap();
     let spec = path(&a);
-    let mut libraries = vec![library(&a)];
+    let mut exports = vec![library(&a)];
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(2)) {
         let lib = library(&a);
         let edits: Vec<Edit> =
@@ -154,53 +154,53 @@ fn prop_edits_agree_with_edit_and_undo_and_replay(tc: TestCase) {
         };
         edit::apply(&direct, &mut Device::open_export(&b).unwrap(), &Ctx::silent()).unwrap();
         assert_eq!(library(&a), library(&b), "the drive edited through the api and directly");
-        assert_eq!(report.backup.is_some(), !direct.is_noop());
+        assert_eq!(report.undo_copy.is_some(), !direct.is_noop());
         if !direct.is_noop() {
-            libraries.push(library(&a));
+            exports.push(library(&a));
         }
     }
     let r = DriveRef { drive: spec.clone() };
     let journal = api::edits_list(&r).unwrap();
-    assert_eq!(journal.len(), libraries.len() - 1, "one entry per batch that changed something");
+    assert_eq!(journal.len(), exports.len() - 1, "one entry per batch that changed something");
 
     // Undo: the library before the last batch, with its entry off the journal.
-    if libraries.len() > 1 {
+    if exports.len() > 1 {
         // What undoing would change: from the library now to the one before it.
-        let undo = |backup: Option<&str>, force| UndoRequest {
+        let undo = |undo_copy: Option<&str>, force| UndoRequest {
             drive: Some(spec.clone()),
-            backup: backup.map(Into::into),
+            undo_copy: undo_copy.map(Into::into),
             force,
         };
         let preview = api::undo_plan(&undo(None, false)).unwrap().plan;
-        let label = format!("backup {}", preview.backup.id);
+        let label = format!("undo copy {}", preview.undo_copy.id);
         let now = library(&a);
-        let expected = diff::between(&now, &libraries[libraries.len() - 2], (&preview.diff.left, &label), None);
+        let expected = diff::between(&now, &exports[exports.len() - 2], (&preview.diff.left, &label), None);
         assert_eq!(serde_json::to_value(&preview.diff).unwrap(), serde_json::to_value(&expected).unwrap());
         // A database on the drive that can't be read counts as an empty library.
         let pdb = a.join(paths::EXPORT_PDB);
         let now_pdb = fs::read(&pdb).unwrap();
         fs::write(&pdb, b"not a database").unwrap();
-        let unreadable = api::undo_plan(&undo(Some(&preview.backup.id), true)).unwrap().plan;
+        let unreadable = api::undo_plan(&undo(Some(&preview.undo_copy.id), true)).unwrap().plan;
         let empty = locallibrary::Library::default();
-        let expected = diff::between(&empty, &libraries[libraries.len() - 2], (&preview.diff.left, &label), None);
+        let expected = diff::between(&empty, &exports[exports.len() - 2], (&preview.diff.left, &label), None);
         assert_eq!(serde_json::to_value(&unreadable.diff).unwrap(), serde_json::to_value(&expected).unwrap());
         fs::write(&pdb, now_pdb).unwrap();
         assert_eq!(api::undo_plan(&undo(Some("nothing"), false)).unwrap_err().code(), "not_found");
         assert_eq!(preview.journal.len(), 1);
         api::undo_apply(&undo(None, false), &Ctx::silent()).unwrap();
-        libraries.pop();
-        assert_eq!(library(&a), *libraries.last().unwrap());
-        assert_eq!(api::edits_list(&r).unwrap().len(), libraries.len() - 1);
+        exports.pop();
+        assert_eq!(library(&a), *exports.last().unwrap());
+        assert_eq!(api::edits_list(&r).unwrap().len(), exports.len() - 1);
     }
 
     // rekordbox exports the library as it was over the drive: a replay makes the edits again.
-    let edited = shape(libraries.last().unwrap());
+    let edited = shape(exports.last().unwrap());
     fs::write(a.join(paths::EXPORT_PDB), &original).unwrap();
     let replay = api::edits_replay_plan(&r, &Ctx::silent()).unwrap();
     assert_eq!(replay.operation, "edits.replay");
     api::edits_replay_apply(&r, &Ctx::silent()).unwrap();
     assert_eq!(shape(&library(&a)), edited, "replayed");
-    assert_eq!(api::edits_list(&r).unwrap().len(), libraries.len() - 1, "a replay isn't recorded");
+    assert_eq!(api::edits_list(&r).unwrap().len(), exports.len() - 1, "a replay isn't recorded");
 
     // Forgetting them: only those before a time, then the rest.
     let clear = ClearEdits { drive: spec.clone(), before: Some(chrono::DateTime::<chrono::Utc>::MIN_UTC) };
@@ -208,8 +208,8 @@ fn prop_edits_agree_with_edit_and_undo_and_replay(tc: TestCase) {
     assert!(plan.noop && plan.plan.entries.is_empty());
     let all = ClearEdits { before: None, ..clear };
     let plan = api::edits_clear_plan(&all).unwrap();
-    assert_eq!((plan.noop, plan.plan.entries.len()), (libraries.len() == 1, libraries.len() - 1));
-    assert_eq!(api::edits_clear(&all).unwrap().removed, libraries.len() - 1);
+    assert_eq!((plan.noop, plan.plan.entries.len()), (exports.len() == 1, exports.len() - 1));
+    assert_eq!(api::edits_clear(&all).unwrap().removed, exports.len() - 1);
     assert!(api::edits_list(&r).unwrap().is_empty());
 }
 
@@ -297,7 +297,7 @@ fn prop_queries_agree_with_their_filter(tc: TestCase) {
 }
 
 /// Deleting history lists takes off exactly the lists named (every one when none are), and
-/// only once the store keeps them or when forced: otherwise it's a conflict naming the lists
+/// only once the vault keeps them or when forced: otherwise it's a conflict naming the lists
 /// not saved, the drive left as it was. Lists the drive doesn't have are not found.
 #[hegel::test(test_cases = 2)]
 fn prop_history_is_deleted_only_once_kept(tc: TestCase) {
@@ -319,7 +319,7 @@ fn prop_history_is_deleted_only_once_kept(tc: TestCase) {
         let expected: Vec<&str> = on_drive.iter().copied().filter(|l| !wanted.contains(l)).collect();
         assert_eq!(left, expected);
     };
-    // Without the store: refused unless forced.
+    // Without the vault: refused unless forced.
     let before = Before::take(&root);
     match api::delete_history_apply(None, &req, &Ctx::silent()) {
         Err(e) if wanted.is_empty() => {
@@ -337,16 +337,16 @@ fn prop_history_is_deleted_only_once_kept(tc: TestCase) {
             return deleted(&root);
         }
     }
-    // Once the store keeps them, they go.
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    api::pull(&store, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
-    let plan = api::delete_history_plan(Some(&store), &req, &Ctx::silent()).unwrap();
+    // Once the vault keeps them, they go.
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    api::pull(&vault, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
+    let plan = api::delete_history_plan(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert!(plan.destructive && plan.operation == "history.delete");
-    api::delete_history_apply(Some(&store), &req, &Ctx::silent()).unwrap();
+    api::delete_history_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
     deleted(&root);
 }
 
-/// Smart playlists kept in the store follow a model of rules by path: set adds or replaces,
+/// Smart playlists kept in the vault follow a model of rules by path: set adds or replaces,
 /// remove takes one off (an unknown path is not found), and an invalid filter is refused with
 /// the rules as they were. Applied to a drive, each rule's playlist holds what a query with its
 /// filter, sort and limit answers.
@@ -354,7 +354,7 @@ fn prop_history_is_deleted_only_once_kept(tc: TestCase) {
 fn prop_smart_playlists_follow_their_rules(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = fresh(dir.path(), "Main");
     let mut model: IndexMap<String, (String, Option<String>, Option<usize>)> = IndexMap::new();
     let paths = vec!["Smart/Fast", "Smart/Rated", "Picks"];
@@ -371,19 +371,19 @@ fn prop_smart_playlists_follow_their_rules(tc: TestCase) {
                 limit,
                 drives: Vec::new(),
             };
-            match api::smart_set(&store, &req) {
+            match api::smart_set(&vault, &req) {
                 Ok(_) => {
                     model.insert(p.to_string(), (filter.into(), sort, limit));
                 }
                 Err(e) => assert!(filter == "gnere:house" && e.code() == "invalid", "{e}"),
             }
         } else {
-            match api::smart_remove(&store, &RemoveSmartPlaylist { path: p.into() }) {
+            match api::smart_remove(&vault, &RemoveSmartPlaylist { path: p.into() }) {
                 Ok(_) => assert!(model.shift_remove(p).is_some(), "{p} removed though never set"),
                 Err(e) => assert!(!model.contains_key(p) && e.code() == "not_found", "{e}"),
             }
         }
-        let rules = api::smart_list(&store).unwrap();
+        let rules = api::smart_list(&vault).unwrap();
         let listed: Vec<(String, String)> =
             rules.playlists.iter().map(|r| (r.path.clone(), r.filter.clone())).collect();
         let expected: Vec<(String, String)> = model.iter().map(|(p, (f, _, _))| (p.clone(), f.clone())).collect();
@@ -396,13 +396,13 @@ fn prop_smart_playlists_follow_their_rules(tc: TestCase) {
         limit: None,
         drives: vec!["Nowhere".into()],
     };
-    assert_eq!(api::smart_set(&store, &unknown).unwrap_err().code(), "not_found");
+    assert_eq!(api::smart_set(&vault, &unknown).unwrap_err().code(), "not_found");
     let r = DriveRef { drive: path(&root) };
     if model.is_empty() {
-        assert_eq!(api::smart_apply_plan(&store, &r, &Ctx::silent()).unwrap_err().code(), "not_found");
+        assert_eq!(api::smart_apply_plan(&vault, &r, &Ctx::silent()).unwrap_err().code(), "not_found");
         return;
     }
-    api::smart_apply(&store, &r, &Ctx::silent()).unwrap();
+    api::smart_apply(&vault, &r, &Ctx::silent()).unwrap();
     let lib = library(&root);
     for (p, (filter, sort, limit)) in &model {
         let q = TracksQuery {
@@ -681,13 +681,13 @@ fn prop_relocating_finds_each_moved_file(tc: TestCase) {
 }
 
 /// Packing a drive for a set puts exactly the chosen playlists and their tracks on the target,
-/// registers it in the store with its write, and packing again (as it was last packed) has
+/// registers it in the vault with its write, and packing again (as it was last packed) has
 /// nothing to copy.
 #[hegel::test(test_cases = 2)]
 fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let club = fresh(dir.path(), "Club");
     let pick = |ids: Vec<u32>| TrackSelector { ids, ..Default::default() };
     common::apply(
@@ -730,7 +730,7 @@ fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
         "{:?}",
         plan.summary
     );
-    api::pack_apply(Some(&store), &req, &Ctx::silent()).unwrap();
+    api::pack_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
     let packed = library(&stick);
     let files = |l: &Library, ids: &[u32]| -> Vec<String> {
         let mut f: Vec<String> =
@@ -745,7 +745,7 @@ fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
     on_stick.sort();
     want.sort();
     assert_eq!(on_stick, want);
-    let writes: Vec<u32> = store.drives().unwrap().into_values().map(|d| d.log.writes).collect();
+    let writes: Vec<u32> = vault.drives().unwrap().into_values().map(|d| d.log.writes).collect();
     assert!(writes.contains(&1), "the stick is registered with its write: {writes:?}");
     let again = api::PackRequest { options: Default::default(), ..req };
     assert!(api::pack_plan(&again, &Ctx::silent()).unwrap().plan.copies.is_empty(), "packed twice");

@@ -20,7 +20,7 @@
     {
       "type": "string",
       "const": "unrelated",
-      "description": "Different libraries (little overlap): merge rather than sync."
+      "description": "Different exports (little overlap): merge rather than sync."
     },
     {
       "type": "string",

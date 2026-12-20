@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use base64::prelude::*;
 use locallibrary::progress::{Ctx, NoProgress};
-use locallibrary::{CancelToken, Library, Store};
+use locallibrary::{CancelToken, Library, Vault};
 use loclib_plugin::{ChartStyle, Series, View};
 use loclib_waveform::Art;
 
@@ -232,10 +232,10 @@ impl App {
         self.panels.shown = shown.collect();
         self.panels.track = Some((generation, i));
         for (at, (plugin, p)) in all.into_iter().enumerate() {
-            let (cancel, store_root, root, library) =
-                (self.panels.cancel.clone(), self.store_root.clone(), root.clone(), library.clone());
+            let (cancel, vault_root, root, library) =
+                (self.panels.cancel.clone(), self.vault_root.clone(), root.clone(), library.clone());
             let job = move || {
-                let answer = render(plugin, &p.name, &root, track, &store_root, &library, cancel);
+                let answer = render(plugin, &p.name, &root, track, &vault_root, &library, cancel);
                 Msg::Panel((generation, i), at, answer.map(Box::new))
             };
             self.spawn_or(job, move |e| Msg::Panel((generation, i), at, Err(e)));
@@ -392,15 +392,15 @@ fn render(
     panel: &str,
     root: &Path,
     track: u32,
-    store_root: &PathBuf,
+    vault_root: &PathBuf,
     library: &Arc<Library>,
     cancel: CancelToken,
 ) -> Result<Ready, String> {
     let plugins = crate::plugins::host().map_err(|e| e.to_string())?;
-    let store = Store::open(store_root).ok();
+    let vault = Vault::open(vault_root).ok();
     let ctx = Ctx::new(&NoProgress, cancel);
     let drive = root.display().to_string();
-    let view = plugins.render_panel(plugin, panel, &drive, track, store.as_ref(), &ctx).map_err(|e| e.to_string())?;
+    let view = plugins.render_panel(plugin, panel, &drive, track, vault.as_ref(), &ctx).map_err(|e| e.to_string())?;
     let names = |id| library.track(id).map(|t| t.display_name());
     Ok(Ready::of(&view, &names))
 }

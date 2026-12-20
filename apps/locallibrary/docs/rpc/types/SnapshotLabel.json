@@ -18,5 +18,5 @@
     "snapshot",
     "created"
   ],
-  "description": "A name given to a snapshot (`pull --label \"before NYE\"`). Labels are unique in a store (any\ncase), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from\nbeing pruned or collected."
+  "description": "A name given to a snapshot (`pull --label \"before NYE\"`). Labels are unique in a vault (any\ncase), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from\nbeing pruned or collected."
 }

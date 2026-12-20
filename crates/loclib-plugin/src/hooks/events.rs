@@ -34,11 +34,11 @@ pub enum EventName {
     /// A drive's databases or its locallibrary state changed (`payload.changed` says which).
     #[serde(rename = "drive.changed")]
     DriveChanged,
-    /// A drive was saved into the store as a new snapshot (`payload.history_lists`: the
-    /// history lists the store lacked).
+    /// A drive was saved into the vault as a new snapshot (`payload.history_lists`: the
+    /// history lists the vault lacked).
     #[serde(rename = "drive.pulled")]
     DrivePulled,
-    /// A drive back from a set was saved beside its library's newest snapshot.
+    /// A drive back from a set was saved beside its export's newest snapshot.
     #[serde(rename = "set.returned")]
     SetReturned,
     /// A request to the sidecar finished (`payload.method`, `payload.ok`).
@@ -118,7 +118,7 @@ pub struct EventNotify {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drive: Option<String>,
     /// What the host says of it, as the sidecar's `event` notification does, without where
-    /// anything is on the computer: paths are said from their drive, `<store>` or `~`.
+    /// anything is on the computer: paths are said from their drive, `<vault>` or `~`.
     #[serde(default)]
     pub payload: Value,
 }
@@ -248,10 +248,10 @@ pub enum HostAction {
     /// first (`"plan": true`) is planned and confirmed as any.
     #[serde(rename = "command")]
     Command(CommandAction),
-    /// Save a drive in the store as a snapshot (`locallibrary pull`).
+    /// Save a drive in the vault as a snapshot (`locallibrary pull`).
     #[serde(rename = "pull")]
     Pull(DriveAction),
-    /// Sync a drive's library's drives plugged in from the newest of them (`locallibrary sync`).
+    /// Sync a drive's export's drives plugged in from the newest of them (`locallibrary sync`).
     #[serde(rename = "sync")]
     Sync(DriveAction),
 }
@@ -279,7 +279,7 @@ pub struct FetchAction {
     pub provider: Option<String>,
 }
 
-/// `export`'s params: what its exporter writes out (a drive's library, a set or a mix, as
+/// `export`'s params: what its exporter writes out (a drive's export, a set or a mix, as
 /// `export/write`'s source names them) and its options. Where to is the user's to pick.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -325,7 +325,7 @@ pub struct CommandAction {
 }
 
 impl ExportAction {
-    /// What it writes out: the set it names, the mix it names, else the drive's library. None when
+    /// What it writes out: the set it names, the mix it names, else the drive's export. None when
     /// it names both a set and a mix.
     pub fn from(&self) -> Option<ExportFrom> {
         match (&self.set, &self.mix) {

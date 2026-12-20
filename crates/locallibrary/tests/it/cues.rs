@@ -13,7 +13,7 @@ use locallibrary::api::{self, CueOp, EditCues, ListCues, TrackSelector};
 use locallibrary::cue_edit::{AutoCues, CuePosition, CueRef, CueStyle, HotCue, SetCue, UpdateCue};
 use locallibrary::onelibrary;
 use locallibrary::progress::Ctx;
-use locallibrary::{Device, Error, backup, fsutil, paths};
+use locallibrary::{Device, Error, fsutil, paths, undo_copy};
 
 fn drive_arg(root: &Path) -> String {
     root.display().to_string()
@@ -74,7 +74,7 @@ fn sets_renames_recolours_and_deletes_cues_with_undo() {
     assert!(!t.onelibrary);
     let report = locallibrary::cue_edit::apply(&plan, &mut Device::open(&root).unwrap(), &Ctx::silent()).unwrap();
     assert_eq!(report.files_written.len(), 2);
-    assert!(report.backup.is_some() && report.fingerprint.is_some());
+    assert!(report.undo_copy.is_some() && report.fingerprint.is_some());
     let cues = listed(&root, 1);
     assert_eq!(cues.len(), 1);
     assert_eq!((cues[0].hot_cue.as_deref(), cues[0].start_ms, cues[0].end_ms), (Some("B"), 62_500, Some(66_250)));
@@ -140,10 +140,10 @@ fn sets_renames_recolours_and_deletes_cues_with_undo() {
 
     // Undo the delete, then everything.
     let mut d = Device::open(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(analysis_files(&root), before_delete);
-    let oldest = backup::list(&d).unwrap().pop().unwrap();
-    backup::restore(&mut d, Some(&oldest.id), false).unwrap();
+    let oldest = undo_copy::list(&d).unwrap().pop().unwrap();
+    undo_copy::restore(&mut d, Some(&oldest.id), false).unwrap();
     assert_eq!(analysis_files(&root), original);
 }
 
@@ -158,11 +158,11 @@ fn a_stale_plan_is_refused() {
     assert!(matches!(err, Error::StalePlan(_)), "{err}");
 }
 
-/// A cue edit needs room for the backup it takes and a staged copy of each file it replaces, each
-/// rounded up to the drive's allocation unit: an analysis file counts once in the backup and once
+/// A cue edit needs room for the undo copy it takes and a staged copy of each file it replaces, each
+/// rounded up to the drive's allocation unit: an analysis file counts once in the undo copy and once
 /// staged, OneLibrary's database (with its WAL) once more, staged.
 #[test]
-fn the_space_a_cue_edit_needs_is_its_backup_and_its_staged_files() {
+fn the_space_a_cue_edit_needs_is_its_undo_copy_and_its_staged_files() {
     for onelibrary in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let root = common::demo_drive(dir.path(), "USB");
@@ -181,9 +181,9 @@ fn the_space_a_cue_edit_needs_is_its_backup_and_its_staged_files() {
         let staged = analysis.iter().map(|k| on_disk(&paths::to_fs(&root, k))).sum::<u64>() + staged_plus;
 
         let mut d = Device::open(&root).unwrap();
-        let id = locallibrary::cue_edit::apply(&plan, &mut d, &Ctx::silent()).unwrap().backup.unwrap();
-        let info = backup::list(&d).unwrap().into_iter().find(|b| b.id == id).unwrap();
-        let backed_up = info.files.iter().map(|k| on_disk(&paths::to_fs(&backup::dir(&d, &id), k))).sum::<u64>();
+        let id = locallibrary::cue_edit::apply(&plan, &mut d, &Ctx::silent()).unwrap().undo_copy.unwrap();
+        let info = undo_copy::list(&d).unwrap().into_iter().find(|b| b.id == id).unwrap();
+        let backed_up = info.files.iter().map(|k| on_disk(&paths::to_fs(&undo_copy::dir(&d, &id), k))).sum::<u64>();
         assert_eq!(plan.needed_bytes, backed_up + staged, "onelibrary: {onelibrary}");
     }
 }
@@ -324,8 +324,8 @@ fn onelibrary_rows_follow_and_keep_their_ids() {
 
     // Undo it all, newest edit first: both databases and every analysis file are as they were.
     let mut d = Device::open(&root).unwrap();
-    for b in backup::list(&d).unwrap() {
-        backup::restore(&mut d, Some(&b.id), false).unwrap();
+    for b in undo_copy::list(&d).unwrap() {
+        undo_copy::restore(&mut d, Some(&b.id), false).unwrap();
     }
     assert!(common::library_files(&root) == pristine);
 }

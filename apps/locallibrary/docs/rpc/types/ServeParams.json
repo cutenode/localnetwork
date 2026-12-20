@@ -10,7 +10,7 @@
           "type": "null"
         }
       ],
-      "description": "The `store.serve` request it's about."
+      "description": "The `vault.serve` request it's about."
     },
     "event": {
       "$ref": "#/$defs/ServeEvent"
@@ -20,5 +20,5 @@
     "id",
     "event"
   ],
-  "description": "A `serve` notification's parameters: what `store.serve` is doing."
+  "description": "A `serve` notification's parameters: what `vault.serve` is doing."
 }

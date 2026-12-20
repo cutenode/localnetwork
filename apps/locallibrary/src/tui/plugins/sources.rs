@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::collection_export::CollectionExportOptions;
 use locallibrary::plugin::SourceExport;
 use loclib_plugin::Manifest;
@@ -75,10 +75,10 @@ impl App {
         let export = CollectionExportOptions { replace, ..CollectionExportOptions::default() };
         let drive = root.display().to_string();
         let req = SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.plan(root, move |ctx| {
-            let store = Store::open(&store_root).ok();
-            Ok(Box::new(plugins.plan_source_export(&req, store.as_ref(), ctx)?))
+            let vault = Vault::open(&vault_root).ok();
+            Ok(Box::new(plugins.plan_source_export(&req, vault.as_ref(), ctx)?))
         });
     }
 }

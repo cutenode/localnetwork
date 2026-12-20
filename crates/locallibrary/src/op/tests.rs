@@ -10,7 +10,7 @@ impl Operation for Plan {
     type Request = ();
     type Report = usize;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<usize> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<usize> {
         Ok(planned.plan.tracks)
     }
 }
@@ -84,7 +84,7 @@ impl Operation for Measures {
     type Request = ();
     type Report = bool;
 
-    fn apply(_: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<bool> {
+    fn apply(_: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<bool> {
         Ok(measuring_allowed())
     }
 }
@@ -185,7 +185,7 @@ impl Operation for Writes {
     type Request = bool;
     type Report = ();
 
-    fn apply(planned: &Planned<Self, bool>, _: Option<&Store>, _: &Ctx<'_>) -> Result<()> {
+    fn apply(planned: &Planned<Self, bool>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<()> {
         let d = planned.drive(0)?;
         if *planned.request() {
             write(d.root(), paths::EXPORT_PDB, b"slipped in");
@@ -232,7 +232,7 @@ impl Operation for Allowed {
     type Request = ();
     type Report = bool;
 
-    fn apply(_: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<bool> {
+    fn apply(_: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<bool> {
         Ok(archive_writes_allowed())
     }
 }
@@ -255,7 +255,7 @@ impl Operation for Panics {
     type Request = ();
     type Report = ();
 
-    fn apply(_: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<()> {
+    fn apply(_: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<()> {
         std::panic::resume_unwind(Box::new("stopped part way"))
     }
 }
@@ -315,7 +315,7 @@ impl Operation for Shaped {
     type Request = ();
     type Report = ();
 
-    fn apply(_: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<()> {
+    fn apply(_: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<()> {
         Ok(())
     }
 }
@@ -324,7 +324,7 @@ impl Operation for () {
     type Request = ();
     type Report = ();
 
-    fn apply(_: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<()> {
+    fn apply(_: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<()> {
         Ok(())
     }
 }
@@ -333,7 +333,7 @@ impl Operation for Vec<u32> {
     type Request = ();
     type Report = usize;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<usize> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<usize> {
         Ok(planned.plan.len())
     }
 }
@@ -444,7 +444,7 @@ impl Operation for ByBytes {
     type Request = ();
     type Report = ByBytes;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<ByBytes> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<ByBytes> {
         Ok(planned.plan.clone())
     }
 }

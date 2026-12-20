@@ -33,7 +33,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Its place among the drive's backups, counting up (0: made by a version that didn't number\nthem).",
+          "description": "Its place among the drive's undo copies, counting up (0: made by a version that didn't number\nthem).",
           "default": 0
         },
         "audio": {
@@ -48,14 +48,14 @@
             "string",
             "null"
           ],
-          "description": "When an undo took it: the backup that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
+          "description": "When an undo took it: the undo copy that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
         },
         "hashes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Hash"
           },
-          "description": "Each of `files` as it was backed up, by content."
+          "description": "Each of `files` as the undo copy holds it, by content."
         },
         "after": {
           "type": [
@@ -72,7 +72,7 @@
               }
             ]
           },
-          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the backup."
+          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the undo copy."
         },
         "added": {
           "type": "array",
@@ -86,14 +86,14 @@
           "additionalProperties": {
             "$ref": "#/$defs/Hash"
           },
-          "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
+          "description": "Other files its change wrote that weren't there, under names older undo copies hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
         },
-        "unbacked": {
+        "without_undo_copy": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without\nthem until then."
+          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without\nthem until then."
         },
         "journal": {
           "type": "integer",
@@ -119,7 +119,7 @@
         "journal",
         "next"
       ],
-      "description": "A change to a drive, with its backup kept on the drive."
+      "description": "A change to a drive, with its undo copy kept on the drive."
     },
     {
       "type": "object",
@@ -154,7 +154,7 @@
         "image",
         "files"
       ],
-      "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nstore."
+      "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nvault."
     }
   ],
   "description": "A change kept so `undo` can take it back."

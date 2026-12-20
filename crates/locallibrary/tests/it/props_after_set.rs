@@ -14,8 +14,8 @@ use locallibrary::after_set;
 use locallibrary::device::Device;
 use locallibrary::edit::Edit;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, SyncOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{paths, pdb};
 
 /// What was done to one drive since the two were last in sync.
@@ -69,20 +69,20 @@ fn change(tc: &TestCase, root: &Path, side: &str, others: bool) -> Done {
 #[hegel::test(test_cases = 10)]
 fn prop_only_a_drive_changed_the_way_players_do_is_back_from_a_set(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
     let club_root = common::blank(dir.path(), "Club");
     let mut club = Device::open(&club_root).unwrap();
     sync::sync_drive_to_drive(&mut main, &mut club, &SyncOptions::default(), &Ctx::silent()).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
 
     let at_home = change(&tc, main.root(), "home", tc.draw(gs::booleans()));
     let at_set = change(&tc, &club_root, "set", tc.draw(gs::weighted_booleans(0.3)));
     let (main, club) = (Device::open(main.root()).unwrap(), Device::open(&club_root).unwrap());
-    let common = after_set::common_snapshot(&store, &main, &club).unwrap().expect("both held what was pulled");
+    let common = after_set::common_snapshot(&vault, &main, &club).unwrap().expect("both held what was pulled");
     let changes = [(&main, &at_home), (&club, &at_set)].map(|(d, done)| {
-        let c = after_set::changes_since(&store, d, &common, &Ctx::silent()).unwrap();
+        let c = after_set::changes_since(&vault, d, &common, &Ctx::silent()).unwrap();
         let mut history = c.history_lists.clone();
         history.sort();
         let mut want = done.history.clone();
@@ -99,7 +99,7 @@ fn prop_only_a_drive_changed_the_way_players_do_is_back_from_a_set(tc: TestCase)
 
     let left_first = tc.draw(gs::booleans());
     let (left, right) = if left_first { (&main, &club) } else { (&club, &main) };
-    let resolved = after_set::resolve(&store, left, right, &Ctx::silent()).unwrap();
+    let resolved = after_set::resolve(&vault, left, right, &Ctx::silent()).unwrap();
     let [home, set] = &changes;
     let club_back = set.player_only() && !home.is_empty() && !home.player_only();
     let main_back = home.player_only() && !set.is_empty() && !set.player_only();
@@ -121,7 +121,7 @@ fn prop_only_a_drive_changed_the_way_players_do_is_back_from_a_set(tc: TestCase)
 #[hegel::test(test_cases = 6)]
 fn prop_both_databases_count_once_and_say_what_players_did(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&root);
     let mut main = Device::open(&root).unwrap();
@@ -129,7 +129,7 @@ fn prop_both_databases_count_once_and_say_what_players_did(tc: TestCase) {
     let club_root = common::blank(dir.path(), "Club");
     let mut club = Device::open(&club_root).unwrap();
     sync::sync_drive_to_drive(&mut main, &mut club, &SyncOptions::default(), &Ctx::silent()).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
 
     let done = change(&tc, &club_root, "set", false);
     // OneLibrary as it was, gone, or unreadable.
@@ -140,9 +140,9 @@ fn prop_both_databases_count_once_and_say_what_players_did(tc: TestCase) {
         _ => fs::write(club_root.join(paths::LIBRARY_PLUS_DB), b"not a database").unwrap(),
     }
     let club = Device::open(&club_root).unwrap();
-    let common = after_set::common_snapshot(&store, &Device::open(main.root()).unwrap(), &club).unwrap();
+    let common = after_set::common_snapshot(&vault, &Device::open(main.root()).unwrap(), &club).unwrap();
     let common = common.expect("both held what was pulled");
-    let c = after_set::changes_since(&store, &club, &common, &Ctx::silent()).unwrap();
+    let c = after_set::changes_since(&vault, &club, &common, &Ctx::silent()).unwrap();
     assert_eq!(c.tag_lists, done.tag_lists, "a TAG LIST in both databases is one");
     match plus {
         0 => assert!(c.other.is_empty(), "{:?}", c.other),
@@ -164,8 +164,8 @@ fn prop_both_databases_count_once_and_say_what_players_did(tc: TestCase) {
 }
 
 /// Two drives that held no state in common don't resolve, whichever is given first; when a
-/// drive's database or files can't be read, or the store lost the files or the record of the
-/// state they had in common, or its list of libraries can't be read, the resolve fails.
+/// drive's database or files can't be read, or the vault lost the files or the record of the
+/// state they had in common, or its list of exports can't be read, the resolve fails.
 #[cfg(unix)]
 #[hegel::test(test_cases = 4)]
 #[hegel::explicit_test_case(fault = 0u8, left_first = true)]
@@ -177,13 +177,13 @@ fn prop_both_databases_count_once_and_say_what_players_did(tc: TestCase) {
 #[hegel::explicit_test_case(fault = 5u8, left_first = false)]
 fn prop_drives_without_a_readable_state_in_common_dont_resolve(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
     let club_root = common::blank(dir.path(), "Club");
     let mut club = Device::open(&club_root).unwrap();
     sync::sync_drive_to_drive(&mut main, &mut club, &SyncOptions::default(), &Ctx::silent()).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
     let main = Device::open(main.root()).unwrap();
     let fault = tc.draw(gs::integers::<u8>().max_value(5));
     let locked = club_root.join("Contents/locked");
@@ -191,7 +191,7 @@ fn prop_drives_without_a_readable_state_in_common_dont_resolve(tc: TestCase) {
         0 => {
             let mut d = Device::open(common::bigger_drive(dir.path(), "Other")).unwrap();
             d.adopt(Some("Other")).unwrap();
-            sync::pull(&store, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
+            sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
             Device::open(d.root()).unwrap()
         }
         1 => {
@@ -199,13 +199,13 @@ fn prop_drives_without_a_readable_state_in_common_dont_resolve(tc: TestCase) {
             Device::open(&club_root).unwrap()
         }
         2 => {
-            fs::remove_dir_all(store.root().join("objects")).unwrap();
+            fs::remove_dir_all(vault.root().join("objects")).unwrap();
             Device::open(&club_root).unwrap()
         }
         4 | 5 => {
-            fs::remove_dir_all(store.root().join("snapshots")).unwrap();
+            fs::remove_dir_all(vault.root().join("snapshots")).unwrap();
             if fault == 5 {
-                fs::write(store.root().join("libraries.json"), b"not json").unwrap();
+                fs::write(vault.root().join("exports.json"), b"not json").unwrap();
             }
             Device::open(&club_root).unwrap()
         }
@@ -218,14 +218,14 @@ fn prop_drives_without_a_readable_state_in_common_dont_resolve(tc: TestCase) {
     };
     let left_first = tc.draw(gs::booleans());
     let (left, right) = if left_first { (&main, &other) } else { (&other, &main) };
-    let resolved = after_set::resolve(&store, left, right, &Ctx::silent());
+    let resolved = after_set::resolve(&vault, left, right, &Ctx::silent());
     if fault == 3 {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     }
     match fault {
         0 => {
-            assert!(after_set::common_snapshot(&store, &main, &other).unwrap().is_none());
+            assert!(after_set::common_snapshot(&vault, &main, &other).unwrap().is_none());
             assert!(resolved.unwrap().is_none());
         }
         _ => assert!(resolved.is_err(), "{resolved:?}"),

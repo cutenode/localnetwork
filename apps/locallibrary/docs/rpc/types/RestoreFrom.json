@@ -5,12 +5,12 @@
     "destination": {
       "type": "string"
     },
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Libraries to bring back, by name or id. Empty: all of them.",
+      "description": "Exports to bring back, by name or id. Empty: all of them.",
       "default": []
     },
     "dry_run": {

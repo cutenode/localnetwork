@@ -8,7 +8,7 @@
     {
       "type": "string",
       "const": "track",
-      "description": "A track, by id: shown by its artist and title where the host has the drive's library."
+      "description": "A track, by id: shown by its artist and title where the host has the drive's export."
     },
     {
       "type": "string",

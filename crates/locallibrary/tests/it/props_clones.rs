@@ -1,6 +1,6 @@
-//! A library's clones stay clones: after any run of writes to the library (playlists made and
+//! An export's clones stay clones: after any run of writes to the export (playlists made and
 //! deleted, tracks rated, the last change undone), each addressed to the library or to one of
-//! its clones, every writable clone holds the same library, nothing said it couldn't copy, and
+//! its clones, every writable clone holds the same export, nothing said it couldn't copy, and
 //! the archive drive is untouched.
 
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ fn prop_writes_to_a_library_keep_its_clones_identical(tc: TestCase) {
     let h = home();
     let clones = [&h.main, &h.backup, &h.sd];
     let archive = common::drive_files(&h.archive);
-    // The drive the last write was made on, which has its backup to undo.
+    // The drive the last write was made on, which has its undo copy to undo.
     let mut written: Option<PathBuf> = None;
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(5)) {
         let warnings = Warnings::default();
@@ -58,7 +58,7 @@ fn prop_writes_to_a_library_keep_its_clones_identical(tc: TestCase) {
                 let req = api::UndoRequest { drive: Some(path(root)), ..Default::default() };
                 let plan = api::undo_plan(&req).unwrap();
                 assert_eq!(plan.clones.len(), 2, "{:?}", plan.clones);
-                plan.apply(Some(&h.store), &warnings.ctx()).unwrap();
+                plan.apply(Some(&h.vault), &warnings.ctx()).unwrap();
                 written = None;
             }
             _ => {
@@ -78,7 +78,7 @@ fn prop_writes_to_a_library_keep_its_clones_identical(tc: TestCase) {
                     continue;
                 }
                 assert_eq!(plan.copied_onto().map(|_| plan.clones.len()), Some(2), "{:?}", plan.clones);
-                plan.apply(Some(&h.store), &warnings.ctx()).unwrap();
+                plan.apply(Some(&h.vault), &warnings.ctx()).unwrap();
                 written = Some(lead);
             }
         }

@@ -25,7 +25,7 @@ fn signed_out_status_and_sign_out() {
     assert!(out.contains("Not signed in"), "{out}");
     let err = env.fails(1, &["account", "status", "--check"]);
     assert!(err.contains("not signed in to an Atmosphere account"), "{err}");
-    assert!(!env.store.exists(), "nothing is written while signed out");
+    assert!(!env.vault.exists(), "nothing is written while signed out");
 
     // No handle, nothing remembered, and no terminal to ask in.
     let r = env.run(&["--json", "account", "login"]);
@@ -107,9 +107,9 @@ fn the_flags_are_shown_as_the_website_answers() {
     let out = website_down.ok(&["account", "flags"]);
     assert_eq!(out, flags_shown(&[], "no recent answer from the website, so every flag is off"));
 
-    // A cache needs a store to be kept in: checking a flag doesn't make one.
-    assert!(!website_down.store.exists());
-    locallibrary::Store::open_or_init(&env.store).unwrap();
+    // A cache needs a vault to be kept in: checking a flag doesn't make one.
+    assert!(!website_down.vault.exists());
+    locallibrary::Vault::open_or_init(&env.vault).unwrap();
 
     // A flag the website lists that this version doesn't know isn't shown.
     pds.set_flags(&[(flag, true, 0), ("notInTheCatalog", true, 0)], &[]);
@@ -133,7 +133,7 @@ fn the_flags_are_shown_as_the_website_answers() {
     // Signed in before the scope: the public gates hold, and it says what targeting needs.
     pds.set_account(DID, "dj.example.com");
     pds.set_flags(&[(flag, false, 100)], &[flag]);
-    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    sign_in(&env.vault, &pds.url, &["atproto"], json!({}));
     let out = env.ok(&["account", "flags", "--refresh"]);
     assert!(out.contains(&flag_line(flag, true)), "{out}");
     assert!(out.contains("flags for your account need a new sign-in: `locallibrary account login`\n"), "{out}");
@@ -141,16 +141,16 @@ fn the_flags_are_shown_as_the_website_answers() {
 
     // Allowed to ask: a flag on for nobody else is on for the account it targets, as the website
     // says in answer to a token.
-    sign_in(&env.store, &pds.url, &["atproto", locallibrary::atmosphere::FLAGS_SCOPE], json!({}));
+    sign_in(&env.vault, &pds.url, &["atproto", locallibrary::atmosphere::FLAGS_SCOPE], json!({}));
     pds.set_flags(&[(flag, false, 0)], &[flag]);
     let v = env.json(&["account", "flags", "--refresh"]);
     assert_eq!((&v["flags"], &v["needs_sign_in"]), (&flag_states(&[flag]), &json!(false)), "{v}");
     assert_eq!(pds.calls("com.atproto.server.getServiceAuth").len(), 1);
 
     // Signing out takes the answer with it.
-    assert!(env.store.join("flags.json").exists());
+    assert!(env.vault.join("flags.json").exists());
     env.ok(&["account", "logout"]);
-    assert!(!env.store.join("flags.json").exists());
+    assert!(!env.vault.join("flags.json").exists());
 
     let mut rpc = Rpc::start(env.command());
     let result = &rpc.call(1, "account.flags", json!({ "refresh": true }))["result"];
@@ -168,7 +168,7 @@ fn the_status_says_what_the_session_allows_and_until_when() {
     let pds = "http://127.0.0.1:9";
     // The status reads the account's details only: a session kept in the keychain isn't opened.
     let client = json!({ "kind": "hosted", "client_id": "https://dj.example.com/c.json" });
-    sign_in(&env.store, pds, &["atproto", "transition:generic"], json!({ "storage": "keychain", "client": client }));
+    sign_in(&env.vault, pds, &["atproto", "transition:generic"], json!({ "storage": "keychain", "client": client }));
     let out = env.ok(&["account"]);
     assert!(out.starts_with("Atmosphere account @dj.example.com\n"), "{out}");
     assert!(out.contains("  did:plc:testdj - data on 127.0.0.1:9 - signed in at 127.0.0.1:9\n"), "{out}");
@@ -185,7 +185,7 @@ fn the_status_says_what_the_session_allows_and_until_when() {
 
     // Signed in to publish: the server gave the permission set's scopes in its place.
     // Within its last two days, it's a warning.
-    sign_in(&env.store, pds, &PUBLISHING, json!({ "sign_in_again_by": from_now(2) }));
+    sign_in(&env.vault, pds, &PUBLISHING, json!({ "sign_in_again_by": from_now(2) }));
     let out = env.ok(&["account", "status"]);
     assert!(
         out.contains(&format!("! signed in {signed_in} - sign in again by ")) && out.contains(" (today)\n"),
@@ -199,10 +199,10 @@ fn the_status_says_what_the_session_allows_and_until_when() {
     );
     assert!(out.contains("session kept in atmosphere-session.json, readable only by you"), "{out}");
     // Signed in from the player: it may publish the keys set there, and nothing else.
-    sign_in(&env.store, pds, &["atproto", KEYBINDS_SCOPE], json!({}));
+    sign_in(&env.vault, pds, &["atproto", KEYBINDS_SCOPE], json!({}));
     let out = env.ok(&["account", "status"]);
     assert!(out.contains("can publish the player's keys; can't post or change anything else"), "{out}");
-    sign_in(&env.store, pds, &["atproto"], json!({ "sign_in_again_by": from_now(-2) }));
+    sign_in(&env.vault, pds, &["atproto"], json!({ "sign_in_again_by": from_now(-2) }));
     let out = env.ok(&["account", "status"]);
     assert!(out.contains(" - the session has likely ended; sign in again\n"), "{out}");
 }
@@ -212,7 +212,7 @@ fn the_session_is_checked_with_the_server_and_signed_out() {
     let env = Env::ascii();
     let pds = MockPds::start();
     pds.set_account(DID, "dj.example.com");
-    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    sign_in(&env.vault, &pds.url, &["atproto"], json!({}));
     let out = env.ok(&["account", "status", "--check"]);
     assert!(out.starts_with("Atmosphere account @dj.example.com\n"), "{out}");
     assert!(out.contains(&format!("v {} answered for this session", pds.url)), "{out}");
@@ -225,15 +225,15 @@ fn the_session_is_checked_with_the_server_and_signed_out() {
 
     // The server can't be told: the session is gone from this computer all the same.
     pds.set_revocation(500);
-    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    sign_in(&env.vault, &pds.url, &["atproto"], json!({}));
     let out = env.ok(&["account", "logout"]);
     assert!(out.contains("v Signed out of @dj.example.com on this computer\n"), "{out}");
     assert!(out.contains("the server couldn't be told; the session ends on its own within two weeks"), "{out}");
     assert!(env.ok(&["account"]).contains("Not signed in"));
 
     // Its secrets can't be removed (a folder where the file is): signing out says so.
-    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
-    let secrets = env.store.join("atmosphere-session.json");
+    sign_in(&env.vault, &pds.url, &["atproto"], json!({}));
+    let secrets = env.vault.join("atmosphere-session.json");
     std::fs::remove_file(&secrets).unwrap();
     std::fs::create_dir(&secrets).unwrap();
     let out = env.ok(&["account", "logout"]);

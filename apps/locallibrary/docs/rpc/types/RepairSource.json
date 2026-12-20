@@ -5,7 +5,7 @@
       "properties": {
         "from": {
           "type": "string",
-          "const": "store"
+          "const": "vault"
         }
       },
       "required": [
@@ -54,7 +54,7 @@
         "plugin",
         "destination"
       ],
-      "description": "The copy of the store at a plugin's destination, from which it's fetched into the store."
+      "description": "The copy of the vault at a plugin's destination, from which it's fetched into the vault."
     }
   ],
   "description": "Where a damaged or missing file can be rewritten from."

@@ -156,8 +156,8 @@ fn a_context_has_the_plugins_folder_when_the_host_gives_one() {
     let none: Context = serde_json::from_value(json!({ "drive": "USB" })).unwrap();
     assert_eq!(none.data_dir, None);
     assert_eq!(serde_json::to_value(&none).unwrap().get("data_dir"), None);
-    let given: Context = serde_json::from_value(json!({ "data_dir": "/store/plugins/echo/data" })).unwrap();
-    assert_eq!(given.data_dir, Some(PathBuf::from("/store/plugins/echo/data")));
+    let given: Context = serde_json::from_value(json!({ "data_dir": "/vault/plugins/echo/data" })).unwrap();
+    assert_eq!(given.data_dir, Some(PathBuf::from("/vault/plugins/echo/data")));
 }
 
 /// `host/notify` suggesting one of the command's own, as the action `command`.

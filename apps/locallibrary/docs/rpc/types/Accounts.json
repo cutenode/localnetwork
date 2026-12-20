@@ -4,7 +4,7 @@
     "accounts": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/StoreAccount"
+        "$ref": "#/$defs/VaultAccount"
       },
       "description": "Those it keeps, in the order they were first signed in, then those signed out that plugins\nhad access to."
     },
@@ -33,5 +33,5 @@
     "accounts",
     "accesses"
   ],
-  "description": "The accounts a store keeps and the accesses plugins were given to them, as hosts show them."
+  "description": "The accounts a vault keeps and the accesses plugins were given to them, as hosts show them."
 }

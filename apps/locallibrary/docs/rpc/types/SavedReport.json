@@ -103,5 +103,5 @@
     "export",
     "modified"
   ],
-  "description": "A report kept in the store's `reports` folder."
+  "description": "A report kept in the vault's `reports` folder."
 }

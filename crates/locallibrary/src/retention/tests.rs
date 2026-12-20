@@ -9,7 +9,7 @@ fn candidate(n: u8, created: DateTime<Utc>) -> Candidate {
         info: SnapshotInfo {
             id,
             short_id: n.to_string(),
-            library_id: uuid::Uuid::nil(),
+            export_id: uuid::Uuid::nil(),
             parents: vec![],
             created,
             message: None,

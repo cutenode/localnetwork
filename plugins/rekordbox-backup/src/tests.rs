@@ -17,7 +17,7 @@ use super::*;
 
 mod commands;
 
-/// The library's id, as `djmdProperty.DBID` holds it.
+/// The export's id, as `djmdProperty.DBID` holds it.
 pub(crate) const DB_ID: &str = "2354715273";
 
 /// What the fake host's copy of `master.db` holds.
