@@ -394,7 +394,8 @@ export default defineConfig({
 				name: 'server-alone',
 				include: ALONE,
 				sequence: { shuffle: true, groupOrder: 1 },
-				// Two files at a time: three at once on CI's 4-core runners ran each test 2 to 3 times as long as here (LOC-1633).
+				// Two files at a time. With three on CI's 4-core runners, the link-preview tests took 126 to 138 s in all and 17
+				// to 25 of them over 1.5 s; with two, 106 s and 9 (LOC-1633).
 				maxWorkers: 2
 			}),
 			{

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { performer } from '#lib/og/cards/fixtures.ts';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
+import { CARD } from '#lib/og/style.ts';
 import { drawCard, fitPng, layoutCard, renderCard } from './render';
 
 /** A PNG of random pixels, which no palette shrinks much: the worst a photo behind a card could be. */
@@ -99,10 +100,10 @@ describe('drawing a card', () => {
 		}
 	])('draws $what square for square as Satori lays it out', async ({ has, layout }) => {
 		const svg = await layout();
-		const asLaidOut = new Resvg(svg, { fitTo: { mode: 'width', value: 2400 } }).render();
+		const asLaidOut = new Resvg(svg, { fitTo: { mode: 'width', value: CARD.width } }).render();
 
 		expect(svg).toContain(has);
-		expect(await drawCard(svg)).toEqual(await fitPng(new Uint8Array(asLaidOut.asPng())));
+		expect(await drawCard(svg, CARD.width)).toEqual(await fitPng(new Uint8Array(asLaidOut.asPng())));
 	});
 
 	it('draws again after the dev server loads this module anew, which sets up resvg only once a process', async () => {
