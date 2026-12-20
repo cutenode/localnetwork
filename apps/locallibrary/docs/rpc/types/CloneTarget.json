@@ -19,5 +19,5 @@
     "name",
     "root"
   ],
-  "description": "A mounted clone of the library a plan writes, which applying the plan copies the drive it wrote\nonto unless it's left alone (see `Planned::reaching_clones`)."
+  "description": "A mounted clone of the export a plan writes, which applying the plan copies the drive it wrote\nonto unless it's left alone (see `Planned::reaching_clones`)."
 }

@@ -31,11 +31,11 @@ pub struct ListedCheck {
 }
 
 impl Checks {
-    pub fn of(plugins: &Plugins, store: Option<&locallibrary::Store>) -> Checks {
-        let checks = plugins.checks(store).into_iter().map(|(plugin, c, settings)| {
+    pub fn of(plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Checks {
+        let checks = plugins.checks(vault).into_iter().map(|(plugin, c, settings)| {
             let (name, title, when) = (c.name.clone(), c.title.clone(), c.when.clone());
             ListedCheck { plugin: plugin.into(), name, title, when, settings }
         });
-        Checks { checks: checks.collect(), timeout: check_timeout(store).as_secs_f64() }
+        Checks { checks: checks.collect(), timeout: check_timeout(vault).as_secs_f64() }
     }
 }

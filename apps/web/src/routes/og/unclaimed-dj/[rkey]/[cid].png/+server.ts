@@ -3,7 +3,7 @@ import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import { requireFlag } from '#lib/server/http.ts';
 import { unclaimedDjCard } from '#lib/server/og/cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
 import type { RequestHandler } from './$types';
 
@@ -23,5 +23,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	if (locals.flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 
-	return cards.respond(log, path, () => renderCard(PerformerCard, unclaimedDjCard(dj)));
+	return cards.respond(log, path, (drawing) =>
+		renderWithLoop(locals, { card: path, drawing }, PerformerCard, unclaimedDjCard(dj))
+	);
 };

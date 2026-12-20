@@ -12,8 +12,8 @@
 //! runs before the drive is locked; the write checks the drive's databases again once it holds
 //! the lock, so another write that slipped in between isn't overwritten either.
 //!
-//! A write to a library reaches all of it: a plan made with `Planned::reaching_clones` names the
-//! library's other mounted clones, and applying it copies the drive it wrote onto them.
+//! A write to an export reaches all of it: a plan made with `Planned::reaching_clones` names the
+//! export's other mounted clones, and applying it copies the drive it wrote onto them.
 //!
 //! Plans live in memory: the CLI applies the one it showed, the TUI the one in its dialog, and the
 //! JSON-RPC sidecar keeps recent ones by id (`*.apply {"plan_id": ...}`). [`AnyPlanned`] lets a
@@ -34,7 +34,7 @@ use serde::{Serialize, Serializer};
 use crate::device::{Device, DeviceState};
 use crate::hash::Hash;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil, paths};
 use loclib_drive_speed::WriteEstimate;
 
@@ -45,11 +45,11 @@ thread_local! {
     /// The drives the plans being applied on this thread write, with their databases when the
     /// plans were made (see [`planned_databases`]); `None` once a write has locked the drive.
     static PLANNED: RefCell<Vec<(PathBuf, Option<Hash>)>> = const { RefCell::new(Vec::new()) };
-    /// Whether plans made on this thread reach their library's other clones (see [`alone`]).
+    /// Whether plans made on this thread reach their export's other clones (see [`alone`]).
     static REACH_CLONES: Cell<bool> = const { Cell::new(true) };
 }
 
-/// Run `f` with the plans made in it writing their own drive only, not their library's other
+/// Run `f` with the plans made in it writing their own drive only, not their export's other
 /// clones (see `Planned::reaching_clones`): a job plans the operations it runs this way, and
 /// copies onto the clones itself.
 pub(crate) fn alone<T>(f: impl FnOnce() -> T) -> T {
@@ -262,7 +262,7 @@ impl Touched {
     }
 }
 
-/// A mounted clone of the library a plan writes, which applying the plan copies the drive it wrote
+/// A mounted clone of the export a plan writes, which applying the plan copies the drive it wrote
 /// onto unless it's left alone (see `Planned::reaching_clones`).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct CloneTarget {
@@ -425,7 +425,7 @@ pub struct Planned<P, R = ()> {
     /// Applying it changes nothing.
     pub noop: bool,
     pub drives: Vec<Touched>,
-    /// The library's other mounted clones, which applying copies the drive it writes onto, but
+    /// The export's other mounted clones, which applying copies the drive it writes onto, but
     /// those left alone (see `Self::reaching_clones`).
     pub clones: Vec<CloneTarget>,
     /// How long writing it to its drive will take, for a write big enough to matter.
@@ -519,7 +519,7 @@ impl<P, R> Planned<P, R> {
     }
 
     /// Once it's applied, copy the drive it writes (the first it touches as written) onto the other
-    /// mounted clones of that drive's library, as a group sync would: a write to a library is one
+    /// mounted clones of that drive's export, as a group sync would: a write to an export is one
     /// plan, and one confirmation, for all of it. A clone that can't take the copy (newer than the
     /// drive, diverged from it, back from a set) is left alone, which a warning says. Not for a plan
     /// that changes nothing, nor one made inside [`alone`].
@@ -568,17 +568,17 @@ impl<P, R> Planned<P, R> {
 
     /// Refuse a plan that writes to an archive or retired drive (unless it was made to). Run when
     /// planning, so nobody is asked to confirm what would be refused, and again by [`Self::check`].
-    pub(crate) fn guard(self, store: Option<&Store>) -> Result<Self> {
-        self.guard_targets(store)?;
+    pub(crate) fn guard(self, vault: Option<&Vault>) -> Result<Self> {
+        self.guard_targets(vault)?;
         Ok(self)
     }
 
-    fn guard_targets(&self, store: Option<&Store>) -> Result<()> {
+    fn guard_targets(&self, vault: Option<&Vault>) -> Result<()> {
         if self.archive_allowed() {
             return Ok(());
         }
         let registry;
-        let store = match store {
+        let vault = match vault {
             Some(s) => Some(s),
             None => {
                 registry = crate::api::registry();
@@ -588,7 +588,7 @@ impl<P, R> Planned<P, R> {
         let refused: Result<()> = refusing_archive_writes(|| {
             for t in self.drives.iter().filter(|t| t.writes && t.drive) {
                 if let Ok(d) = Device::open(&t.root) {
-                    crate::fleet::check_target(store, &d, false)?;
+                    crate::fleet::check_target(vault, &d, false)?;
                 }
             }
             Ok(())
@@ -600,7 +600,7 @@ impl<P, R> Planned<P, R> {
     /// Whether the plan can still be applied: every drive and file it touches is as it was when
     /// planned, there or not ([`Error::StalePlan`] otherwise), and none it writes is an archive or
     /// retired drive unless the plan was made to write to one.
-    pub fn check(&self, store: Option<&Store>) -> Result<()> {
+    pub fn check(&self, vault: Option<&Vault>) -> Result<()> {
         for t in &self.drives {
             match (t.existed, t.root.exists()) {
                 (true, false) => return Err(Error::stale(&t.name, "is gone")),
@@ -611,7 +611,7 @@ impl<P, R> Planned<P, R> {
                 return Err(Error::stale(&t.name, "changed"));
             }
         }
-        self.guard_targets(store)
+        self.guard_targets(vault)
     }
 
     /// Refused when a plugin's guard the user made blocking found something about it
@@ -639,7 +639,7 @@ pub trait Operation: Sized {
     type Report: Serialize;
 
     /// Make the change. Called by [`Planned::apply`] once the plan is checked.
-    fn apply(planned: &Planned<Self, Self::Request>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Self::Report>;
+    fn apply(planned: &Planned<Self, Self::Request>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Self::Report>;
 }
 
 /// A `Planned` reads as its plan (`planned.tracks`, `planned.is_noop()`).
@@ -655,26 +655,26 @@ impl<P: Operation> Planned<P, P::Request> {
     /// Apply exactly this plan: refused with [`Error::StalePlan`] if anything it touches changed
     /// since it was made (see [`Self::check`]). Then copy the drive it wrote onto its clones (see
     /// `Self::reaching_clones`): the write is done, so a clone that isn't copied onto is a warning.
-    pub fn apply(&self, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<P::Report> {
+    pub fn apply(&self, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<P::Report> {
         self.unblocked()?;
-        self.check(store)?;
+        self.check(vault)?;
         let _applying = Applying::start(&self.drives, self.archive_allowed());
         if let Some(estimate) = &self.estimate {
             estimate.keep();
         }
         let started = Instant::now();
-        let report = P::apply(self, store, ctx)?;
+        let report = P::apply(self, vault, ctx)?;
         if let (Some(estimate), Some(written)) = (&self.estimate, self.written()) {
             crate::api::learn_write(&written.root, estimate, started.elapsed(), ctx);
         }
         let clones: Vec<&CloneTarget> = self.copied().collect();
         if let Some(written) = self.written().filter(|_| !clones.is_empty()) {
-            crate::api::copy_onto_clones(&written.root, &clones, store, ctx);
+            crate::api::copy_onto_clones(&written.root, &clones, vault, ctx);
         }
         if let Some(tell) = APPLIED.get() {
             let (operation, summary, drives) =
                 (self.operation.as_ref(), self.summary.as_slice(), self.drives.as_slice());
-            tell(&Applied { operation, summary, destructive: self.destructive, drives }, store);
+            tell(&Applied { operation, summary, destructive: self.destructive, drives }, vault);
         }
         Ok(report)
     }
@@ -689,14 +689,14 @@ pub struct Applied<'a> {
     pub drives: &'a [Touched],
 }
 
-type Tell = Box<dyn Fn(&Applied<'_>, Option<&Store>) + Send + Sync>;
+type Tell = Box<dyn Fn(&Applied<'_>, Option<&Vault>) + Send + Sync>;
 
 static APPLIED: OnceLock<Tell> = OnceLock::new();
 
 /// Has `tell` told of each plan applied from now on, as it's applied, on the thread that applied
-/// it (with the store it was applied with): what an app's plugins hear (`plan.applied`). Set once:
+/// it (with the vault it was applied with): what an app's plugins hear (`plan.applied`). Set once:
 /// another call does nothing.
-pub fn on_applied(tell: impl Fn(&Applied<'_>, Option<&Store>) + Send + Sync + 'static) {
+pub fn on_applied(tell: impl Fn(&Applied<'_>, Option<&Vault>) + Send + Sync + 'static) {
     let _ = APPLIED.set(Box::new(tell));
 }
 
@@ -723,7 +723,7 @@ pub struct PlanFields<'a> {
     pub noop: bool,
     /// The drives (and files on this computer) it reads or writes, its clones included.
     pub drives: &'a [Touched],
-    /// The library's other mounted clones, which applying copies the drive it writes onto, but
+    /// The export's other mounted clones, which applying copies the drive it writes onto, but
     /// those `left_alone`.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub clones: &'a [CloneTarget],
@@ -822,9 +822,9 @@ pub trait AnyPlanned: Send + Sync {
     /// The plan as `*.plan` returns it.
     fn to_json(&self) -> serde_json::Value;
     /// [`Planned::check`].
-    fn check(&self, store: Option<&Store>) -> Result<()>;
+    fn check(&self, vault: Option<&Vault>) -> Result<()>;
     /// [`Planned::apply`], with the report as JSON.
-    fn apply_json(&self, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<serde_json::Value>;
+    fn apply_json(&self, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<serde_json::Value>;
     /// For a front end that shows some kinds of plan in detail.
     fn as_any(&self) -> &dyn Any;
 }
@@ -878,12 +878,12 @@ where
         serde_json::to_value(self).unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }))
     }
 
-    fn check(&self, store: Option<&Store>) -> Result<()> {
-        Planned::check(self, store)
+    fn check(&self, vault: Option<&Vault>) -> Result<()> {
+        Planned::check(self, vault)
     }
 
-    fn apply_json(&self, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<serde_json::Value> {
-        let report = self.apply(store, ctx)?;
+    fn apply_json(&self, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<serde_json::Value> {
+        let report = self.apply(vault, ctx)?;
         serde_json::to_value(report).map_err(|e| Error::invalid(e.to_string()))
     }
 

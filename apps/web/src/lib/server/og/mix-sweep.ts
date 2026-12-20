@@ -5,7 +5,7 @@ import { type MixReport, playColor } from '#lib/mix/report.ts';
 import { peak } from '#lib/mix/wave.ts';
 import { CARD, GUTTER, ink } from '#lib/og/style.ts';
 import Waveform from '#lib/ui/Waveform.svelte';
-import { type Clip, FPS, SWEEP_SECS } from './clips';
+import { FPS, type Sweep, SWEEP_SECS } from './clips';
 import type { Png } from './render';
 
 /** What CardFrame leaves under a card's content: its bottom padding (44), and its footer's margin (32) and height (40). */
@@ -83,7 +83,7 @@ function stripColumns(report: MixReport, changes: SweepChange[]) {
  * playhead that stands still, one picture a frame over SWEEP_SECS, round and back to where it started. What's still
  * ahead of the playhead is dimmed.
  */
-export async function drawMixSweep(report: MixReport, changes: SweepChange[]): Promise<Clip['sweep']> {
+export async function drawMixSweep(report: MixReport, changes: SweepChange[]): Promise<Sweep> {
 	const { width, height } = MIX_SWEEP;
 	const head = width / 2;
 	const count = SWEEP_SECS * FPS;

@@ -365,7 +365,7 @@ fn a_provider_answers_candidates_of_its_kind() {
     s.stop();
 }
 
-/// A destination answers for its kind alone: echo's store has nothing yet, and its set
+/// A destination answers for its kind alone: echo's vault has nothing yet, and its set
 /// destination says what it would publish, then where it did.
 #[test]
 fn a_destination_answers_for_its_kind() {
@@ -392,7 +392,7 @@ fn a_destination_answers_for_its_kind() {
     let e = s.call(method::BLOBS_HAS, json!({ "destination": "nowhere", "hashes": [] })).unwrap_err();
     assert_eq!(
         (e.code, e.message.as_str()),
-        (code::INVALID_PARAMS, "invalid params: nowhere isn't a store destination")
+        (code::INVALID_PARAMS, "invalid params: nowhere isn't a vault destination")
     );
     let req = json!({ "destination": "folder", "set": set, "recording": recording, "tracklist": [] });
     let e = s.call(method::SET_PUBLISH, req).unwrap_err();
@@ -947,8 +947,8 @@ fn hook_request(tc: &TestCase, hook: usize, name: &str) -> (Value, Value) {
             let hash = format!("{id:064x}");
             (json!({ "destination": name, "hash": hash }), json!({ "blob": { "blob": hash } }))
         }
-        13 => (json!({ "destination": name, "name": "libraries.json", "blob": { "blob": "record" } }), json!({})),
-        _ => (json!({ "destination": name, "name": "libraries.json" }), json!({})),
+        13 => (json!({ "destination": name, "name": "exports.json", "blob": { "blob": "record" } }), json!({})),
+        _ => (json!({ "destination": name, "name": "exports.json" }), json!({})),
     }
 }
 
@@ -968,7 +968,7 @@ fn prop_hooks_answer_only_for_what_the_manifest_declares(tc: TestCase) {
     let manifest = echo_manifest();
     let c = &manifest.contributes;
     let of_kind = |kind| c.destinations.iter().find(|x| x.kind == kind).map(|x| x.name.clone()).unwrap();
-    let (store, set) = (of_kind(DestinationKind::Store), of_kind(DestinationKind::Set));
+    let (vault, set) = (of_kind(DestinationKind::Vault), of_kind(DestinationKind::Set));
     let declared = declared_names(c);
     let mut sent = Vec::new();
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(6)) {
@@ -1007,8 +1007,8 @@ fn prop_hooks_answer_only_for_what_the_manifest_declares(tc: TestCase) {
         let is_declared = declared[hook].contains(&name);
         // A destination of the other kind.
         let other_kind = match hook {
-            9 | 11.. => (name == set).then_some("store"),
-            10 => (name == store).then_some("set"),
+            9 | 11.. => (name == set).then_some("vault"),
+            10 => (name == vault).then_some("set"),
             _ => None,
         };
         sent.push((method, what, name, is_declared, other_kind, params, path, answer, pending));
@@ -1058,12 +1058,12 @@ fn prop_every_hook_answers_only_for_what_the_manifest_declares(tc: TestCase) {
     let manifest = echo_manifest();
     let c = &manifest.contributes;
     let of_kind = |kind| c.destinations.iter().find(|x| x.kind == kind).map(|x| x.name.clone()).unwrap();
-    let (store, set) = (of_kind(DestinationKind::Store), of_kind(DestinationKind::Set));
+    let (vault, set) = (of_kind(DestinationKind::Vault), of_kind(DestinationKind::Set));
     let declared = declared_names(c);
     for (hook, (method, what)) in HOOKS.into_iter().enumerate() {
         let (ours, other) = match hook {
-            9 | 11.. => (store.clone(), Some((set.clone(), "store"))),
-            10 => (set.clone(), Some((store.clone(), "set"))),
+            9 | 11.. => (vault.clone(), Some((set.clone(), "vault"))),
+            10 => (set.clone(), Some((vault.clone(), "set"))),
             _ => (declared[hook][0].clone(), None),
         };
         let (params, answer) = hook_request(&tc, hook, &ours);

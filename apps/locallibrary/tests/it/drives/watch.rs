@@ -14,7 +14,7 @@ fn watch_says_what_each_drive_holds_and_syncs_the_group_after_a_pull() {
     let out = env.ok(&["watch", "--once", "--settle", "0"]);
     let said = line(&out, "Main: holds changes Main lacks");
     assert!(said.ends_with("(2 new history lists: HISTORY 002, HISTORY 003); --pull saves them"), "{out}");
-    assert!(line(&out, "Backup: ").contains("the store holds it (Main)"), "{out}");
+    assert!(line(&out, "Backup: ").contains("the vault holds it (Main)"), "{out}");
 
     let out = env.ok(&["watch", "--once", "--settle", "0", "--pull", "--sync-group"]);
     assert!(line(&out, "Main: pulled into Main as snapshot").contains("(2 new history lists"), "{out}");
@@ -83,7 +83,7 @@ fn watch_says_when_drives_are_plugged_in_and_out_until_stopped() {
             }
         };
         if !json {
-            assert_eq!(next(), "Watching for drives (--pull to save them in the store). Ctrl-C to stop.");
+            assert_eq!(next(), "Watching for drives (--pull to save them in the vault). Ctrl-C to stop.");
         }
         // Once it has looked at what's plugged in now, a drive plugged in all at once, as a
         // mount is, and pulled out.

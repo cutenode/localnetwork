@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
 import { cards, directoryOffline, HOUR, HOURLY, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { RequestHandler } from './$types';
@@ -39,7 +39,12 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	return cards.respond(
 		log,
 		path,
-		() => renderCard(ArtistCard, { name: artist.name, djCount: artist.djCount, tracks: top }),
+		(drawing) =>
+			renderWithLoop(locals, { card: path, drawing }, ArtistCard, {
+				name: artist.name,
+				djCount: artist.djCount,
+				tracks: top
+			}),
 		{ cacheControl: HOURLY, ttl: HOUR * 1000 }
 	);
 };

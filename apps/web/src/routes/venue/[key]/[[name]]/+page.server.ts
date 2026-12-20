@@ -3,7 +3,7 @@ import { type Capability, capabilitiesIn } from '#lib/capabilities.ts';
 import { venueEvents } from '#lib/server/events-list.ts';
 import { pageContext } from '#lib/server/edit-mode.ts';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
-import { venueMeta } from '#lib/server/meta.ts';
+import { venueMeta, withLoop } from '#lib/server/meta.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
 import { venueCredits } from '#lib/venues.ts';
@@ -59,6 +59,6 @@ export const load: PageServerLoad = async (event) => {
 		credits: venueCredits(venue.sources),
 		events,
 		dashboard: flags.peopleSpaces && viewer ? dashboardLinks(venue, viewer, person, held) : [],
-		meta: venueMeta(app.config.publicUrl, venue, events, path)
+		meta: await withLoop(locals, venueMeta(app.config.publicUrl, venue, events, path))
 	};
 };

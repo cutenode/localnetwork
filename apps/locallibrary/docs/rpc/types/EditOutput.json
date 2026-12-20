@@ -99,7 +99,7 @@
         "op",
         "playlist"
       ],
-      "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's crate after a back-to-back set."
+      "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's playlist after a back-to-back set."
     },
     {
       "type": "object",
@@ -426,7 +426,7 @@
       "properties": {
         "op": {
           "type": "string",
-          "const": "delete_unbacked"
+          "const": "delete_without_undo_copy"
         },
         "tracks": {
           "$ref": "#/$defs/TrackSelector"
@@ -436,7 +436,7 @@
         "op",
         "tracks"
       ],
-      "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
+      "description": "Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
     },
     {
       "type": "object",
@@ -744,5 +744,5 @@
       "description": "Write a beat grid, phrases or a waveform into the analysis files of the track of this\naudio file (a device path, see [`crate::analysis_edit`]). Planned, a grid brings the\ntrack's BPM with it (an `edit_tracks`); the journal records a waveform as staged on the\ndrive."
     }
   ],
-  "description": "One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
+  "description": "One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
 }

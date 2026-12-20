@@ -48,7 +48,7 @@ fn packs_chosen_playlists_and_updates_incrementally() {
     let opts = PackOptions { playlists: vec!["Sets".into()], ..Default::default() };
     let plan = pack::plan(&src, &club, &opts, &Ctx::silent()).unwrap();
     assert_eq!(plan.tracks, 3);
-    assert!(!plan.replaces_library);
+    assert!(!plan.replaces_export);
     pack::apply(&plan, &src, &mut club, None, &Ctx::silent()).unwrap();
 
     common::sqlcipher_reads(&club_root);
@@ -173,7 +173,7 @@ fn packing_over_another_library_says_so() {
     let src = Device::open_export(&src_root).unwrap();
     let opts = PackOptions { playlists: vec!["Sets/Friday".into()], ..Default::default() };
     let plan = pack::plan(&src, &Device::open(&other).unwrap(), &opts, &Ctx::silent()).unwrap();
-    assert!(plan.replaces_library);
+    assert!(plan.replaces_export);
     assert!(plan.warnings.iter().any(|w| w.contains("replaces")));
     assert!(pack::plan(&src, &src, &opts, &Ctx::silent()).is_err());
     let none = PackOptions::default();
@@ -181,14 +181,14 @@ fn packing_over_another_library_says_so() {
 }
 
 /// Regression: packing again replaced the history lists and memory cues players recorded on the
-/// club drive, without a backup. They're now saved in the store first (refused without one), the
-/// replaced databases are backed up, and compare and check know a pack from its source.
+/// club drive, without an undo copy. They're now saved in the vault first (refused without one), the
+/// replaced databases are kept in an undo copy, and compare and check know a pack from its source.
 #[test]
 fn packing_again_saves_what_players_recorded_first() {
     use locallibrary::check::{self, CheckOptions, Level};
     use locallibrary::compare::{self, Relation};
-    use locallibrary::store::Store;
-    use locallibrary::{Error, backup, plays};
+    use locallibrary::vault::Vault;
+    use locallibrary::{Error, plays, undo_copy};
 
     let dir = tempfile::tempdir().unwrap();
     let src_root = source(dir.path());
@@ -202,13 +202,13 @@ fn packing_again_saves_what_players_recorded_first() {
     assert!(plan.unsaved.is_none());
     pack::apply(&plan, &src, &mut club, None, &Ctx::silent()).unwrap();
 
-    // The drive is a pack of Main: not the same library, but up to date.
+    // The drive is a pack of Main: not the same export, but up to date.
     let club = Device::open(&club_root).unwrap();
     let c = compare::compare_devices(&src, &club, &Ctx::silent()).unwrap();
     assert_eq!(c.relation, Relation::Unrelated);
     assert!(c.evidence.iter().any(|e| e.detail.contains("packed from")), "{:?}", c.evidence);
     let report = check::check(&[src, club], None, &CheckOptions::default(), &Ctx::silent()).unwrap();
-    let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_library").unwrap();
+    let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_export").unwrap();
     assert_eq!(item.level, Level::Info, "{}", item.message);
     assert!(item.message.contains("up to date"), "{}", item.message);
 
@@ -217,7 +217,7 @@ fn packing_again_saves_what_players_recorded_first() {
     common::add_history(&club_root, "HISTORY 001", &ids);
     let pdb_after_set = fs::read(club_root.join(paths::EXPORT_PDB)).unwrap();
 
-    // Without a store, packing again is refused and changes nothing.
+    // Without a vault, packing again is refused and changes nothing.
     let src = Device::open_export(&src_root).unwrap();
     let mut club = Device::open(&club_root).unwrap();
     let plan = pack::plan(&src, &club, &PackOptions::default(), &Ctx::silent()).unwrap();
@@ -228,15 +228,15 @@ fn packing_again_saves_what_players_recorded_first() {
     assert!(matches!(err.inner(), Error::Conflict(_)), "{err}");
     assert_eq!(fs::read(club_root.join(paths::EXPORT_PDB)).unwrap(), pdb_after_set);
 
-    // With one, the drive is saved first and its databases backed up.
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let report = pack::apply(&plan, &src, &mut club, Some(&store), &Ctx::silent()).unwrap();
+    // With one, the drive is saved first and its databases kept in an undo copy.
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let report = pack::apply(&plan, &src, &mut club, Some(&vault), &Ctx::silent()).unwrap();
     assert!(report.saved.is_some());
-    let archive = plays::archive(&store, None, &Ctx::silent()).unwrap();
+    let archive = plays::archive(&vault, None, &Ctx::silent()).unwrap();
     assert!(archive.lists.iter().any(|a| a.list.name == "HISTORY 001"));
     assert!(lib(&club_root).history.is_empty(), "the pack itself has no history lists");
     let club = Device::open(&club_root).unwrap();
-    let saved = backup::dir(&club, report.backup.as_deref().unwrap());
+    let saved = undo_copy::dir(&club, report.undo_copy.as_deref().unwrap());
     assert_eq!(fs::read(saved.join(paths::EXPORT_PDB)).unwrap(), pdb_after_set);
 
     // Main moves on: check says the pack is out of date.
@@ -246,7 +246,7 @@ fn packing_again_saves_what_players_recorded_first() {
     let pack =
         locallibrary::command_line::locallibrary(&["pack", &common::path(src.root()), &common::path(club.root())]);
     let report = check::check(&[src, club], None, &CheckOptions::default(), &Ctx::silent()).unwrap();
-    let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_library").unwrap();
+    let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_export").unwrap();
     assert_eq!(item.level, Level::Warning, "{}", item.message);
     assert!(item.message.contains(&format!("`{pack}`")), "{}", item.message);
 }
@@ -272,12 +272,12 @@ fn packing_again_keeps_what_the_drive_keeps_for_itself_and_forgets_its_edits() {
     }
     common::apply(&club_root, &[Edit::CreatePlaylist { path: "Mine".into(), folder: false }]);
 
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut club = Device::open(&club_root).unwrap();
     let plan = pack::plan(&src, &club, &PackOptions::default(), &Ctx::silent()).unwrap();
     assert!(plan.deletes.is_empty(), "{:?}", plan.deletes.iter().map(|d| &d.path).collect::<Vec<_>>());
     assert!(plan.warnings.iter().any(|w| w.contains("1 recorded edit(s)")), "{:?}", plan.warnings);
-    pack::apply(&plan, &src, &mut club, Some(&store), &Ctx::silent()).unwrap();
+    pack::apply(&plan, &src, &mut club, Some(&vault), &Ctx::silent()).unwrap();
     for key in kept {
         assert!(paths::to_fs(&club_root, key).is_file(), "{key}");
     }
@@ -310,7 +310,7 @@ fn a_cancel_once_the_pack_is_copied_finishes_recording_it() {
 
 /// Regression: pack wrote its databases one after another, each staged and flushed just before
 /// its rename, with nothing for an exit at once (a second Ctrl-C) to wait for: it could leave the
-/// drive with databases from two libraries. They're all staged first, and an exit waits for them
+/// drive with databases from two exports. They're all staged first, and an exit waits for them
 /// to go in.
 #[test]
 fn pack_stages_the_databases_and_an_exit_waits_for_the_swap() {
@@ -374,10 +374,10 @@ fn packing_keeps_the_targets_player_name() {
     assert_eq!(common::plus_library(&club_root).tracks.len(), 2, "the library is the new pack's");
 }
 
-/// Regression: pack's space check left out the backup it takes of the target, so a stick with room
-/// for the copies but not the backup failed part way instead of in the plan.
+/// Regression: pack's space check left out the undo copy it takes of the target, so a stick with room
+/// for the copies but not the undo copy failed part way instead of in the plan.
 #[test]
-fn packs_space_check_counts_the_backup() {
+fn packs_space_check_counts_the_undo_copy() {
     let dir = tempfile::tempdir().unwrap();
     let src_root = source(dir.path());
     let club_root = dir.path().join("Club");
@@ -390,7 +390,7 @@ fn packs_space_check_counts_the_backup() {
     pack::apply(&first, &src, &mut club, None, &Ctx::silent()).unwrap();
 
     // Packed again with the same selection: the new databases are the size of the ones on the
-    // stick, and the backup copies those too.
+    // stick, and the undo copy copies those too.
     let again = pack::plan(&src, &club, &opts, &Ctx::silent()).unwrap();
     let size = |key: &str| fs::metadata(paths::to_fs(&club_root, key)).map(|m| m.len()).unwrap_or(0);
     let databases = size(paths::EXPORT_PDB) + size(paths::LIBRARY_PLUS_DB);
@@ -404,7 +404,7 @@ fn packs_space_check_counts_the_backup() {
 
 /// A target whose OneLibrary database can't be read may hold history lists a CDJ-3000X recorded
 /// there, which the check for unsaved history can't see: packing over it saves the drive in the
-/// store first (refused without one), as it does history lists it can read.
+/// vault first (refused without one), as it does history lists it can read.
 #[test]
 fn a_onelibrary_that_cant_be_read_is_saved_before_packing_over_it() {
     use locallibrary::Error;

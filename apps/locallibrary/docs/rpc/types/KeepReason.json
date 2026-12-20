@@ -12,7 +12,7 @@
     {
       "type": "string",
       "const": "latest",
-      "description": "The library's latest."
+      "description": "The export's latest."
     },
     {
       "type": "string",

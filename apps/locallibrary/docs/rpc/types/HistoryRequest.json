@@ -2,7 +2,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "library": {
+    "export": {
       "type": "string"
     },
     "limit": {
@@ -16,6 +16,6 @@
     }
   },
   "required": [
-    "library"
+    "export"
   ]
 }

@@ -17,8 +17,10 @@ export async function drawListLoop(page: ListPage, props: ListCardProps): Promis
 		frames.push(await renderCard(LIST_CARDS[page].card, { ...props, frame }, CARD.width));
 	}
 
+	// Nothing shows through a whole card, so its backdrop is only the first frame, there because every clip has one.
 	return {
 		frames: [{ png: frames[0], secs: LOOP_FRAMES / FPS }],
+		backdrop: [frames[0]],
 		sweep: { x: 0, y: 0, frames }
 	};
 }

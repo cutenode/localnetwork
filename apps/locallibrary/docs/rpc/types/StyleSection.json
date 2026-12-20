@@ -3,7 +3,7 @@
   "properties": {
     "source": {
       "type": "string",
-      "description": "`settings profile` (the store's) or the drive the files were read from."
+      "description": "`settings profile` (the vault's) or the drive the files were read from."
     },
     "values": {
       "type": "array",

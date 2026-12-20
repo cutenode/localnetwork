@@ -227,7 +227,7 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm generate`                     | The generated files the app reads (SvelteKit, Paraglide, flags, notification kinds, lexicon types, HappyView project); `pnpm install` runs it too       |
 | `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                                |
 | `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`; a warning fails it                                                                       |
-| `pnpm lint`                         | Oxlint (type-aware, tsgolint, anti-slop plugin), then the story and block-edge space checks                                                             |
+| `pnpm lint`                         | Oxlint (type-aware, tsgolint, anti-slop plugin, failing on warnings), then the story and block-edge space checks                                        |
 | `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                                    |
 | `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                                   |
 | `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order; a console error fails one                  |
@@ -334,6 +334,13 @@ See [`.env.example`](.env.example) for every option. The essentials:
    - `lexicons:read`: it checks our lexicons' publishing.
 
    After setting or rotating that key, deploy from main with `gh workflow run happyview-deploy.yml -R cutenode/localnetwork --ref main`: a run from any other branch skips the deploy, and only main can use the environment.
+
+   Run by hand, `pnpm happyview:deploy` and `pnpm happyview:prune` take no key. Without `HPY_HV_API_KEY` they sign in through your browser as an admin, and HappyView checks that account's dashboard permissions. They use HappyView's built-in hpy client with a redirect to a server on 127.0.0.1 that runs only until you sign in. The session stays in memory and is revoked when the run ends. The `hpy` steps use the session `hpy happyview login` saved, so sign in there once first. No client needs registering in the dashboard. To use one of your own instead, set `HPY_HV_CLIENT_KEY` and `HPY_HV_OAUTH_CLIENT_ID`, the same overrides `hpy happyview login` reads.
+
+   ```bash
+   hpy happyview login --url https://happyview.localnetwork.computer
+   HPY_HV_URL=https://happyview.localnetwork.computer pnpm happyview:prune --handle <handle> --dry-run
+   ```
 
    Set the script variables `ROOT_DID` and `USERINPUT_SPACE` once, with `hpy happyview env push`. Variables set under System > ENV Variables in the dashboard don't reach the project's scripts. Put both in `happyview/.env` (gitignored), or pass `--env-file`, then sign in as an account with `script-variables:read` and `script-variables:create`:
 

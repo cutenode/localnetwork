@@ -580,7 +580,7 @@ async function main() {
 			() => false
 		);
 
-	while (app && !(await answers())) await sleep(1_000);
+	if (app) while (!(await answers())) await sleep(1_000);
 	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 }
 

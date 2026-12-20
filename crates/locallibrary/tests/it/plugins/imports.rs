@@ -30,7 +30,7 @@ impl Fixture {
     pub(super) fn import(&self, read: &Value, options: Value) -> Result<Planned<PluginImport>> {
         let file = self._dir.path().join("read.json");
         std::fs::write(&file, read.to_string()).unwrap();
-        self.plugins.import_plan("echo", "given", &file, "USB", options, Some(&self.store), &Ctx::silent())
+        self.plugins.import_plan("echo", "given", &file, "USB", options, Some(&self.vault), &Ctx::silent())
     }
 
     /// The drive's tracks, the first without a key and the second without cues.
@@ -79,7 +79,7 @@ fn read(t: &[Track]) -> Value {
 
 /// The tracks a file names are found on the drive and added to, as one edit plan, journaled: a key
 /// where a track has none (a BPM it has kept), cues in slots it has none in, and My Tags. Its
-/// sessions are kept in the store. Those it doesn't find, and what's there already, are left out,
+/// sessions are kept in the vault. Those it doesn't find, and what's there already, are left out,
 /// saying so; the same file again adds nothing more, and keeps its sessions as they were.
 #[test]
 fn what_a_file_says_is_added_to_the_tracks_it_finds() {
@@ -105,7 +105,7 @@ fn what_a_file_says_is_added_to_the_tracks_it_finds() {
     assert_eq!(planned.warnings, warnings);
     assert_eq!((planned.tracks.entries, planned.tracks.found, planned.tracks.missing), (3, 2, 1));
     assert!(!planned.destructive && !planned.noop);
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
 
     let after = common::library(&f.drive).tracks;
     assert_eq!((after[0].key.clone(), after[0].bpm), (Camelot::parse("8A").unwrap().note(), t[0].bpm));
@@ -117,7 +117,7 @@ fn what_a_file_says_is_added_to_the_tracks_it_finds() {
     let tagged = tags.categories.iter().flat_map(|c| &c.tags).find(|g| g.path == "Genre/Imported").unwrap();
     assert_eq!(tagged.tracks.iter().map(|r| r.id).collect::<Vec<_>>(), [t[1].id]);
     assert_eq!(journal(), before + 1, "journaled");
-    let book = SetBook::load(&f.store).unwrap();
+    let book = SetBook::load(&f.vault).unwrap();
     let [session] = &book.imported[..] else { panic!("one session: {:?}", book.imported) };
     assert_eq!((session.name.as_str(), session.tool.as_str(), &session.file), ("Friday", "echo.given", &file));
     let plays: Vec<_> = session.plays.iter().map(|p| (p.entry.file.clone(), p.started.to_rfc3339())).collect();
@@ -132,8 +132,8 @@ fn what_a_file_says_is_added_to_the_tracks_it_finds() {
     assert!(again.edits.is_noop(), "{:?}", again.summary);
     assert!(again.warnings.contains(&"2 cue(s) left out: their tracks have one there already, or end before".into()));
     assert_eq!(again.sessions[0].id, session.id, "the same log is the same session");
-    again.apply(Some(&f.store), &Ctx::silent()).unwrap();
-    assert_eq!(SetBook::load(&f.store).unwrap().imported.len(), 1);
+    again.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+    assert_eq!(SetBook::load(&f.vault).unwrap().imported.len(), 1);
 }
 
 /// What an importer answers in a file in its scratch folder is read as it would be in its answer:
@@ -182,7 +182,7 @@ fn a_tracks_cues_are_one_edit() {
     let read = json!({ "tracks": [{ "match": { "path": t[1].file_path }, "cues": cues }] });
     let planned = f.import(&read, Value::Null).unwrap();
     assert_eq!(planned.edits.changes, ["set 208 cue(s) on 1 track(s)"]);
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let device = Device::open(&f.drive).unwrap();
     assert_eq!(cue_edit::list(&device, &[t[1].id]).unwrap()[0].cues.len(), 208);
     let journal = api::edits_list(&DriveRef { drive: common::path(&f.drive) }).unwrap();
@@ -237,7 +237,7 @@ fn prop_a_cue_the_edit_cant_set_is_left_out(tc: hegel::TestCase) {
     let t0 = (!unanalysed).then_some("set 1 cue(s) on 1 track(s)");
     let changes: Vec<&str> = std::iter::once("set 2 cue(s) on 1 track(s)").chain(t0).collect();
     assert_eq!(planned.edits.changes, changes);
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let device = Device::open(&f.drive).unwrap();
     let cues = &cue_edit::list(&device, &[t[1].id]).unwrap()[0].cues;
     let set: Vec<_> = cues.iter().map(|c| (c.hot_cue.as_deref(), c.start_ms)).collect();
@@ -261,7 +261,7 @@ fn a_session_twice_in_a_file_is_kept_once() {
 fn an_import_reads_a_file_the_plugin_has_an_importer_for() {
     let f = Fixture::new(|dir| vec![spec(dir, &given(EVERYTHING), &[])], Options::default());
     let plan = |importer: &str, file: &Path| {
-        f.plugins.import_plan("echo", importer, file, "USB", Value::Null, Some(&f.store), &Ctx::silent())
+        f.plugins.import_plan("echo", importer, file, "USB", Value::Null, Some(&f.vault), &Ctx::silent())
     };
     let e = plan("given", Path::new("read.json")).err().unwrap();
     assert_eq!(e.to_string(), "the file to import must be an absolute path, not read.json");
@@ -275,13 +275,13 @@ fn an_import_reads_a_file_the_plugin_has_an_importer_for() {
     std::fs::write(&list, format!("{}\n/Contents/nowhere.mp3\n", t[0].file_path)).unwrap();
     let planned = plan("lines", &list).unwrap();
     assert_eq!(planned.summary[0], format!("import 1 of 2 track(s) found on USB from {}", list.display()));
-    // Without a store, sessions have nowhere to go.
+    // Without a vault, sessions have nowhere to go.
     let read =
         json!({ "sessions": [{ "plays": [{ "artist": "A", "title": "B", "started_at": "2026-10-03T22:00:00Z" }] }] });
     let file = f._dir.path().join("read.json");
     std::fs::write(&file, read.to_string()).unwrap();
     let e = f.plugins.import_plan("echo", "given", &file, "USB", Value::Null, None, &Ctx::silent()).err().unwrap();
-    assert_eq!(e.to_string(), "sessions are kept in the store, and there's none");
+    assert_eq!(e.to_string(), "sessions are kept in the vault, and there's none");
 }
 
 /// For any answer an importer gives, the plan counts the tracks it finds on the drive as the
@@ -346,7 +346,7 @@ fn prop_an_import_only_adds_to_what_tracks_have(tc: hegel::TestCase) {
     assert_eq!(planned.sessions.len(), kept);
     assert!(!planned.destructive, "an import only adds");
     if !planned.noop {
-        planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+        planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     }
 
     let after = common::library(&f.drive).tracks;
@@ -364,7 +364,7 @@ fn prop_an_import_only_adds_to_what_tracks_have(tc: hegel::TestCase) {
             assert!(on.is_some_and(|g| g.tracks.iter().any(|r| r.id == a.id)), "track {i} has {tag}");
         }
     }
-    assert_eq!(SetBook::load(&f.store).unwrap().imported.len(), kept);
+    assert_eq!(SetBook::load(&f.vault).unwrap().imported.len(), kept);
 }
 
 /// When a session or a play started, as a file might say: not at all, at a time (`minute` past
@@ -384,7 +384,7 @@ fn started(tc: &hegel::TestCase, minute: usize) -> Option<String> {
 /// Otherwise each session is kept under its name (or the file's, numbered when it has several),
 /// every play at its own time or the session's, unless a play has neither, it has no plays, or
 /// it has the plays of one kept before it: each of those is left out, saying so, before the
-/// tracks not on the drive and the importer's own warnings. Its sessions need the store, to plan
+/// tracks not on the drive and the importer's own warnings. Its sessions need the vault, to plan
 /// and to apply.
 #[hegel::test(test_cases = 30)]
 fn prop_a_files_sessions_are_kept_as_its_logs_say(tc: hegel::TestCase) {
@@ -445,10 +445,10 @@ fn prop_a_files_sessions_are_kept_as_its_logs_say(tc: hegel::TestCase) {
         true => json!({ "blob": "read.json" }),
         false => Value::Null,
     };
-    let store = tc.draw(gs::weighted_booleans(0.8)).then_some(&f.store);
+    let vault = tc.draw(gs::weighted_booleans(0.8)).then_some(&f.vault);
     let file = f._dir.path().join("read.json");
     std::fs::write(&file, read.to_string()).unwrap();
-    let planned = f.plugins.import_plan("echo", "given", &file, "USB", options, store, &Ctx::silent());
+    let planned = f.plugins.import_plan("echo", "given", &file, "USB", options, vault, &Ctx::silent());
 
     let has = |key: &str| tracks.iter().any(|t| t.get(key).is_some());
     let read_kinds =
@@ -509,8 +509,8 @@ fn prop_a_files_sessions_are_kept_as_its_logs_say(tc: hegel::TestCase) {
         assert!(e.ends_with(&format!("its session {i}: {at:?} isn't a time (RFC 3339)")), "{e}");
         return;
     }
-    if store.is_none() && !kept.is_empty() {
-        assert_eq!(planned.err().unwrap().to_string(), "sessions are kept in the store, and there's none");
+    if vault.is_none() && !kept.is_empty() {
+        assert_eq!(planned.err().unwrap().to_string(), "sessions are kept in the vault, and there's none");
         return;
     }
     let planned = planned.unwrap();
@@ -538,14 +538,14 @@ fn prop_a_files_sessions_are_kept_as_its_logs_say(tc: hegel::TestCase) {
     if planned.noop {
         return;
     }
-    // Without the store, sessions have nowhere to go (tried only when there's nothing else to do).
+    // Without the vault, sessions have nowhere to go (tried only when there's nothing else to do).
     if !kept.is_empty() && planned.edits.is_noop() && tc.draw(gs::booleans()) {
         let e = planned.apply(None, &Ctx::silent()).err().unwrap();
-        assert_eq!(e.to_string(), "sessions are kept in the store, and there's none");
+        assert_eq!(e.to_string(), "sessions are kept in the vault, and there's none");
     }
-    let report = planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    let report = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert_eq!(report.edits.is_some(), !planned.edits.is_noop());
-    let book = SetBook::load(&f.store).unwrap();
+    let book = SetBook::load(&f.vault).unwrap();
     assert_eq!(book.imported.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), names);
     assert_eq!(report.sessions, book.imported.iter().map(|s| s.id.clone()).collect::<Vec<_>>());
 }
@@ -567,12 +567,12 @@ enum Unimportable {
     Tags,
     /// A folder, not a file.
     NotAFile,
-    /// Sessions, without a store.
-    SessionsWithoutStore,
+    /// Sessions, without a vault.
+    SessionsWithoutVault,
     /// A session starting at what isn't a time.
     BadStart,
-    /// A drive of a library the store's libraries can't be read for, as clones are looked for.
-    Libraries,
+    /// A drive of a library the vault's exports can't be read for, as clones are looked for.
+    Exports,
     /// A drive no edit is planned for.
     Drive(super::analysis::Unplannable),
 }
@@ -588,9 +588,9 @@ impl Unimportable {
             Unimportable::NotAnAnswer,
             Unimportable::Tags,
             Unimportable::NotAFile,
-            Unimportable::SessionsWithoutStore,
+            Unimportable::SessionsWithoutVault,
             Unimportable::BadStart,
-            Unimportable::Libraries,
+            Unimportable::Exports,
         ];
         all.extend(super::analysis::Unplannable::ALL.map(Unimportable::Drive));
         all
@@ -620,7 +620,7 @@ fn prop_an_import_that_cant_be_planned_fails_saying_why_case(tc: &hegel::TestCas
     let tagged = json!({ "tracks": [{ "match": { "path": t[0].file_path }, "my_tags": ["Genre/Imported"] }] });
     std::fs::write(&file, tagged.to_string()).unwrap();
     let (mut importer, mut path, mut drive, mut options) = ("given", file.clone(), "USB", Value::Null);
-    let mut store = Some(&f.store);
+    let mut vault = Some(&f.vault);
     let expected = match how {
         Unimportable::Importer => {
             importer = "nope";
@@ -658,18 +658,18 @@ fn prop_an_import_that_cant_be_planned_fails_saying_why_case(tc: &hegel::TestCas
                 .unwrap();
             "external"
         }
-        Unimportable::Libraries => {
+        Unimportable::Exports => {
             common::age(&f.drive);
             let mut d = locallibrary::Device::open(&f.drive).unwrap();
-            let opts = locallibrary::sync::PullOptions { library: None, message: None, force: false };
-            locallibrary::sync::pull(&f.store, &mut d, &opts, &Ctx::silent()).unwrap();
-            std::fs::write(f.store.root().join("libraries.json"), "damaged").unwrap();
+            let opts = locallibrary::sync::PullOptions { export: None, message: None, force: false };
+            locallibrary::sync::pull(&f.vault, &mut d, &opts, &Ctx::silent()).unwrap();
+            std::fs::write(f.vault.root().join("exports.json"), "damaged").unwrap();
             "parse"
         }
-        Unimportable::SessionsWithoutStore => {
+        Unimportable::SessionsWithoutVault => {
             let play = json!({ "artist": "A", "title": "B", "started_at": "2026-10-03T22:00:00Z" });
             std::fs::write(&file, json!({ "sessions": [{ "plays": [play] }] }).to_string()).unwrap();
-            store = None;
+            vault = None;
             "invalid"
         }
         Unimportable::Drive(how) => {
@@ -678,13 +678,13 @@ fn prop_an_import_that_cant_be_planned_fails_saying_why_case(tc: &hegel::TestCas
             made.1
         }
     };
-    let planned = f.plugins.import_plan("echo", importer, &path, drive, options, store, &Ctx::silent());
+    let planned = f.plugins.import_plan("echo", importer, &path, drive, options, vault, &Ctx::silent());
     let e = planned.err().unwrap();
     assert_eq!(e.code(), expected, "{how:?}: {e}");
 }
 
 /// For any sessions a file has, one without plays is left out, saying so; the sessions planned
-/// are kept only in a store (applying without one fails, as it does where the store's sets can't
+/// are kept only in a vault (applying without one fails, as it does where the vault's sets can't
 /// be read or, on Unix, written), each once.
 #[hegel::test(test_cases = 1)]
 fn prop_sessions_are_kept_only_where_they_can_be(tc: hegel::TestCase) {
@@ -708,21 +708,21 @@ fn prop_sessions_are_kept_only_where_they_can_be_case(tc: &hegel::TestCase, wher
     let planned = f.import(&json!({ "sessions": sessions }), Value::Null).unwrap();
     let left_out = ["Again: left out, its plays are another session's", "Nothing: left out, it has no plays"];
     assert_eq!(planned.warnings, left_out);
-    let sets = f.store.root().join(locallibrary::sets::SETS_FILE);
+    let sets = f.vault.root().join(locallibrary::sets::SETS_FILE);
     let applied = match where_ {
         0 => planned.apply(None, &Ctx::silent()).map(drop),
         1 => {
             std::fs::write(&sets, "damaged").unwrap();
-            planned.apply(Some(&f.store), &Ctx::silent()).map(drop)
+            planned.apply(Some(&f.vault), &Ctx::silent()).map(drop)
         }
-        2 => planned.apply(Some(&f.store), &Ctx::silent()).map(drop),
+        2 => planned.apply(Some(&f.vault), &Ctx::silent()).map(drop),
         _ => {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let root = f.store.root();
+                let root = f.vault.root();
                 std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o500)).unwrap();
-                let applied = planned.apply(Some(&f.store), &Ctx::silent()).map(drop);
+                let applied = planned.apply(Some(&f.vault), &Ctx::silent()).map(drop);
                 std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700)).unwrap();
                 applied
             }
@@ -733,7 +733,7 @@ fn prop_sessions_are_kept_only_where_they_can_be_case(tc: &hegel::TestCase, wher
     match where_ {
         2 => {
             applied.unwrap();
-            let book = SetBook::load(&f.store).unwrap();
+            let book = SetBook::load(&f.vault).unwrap();
             assert_eq!(book.imported.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), [name]);
         }
         _ => assert!(applied.is_err(), "{where_}"),
@@ -751,13 +751,13 @@ fn prop_an_import_is_guarded_as_any_plan(tc: hegel::TestCase) {
     let unhosted = Fixture::new(|dir| vec![spec(dir, &given(EVERYTHING), &[])], Options::default());
     let t = unhosted.bare();
     let f = Hosted::new(unhosted);
-    f.plugins.set_check(&f.store, "echo", "edits", CheckChange { on: Some(true), ..CheckChange::default() }).unwrap();
+    f.plugins.set_check(&f.vault, "echo", "edits", CheckChange { on: Some(true), ..CheckChange::default() }).unwrap();
     let mut read = read(&t);
     // Twice: it's added once.
     read["tracks"][0]["my_tags"] = json!([format!("Genre/{tag}"), format!("Genre/{tag}")]);
     let file = f._dir.path().join("read.json");
     std::fs::write(&file, read.to_string()).unwrap();
-    let plan = || f.plugins.import_plan("echo", "given", &file, "USB", Value::Null, Some(&f.store), &Ctx::silent());
+    let plan = || f.plugins.import_plan("echo", "given", &file, "USB", Value::Null, Some(&f.vault), &Ctx::silent());
     let planned = plan().unwrap();
     assert!(!planned.noop);
     let added: Vec<(&str, usize)> = planned
@@ -775,9 +775,9 @@ fn prop_an_import_is_guarded_as_any_plan(tc: hegel::TestCase) {
     assert_eq!(counted.count(), 1, "{:?}", planned.warnings);
     let cancel = locallibrary::CancelToken::new();
     cancel.cancel();
-    let cancelled = planned.apply(Some(&f.store), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
+    let cancelled = planned.apply(Some(&f.vault), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
     assert!(matches!(cancelled, Err(Error::Cancelled)), "{:?}", cancelled.err());
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     // Again: what the tracks have now is left out, the cues saying so.
     let again = plan().unwrap();
     assert!(

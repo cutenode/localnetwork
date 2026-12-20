@@ -839,6 +839,21 @@ fn a_plugins_record_is_checked_against_its_lexicon_after_locallibrarys() {
     assert!(e.contains("refers to itself in a loop"), "{e}");
 }
 
+/// Any document lexicons/network.json pins is fetched for a ref to it, not only those
+/// locallibrary's own records use: here a color from standard.site's theme.
+#[test]
+fn a_ref_to_any_pinned_network_lexicon_is_checked_there() {
+    let color = json!({ "type": "ref", "ref": "site.standard.theme.color#rgb" });
+    let record = json!({ "type": "object", "properties": { "color": color } });
+    let defs = json!({ "main": { "type": "record", "record": record } });
+    let shipped = [json!({ "lexicon": 1, "id": "fm.plyr.swatch", "defs": defs })];
+    let swatch =
+        |color: Value| validate_with(&shipped, "fm.plyr.swatch", &json!({ "$type": "fm.plyr.swatch", "color": color }));
+    swatch(json!({ "r": 255, "g": 0, "b": 128 })).unwrap();
+    let e = swatch(json!({ "r": 256, "g": 0, "b": 0 })).unwrap_err().to_string();
+    assert!(e.ends_with("color.r is 256, outside what the Lexicon allows"), "{e}");
+}
+
 /// For a plugin's Lexicon whose record is a chain of refs of any length, ending in an object or
 /// back where it started: a record is checked against the object at its end, and a loop (or more
 /// refs in a row than are followed) is an error.

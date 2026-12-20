@@ -14,20 +14,20 @@
         "type": "object",
         "properties": {
           "drives": {
-            "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+            "description": "Drives to read. Default: the mounted rekordbox drives in the vault's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
             "type": "array",
             "items": {
               "type": "string"
             },
             "default": []
           },
-          "no_store": {
-            "description": "Leave the store out (its sets, archived history lists and libraries).",
+          "no_vault": {
+            "description": "Leave the vault out (its sets, archived history lists and exports).",
             "type": "boolean",
             "default": false
           },
-          "libraries": {
-            "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+          "exports": {
+            "description": "Only these vault exports (names or ids). Default: the exports the named drives are\nlinked to, or every export.",
             "type": "array",
             "items": {
               "type": "string"
@@ -76,7 +76,7 @@
             "default": false
           },
           "no_collection": {
-            "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+            "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or export is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the vault.",
             "type": "boolean",
             "default": false
           },

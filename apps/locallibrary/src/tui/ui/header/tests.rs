@@ -48,7 +48,7 @@ fn each_view_says_what_its_about() {
     assert!(drawn(&Header::of(&app), 120).0.contains("on "));
     app.set_view(View::Profile);
     assert!(drawn(&Header::of(&app), 120).0.contains("not signed in"));
-    let (mut none, _store) = blank(View::Prepare);
+    let (mut none, _vault) = blank(View::Prepare);
     assert!(drawn(&Header::of(&none), 120).0.contains("no drive open"));
     none.view = View::Library;
     assert!(Header::of(&none).context.is_empty(), "nothing until a drive is open");

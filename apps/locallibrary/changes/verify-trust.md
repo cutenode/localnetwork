@@ -4,5 +4,5 @@
   damaged database as the file's hash, and the damage then passed as verified. What a scan only
   read now comes after older snapshots, and a file matching only that counts as unverified, though
   a later change to it is found.
-- **`store verify` checks snapshots too.** A manifest that no longer hashes to its id is reported,
+- **`vault verify` checks snapshots too.** A manifest that no longer hashes to its id is reported,
   with exit status 4.

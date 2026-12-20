@@ -1,4 +1,4 @@
-//! `analyze`: plugins' analyzers on a library's tracks, and what they worked out under a track's
+//! `analyze`: plugins' analyzers on an export's tracks, and what they worked out under a track's
 //! details.
 
 use std::path::PathBuf;
@@ -57,11 +57,11 @@ pub struct AnalyzeArgs {
     dry_run: bool,
 }
 
-/// The help of `analyze`'s library argument: [`crate::ONE_LIBRARY_HELP`], or rekordbox's collection.
+/// The help of `analyze`'s export argument: [`crate::ONE_LIBRARY_HELP`], or rekordbox's collection.
 const DRIVE_HELP: &str = concat!(
-    "A library's name, a drive's mount path, name or id prefix, ",
+    "An export's name, a drive's mount path, name or id prefix, ",
     crate::cues_cmd::or_collection!(),
-    " [default: the only mounted rekordbox drive, or the newest drive of the one library plugged in]"
+    " [default: the only mounted rekordbox drive, or the newest drive of the one export plugged in]"
 );
 
 /// What `analyze` did.
@@ -88,7 +88,7 @@ struct Ran {
 /// analysis files (`plugins.apply_analysis`), one or the other in a run. On rekordbox's
 /// collection, a key and BPM into its `master.db` (`collection.values`): written there and then,
 /// or refused while rekordbox or its agent runs.
-pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn analyze(args: AnalyzeArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let plugins = plugins::host()?;
     if let Some(p) = &args.plugin {
         plugins.manifest(p)?;
@@ -149,14 +149,14 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     }
     let drive = match collection {
         true => crate::cues_cmd::COLLECTION.to_string(),
-        false => crate::jobs_cmd::drive_or_default(args.drive, store_path, "analyze")?,
+        false => crate::jobs_cmd::drive_or_default(args.drive, vault_path, "analyze")?,
     };
-    let store = crate::open_store(store_path)?;
+    let vault = crate::open_vault(vault_path)?;
     // A key and BPM come from the analyzer chosen for the first asked (else the first with it), a
     // grid, phrases and a waveform from the one chosen for the first asked, if one is.
     let chosen = match (apply.first(), parts.first()) {
-        (Some(&role), _) => Some(roles::chosen(Some(&store), role).map(|f| f.analyzer)),
-        (None, Some(part)) => roles::parts_chosen(Some(&store)).shift_remove(part),
+        (Some(&role), _) => Some(roles::chosen(Some(&vault), role).map(|f| f.analyzer)),
+        (None, Some(part)) => roles::parts_chosen(Some(&vault)).shift_remove(part),
         (None, None) => None,
     };
     if let Some(chosen) = chosen.filter(|_| selected.len() > 1) {
@@ -173,8 +173,8 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     let mut analyzers = Vec::new();
     for (plugin, analyzer) in selected {
         let analyzed = match collection {
-            true => plugins.analyze_collection(plugin, analyzer, &CollectionRef::default(), tracks, &store, ctx)?,
-            false => plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?,
+            true => plugins.analyze_collection(plugin, analyzer, &CollectionRef::default(), tracks, &vault, ctx)?,
+            false => plugins.analyze(plugin, analyzer, &drive, tracks, &vault, ctx)?,
         };
         analyzers.push(Ran { plugin: plugin.into(), analyzer: analyzer.into(), analyzed });
     }
@@ -207,18 +207,18 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
         };
         if collection {
             return to_collection(
-                plugins.plan_apply_fields_to_collection(&req, &CollectionRef::default(), &store)?,
-                &store,
+                plugins.plan_apply_fields_to_collection(&req, &CollectionRef::default(), &vault)?,
+                &vault,
                 args.dry_run,
                 out,
                 ctx,
             );
         }
-        plugins.plan_apply_fields(&req, &store, ctx)?
+        plugins.plan_apply_fields(&req, &vault, ctx)?
     } else {
         let (plugin, analyzer) = (Some(plugin), Some(analyzer));
         let req = ApplyAnalysis { plugin, analyzer, drive, parts, tracks, overwrite: args.overwrite };
-        plugins.plan_apply_analysis(&req, &store, ctx)?
+        plugins.plan_apply_analysis(&req, &vault, ctx)?
     };
     if !out.json {
         heading(&planned.summary[0]);
@@ -230,7 +230,7 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
 /// confirmed (unless `dry_run`): now, over a backup, or refused while rekordbox or its agent runs.
 fn to_collection(
     planned: Planned<ValuesPlan>,
-    store: &locallibrary::Store,
+    vault: &locallibrary::Vault,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
@@ -250,7 +250,7 @@ fn to_collection(
     if let Some(o) = out.decide_on(&planned, dry_run, "Write these to rekordbox's collection?")? {
         return Ok(out.not_applied(&planned, o));
     }
-    crate::collection_cmd::apply(&planned, Some(store), &out, ctx, crate::collection_cmd::written)
+    crate::collection_cmd::apply(&planned, Some(vault), &out, ctx, crate::collection_cmd::written)
 }
 
 /// What each analyzer did, a line each.
@@ -272,16 +272,16 @@ fn said(a: &Analyzing) {
 }
 
 /// What the installed analyzers worked out for these tracks of the drive, by track id.
-pub fn fields(drive: &str, tracks: Vec<u32>, store_path: &Option<PathBuf>) -> Result<IndexMap<u32, PluginsFields>> {
+pub fn fields(drive: &str, tracks: Vec<u32>, vault_path: &Option<PathBuf>) -> Result<IndexMap<u32, PluginsFields>> {
     // Plugins that were refused have nothing to show either.
     let installed = plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     // Nothing to read, and no library to read again.
     if installed.is_empty() {
         return Ok(IndexMap::new());
     }
-    let store = crate::diff_cmd::existing_store(store_path)?;
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
     let req = PluginFieldsRequest { library: drive.to_string().into(), tracks: Some(tracks), plugin: None };
-    let read = api::track_fields_of(LibraryCache::none(), store.as_ref(), &req, &installed)?;
+    let read = api::track_fields_of(LibraryCache::none(), vault.as_ref(), &req, &installed)?;
     Ok(read.tracks.into_iter().map(|t| (t.track, t.plugins)).collect())
 }
 

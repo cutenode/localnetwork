@@ -1,6 +1,6 @@
 //! What analyzers work out for a track that isn't a column (feature `analysis`): a beat grid,
 //! phrases and a waveform. Kept beside their fields and keyed the same way (see
-//! [`super::FieldStore`]), in `<store>/cache/overlay/<plugin>/<analyzer>/<version>/`. Only
+//! [`super::FieldStore`]), in `<vault>/cache/overlay/<plugin>/<analyzer>/<version>/`. Only
 //! drawn, where a track's drive has none, unless they're written to its analysis files
 //! (`plugins.apply_analysis`); each part from the analyzer chosen for it, if one is (see
 //! [`super::roles`]): drawn from another where that one hasn't worked it out, never written.
@@ -15,7 +15,7 @@ use super::{Analyzer, is_name};
 use crate::anlz::{Bands, Beat, DETAIL_RATE, SongStructure, TrackAnalysis};
 use crate::audio_cache::{CACHE_DIR, Cache, Kind};
 use crate::plugin::AnalysisPart;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// One analyzer's structured outputs for one audio file.
@@ -68,14 +68,14 @@ impl Kind for Overlay {
     }
 }
 
-/// What every analyzer plugin worked out besides its columns, `<store>/cache/overlay`.
+/// What every analyzer plugin worked out besides its columns, `<vault>/cache/overlay`.
 pub struct OverlayStore {
     root: std::path::PathBuf,
 }
 
 impl OverlayStore {
-    pub fn in_store(store: &Store) -> OverlayStore {
-        OverlayStore { root: store.root().join(CACHE_DIR).join(Overlay::DIR) }
+    pub fn in_vault(vault: &Vault) -> OverlayStore {
+        OverlayStore { root: vault.root().join(CACHE_DIR).join(Overlay::DIR) }
     }
 
     fn of(&self, a: &Analyzer) -> Cache<Overlay> {

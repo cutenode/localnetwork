@@ -14,7 +14,7 @@ use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::model::AudioFile;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::{Library, anlz, backup, paths, pdb};
+use locallibrary::{Library, anlz, paths, pdb, undo_copy};
 
 /// Each list's entries, by the tracks' ids.
 fn entries(lib: &Library) -> Vec<(String, Vec<u32>)> {
@@ -104,14 +104,14 @@ fn prop_a_track_pointed_at_another_file_keeps_everything_else(tc: TestCase) {
     assert!(journal.iter().any(|j| matches!(j, Edit::SetPath { path, .. } if *path == pointed)), "{journal:?}");
 
     // rekordbox exports the old row again: replaying the journal points it at the file again.
-    let backup_id = report.backup.clone();
+    let undo_copy_id = report.undo_copy.clone();
     fs::write(root.join(paths::EXPORT_PDB), &pristine).unwrap();
     let (_, replayed) = common::replay(&root);
     check(&replayed);
-    // Undone (from the edit's backup), the track is back on its own file.
-    if let Some(id) = backup_id {
+    // Undone (from the edit's undo copy), the track is back on its own file.
+    if let Some(id) = undo_copy_id {
         let mut d = Device::open_export(&root).unwrap();
-        backup::restore(&mut d, Some(&id), true).unwrap();
+        undo_copy::restore(&mut d, Some(&id), true).unwrap();
         let back = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
         assert!(back.tracks.iter().any(|x| x.id == t.id && x.file_path == t.file_path));
     }

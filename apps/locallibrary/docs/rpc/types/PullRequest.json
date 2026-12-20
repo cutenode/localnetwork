@@ -5,17 +5,17 @@
     "drive": {
       "type": "string"
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The library to pull into [default: the drive's, else a new one named after the drive].",
+      "description": "The export to pull into [default: the drive's, else a new one named after the drive].",
       "default": null
     },
-    "new_library": {
+    "new_export": {
       "type": "boolean",
-      "description": "Start a new library when no library has the name `library` gives. Without it, an unknown\nname is refused, so a typo doesn't start a new library.",
+      "description": "Start a new export when no export has the name `export` gives. Without it, an unknown\nname is refused, so a typo doesn't start a new export.",
       "default": false
     },
     "message": {
@@ -30,7 +30,7 @@
         "string",
         "null"
       ],
-      "description": "Label the snapshot (see [`Store::add_label`]); when the drive is already saved, the label\ngoes on the snapshot it matches.",
+      "description": "Label the snapshot (see [`Vault::add_label`]); when the drive is already saved, the label\ngoes on the snapshot it matches.",
       "default": null
     },
     "force": {

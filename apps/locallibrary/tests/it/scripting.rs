@@ -63,7 +63,7 @@ fn each_drive_keeps_its_outcome_and_its_whole_error() {
 #[test]
 fn a_clean_check_has_nothing_to_do() {
     let env = Env::from_template();
-    let v = env.json(&["store", "verify"]);
+    let v = env.json(&["vault", "verify"]);
     assert_eq!(v["outcome"], "nothing_to_do", "{v}");
 }
 
@@ -93,7 +93,7 @@ fn usage_mistakes_exit_2_naming_the_flags() {
         (&["tracks", "A", "--sort", "bpmm"], &["bpmm"]),
         (&["tracks", "A", "--filter", "bpm:abc"], &["bpm:abc"]),
         (&["--dev-plugin", malformed, "plugin", "list"], &["--dev-plugin"]),
-        (&["store", "prune", "--dry-run"], &["--keep-last", "--keep-daily", "--keep-weekly"]),
+        (&["vault", "prune", "--dry-run"], &["--keep-last", "--keep-daily", "--keep-weekly"]),
         (&["cues", "list", "A"], &["--track", "--query"]),
         (&["cues", "A"], &["--track"]),
         (&["tags", "add", "A", "Genre/Deep"], &["--track", "--filter"]),
@@ -109,12 +109,12 @@ fn usage_mistakes_exit_2_naming_the_flags() {
     }
 }
 
-/// LOCALLIBRARY_STORE (which every test sets) doesn't make `--store` look required.
+/// LOCALLIBRARY_VAULT (which every test sets) doesn't make `--vault` look required.
 #[test]
 fn the_store_from_the_environment_stays_out_of_usage_lines() {
     let err = Env::new().fails(2, &["playlist", "new"]);
     assert!(err.contains("Usage: locallibrary playlist new"), "{err}");
-    assert!(!err.contains("--store"), "{err}");
+    assert!(!err.contains("--vault"), "{err}");
 }
 
 /// `--version` names the commit it was built from, and `--json` answers with the shapes' and the

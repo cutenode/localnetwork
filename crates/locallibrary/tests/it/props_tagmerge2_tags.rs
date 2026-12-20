@@ -436,7 +436,7 @@ fn prop_links_that_cant_follow_their_tracks_are_dropped(tc: TestCase) {
 
 /// An exportExt.pdb that reads but whose link table can't take a row (its table directory gives
 /// the file header as its next free page): an edit linking tracks is planned, then refused when
-/// applied, as exportExt.pdb's, with no backup made and the drive as it was.
+/// applied, as exportExt.pdb's, with no undo copy made and the drive as it was.
 #[hegel::test(test_cases = 3)]
 fn prop_an_edit_exportext_pdb_cant_take_leaves_the_drive_alone(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();

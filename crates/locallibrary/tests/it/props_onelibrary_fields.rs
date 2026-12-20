@@ -14,12 +14,12 @@ use locallibrary::onelibrary::{self, OneLibrary};
 use locallibrary::{Error, Track, paths};
 use loclib_rekordbox_db::onelibrary::{ContentRecord, CueRow, Tree};
 
-use crate::props_onelibrary::{any_track, field, new_library};
+use crate::props_onelibrary::{any_track, field, new_export};
 
 /// A new database holding `n` drawn tracks, with the tracks as `library()` should read them.
 #[hegel::test_helper]
 fn with_tracks(tc: &TestCase, n: usize) -> (OneLibrary, IndexMap<u32, Track>) {
-    let mut one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let mut one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     let defaults = one.content_defaults().unwrap();
     let mut tracks = IndexMap::new();
     for i in 0..n {
@@ -205,7 +205,7 @@ fn probes(nodes: &Nodes, names: &[&str]) -> IndexSet<(u32, String)> {
 #[hegel::test(test_cases = 60)]
 fn prop_nodes_are_found_by_parent_and_name(tc: TestCase) {
     const NAMES: [&str; 4] = ["Set", "Warm up", "", "Ünï"];
-    let mut one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let mut one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     let tree = tc.draw(gs::sampled_from(&[Tree::Playlist, Tree::History]));
     let name = |tc: &TestCase| tc.draw(gs::sampled_from(NAMES.to_vec())).to_string();
     let mut nodes = Nodes::new();
@@ -421,7 +421,7 @@ fn prop_written_databases_replace_the_drives_and_its_wal(tc: TestCase) {
     let device = Device::open(&root).unwrap();
     let (wal, shm) = (device.path(paths::LIBRARY_PLUS_WAL), device.path(paths::LIBRARY_PLUS_SHM));
 
-    let old = tc.draw(gs::booleans()).then(|| new_library().to_vec());
+    let old = tc.draw(gs::booleans()).then(|| new_export().to_vec());
     if let Some(old) = &old {
         std::fs::write(&db, old).unwrap();
     }

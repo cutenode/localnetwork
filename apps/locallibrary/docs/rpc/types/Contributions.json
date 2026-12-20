@@ -22,7 +22,7 @@
       "items": {
         "$ref": "#/$defs/Destination"
       },
-      "description": "Where it keeps things for the user somewhere else: copies of the store (`store`), or sets\nit publishes (`set`).",
+      "description": "Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets\nit publishes (`set`).",
       "default": []
     },
     "events": {
@@ -70,7 +70,7 @@
       "items": {
         "$ref": "#/$defs/Exporter"
       },
-      "description": "The formats of other programs it writes a drive's library, a set or a mix in, on this\ncomputer (`export/write`).",
+      "description": "The formats of other programs it writes a drive's export, a set or a mix in, on this\ncomputer (`export/write`).",
       "default": []
     },
     "importers": {
@@ -110,7 +110,7 @@
       "items": {
         "$ref": "#/$defs/LibrarySource"
       },
-      "description": "The libraries it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
+      "description": "The exports it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
       "default": []
     },
     "themes": {

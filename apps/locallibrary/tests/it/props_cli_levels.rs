@@ -35,7 +35,7 @@ fn prop_check_lists_the_tracks_whose_level_is_a_problem(tc: TestCase) {
     let doctor = fx.run(&["doctor", "A", "--analyze"]);
     assert!(doctor.out.contains("2 track(s) analysed"), "{}\n{}", doctor.out, doctor.err);
 
-    // Rewriting the audio is a change the store hasn't seen, which may be a problem of its own.
+    // Rewriting the audio is a change the vault hasn't seen, which may be a problem of its own.
     let json = fx.run(&["--json", "check", "A"]);
     let v: Value = serde_json::from_str(&json.out).unwrap_or_else(|e| panic!("{e}: {}\n{}", json.out, json.err));
     let verbose = fx.run(&["check", "A", "--verbose"]);

@@ -147,7 +147,7 @@ pub fn tracklist_text(lib: &Library, history: &crate::model::Playlist) -> String
 }
 
 /// Copy recordings off the drive (with `delete`, then delete those whose copy was verified, through
-/// the drive's write routine; nothing is backed up, as the copies are).
+/// the drive's write routine; no undo copy is kept, as the copies are kept).
 pub fn collect(device: &mut Device, opts: &CollectOptions, ctx: &Ctx<'_>) -> Result<CollectReport> {
     let all = list(device)?;
     let chosen: Vec<&Recording> = if opts.only.is_empty() {

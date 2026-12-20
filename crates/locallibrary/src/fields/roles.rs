@@ -1,6 +1,6 @@
 //! Field roles: what locallibrary reads an analyzer's field as (a track's key, its tempo, its
 //! loudness...), whichever plugin works it out (see [`Role`]). Each role is read from one analyzer:
-//! the one chosen for it in the store's settings (`analysis.roles.<role>`), else the only one with
+//! the one chosen for it in the vault's settings (`analysis.roles.<role>`), else the only one with
 //! it, else the first in the order the app has its plugins.
 //!
 //! A part of a track's analysis (its beat grid, phrases or waveform, see [`AnalysisPart`]) is chosen
@@ -29,7 +29,7 @@ use super::{Analyzer, FieldStore, FieldValue};
 use crate::device::Device;
 use crate::model::Track;
 use crate::plugin::{AnalysisPart, host_settings, set_host_setting};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
 /// An analyzer's field with a role.
@@ -144,9 +144,9 @@ fn chosen_in<'o>(settings: &IndexMap<String, Value>, offered: &'o Offered, role:
     set_in(settings, offered, role).or_else(|| offered.get(&role)?.first())
 }
 
-/// The analyzer's field `role` is read from now, with the settings in `store` (none: the default).
-pub fn chosen(store: Option<&Store>, role: impl Into<RoleOrPart>) -> Option<RoleField> {
-    chosen_in(&host_settings(store), &offered(), role.into()).cloned()
+/// The analyzer's field `role` is read from now, with the settings in `vault` (none: the default).
+pub fn chosen(vault: Option<&Vault>, role: impl Into<RoleOrPart>) -> Option<RoleField> {
+    chosen_in(&host_settings(vault), &offered(), role.into()).cloned()
 }
 
 /// The parts of the analysis read from one analyzer first, as the settings choose: the analyzer
@@ -154,9 +154,9 @@ pub fn chosen(store: Option<&Store>, role: impl Into<RoleOrPart>) -> Option<Role
 /// with one for a track ([`super::OverlayStore::first`]).
 pub type PartsChosen = IndexMap<AnalysisPart, Option<Analyzer>>;
 
-/// The parts of the analysis read from one analyzer first, with the settings in `store`.
-pub fn parts_chosen(store: Option<&Store>) -> PartsChosen {
-    let (settings, offered) = (host_settings(store), offered());
+/// The parts of the analysis read from one analyzer first, with the settings in `vault`.
+pub fn parts_chosen(vault: Option<&Vault>) -> PartsChosen {
+    let (settings, offered) = (host_settings(vault), offered());
     let chosen = |part: AnalysisPart| match off_in(&settings, part.into()) {
         true => Some((part, None)),
         false => Some((part, Some(set_in(&settings, &offered, part.into())?.analyzer.clone()))),
@@ -180,9 +180,9 @@ pub struct RoleChoice {
 }
 
 /// Every role and part of the analysis, and the analyzers answering it, with the settings in
-/// `store`.
-pub fn choices(store: Option<&Store>) -> Vec<RoleChoice> {
-    let (settings, offered) = (host_settings(store), offered());
+/// `vault`.
+pub fn choices(vault: Option<&Vault>) -> Vec<RoleChoice> {
+    let (settings, offered) = (host_settings(vault), offered());
     let choice = |role| RoleChoice {
         role,
         chosen: chosen_in(&settings, &offered, role).map(RoleField::name),
@@ -195,7 +195,7 @@ pub fn choices(store: Option<&Store>) -> Vec<RoleChoice> {
 
 /// Read `role` from `analyzer` (`<plugin>.<analyzer>`, one that has it), or with `None` from the
 /// default again. Answers every role then. Damaged settings are written anew.
-pub fn choose(store: &Store, role: impl Into<RoleOrPart>, analyzer: Option<&str>) -> Result<Vec<RoleChoice>> {
+pub fn choose(vault: &Vault, role: impl Into<RoleOrPart>, analyzer: Option<&str>) -> Result<Vec<RoleChoice>> {
     let (role, offered) = (role.into(), offered());
     let names: Vec<String> = offered.get(&role).into_iter().flatten().map(RoleField::name).collect();
     if let Some(a) = analyzer.filter(|a| !names.iter().any(|n| n == a)) {
@@ -204,22 +204,22 @@ pub fn choose(store: &Store, role: impl Into<RoleOrPart>, analyzer: Option<&str>
             false => format!("{a} doesn't work out {}: {} does", role.name(), names.join(", ")),
         }));
     }
-    set_host_setting(store, &setting(role), analyzer.map(Value::from))?;
-    Ok(choices(Some(store)))
+    set_host_setting(vault, &setting(role), analyzer.map(Value::from))?;
+    Ok(choices(Some(vault)))
 }
 
 /// Read `role` from no analyzer at all, until [`choose`] says otherwise: `sets publish` looks up no
 /// MusicBrainz IDs once `recording` is. Answers every role then.
-pub fn turn_off(store: &Store, role: impl Into<RoleOrPart>) -> Result<Vec<RoleChoice>> {
-    set_host_setting(store, &setting(role.into()), Some(Value::Bool(false)))?;
-    Ok(choices(Some(store)))
+pub fn turn_off(vault: &Vault, role: impl Into<RoleOrPart>) -> Result<Vec<RoleChoice>> {
+    set_host_setting(vault, &setting(role.into()), Some(Value::Bool(false)))?;
+    Ok(choices(Some(vault)))
 }
 
-/// What the analyzers chosen for `roles` kept in `store` for an audio file, by role, read with
+/// What the analyzers chosen for `roles` kept in `vault` for an audio file, by role, read with
 /// the function it answers: none when no analyzer has any of them. A role with nothing kept for
 /// the file is left out.
-pub(crate) fn reader(store: &Store, roles: &[Role]) -> Option<impl Fn(&Path) -> RoleValues> {
-    let (settings, offered) = (host_settings(Some(store)), offered());
+pub(crate) fn reader(vault: &Vault, roles: &[Role]) -> Option<impl Fn(&Path) -> RoleValues> {
+    let (settings, offered) = (host_settings(Some(vault)), offered());
     let chosen: Vec<(Role, RoleField)> =
         roles.iter().filter_map(|&r| Some((r, chosen_in(&settings, &offered, r.into())?.clone()))).collect();
     let mut analyzers: Vec<Analyzer> = Vec::new();
@@ -231,7 +231,7 @@ pub(crate) fn reader(store: &Store, roles: &[Role]) -> Option<impl Fn(&Path) -> 
     if analyzers.is_empty() {
         return None;
     }
-    let fields = FieldStore::in_store(store);
+    let fields = FieldStore::in_vault(vault);
     Some(move |audio: &Path| {
         let kept = fields.get(audio, &analyzers);
         let field = |f: &RoleField| kept.get(&f.analyzer.plugin)?.get(&f.analyzer.analyzer)?.get(&f.field).cloned();
@@ -239,10 +239,10 @@ pub(crate) fn reader(store: &Store, roles: &[Role]) -> Option<impl Fn(&Path) -> 
     })
 }
 
-/// What the analyzers chosen for `roles` worked out for `tracks` (of `device`), kept in `store`:
+/// What the analyzers chosen for `roles` worked out for `tracks` (of `device`), kept in `vault`:
 /// by track id, then role. A track with none is left out, as is a role no analyzer has.
-pub fn by_role(store: &Store, roles: &[Role], device: &Device, tracks: &[&Track]) -> FxHashMap<u32, RoleValues> {
-    let Some(read) = reader(store, roles) else { return FxHashMap::default() };
+pub fn by_role(vault: &Vault, roles: &[Role], device: &Device, tracks: &[&Track]) -> FxHashMap<u32, RoleValues> {
+    let Some(read) = reader(vault, roles) else { return FxHashMap::default() };
     let values = |t: &&Track| {
         let values = read(&device.checked_path(&paths::key(&t.file_path)).ok()?);
         (!values.is_empty()).then_some((t.id, values))

@@ -1,14 +1,14 @@
 {
   "type": "object",
   "properties": {
-    "library_id": {
+    "export_id": {
       "type": [
         "string",
         "null"
       ],
       "format": "uuid"
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
@@ -35,11 +35,11 @@
     }
   },
   "required": [
-    "library_id",
-    "library",
+    "export_id",
+    "export",
     "primary",
     "members",
     "excluded"
   ],
-  "description": "A drive group: the mounted drives that share a library and can be synced together (not\narchive or retired), plus the library's primary if it's mounted."
+  "description": "A drive group: the mounted drives that share an export and can be synced together (not\narchive or retired), plus the export's primary if it's mounted."
 }

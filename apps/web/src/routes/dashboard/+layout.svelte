@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { CalendarDays, CalendarPlus, CircleUser, FileText, Inbox, Headphones, House, NotebookPen, Plus, ShieldCheck } from '@lucide/svelte';
+	import { CalendarDays, CalendarPlus, CircleUser, FileText, Inbox, Headphones, House, NotebookPen, Palette, Plus, ShieldCheck } from '@lucide/svelte';
 	import { accountLabel } from '#lib/format.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
 	import SidebarLayout, { type SidebarItem } from '#lib/ui/SidebarLayout.svelte';
@@ -32,6 +32,7 @@
 	const yours = $derived([
 		{ href: '/@me', label: 'You', monogram: accountLabel(data.viewer) },
 		...(sections.value?.performer ? [{ href: '/dashboard/press-kits', label: 'Press kits', icon: FileText }] : []),
+		...(data.flags?.themeEditor ? [{ href: '/dashboard/look', label: 'Look', icon: Palette }] : []),
 		// Party pages ship dark behind spacePages, as /party/new does.
 		...(data.flags?.spacePages ? [{ href: '/party/new', label: 'Start a party', icon: Plus, exact: true }] : [])
 	]);

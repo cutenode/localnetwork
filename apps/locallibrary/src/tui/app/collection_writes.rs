@@ -1,5 +1,5 @@
 //! The player's side of writing rekordbox's collection (see `locallibrary::collection_write`):
-//! cue edits made while rekordbox or its agent runs wait in the store, shown on the deck as if
+//! cue edits made while rekordbox or its agent runs wait in the vault, shown on the deck as if
 //! written. The player never writes them by itself: every few seconds while the collection is
 //! open it looks at what's waiting and whether rekordbox has quit, and the status line says so.
 //! Writing them, from the palette (`:`), shows everything waiting first, and writes it once
@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::output::plural;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::collection_write::{self, CollectionWrite};
 use locallibrary::cue_edit::collection::overlay;
 use loclib_rekordbox_db::masterdb::Collection;
@@ -53,10 +53,10 @@ pub struct Looked {
     pub(in crate::tui) write: Result<CollectionWrite, String>,
 }
 
-/// The collection's cues with the edits waiting in the store over them: what the player shows.
-pub(in crate::tui) fn with_waiting(c: &mut Collection, store_root: &Path) {
-    let Ok(Some(store)) = Store::open_existing(store_root) else { return };
-    let Ok(waiting) = collection_write::staged(&store, &c.path) else { return };
+/// The collection's cues with the edits waiting in the vault over them: what the player shows.
+pub(in crate::tui) fn with_waiting(c: &mut Collection, vault_root: &Path) {
+    let Ok(Some(vault)) = Vault::open_existing(vault_root) else { return };
+    let Ok(waiting) = collection_write::staged(&vault, &c.path) else { return };
     overlay(&mut c.cues, &c.content_ids, waiting.iter().map(|s| &s.edit));
 }
 
@@ -71,9 +71,9 @@ impl App {
         }
         w.last = Some(Instant::now());
         w.in_flight = true;
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let job = move || {
-            let write = Store::open_existing(&store_root)
+            let write = Vault::open_existing(&vault_root)
                 .and_then(|s| match s {
                     Some(s) => collection_write::look(&s, &db),
                     None => Ok(CollectionWrite::default()),
@@ -116,22 +116,22 @@ impl App {
     /// that's confirmed.
     pub(in crate::tui) fn write_collection(&mut self) {
         let Some(db) = self.collection_db.clone() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.plan_collection(move |_| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             let req = locallibrary::api::CollectionRef { db: Some(db), key: None };
-            Ok(Box::new(locallibrary::api::collection_apply_plan(&store, &req)?))
+            Ok(Box::new(locallibrary::api::collection_apply_plan(&vault, &req)?))
         });
     }
 
     /// `u` on the collection: take back the latest cue edit made here, after showing what that does.
     pub(in crate::tui) fn undo_collection(&mut self) {
         let Some(db) = self.collection_db.clone() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.plan_collection(move |_| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             let req = locallibrary::api::CollectionRef { db: Some(db), key: None };
-            Ok(Box::new(locallibrary::api::collection_undo_plan(&store, &req)?))
+            Ok(Box::new(locallibrary::api::collection_undo_plan(&vault, &req)?))
         });
     }
 }

@@ -20,7 +20,7 @@ fn signed_in(pds: &MockPds) -> tempfile::TempDir {
 
 fn signed_in_as(pds: &MockPds, did: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     pds.set_account(did, "dj.example.com");
     save_session(dir.path(), did, &pds.url, &allowed(&publish_scopes()).join(" "));
     dir

@@ -4,16 +4,16 @@
 //! Tags, rating and play count.
 //!
 //! Files are matched by their sound, as `doctor`'s duplicates by sound are ([`doctor`]): the
-//! store's fingerprint cache, lengths within `doctor::SAME_LENGTH_SECS` (so an edit never
+//! vault's fingerprint cache, lengths within `doctor::SAME_LENGTH_SECS` (so an edit never
 //! stands in for a mix) and prints that line up over `doctor::SAME_RECORDING_COVERAGE` of each.
 //! A lossless file's audio starts at another point than the MP3 made from it (the encoder's
 //! delay), so the cues and beat grid move by the offset between the two, measured to the sample
 //! (`doctor::measured_offset`); a track whose offset can't be measured is left as it is.
 //!
 //! The lossless file is copied next to the old one and the edit is one [`Edit::SetPath`] per
-//! track, written through one backup (so `undo` takes it back) and recorded, so `edits replay`
+//! track, written through one undo copy (so `undo` takes it back) and recorded, so `edits replay`
 //! points the track at it again after rekordbox exports the old file's row. The old file stays
-//! unless asked to go (backed up too). The detail waveforms move with the cues; the rest of the
+//! unless asked to go (kept in an undo copy too). The detail waveforms move with the cues; the rest of the
 //! analysis stays as it was.
 //!
 //! The offset is between the two files as rekordbox times them: an MP3 from its first decoded
@@ -47,11 +47,11 @@ use crate::{Error, Result, probe, timeline};
 pub struct UpgradeOptions {
     /// Folders of lossless files (on this computer or another drive), with everything below them.
     pub folders: Vec<PathBuf>,
-    /// Delete the lossy files the tracks used (they're backed up first).
+    /// Delete the lossy files the tracks used (they're kept in an undo copy first).
     #[serde(default)]
     pub remove_old: bool,
     /// The players the drive is for: a lossless file one of them can't play isn't used. None: the
-    /// ones remembered for the drive's library (none remembered: not checked).
+    /// ones remembered for the drive's export (none remembered: not checked).
     #[serde(default)]
     pub players: Vec<String>,
 }
@@ -90,7 +90,7 @@ pub struct UpgradePlan {
     /// Lossy files deleted (with `remove_old`), as keys.
     pub removed: Vec<String>,
     pub copy_bytes: u64,
-    /// Space for the copies, the backup and the new databases.
+    /// Space for the copies, the undo copy and the new databases.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -114,7 +114,7 @@ impl UpgradePlan {
 }
 
 /// Lossless files in `folders` and below them, by extension (an `.m4a`: by its header), leaving
-/// out the drive's own library.
+/// out the drive's own export.
 fn lossless_files(folders: &[PathBuf], device: &Device, ctx: &Ctx<'_>) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for folder in folders {
@@ -223,8 +223,8 @@ pub fn plan(device: &Device, opts: &UpgradeOptions, ctx: &Ctx<'_>) -> Result<Upg
     let mut warnings = Vec::new();
     let files = lossless_files(&opts.folders, device, ctx)?;
 
-    // Prints, through the store's cache: the tracks', then the files'.
-    let (cache, _temp) = Cache::of_default_store()?;
+    // Prints, through the vault's cache: the tracks', then the files'.
+    let (cache, _temp) = Cache::of_default_vault()?;
     let lossy_lib = Library { tracks: lossy, ..Default::default() };
     let (prints, _) = fingerprint_library(device, &lossy_lib, &cache, ctx)?;
     let audio: Vec<Audio> = files
@@ -312,7 +312,7 @@ pub fn plan(device: &Device, opts: &UpgradeOptions, ctx: &Ctx<'_>) -> Result<Upg
     };
     let incoming = plan.incoming();
     plan.copy_bytes = incoming.iter().map(|i| i.size).sum();
-    // The old files go into the backup before they're deleted.
+    // The old files go into the undo copy before they're deleted.
     let backed_up = plan.removed.iter().map(|k| std::fs::metadata(device.path(k)).map_or(0, |m| m.len())).sum();
     let Space { needed_bytes, free_space, fits } =
         crate::incoming::space(device, &incoming, &plan.edit, backed_up, &mut plan.warnings);
@@ -381,7 +381,7 @@ fn upgrade(
     Ok(Ok((upgrade, edit)))
 }
 
-/// Copy the lossless files onto the drive and point the tracks at them, through one backup.
+/// Copy the lossless files onto the drive and point the tracks at them, through one undo copy.
 pub fn apply(plan: &UpgradePlan, device: &mut Device, ctx: &Ctx<'_>) -> Result<EditReport> {
     let space = Space { needed_bytes: plan.needed_bytes, free_space: plan.free_space, fits: plan.fits };
     crate::incoming::apply(&plan.edit, space, &plan.incoming(), device, ctx)

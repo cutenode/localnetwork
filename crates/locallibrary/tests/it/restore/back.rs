@@ -1,5 +1,5 @@
 //! Going back to before a change by its id: every file it or a later change touched is as it was,
-//! from the backup nearest it, and what can't be put back so is refused before anything is written.
+//! from the undo copy nearest it, and what can't be put back so is refused before anything is written.
 
 use crate::common::{self, apply, media::png, path};
 
@@ -12,7 +12,6 @@ use hegel::generators as gs;
 use indexmap::IndexMap;
 use locallibrary::api::{self, UndoRequest};
 use locallibrary::artwork::ImageSource;
-use locallibrary::backup::{self, BackupInfo};
 use locallibrary::cue_edit::{CuePosition, SetCue};
 use locallibrary::device::{Device, LineageOp};
 use locallibrary::edit::Edit;
@@ -20,7 +19,8 @@ use locallibrary::error::Reason;
 use locallibrary::merge::{self, MergeOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::store::Store;
+use locallibrary::undo_copy::{self, UndoCopyInfo};
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 
 const MYSETTING: &str = "PIONEER/MYSETTING.DAT";
@@ -45,11 +45,11 @@ fn art(root: &Path, shade: u8) {
 }
 
 fn settings(root: &Path, language: &str) {
-    let store = Store::open_or_init(root.ancestors().nth(2).unwrap().join("store")).unwrap();
+    let vault = Vault::open_or_init(root.ancestors().nth(2).unwrap().join("vault")).unwrap();
     let values = IndexMap::from([("language".to_string(), language.to_string())]);
-    api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+    api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     let req = api::ApplySettings { drive: path(root), dry_run: false, create_missing: false };
-    api::settings_apply(&store, &req).unwrap();
+    api::settings_apply(&vault, &req).unwrap();
 }
 
 fn cue(root: &Path, beat: u32) {
@@ -75,19 +75,19 @@ fn remove_track(root: &Path) {
     apply(root, &[Edit::DeleteTracks { tracks, keep_files: false }]);
 }
 
-fn backups(root: &Path) -> Vec<BackupInfo> {
-    backup::list(&Device::open(root).unwrap()).unwrap()
+fn undo_copies(root: &Path) -> Vec<UndoCopyInfo> {
+    undo_copy::list(&Device::open(root).unwrap()).unwrap()
 }
 
 fn newest(root: &Path) -> String {
-    backups(root).remove(0).id
+    undo_copies(root).remove(0).id
 }
 
 fn back_to(root: &Path, id: &str, force: bool) -> UndoRequest {
-    UndoRequest { drive: Some(path(root)), backup: Some(id.into()), force }
+    UndoRequest { drive: Some(path(root)), undo_copy: Some(id.into()), force }
 }
 
-/// Go back to before `id`, saying which backup doing so took.
+/// Go back to before `id`, saying which undo copy doing so took.
 fn go_back(root: &Path, id: &str) -> String {
     api::undo_apply(&back_to(root, id, false), &Ctx::silent()).unwrap();
     newest(root)
@@ -106,12 +106,12 @@ fn later(root: &Path, id: &str) -> Vec<String> {
     plan.later.iter().map(|b| b.id.clone()).collect()
 }
 
-fn backup_dir(root: &Path, id: &str) -> PathBuf {
-    backup::dir(&Device::open(root).unwrap(), id)
+fn undo_copy_dir(root: &Path, id: &str) -> PathBuf {
+    undo_copy::dir(&Device::open(root).unwrap(), id)
 }
 
 fn edit_info(root: &Path, id: &str, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
-    let json = backup_dir(root, id).join("backup.json");
+    let json = undo_copy_dir(root, id).join("undo-copy.json");
     let mut info: serde_json::Value = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
     edit(info.as_object_mut().unwrap());
     fs::write(&json, serde_json::to_vec(&info).unwrap()).unwrap();
@@ -123,7 +123,7 @@ fn assert_same(root: &Path, want: &common::Files, what: &str) {
 }
 
 /// `change` after a playlist: going back to before the playlist leaves every file as it was then,
-/// the plan naming the later change and each file it writes. Putting the undo's backup back redoes
+/// the plan naming the later change and each file it writes. Putting the undo's undo copy back redoes
 /// both, and going back again takes both back again.
 fn goes_back(change: impl Fn(&Path)) {
     let dir = tempfile::tempdir().unwrap();
@@ -135,7 +135,7 @@ fn goes_back(change: impl Fn(&Path)) {
     let after = common::drive_files(&root);
     let mut touched = common::changed_files(&between, &after);
     touched.retain(|k| before.contains_key(k) && !paths::DATABASE_FILES.contains(&k.as_str()));
-    assert!(!touched.is_empty(), "the later change touches a file only its own backup holds");
+    assert!(!touched.is_empty(), "the later change touches a file only its own undo copy holds");
 
     let changed = newest(&root);
     let plan = api::undo_plan(&back_to(&root, &first, false)).unwrap();
@@ -170,7 +170,7 @@ fn a_later_artwork_change_is_taken_back() {
     goes_back(|root| art(root, 9));
 }
 
-/// The audio a later change removed comes back from that change's backup: it isn't missing.
+/// The audio a later change removed comes back from that change's undo copy: it isn't missing.
 #[test]
 fn a_later_track_rm_is_taken_back_with_its_audio() {
     goes_back(remove_track);
@@ -179,7 +179,7 @@ fn a_later_track_rm_is_taken_back_with_its_audio() {
 /// A file several later changes touched is put back from the one nearest the change gone back to,
 /// and to between them as it was there.
 #[test]
-fn a_file_comes_back_from_the_nearest_backup() {
+fn a_file_comes_back_from_the_nearest_undo_copy() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive(dir.path());
     let before = common::drive_files(&root);
@@ -215,7 +215,7 @@ fn undone_redone_and_undone_again_a_track_keeps_its_audio() {
 /// The image of the first track [`drive`] gave artwork to.
 const IMAGE: &str = "PIONEER/Artwork/00001/a1.jpg";
 
-/// A drive whose first track was removed, what it held before, and the backup of the removal. The
+/// A drive whose first track was removed, what it held before, and the undo copy of the removal. The
 /// next artwork takes the name of the removed track's image.
 fn removed(dir: &Path) -> (PathBuf, common::Files, String) {
     let root = drive(dir);
@@ -261,7 +261,7 @@ fn a_later_changes_added_file_deleted_since_is_no_reason_to_refuse() {
     let then = common::drive_files(&root);
     let friday = playlist(&root, "Friday");
     art(&root, 9);
-    assert!(backups(&root)[0].added.iter().any(|k| medium.ends_with(k)), "the art added its medium copy");
+    assert!(undo_copies(&root)[0].added.iter().any(|k| medium.ends_with(k)), "the art added its medium copy");
     fs::remove_file(&medium).unwrap();
     go_back(&root, &friday);
     assert_same(&root, &then, "as before the playlist");
@@ -276,13 +276,13 @@ fn a_plain_undo_goes_past_an_image_an_undone_change_left() {
     undo(&root);
     assert!(root.join(IMAGE).is_file(), "its image stays");
     let plan = api::undo_plan(&UndoRequest { drive: Some(path(&root)), ..Default::default() }).unwrap();
-    assert_eq!(plan.backup.id, removed);
+    assert_eq!(plan.undo_copy.id, removed);
     plan.apply(None, &Ctx::silent()).unwrap();
     assert_holds(&root, &before);
 }
 
 /// A merge that brings a removed track back writes its files again, and says only those: the rest
-/// of what it copies is under names no backup holds.
+/// of what it copies is under names no undo copy holds.
 #[test]
 fn a_merge_bringing_a_removed_track_back_is_taken_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -295,7 +295,7 @@ fn a_merge_bringing_a_removed_track_back_is_taken_back() {
     assert_eq!(plan.new_tracks.len(), 1);
     merge::apply(&plan, &src, &mut dst, &opts, &Ctx::silent()).unwrap();
 
-    let [merged, gone] = &backups(&root)[..2] else { panic!("the merge's backup, and the removal's") };
+    let [merged, gone] = &undo_copies(&root)[..2] else { panic!("the merge's undo copy, and the removal's") };
     assert_eq!(gone.id, removed);
     let audio = |k: &&String| paths::classify(k) == Some(paths::FileClass::Audio);
     assert!(merged.wrote.keys().any(|k| audio(&k)), "{:?}", merged.wrote);
@@ -316,11 +316,11 @@ fn another_programs_file_under_a_removed_images_name_is_refused() {
     let err = api::undo_plan(&back_to(&root, &removed, false)).expect_err("refused");
     assert_eq!(err.detail().fields["changed"], serde_json::json!([IMAGE]), "{err}");
     let mut d = Device::open(&root).unwrap();
-    assert_eq!(backup::restore(&mut d, Some(&removed), false).unwrap_err().reason(), Some(Reason::ChangedSince));
+    assert_eq!(undo_copy::restore(&mut d, Some(&removed), false).unwrap_err().reason(), Some(Reason::ChangedSince));
     before.untouched(&root).unwrap();
 }
 
-/// Edits made in steps under one backup note what the last of them left.
+/// Edits made in steps under one undo copy note what the last of them left.
 #[test]
 fn an_image_written_again_by_a_later_step_is_taken_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -331,15 +331,15 @@ fn an_image_written_again_by_a_later_step_is_taken_back() {
         image: ImageSource::Base64(BASE64_STANDARD.encode(png(300, 300, shade))),
     });
     apply(&root, &steps);
-    assert_eq!(backups(&root)[1].id, removed, "one backup for both");
+    assert_eq!(undo_copies(&root)[1].id, removed, "one undo copy for both");
     go_back(&root, &removed);
     assert_holds(&root, &before);
 }
 
-/// A backup an earlier version made doesn't say what it wrote: refused as it was then, unless
+/// An undo copy an earlier version made doesn't say what it wrote: refused as it was then, unless
 /// forced.
 #[test]
-fn a_backup_that_doesnt_say_what_it_wrote_is_refused_unless_forced() {
+fn an_undo_copy_that_doesnt_say_what_it_wrote_is_refused_unless_forced() {
     let dir = tempfile::tempdir().unwrap();
     let (root, before, removed) = removed(dir.path());
     art(&root, 9);
@@ -383,7 +383,7 @@ fn an_undo_of_a_change_made_on_a_fast_clock_is_still_one() {
     let root = drive(dir.path());
     let zeroth = playlist(&root, "Zeroth");
     let fast = "20990101T000000.000Z";
-    fs::rename(backup_dir(&root, &zeroth), backup_dir(&root, fast)).unwrap();
+    fs::rename(undo_copy_dir(&root, &zeroth), undo_copy_dir(&root, fast)).unwrap();
     let first = playlist(&root, "First");
     settings(&root, "japanese");
     assert_eq!(later(&root, &first), [newest(&root)]);
@@ -407,7 +407,7 @@ fn a_change_an_undo_was_cut_off_before_taking_back_is_taken_back() {
         fs::write(paths::to_fs(&root, key), bytes).unwrap();
     }
     edit_info(&root, &undoing, |info| drop(info.remove("after")));
-    Device::open(&root).unwrap().begin(LineageOp::Restore, "restore backup", Some(undoing)).unwrap();
+    Device::open(&root).unwrap().begin(LineageOp::Restore, "restore undo copy", Some(undoing)).unwrap();
 
     assert_eq!(later(&root, &first), [second.as_str()]);
     go_back(&root, &first);
@@ -432,54 +432,54 @@ fn a_file_changed_by_something_else_since_is_refused_and_a_plain_undo_passes_it_
     assert_eq!(err.reason(), Some(Reason::ChangedSince), "{err}");
     assert!(err.to_string().contains(MYSETTING), "{err}");
     let mut d = Device::open(&root).unwrap();
-    assert_eq!(backup::restore(&mut d, Some(&first), false).unwrap_err().reason(), Some(Reason::ChangedSince));
+    assert_eq!(undo_copy::restore(&mut d, Some(&first), false).unwrap_err().reason(), Some(Reason::ChangedSince));
     before.untouched(&root).unwrap();
 
     let plain = api::undo_plan(&UndoRequest { drive: Some(path(&root)), ..Default::default() }).unwrap();
-    assert_eq!(plain.backup.id, first);
+    assert_eq!(plain.undo_copy.id, first);
     assert!(plain.later.is_empty() && plain.files.iter().all(|f| f.path != MYSETTING), "{:?}", plain.files);
     plain.apply(None, &Ctx::silent()).unwrap();
     assert_eq!(fs::read(root.join(MYSETTING)).unwrap(), by_hand);
 
     api::undo_apply(&back_to(&root, &first, true), &Ctx::silent()).unwrap();
     assert_eq!(fs::read(root.join(MYSETTING)).unwrap(), was);
-    let kept = fs::read(paths::to_fs(&backup_dir(&root, &newest(&root)), MYSETTING)).unwrap();
+    let kept = fs::read(paths::to_fs(&undo_copy_dir(&root, &newest(&root)), MYSETTING)).unwrap();
     assert_eq!(kept, by_hand, "what it replaced is kept");
 }
 
-/// A backup gone from in between is refused, naming those kept; forced, what's kept goes back,
+/// An undo copy gone from in between is refused, naming those kept; forced, what's kept goes back,
 /// with a warning. One gone from before the change is nobody's concern.
 #[test]
-fn a_backup_gone_from_in_between_is_refused_unless_forced() {
+fn an_undo_copy_gone_from_in_between_is_refused_unless_forced() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive(dir.path());
     let first = playlist(&root, "First");
     let second = playlist(&root, "Second");
     let third = playlist(&root, "Third");
-    fs::remove_dir_all(backup_dir(&root, &second)).unwrap();
+    fs::remove_dir_all(undo_copy_dir(&root, &second)).unwrap();
 
     let before = common::Before::take(&root);
     let err = api::undo_plan(&back_to(&root, &first, false)).expect_err("refused");
-    assert_eq!(err.reason(), Some(Reason::BackupsGone), "{err}");
-    assert!(err.to_string().starts_with(&format!("1 backup(s) made since {first} are gone")), "{err}");
+    assert_eq!(err.reason(), Some(Reason::UndoCopiesGone), "{err}");
+    assert!(err.to_string().starts_with(&format!("1 undo copy(s) made since {first} are gone")), "{err}");
     assert!(err.to_string().contains(&third), "{err}");
     let mut d = Device::open(&root).unwrap();
-    assert_eq!(backup::restore(&mut d, Some(&first), false).unwrap_err().reason(), Some(Reason::BackupsGone));
+    assert_eq!(undo_copy::restore(&mut d, Some(&first), false).unwrap_err().reason(), Some(Reason::UndoCopiesGone));
     before.untouched(&root).unwrap();
     // It's gone from before this one.
     assert!(api::undo_plan(&back_to(&root, &third, false)).is_ok());
 
     let forced = api::undo_plan(&back_to(&root, &first, true)).unwrap();
-    assert!(forced.warnings[0].starts_with("1 backup(s) made since "), "{:?}", forced.warnings);
+    assert!(forced.warnings[0].starts_with("1 undo copy(s) made since "), "{:?}", forced.warnings);
     assert_eq!(forced.gone.as_ref(), Some(&forced.warnings[0]));
     forced.apply(None, &Ctx::silent()).unwrap();
     assert!(common::library(&root).find_playlist("First").is_none());
 }
 
-/// A later backup that can't be read counts as gone, the newest too; one made before the change
+/// A later undo copy that can't be read counts as gone, the newest too; one made before the change
 /// is nobody's concern.
 #[test]
-fn a_later_backup_that_cant_be_read_is_refused_unless_forced() {
+fn a_later_undo_copy_that_cant_be_read_is_refused_unless_forced() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive(dir.path());
     let older = newest(&root);
@@ -487,18 +487,18 @@ fn a_later_backup_that_cant_be_read_is_refused_unless_forced() {
     settings(&root, "japanese");
     let second = newest(&root);
     for id in [&older, &second] {
-        fs::write(backup_dir(&root, id).join("backup.json"), b"{ not json").unwrap();
+        fs::write(undo_copy_dir(&root, id).join("undo-copy.json"), b"{ not json").unwrap();
     }
     let before = common::Before::take(&root);
     let err = api::undo_plan(&back_to(&root, &first, false)).expect_err("refused");
-    assert_eq!(err.reason(), Some(Reason::BackupsGone), "{err}");
+    assert_eq!(err.reason(), Some(Reason::UndoCopiesGone), "{err}");
     before.untouched(&root).unwrap();
     let warned = api::undo_plan(&back_to(&root, &first, true)).unwrap().warnings[0].clone();
-    assert!(warned.starts_with("1 backup(s) made since "), "{warned}");
+    assert!(warned.starts_with("1 undo copy(s) made since "), "{warned}");
     assert!(warned.contains(&format!("({second} can't be read)")) && !warned.contains(&older), "{warned}");
 }
 
-/// A copy a later change kept that's gone, or isn't what was backed up, is refused before anything
+/// A copy a later change kept that's gone, or isn't what the undo copy holds, is refused before anything
 /// is written, forced or not.
 #[test]
 fn a_copy_gone_or_changed_is_refused_even_forced() {
@@ -507,9 +507,9 @@ fn a_copy_gone_or_changed_is_refused_even_forced() {
         let root = drive(dir.path());
         let first = playlist(&root, "First");
         remove_track(&root);
-        let kept = backups(&root).remove(0);
+        let kept = undo_copies(&root).remove(0);
         let audio = kept.files.iter().find(|f| paths::classify(f) == Some(paths::FileClass::Audio)).unwrap();
-        let copy = paths::to_fs(&backup_dir(&root, &kept.id), audio);
+        let copy = paths::to_fs(&undo_copy_dir(&root, &kept.id), audio);
         match rotten {
             true => common::rot(&copy),
             false => fs::remove_file(&copy).unwrap(),
@@ -519,10 +519,10 @@ fn a_copy_gone_or_changed_is_refused_even_forced() {
             let err = api::undo_plan(&back_to(&root, &first, force)).expect_err("refused");
             match rotten {
                 true => assert!(matches!(err.inner(), Error::Corrupt { .. }), "{err}"),
-                false => assert!(err.to_string().contains(&format!("the copy of {audio} kept in backup")), "{err}"),
+                false => assert!(err.to_string().contains(&format!("the copy of {audio} kept in undo copy")), "{err}"),
             }
             let mut d = Device::open(&root).unwrap();
-            assert!(backup::restore(&mut d, Some(&first), force).is_err());
+            assert!(undo_copy::restore(&mut d, Some(&first), force).is_err());
             before.untouched(&root).unwrap();
         }
     }
@@ -537,7 +537,7 @@ fn a_drives_changes_are_listed_in_its_own_order() {
     playlist(&root, "First");
     let second = playlist(&root, "Second");
     edit_info(&root, &second, |info| drop(info.insert("created".into(), "2001-01-01T00:00:00Z".into())));
-    let want: Vec<String> = backups(&root).into_iter().map(|b| b.id).collect();
+    let want: Vec<String> = undo_copies(&root).into_iter().map(|b| b.id).collect();
     assert_eq!(want[0], second);
     let list = api::undo_list(None, &api::UndoListRequest { drive: Some(path(&root)) }).unwrap();
     assert_eq!(list.changes.iter().map(|c| c.id().to_string()).collect::<Vec<_>>(), want);
@@ -549,7 +549,7 @@ fn a_drives_changes_are_listed_in_its_own_order() {
 fn prop_going_back_leaves_every_file_as_it_was(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = drive(dir.path());
-    // Each backup's drive, as it was when the backup was taken.
+    // Each undo copy's drive, as it was when the undo copy was taken.
     let mut then: IndexMap<String, common::Files> = IndexMap::new();
     for n in 0..8 {
         let (now, last) = (common::drive_files(&root), newest(&root));

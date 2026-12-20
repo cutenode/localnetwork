@@ -4,7 +4,7 @@
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::sets::{Set, SetBook, SetEntry};
-use locallibrary::{Device, Store};
+use locallibrary::{Device, Vault};
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
@@ -67,12 +67,12 @@ fn a_sets_format_writes_out_the_set_open() {
         m["contributes"]["exporters"].as_array_mut().unwrap().push(sheet);
     });
     mounted(dir.path());
-    // The store the plugin reads the set from: the player's.
+    // The vault the plugin reads the set from: the player's.
     let mut app = app_on(&root);
     read_sets(&mut app);
-    app.store_root = dir.path().join("store");
+    app.vault_root = dir.path().join("vault");
     let friday = Set { id: "3m2friday2222".into(), title: Some("Friday".into()), ..Set::default() };
-    SetBook { sets: vec![friday], ..SetBook::default() }.save(&Store::open_or_init(&app.store_root).unwrap()).unwrap();
+    SetBook { sets: vec![friday], ..SetBook::default() }.save(&Vault::open_or_init(&app.vault_root).unwrap()).unwrap();
     press(&mut app, ":");
     assert_eq!(entry(&app, "export the set for sheet…").1, Some("open a set first"));
     press(&mut app, "\u{1b}");
@@ -112,12 +112,12 @@ fn given(m: &mut Value) {
     m["contributes"]["exporters"].as_array_mut().unwrap().push(sheet);
 }
 
-/// `app` on the store every case of a property shares, without sets: a plugin's reads are of the
-/// store the host started it in, which the first case's is.
-fn shared_store(mut app: App) -> App {
+/// `app` on the vault every case of a property shares, without sets: a plugin's reads are of the
+/// vault the host started it in, which the first case's is.
+fn shared_vault(mut app: App) -> App {
     read_sets(&mut app);
-    app.store_root = plugins_once_with(given).join("store");
-    let _ = std::fs::remove_file(app.store_root.join("sets.json"));
+    app.vault_root = plugins_once_with(given).join("vault");
+    let _ = std::fs::remove_file(app.vault_root.join("sets.json"));
     app
 }
 
@@ -135,12 +135,12 @@ fn form<'a>(app: &'a mut App, label: &str) -> &'a mut crate::tui::form::Form {
 /// inline or from a file: the import is planned in the background, refused when the file isn't
 /// one, said to have nothing to change when it hasn't, and otherwise confirmed, finding the
 /// tracks on the drive. Declined, nothing's written; on a yes the tracks found have their tags
-/// and the sessions are kept in the player's store, as the message after says.
+/// and the sessions are kept in the player's vault, as the message after says.
 #[hegel::test(test_cases = 10)]
 fn prop_any_import_is_planned_and_made_as_its_form_says(tc: TestCase) {
     plugins_once_with(given);
     let drive = plugged();
-    let mut app = shared_store(app_on(&drive.0));
+    let mut app = shared_vault(app_on(&drive.0));
     let dir = tempfile::tempdir().unwrap();
     let tracks = app.loaded.as_ref().unwrap().library.tracks.clone();
     let mut tagged = Vec::new();
@@ -191,8 +191,8 @@ fn prop_any_import_is_planned_and_made_as_its_form_says(tc: TestCase) {
     let found = entries.iter().filter(|e| !e["match"]["path"].as_str().unwrap().contains("/nowhere/")).count();
     let n = entries.len();
     assert!(summary.starts_with(&format!("import {found} of {n} track(s) found on ")), "{summary}");
-    let store_root = app.store_root.clone();
-    let store = || Store::open(&store_root).ok().map(|s| SetBook::load(&s).unwrap().imported.len());
+    let vault_root = app.vault_root.clone();
+    let vault = || Vault::open(&vault_root).ok().map(|s| SetBook::load(&s).unwrap().imported.len());
     let tags = |root: &std::path::Path| {
         let read = locallibrary::tags::read(&Device::open(root).unwrap()).unwrap();
         let on: Vec<(u32, String)> = read
@@ -207,11 +207,11 @@ fn prop_any_import_is_planned_and_made_as_its_form_says(tc: TestCase) {
         settle(&mut app);
         press(&mut app, "n");
         assert!(app.modal.is_none() && app.job.is_none());
-        assert_eq!((tags(&drive.0), store().unwrap_or(0)), (0, 0), "declined, nothing's written");
+        assert_eq!((tags(&drive.0), vault().unwrap_or(0)), (0, 0), "declined, nothing's written");
         return;
     }
     let said = say_yes(&mut app);
-    assert_eq!((tags(&drive.0), store().unwrap_or(0)), (tagged.len(), sessions.len()));
+    assert_eq!((tags(&drive.0), vault().unwrap_or(0)), (tagged.len(), sessions.len()));
     let kept = match sessions.len() {
         1 => "1 history list kept".to_string(),
         n => format!("{n} history lists kept"),
@@ -227,7 +227,7 @@ fn prop_any_import_is_planned_and_made_as_its_form_says(tc: TestCase) {
 fn prop_a_sets_format_writes_out_whichever_set_is_open(tc: TestCase) {
     plugins_once_with(given);
     let drive = plugged();
-    let mut app = shared_store(app_on(&drive.0));
+    let mut app = shared_vault(app_on(&drive.0));
     let dir = tempfile::tempdir().unwrap();
     let sets: Vec<Set> = (0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)))
         .map(|i| Set {
@@ -240,7 +240,7 @@ fn prop_a_sets_format_writes_out_whichever_set_is_open(tc: TestCase) {
             ..Set::default()
         })
         .collect();
-    SetBook { sets: sets.clone(), ..SetBook::default() }.save(&Store::open_or_init(&app.store_root).unwrap()).unwrap();
+    SetBook { sets: sets.clone(), ..SetBook::default() }.save(&Vault::open_or_init(&app.vault_root).unwrap()).unwrap();
     app.list_marks = tc.draw(gs::subsequences(vec!["Warmup".to_string()]));
     let Some(open) = tc.draw(gs::optional(gs::sampled_from(sets.clone()))) else {
         app.plugin_export("echo", "sheet", loclib_plugin::ExportFrom::Set, Some(drive.0.clone()));

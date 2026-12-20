@@ -130,17 +130,18 @@ describe('profiles', () => {
 	});
 
 	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
-		const dj = view(
+		const berlinDj = view(
 			{ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, performer: {} },
 			'/media/did:plc:neon/b'
 		);
 
-		expect(profileMeta(SITE, account, dj, 'Neon').image).toEqual(
+		expect(profileMeta(SITE, account, berlinDj, 'Neon').image).toEqual(
 			card('/og/dj/did:plc:neon/bafyprofile.png', 'Neon, a DJ from Berlin')
 		);
 		// A name the cards' fonts can't draw keeps their picture.
 		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'نيون' } } }, 'نيون').image
+			profileMeta(SITE, account, { ...berlinDj, record: { ...berlinDj.record, basics: { name: 'نيون' } } }, 'نيون')
+				.image
 		).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:neon/b',
 			alt: "نيون's picture"
@@ -420,8 +421,14 @@ describe('listed', () => {
 
 	const thing = () => ({ '@type': 'Thing', name: 'x' });
 
+	/** A crawler's locals, with `flags`, and no clips made. */
+	const crawled = (flags = flagsOff): Parameters<typeof listed>[0] => ({
+		flags,
+		app: { clips: { stored: async () => false } }
+	});
+
 	it("sets a listed page's at-tags and structured data aside for the head, and leaves its metadata as it was", async () => {
-		const locals: Pick<App.Locals, 'crawlerHead' | 'flags'> = { flags: flagsOff };
+		const locals = crawled();
 		const meta = profilePage();
 
 		expect(await listed(locals, meta, { records: () => records, jsonLd: thing })).toBe(meta);
@@ -431,13 +438,13 @@ describe('listed', () => {
 		);
 
 		// A page with nothing to say gets nothing.
-		const plain: Pick<App.Locals, 'crawlerHead' | 'flags'> = { flags: flagsOff };
+		const plain = crawled();
 		await listed(plain, meta, { jsonLd: null });
 		expect(plain.crawlerHead ?? '').toBe('');
 	});
 
 	it('leaves a page kept out of search as it was, without even looking its records up', async () => {
-		const locals: Pick<App.Locals, 'crawlerHead' | 'flags'> = { flags: flagsOff };
+		const locals = crawled();
 		const hidden = { ...profilePage(), noindex: true };
 
 		const lookUp = () => {
@@ -466,8 +473,8 @@ describe('listed', () => {
 
 		const drawn = mixMeta(SITE, dj, PATH, { title: 'Late Room' }, 1, 3);
 
-		expect((await listed({ flags: paused }, drawn, {})).image).toEqual(SITE_CARD);
-		expect(await listed({ flags: paused }, avatar, {})).toEqual(avatar);
-		expect((await listed({ flags: flagsOff }, drawn, {})).image?.url).toMatch(/\/og\/dj\//);
+		expect((await listed(crawled(paused), drawn, {})).image).toEqual(SITE_CARD);
+		expect(await listed(crawled(paused), avatar, {})).toEqual(avatar);
+		expect((await listed(crawled(), drawn, {})).image?.url).toMatch(/\/og\/dj\//);
 	});
 });

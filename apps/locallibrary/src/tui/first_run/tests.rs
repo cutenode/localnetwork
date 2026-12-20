@@ -48,10 +48,10 @@ fn no_drive_offers_at_most_three_next_steps() {
     let (mut app, _dir) = blank(View::Library);
     let s = screen(&mut app, 120, 40);
     assert!(s.contains("It opens as soon as it's here.") && s.contains("open a folder"), "{s}");
-    assert!(!s.contains("browse snapshots"), "the store has none: {s}");
+    assert!(!s.contains("browse snapshots"), "the vault has none: {s}");
     assert_eq!(s.contains("sign in"), cfg!(feature = "account"), "{s}");
 
-    app.library_names.insert(uuid::Uuid::new_v4(), "Main".into());
+    app.export_names.insert(uuid::Uuid::new_v4(), "Main".into());
     let s = screen(&mut app, 120, 40);
     assert!(s.contains("browse snapshots"), "{s}");
     assert_eq!(app.next_steps().len(), if cfg!(feature = "account") { 3 } else { 2 });
@@ -111,7 +111,7 @@ fn the_footer_speaks_of_steps() {
     let (mut app, _dir) = blank(View::Library);
     let footer = screen(&mut app, 120, 40).lines().last().unwrap().to_string();
     assert!(footer.contains("enter run") && footer.contains("? help"), "{footer}");
-    assert!(!footer.contains("play") && !footer.contains("to crate"), "{footer}");
+    assert!(!footer.contains("play") && !footer.contains("to queue"), "{footer}");
     assert!(!screen(&mut app, 120, 40).contains("Pick a track"), "there's no track to pick");
 }
 

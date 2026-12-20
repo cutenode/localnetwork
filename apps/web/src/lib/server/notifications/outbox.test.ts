@@ -254,7 +254,7 @@ describe('Outbox', () => {
 		later(3 * MINUTE);
 		expect(await outbox.recover()).toBe(1);
 		await outbox.processDue();
-		expect(sender.messages.map((sent) => sent.key)).toEqual(['batch-1']);
+		expect(sender.messages.map((outgoing) => outgoing.key)).toEqual(['batch-1']);
 	});
 
 	it('sends as soon as something comes due, without waiting for the next round', async () => {

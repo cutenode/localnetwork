@@ -272,7 +272,7 @@ fn prop_a_cue_plan_is_refused_once_its_drive_changed(tc: TestCase) {
 /// go: renaming or recolouring one changes nothing, and the plan says why. With OneLibrary, it's
 /// made there.
 #[hegel::test(test_cases = 4)]
-fn prop_names_a_track_cant_store_change_nothing_and_say_so(tc: TestCase) {
+fn prop_names_a_track_cant_vault_change_nothing_and_say_so(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let onelibrary = tc.draw(gs::booleans());

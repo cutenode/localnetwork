@@ -7,13 +7,13 @@
     "root": {
       "type": "string"
     },
-    "backup": {
-      "$ref": "#/$defs/BackupInfo"
+    "undo_copy": {
+      "$ref": "#/$defs/UndoCopyInfo"
     },
     "later": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/BackupInfo"
+        "$ref": "#/$defs/UndoCopyInfo"
       },
       "description": "Going back to before a change: the drive's changes since it, newest first, taken back too."
     },
@@ -33,7 +33,7 @@
       "items": {
         "type": "string"
       },
-      "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
+      "description": "History lists on the drive that the undo copy doesn't have: putting it back drops them."
     },
     "journal": {
       "type": "array",
@@ -42,32 +42,32 @@
       },
       "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
     },
-    "unbacked_audio": {
+    "audio_without_undo_copy": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
+      "description": "Tracks that come back without the audio their change left out of its undo copy, which\nrekordbox's next export puts back."
     },
     "missing_audio": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
+      "description": "Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it\nback is refused unless forced."
     }
   },
   "required": [
     "drive",
     "root",
-    "backup",
+    "undo_copy",
     "later",
     "files",
     "diff",
     "history_lists",
     "journal",
-    "unbacked_audio",
+    "audio_without_undo_copy",
     "missing_audio"
   ],
-  "description": "What putting a backup back would change."
+  "description": "What putting an undo copy back would change."
 }

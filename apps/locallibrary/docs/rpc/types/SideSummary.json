@@ -11,7 +11,7 @@
       ],
       "format": "uuid"
     },
-    "library_id": {
+    "export_id": {
       "type": [
         "string",
         "null"
@@ -70,7 +70,7 @@
   "required": [
     "label",
     "id",
-    "library_id",
+    "export_id",
     "fingerprint",
     "tracks",
     "playlists",

@@ -15,7 +15,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive whose tracks it's about."
+      "description": "The export or drive whose tracks it's about."
     },
     "options": {
       "description": "As the importer's `options` schema says (`plugins.describe`).",

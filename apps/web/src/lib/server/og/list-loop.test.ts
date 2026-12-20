@@ -74,13 +74,15 @@ describe.each(PAGES)("the %s page's card", (page, props) => {
 	it('loops as its card for 2 s, each frame the card drawn at it', async () => {
 		const clip = await drawListLoop(page, props);
 		const [{ png, secs }] = clip.frames;
+		const frames = clip.sweep?.frames ?? [];
 
 		expect(clip.frames).toHaveLength(1);
 		expect(secs).toBe(2);
+		expect(clip.backdrop).toEqual([png]);
 		expect(clip.sweep).toMatchObject({ x: 0, y: 0 });
-		expect(clip.sweep.frames).toHaveLength(2 * FPS);
+		expect(frames).toHaveLength(2 * FPS);
 		expect(same(png, await renderCard(card, props, CARD.width))).toBe(true);
-		expect(same(clip.sweep.frames[18], await renderCard(card, { ...props, frame: 18 }, CARD.width))).toBe(true);
+		expect(same(frames[18], await renderCard(card, { ...props, frame: 18 }, CARD.width))).toBe(true);
 	}, 120_000);
 });
 

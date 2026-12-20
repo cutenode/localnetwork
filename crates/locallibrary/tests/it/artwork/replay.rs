@@ -205,7 +205,7 @@ fn a_replayed_artwork_edit_finds_its_tracks_as_it_is_made() {
 }
 
 /// Art replaced in place on a track whose medium copy rekordbox didn't leave, then undone by its
-/// backup, shows the art from before: the backup can't hold the medium copy (there was none), so
+/// undo copy, shows the art from before: the undo copy can't hold the medium copy (there was none), so
 /// restoring it has to take away the one the edit added.
 #[test]
 fn undoing_art_replaced_in_place_removes_the_medium_copy_it_added() {
@@ -220,7 +220,7 @@ fn undoing_art_replaced_in_place_removes_the_medium_copy_it_added() {
     let before = shows(&root, &file);
     let report = edit::apply(&set(&d, std::slice::from_ref(&file), 2), &mut d, &Ctx::silent()).unwrap();
     assert_ne!(shows(&root, &file), before);
-    locallibrary::backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    locallibrary::undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert_eq!(shows(&root, &file), before);
 }
 
@@ -238,9 +238,9 @@ fn prop_undoing_art_replaced_in_place_leaves_its_files_as_they_were(tc: TestCase
     let mut d = Device::open_export(&root).unwrap();
     let file = d.library().unwrap().tracks[0].file_path.clone();
     edit::apply(&set(&d, std::slice::from_ref(&file), 1), &mut d, &Ctx::silent()).unwrap();
-    let mut libraries = vec![d.library().unwrap()];
-    libraries.extend(plus.then(|| common::plus_library(&root)));
-    let keys: Vec<String> = libraries
+    let mut exports = vec![d.library().unwrap()];
+    exports.extend(plus.then(|| common::plus_library(&root)));
+    let keys: Vec<String> = exports
         .iter()
         .flat_map(|l| {
             let t = l.tracks.iter().find(|t| t.file_path == file).unwrap();
@@ -257,7 +257,7 @@ fn prop_undoing_art_replaced_in_place_leaves_its_files_as_they_were(tc: TestCase
     let before = files();
     let report = edit::apply(&set(&d, std::slice::from_ref(&file), 2), &mut d, &Ctx::silent()).unwrap();
     assert!(files().iter().all(Option::is_some), "replaced in place");
-    let req = api::UndoRequest { drive: Some(common::path(&root)), backup: report.backup, force: false };
+    let req = api::UndoRequest { drive: Some(common::path(&root)), undo_copy: report.undo_copy, force: false };
     let plan = api::undo_plan(&req).unwrap();
     let mut removed: Vec<&str> =
         plan.plan.files.iter().filter(|f| f.change == "removed").map(|f| f.path.as_str()).collect();

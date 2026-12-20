@@ -23,7 +23,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space needed for the backup of the database and the deleted files."
+      "description": "Space needed for the undo copy of the database and the deleted files."
     },
     "free_space": {
       "type": [

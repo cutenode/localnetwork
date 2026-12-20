@@ -49,7 +49,7 @@ fn the_palette_lists_the_views_commands_first_and_runs_one() {
     let cmds = commands(View::Profile);
     assert_eq!(cmds[0].0, Act::ProfileInclude, "the view's own first");
     assert!(cmds.iter().any(|(a, _)| *a == Act::Quit));
-    assert!(!cmds.iter().any(|(a, _)| *a == Act::CrateSave), "not the library's in the profile");
+    assert!(!cmds.iter().any(|(a, _)| *a == Act::QueueSave), "not the library's in the profile");
 
     let (mut app, _dir) = app_with(library());
     press(&mut app, ":");
@@ -194,14 +194,14 @@ fn prop_a_choice_from_a_list_is_done_to_its_drive(tc: hegel::TestCase) {
     let info = locallibrary::DeviceInfo {
         name: Some("DNA".into()),
         has_export: export,
-        library_id: Some(main),
+        export_id: Some(main),
         ..locallibrary::Device::open(&root).unwrap().info()
     };
-    app.library_names = [(main, "Main".to_string())].into_iter().collect();
+    app.export_names = [(main, "Main".to_string())].into_iter().collect();
     app.drives = vec![info.clone()];
     app.status = Some(Ok(vec![fleet(info, Some("Main"))]));
     let library = tc.draw(gs::booleans());
-    app.select_drive_row(if library { DriveRow::Library(main) } else { DriveRow::Drive(0) });
+    app.select_drive_row(if library { DriveRow::Export(main) } else { DriveRow::Drive(0) });
     app.drive_menu();
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu: {}", last_message(&app)) };
     let n = p.shown.len();
@@ -240,7 +240,7 @@ fn prop_a_choice_from_a_list_is_done_to_its_drive(tc: hegel::TestCase) {
         None if library && !export => assert_eq!(said, "none of Main's drives is plugged in any more", "{label}"),
         None => {
             // Done: the list is gone, and something is under way, asked, or said.
-            let listed = matches!(&app.modal, Some(Modal::Pick(p)) if p.title.starts_with("Drive ·") || p.title.starts_with("Library ·"));
+            let listed = matches!(&app.modal, Some(Modal::Pick(p)) if p.title.starts_with("Drive ·") || p.title.starts_with("Export ·"));
             assert!(!listed, "{label}: the list stayed");
             assert!(app.job.is_some() || app.modal.is_some() || !said.is_empty(), "{label}: nothing done");
         }
@@ -353,7 +353,7 @@ fn every_command_shows_its_key_or_its_home() {
     assert_eq!(detail(View::Mixes, Act::MixOpen), "in e");
     assert_eq!(detail(View::Library, Act::Shuffle), "");
     // Shift-↓ moves in the queue, not from the track list where the palette opens.
-    assert_eq!(detail(View::Library, Act::CrateMove(1)), "");
+    assert_eq!(detail(View::Library, Act::QueueMove(1)), "");
     assert_eq!(detail(View::Mixes, Act::Next), "", "n skips the set's tracks there");
     // A key shown does the command where the palette opens.
     for view in View::ALL {
@@ -394,7 +394,7 @@ fn the_reasons_follow_what_the_player_is_doing() {
     assert_eq!(app.unavailable(Act::Stop).as_deref(), Some("nothing's playing"));
     assert_eq!(app.unavailable(Act::SmartNew).as_deref(), Some("search first (/)"));
     assert_eq!(app.unavailable(Act::SortReverse).as_deref(), Some("sort the list first (click a column)"));
-    assert_eq!(app.unavailable(Act::CrateClear).as_deref(), Some("the crate is empty"));
+    assert_eq!(app.unavailable(Act::QueueClear).as_deref(), Some("the queue is empty"));
     app.job = Some(super::super::app::testing::job(false, false));
     assert_eq!(app.unavailable(Act::Pull).as_deref(), Some("wait for planning to finish"));
     app.job = None;
@@ -402,9 +402,9 @@ fn the_reasons_follow_what_the_player_is_doing() {
     assert_eq!(app.unavailable(Act::SmartNew), None);
 
     app.view = View::Drives;
-    app.drive_header = Some(super::super::drives::DriveRow::Library(uuid::Uuid::new_v4()));
+    app.drive_header = Some(super::super::drives::DriveRow::Export(uuid::Uuid::new_v4()));
     assert_eq!(app.unavailable(Act::Eject), None);
-    assert_eq!(app.unavailable(Act::Pull).as_deref(), Some("select one of the library's drives"));
+    assert_eq!(app.unavailable(Act::Pull).as_deref(), Some("select one of the export's drives"));
 }
 
 /// `e` in a pane with no menu of its own: enter's own action first, so enter runs it, then its keys.

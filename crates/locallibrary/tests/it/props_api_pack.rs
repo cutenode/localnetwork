@@ -1,5 +1,5 @@
 //! Packing tracks for the players remembered, through the service layer: the same plan as for
-//! the players named, said in its summary, and applied with the store.
+//! the players named, said in its summary, and applied with the vault.
 
 use crate::common;
 use crate::props_transcode::source;
@@ -10,7 +10,7 @@ use locallibrary::api::{self, PackRequest, SetPlayers};
 use locallibrary::device::Device;
 use locallibrary::pack::{Container, PackOptions, Transcode};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 
 fn options(playlist: &str, players: Vec<String>) -> PackOptions {
     PackOptions {
@@ -20,10 +20,10 @@ fn options(playlist: &str, players: Vec<String>) -> PackOptions {
     }
 }
 
-/// The masters of every format and rate, for players remembered in the store (replacing models
+/// The masters of every format and rate, for players remembered in the vault (replacing models
 /// remembered before, which the plan says): packing for no players named plans what packing for
 /// those players does, and the summary says how many copies it makes and how many tracks stay
-/// unplayable. The high-rate WAVs, packed with the store, come out as copies, and the target is
+/// unplayable. The high-rate WAVs, packed with the vault, come out as copies, and the target is
 /// registered.
 #[hegel::test(test_cases = 3)]
 fn prop_packing_for_the_players_remembered_plans_what_naming_them_does(tc: TestCase) {
@@ -35,15 +35,15 @@ fn prop_packing_for_the_players_remembered_plans_what_naming_them_does(tc: TestC
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = Ctx::silent();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let volumes = common::isolate(dir.path(), Some(store.root()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
     let main = source().write(&volumes.join("Main"));
     let club = common::blank(&volumes, "Club");
-    api::players_set(&store, &SetPlayers { models: vec!["CDJ-3000".into()], library: None }).unwrap();
-    let plan = api::players_set_plan(Some(&store), &SetPlayers { models: models.clone(), library: None }).unwrap();
+    api::players_set(&vault, &SetPlayers { models: vec!["CDJ-3000".into()], export: None }).unwrap();
+    let plan = api::players_set_plan(Some(&vault), &SetPlayers { models: models.clone(), export: None }).unwrap();
     let instead = plan.summary[0].ends_with("(instead of CDJ-3000)");
     assert!(instead, "{:?}", plan.summary);
-    plan.apply(Some(&store), &ctx).unwrap();
+    plan.apply(Some(&vault), &ctx).unwrap();
 
     let req = |players: Vec<String>, playlist: &str| PackRequest {
         source: common::path(&main),
@@ -66,8 +66,8 @@ fn prop_packing_for_the_players_remembered_plans_what_naming_them_does(tc: TestC
 
     let wavs = api::pack_plan(&req(Vec::new(), "Wavs"), &ctx).unwrap();
     let copies = wavs.plan.transcodes.len();
-    let report = wavs.apply(Some(&store), &ctx).unwrap();
+    let report = wavs.apply(Some(&vault), &ctx).unwrap();
     assert_eq!(report.transcoded, copies);
     let id = Device::open(&club).unwrap().id().expect("given an identity");
-    assert!(store.drives().unwrap().contains_key(&id), "registered");
+    assert!(vault.drives().unwrap().contains_key(&id), "registered");
 }

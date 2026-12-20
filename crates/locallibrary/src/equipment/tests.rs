@@ -12,10 +12,10 @@ fn remembered_models() {
         "{e}"
     );
     let lib = Uuid::new_v4();
-    let r = Remembered { default: names(&["CDJ-3000"]), libraries: [(lib, names(&["OPUS-QUAD"]))].into() };
-    assert_eq!(r.for_library(Some(lib)), (&names(&["OPUS-QUAD"])[..], true));
-    assert_eq!(r.for_library(Some(Uuid::new_v4())), (&names(&["CDJ-3000"])[..], false));
-    assert_eq!(r.for_library(None), (&names(&["CDJ-3000"])[..], false));
+    let r = Remembered { default: names(&["CDJ-3000"]), exports: [(lib, names(&["OPUS-QUAD"]))].into() };
+    assert_eq!(r.for_export(Some(lib)), (&names(&["OPUS-QUAD"])[..], true));
+    assert_eq!(r.for_export(Some(Uuid::new_v4())), (&names(&["CDJ-3000"])[..], false));
+    assert_eq!(r.for_export(None), (&names(&["CDJ-3000"])[..], false));
 }
 
 /// Every model remembered goes on a profile once: the default's first, then each library's.
@@ -25,7 +25,7 @@ fn every_remembered_model_is_listed_once() {
     let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let r = Remembered {
         default: names(&["CDJ-3000", "DJM-A9"]),
-        libraries: [(a, names(&["XDJ-RX3", "CDJ-3000"])), (b, names(&["DJM-A9"]))].into(),
+        exports: [(a, names(&["XDJ-RX3", "CDJ-3000"])), (b, names(&["DJM-A9"]))].into(),
     };
     assert_eq!(r.models(), ["CDJ-3000", "DJM-A9", "XDJ-RX3"]);
     assert!(Remembered::default().models().is_empty());

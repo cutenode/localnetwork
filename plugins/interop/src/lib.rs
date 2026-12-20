@@ -1,4 +1,4 @@
-//! The interop plugin: a drive's library for other DJ software, written by loclib-interop on this
+//! The interop plugin: a drive's export for other DJ software, written by loclib-interop on this
 //! computer: Traktor's `collection.nml`, Serato's crates (with cue points in tags of copies of the
 //! audio on request) and a new Engine DJ library, each into a folder, and a rekordbox XML file.
 //! It reads the library exports are made from (locallibrary's `combined` one) and the tracks' beat

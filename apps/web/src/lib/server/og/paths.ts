@@ -51,13 +51,19 @@ export const cardPaths = {
 };
 
 /** Goes up whenever clips are drawn or encoded differently, so every clip gets a new address. */
-export const CLIP_VERSION = 1;
+export const CLIP_VERSION = 2;
 
-/** Where each link-preview clip lives: next to its card, named by the card's version and CLIP_VERSION (clips.ts). */
+/** Where each link-preview clip lives (clips.ts), named by what it shows and CLIP_VERSION. */
 export const clipPaths = {
 	mix: (ref: PerformerTeam['ref'], n: number, cid: string) =>
 		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`,
 	/** A list page's loop (list-loop.ts), named by a hash of what its card shows. */
 	list: (page: ListPage, props: ListCardProps) =>
-		`/og/list/${page}/${versionOf({ props: { card: JSON.stringify(props), clip: CLIP_VERSION } })}.mp4`
+		`/og/list/${page}/${versionOf({ props: { card: JSON.stringify(props), clip: CLIP_VERSION } })}.mp4`,
+	/**
+	 * A card's loop (loops.ts), named by a hash of what the card shows (`card`, its props as JSON): under its DJ's address when
+	 * it's theirs, so it goes with their account as their cards do.
+	 */
+	loop: (did: string | null, card: string) =>
+		`${did ? `/og/dj/${did}` : '/og'}/loops/${versionOf({ props: { card, clip: CLIP_VERSION } })}.mp4`
 };

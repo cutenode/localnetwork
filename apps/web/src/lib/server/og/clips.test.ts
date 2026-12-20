@@ -16,14 +16,18 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A clip of `count` frames of one byte, each shown a second, with a sweep of a picture of one byte each video frame. */
-const clip = (count = 2): Clip => ({
+/**
+ * A clip of `count` frames of one byte, each shown a second, over a backdrop of two pictures of one byte, with a sweep
+ * of a picture of one byte each video frame.
+ */
+const clip = (count = 2): Required<Clip> => ({
 	frames: Array.from({ length: count }, (_, i) => ({ png: new Uint8Array([i]), secs: 1 })),
+	backdrop: [new Uint8Array([0]), new Uint8Array([1])],
 	sweep: { x: 72, y: 402, frames: Array.from({ length: count * FPS }, (_, i) => new Uint8Array([i % 256])) }
 });
 
 /**
- * A stand-in for ffmpeg, which CI's runners don't have: it notes each run's arguments and its frames' list, and writes
+ * A stand-in for ffmpeg, which CI's runners don't have: it notes each run's arguments, its frames' list and its pictures, and writes
  * `bytes` to the file it's told to, or fails with `fails`.
  */
 async function standIn({ bytes = 'mp4 bytes', fails = false } = {}) {
@@ -33,7 +37,7 @@ async function standIn({ bytes = 'mp4 bytes', fails = false } = {}) {
 
 	const script = fails
 		? '#!/bin/sh\necho "no encoder" >&2\nexit 1\n'
-		: `#!/bin/sh\nfor last; do :; done\necho "$*" >> '${runs}'\ncat frames.txt >> '${runs}'\nls sweep-*.png >> '${runs}'\nprintf '${bytes}' > "$last"\n`;
+		: `#!/bin/sh\nfor last; do :; done\necho "$*" >> '${runs}'\ncat frames.txt >> '${runs}'\nls backdrop-*.png sweep-*.png >> '${runs}'\nprintf '${bytes}' > "$last"\n`;
 
 	await writeFile(join(bin, 'ffmpeg'), script);
 	await chmod(join(bin, 'ffmpeg'), 0o755);
@@ -73,14 +77,32 @@ describe("ffmpeg's arguments", () => {
 		expect(after('-t')).toBe('7.5');
 		expect(args).toContain('-an');
 		expect(args.at(-1)).toBe('o.mp4');
-		expect(args.slice(args.indexOf('-framerate'), args.lastIndexOf('-i') + 2)).toEqual([
+		// The backdrop goes round under the frames for as long as they run, and the sweep's pictures go over them where
+		// the clip says, until they run out.
+		expect(args.slice(args.indexOf('-stream_loop'), args.lastIndexOf('-i') + 2)).toEqual([
+			'-stream_loop',
+			'-1',
+			'-framerate',
+			'24',
+			'-i',
+			'backdrop-%d.png',
 			'-framerate',
 			'24',
 			'-i',
 			'sweep-%d.png'
 		]);
-		// The sweep's pictures go over the frames where the clip says.
-		expect(after('-filter_complex')).toContain('overlay=x=72:y=402,');
+		expect(after('-filter_complex')).toBe(
+			'[0:v]fps=24,format=rgba[frames];[1:v][frames]overlay=eof_action=repeat[card];[card][2:v]overlay=x=72:y=402,format=yuv420p[v]'
+		);
+	});
+
+	it('lay the frames over the backdrop alone for a clip without a sweep', () => {
+		const args = ffmpegArgs({ ...clip(1), sweep: undefined }, 'f.txt', 'o.mp4');
+
+		expect(args).not.toContain('sweep-%d.png');
+		expect(args[args.indexOf('-filter_complex') + 1]).toBe(
+			'[0:v]fps=24,format=rgba[frames];[1:v][frames]overlay=eof_action=repeat,format=yuv420p[v]'
+		);
 	});
 
 	it("list each frame for its time, and the last one twice so its time isn't dropped", () => {
@@ -106,7 +128,7 @@ describe('the clip store', () => {
 		expect(draw).toHaveBeenCalledTimes(1);
 		expect(await ffmpeg.runs()).toHaveLength(1);
 		expect(await ffmpeg.notes()).toContain(
-			'file 0.png\nduration 1\nfile 1.png\nduration 1\nfile 1.png\nsweep-0.png\nsweep-1.png'
+			'file 0.png\nduration 1\nfile 1.png\nduration 1\nfile 1.png\nbackdrop-0.png\nbackdrop-1.png\nsweep-0.png\nsweep-1.png'
 		);
 		expect(await clips.stored('/og/a.mp4')).toBe(true);
 		const stored = await clips.file('/og/a.mp4');
@@ -172,11 +194,19 @@ describe('the clip store', () => {
 			return clip();
 		};
 
+		// Waiting is the same whether a clip is then made or not, so those in between fail to draw rather than each start
+		// an encode: 17 stand-in runs took past 5 s on a busy Mac (LOC-1633).
+		const heldThenFails = async () => {
+			await drawn;
+
+			throw new Error('no picture');
+		};
+
 		const warmed = [clips.warm('/og/0.mp4', held)];
 		// The first is being made, so the next 16 wait.
 		await vi.waitFor(() => expect(info).toHaveBeenCalledWith('encoding a clip'));
 
-		for (let i = 1; i <= 17; i++) warmed.push(clips.warm(`/og/${i}.mp4`, held));
+		for (let i = 1; i <= 17; i++) warmed.push(clips.warm(`/og/${i}.mp4`, i < 16 ? heldThenFails : held));
 		draw();
 		await Promise.all(warmed);
 
@@ -228,6 +258,22 @@ describe('the clip store', () => {
 
 		expect(warn).toHaveBeenCalledWith('could not make a clip', {
 			err: expect.objectContaining({ message: expect.stringContaining('is past its limits') })
+		});
+		expect(await ffmpeg.runs()).toEqual([]);
+	});
+
+	it("refuses a backdrop that doesn't go round a whole number of times without running ffmpeg, as it couldn't loop", async () => {
+		const warn = vi.fn<Logger['warn']>();
+		const ffmpeg = await standIn();
+		const short = clip();
+
+		await store(ffmpeg.ffmpeg, { logger: { ...silentLogger, warn } }).warm('/og/a.mp4', async () => ({
+			...short,
+			backdrop: [...short.backdrop, new Uint8Array([2]), new Uint8Array([3]), new Uint8Array([4])]
+		}));
+
+		expect(warn).toHaveBeenCalledWith('could not make a clip', {
+			err: new Error("a backdrop of 5 pictures doesn't go round a clip of 2 s")
 		});
 		expect(await ffmpeg.runs()).toEqual([]);
 	});

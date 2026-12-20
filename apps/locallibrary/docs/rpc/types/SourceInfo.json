@@ -3,7 +3,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "description": "`collection` (rekordbox's `master.db` on this computer), `drive` or `store`."
+      "description": "`collection` (rekordbox's `master.db` on this computer), `drive` or `vault`."
     },
     "name": {
       "type": "string"

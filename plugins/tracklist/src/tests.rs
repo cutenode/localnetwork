@@ -9,7 +9,7 @@ use loclib_plugin::{Capability, Manifest, method};
 
 use super::*;
 
-/// The most tracks the host gives a plugin in a page of `drive.library`.
+/// The most tracks the host gives a plugin in a page of `drive.contents`.
 const PAGE: usize = 500;
 
 /// The plugin served by a fake host whose drive `USB` has a library and that answers its reads
@@ -20,11 +20,11 @@ pub(crate) struct Session {
 
 pub(crate) fn start(lib: Library) -> Session {
     let host = FakeHost::start(MANIFEST, serve);
-    host.on_read("drive.library", move |params| read(&lib, params));
+    host.on_read("drive.contents", move |params| read(&lib, params));
     Session { host }
 }
 
-/// `drive.library` as the host answers a plugin: only the params it may give (no `combined`), a
+/// `drive.contents` as the host answers a plugin: only the params it may give (no `combined`), a
 /// drive it knows, and the tracks a page at a time.
 fn read(lib: &Library, params: Value) -> Result<Value, RpcError> {
     let Value::Object(params) = params else { return Err(RpcError::invalid_params("expected an object")) };
@@ -380,7 +380,7 @@ fn the_library_is_read_a_page_at_a_time() {
     assert_eq!(plan.edits, [set_entries("Imported", &["/Contents/Bicep/Glue.mp3"])]);
     let calls = s.stop();
     let reads: Vec<(String, Value)> =
-        [0, 500, 1000].iter().map(|o| ("drive.library".into(), json!({ "drive": "USB", "offset": o }))).collect();
+        [0, 500, 1000].iter().map(|o| ("drive.contents".into(), json!({ "drive": "USB", "offset": o }))).collect();
     assert_eq!(calls, reads);
 }
 
@@ -490,7 +490,7 @@ fn prop_what_cant_be_read_or_answered_is_refused(tc: TestCase) {
     s.stop();
 }
 
-// Properties: drawn tracklists of each format against drawn libraries.
+// Properties: drawn tracklists of each format against drawn exports.
 
 /// The ways a drawn tracklist is written.
 #[derive(Debug, Clone, Copy, PartialEq)]

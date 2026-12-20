@@ -60,7 +60,7 @@ pub(crate) fn answer(plugin: &Plugin, live: &Live, method: &str, params: Value) 
         "collection.copy" => {
             let p: ToCopy = serde_json::from_value(params).map_err(read)?;
             if p.with_credentials
-                && let Err(why) = plugin.agreed(live.store.as_ref(), &Capability::CollectionSignIn)
+                && let Err(why) = plugin.agreed(live.vault.as_ref(), &Capability::CollectionSignIn)
             {
                 return Err(RpcFailure::new(code::FAILED, "denied", why));
             }

@@ -8,7 +8,7 @@
         "artwork:read",
         "drive:info",
         "health:read",
-        "store:read",
+        "vault:read",
         "settings:read",
         "plays:read",
         "sets:read",

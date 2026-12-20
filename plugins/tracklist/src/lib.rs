@@ -1,6 +1,6 @@
 //! The tracklist plugin: makes a playlist on a drive from a tracklist (M3U, CSV, rekordbox text or
 //! XML, or "Artist - Title" lines), finding its tracks with loclib-tracklist. It reads the list
-//! itself, as it's the user's own file, and the drive's library through the host; the playlist it
+//! itself, as it's the user's own file, and the drive's export through the host; the playlist it
 //! answers is an edit locallibrary plans, confirms and applies. The entries that could be several
 //! tracks it asks the user about first, all in one round (the `choose` feature, the first as the
 //! question and the rest as its `more`, at most `Choice::MAX_QUESTIONS`): the host plans it again

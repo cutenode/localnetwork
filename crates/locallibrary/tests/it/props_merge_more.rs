@@ -16,7 +16,7 @@ use locallibrary::device::Device;
 use locallibrary::error::Reason;
 use locallibrary::merge::{self, MatchMode, MergeOptions, PlaylistMode};
 use locallibrary::progress::Ctx;
-use locallibrary::{Library, Playlist, backup, paths, pdb};
+use locallibrary::{Library, Playlist, paths, pdb, undo_copy};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
 /// Track files, and playlists by path with their entries' files, comparable across databases.
@@ -122,7 +122,7 @@ fn prop_merging_with_onelibrary_on_both_sides_keeps_the_targets_databases_alike(
     assert_eq!(history.contains("HISTORY 001"), opts.history, "history comes when asked for");
     common::sqlcipher_reads(&main);
 
-    backup::restore(&mut dst, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut dst, report.undo_copy.as_deref(), false).unwrap();
     let back = common::drive_files(&main);
     for (key, bytes) in &before {
         assert_eq!(back.get(key), Some(bytes), "{key} isn't restored");

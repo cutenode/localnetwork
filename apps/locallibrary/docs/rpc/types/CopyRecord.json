@@ -5,10 +5,10 @@
     "path": {
       "type": "string"
     },
-    "store": {
+    "vault": {
       "type": "string",
       "format": "uuid",
-      "description": "The store copied: its id, and where it was."
+      "description": "The vault copied: its id, and where it was."
     },
     "from": {
       "type": "string"
@@ -32,7 +32,7 @@
         "null"
       ],
       "format": "date-time",
-      "description": "When a copy last finished with every snapshot: the copy holds the store as it was then."
+      "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
     },
     "snapshots": {
       "type": "integer",
@@ -64,12 +64,12 @@
           "type": "null"
         }
       ],
-      "description": "A hash of what the copy held besides stored files (snapshots, libraries, labels, the\nstore's other records) when the latest copy finished: one that changed since was written\nto."
+      "description": "A hash of what the copy held besides stored files (snapshots, exports, labels, the\nvault's other records) when the latest copy finished: one that changed since was written\nto."
     }
   },
   "required": [
     "path",
-    "store",
+    "vault",
     "from",
     "started",
     "finished",
@@ -78,5 +78,5 @@
     "objects",
     "bytes"
   ],
-  "description": "A copy of a store: kept in the copy as `copy.json`, and in the store's `copies.json`."
+  "description": "A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`."
 }

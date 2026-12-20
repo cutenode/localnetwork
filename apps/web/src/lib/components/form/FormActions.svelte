@@ -59,9 +59,10 @@
 
 		if (!element) return;
 		void settle();
-		// Rows come and go without an input event, and a restored draft redraws the fields.
+		// Rows come and go without an input event, a restored draft redraws the fields, and a script rewriting a hidden
+		// input's value (which reflects to its attribute) raises no event at all.
 		const redraws = new MutationObserver(() => void compare());
-		redraws.observe(element, { childList: true, subtree: true });
+		redraws.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });
 		element.addEventListener('input', compare);
 		element.addEventListener('change', compare);
 

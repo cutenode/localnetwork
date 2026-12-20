@@ -147,7 +147,7 @@ fn prop_choosing_half_blocks_makes_the_cover_again_and_is_kept(tc: hegel::TestCa
     app.cover(size);
     wait(&mut app, |a| a.covers.cover.is_some());
     assert_eq!(app.saved_state().art_halfblocks, on);
-    let mut next = App::blank(app.store_root.clone(), None);
+    let mut next = App::blank(app.vault_root.clone(), None);
     next.apply_saved(&app.saved_state(), false);
     assert_eq!(next.deck.art_halfblocks, on);
 }

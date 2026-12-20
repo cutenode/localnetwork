@@ -7,7 +7,7 @@ use locallibrary::progress::Ctx;
 
 /// What a format plan destroys, volume by volume: each rekordbox library on the disk with its
 /// track count, the adopted drive's name (which the drive keeps, and which confirms the erase),
-/// and whether the library is safe in the store, with a warning for every one that isn't. A
+/// and whether the library is safe in the vault, with a warning for every one that isn't. A
 /// disk holding a protected path is refused.
 #[hegel::test(test_cases = 10)]
 #[cfg_attr(
@@ -19,10 +19,10 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
     use locallibrary::api;
     use locallibrary::format::{Disk, FormatOptions, Scheme, Volume};
     let dir = tempfile::tempdir().unwrap();
-    let store = tc.draw(gs::booleans()).then(|| locallibrary::Store::open_or_init(dir.path().join("store")).unwrap());
-    let volumes = common::isolate(dir.path(), store.as_ref().map(|s| s.root()));
+    let vault = tc.draw(gs::booleans()).then(|| locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap());
+    let volumes = common::isolate(dir.path(), vault.as_ref().map(|s| s.root()));
 
-    // Each volume: a folder (0), a library (1), an adopted one (2), or one also saved in the store (3).
+    // Each volume: a folder (0), a library (1), an adopted one (2), or one also saved in the vault (3).
     let kinds: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>().max_value(3)).min_size(1).max_size(3));
     let mut parts = Vec::new();
     for (i, kind) in kinds.iter().enumerate() {
@@ -35,13 +35,13 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
             common::demo_drive(&volumes, &name)
         };
         if *kind >= 2 {
-            common::adopt(store.as_ref(), &root, &name);
+            common::adopt(vault.as_ref(), &root, &name);
         }
-        if let (3, Some(s)) = (kind, &store) {
+        if let (3, Some(s)) = (kind, &vault) {
             let pull = api::PullRequest {
                 drive: common::path(&root),
-                library: Some(name.clone()),
-                new_library: true,
+                export: Some(name.clone()),
+                new_export: true,
                 ..Default::default()
             };
             api::pull(s, &pull, &Ctx::silent()).unwrap();
@@ -73,7 +73,7 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
         scheme: Some(Scheme::Mbr),
         volumes: parts,
     };
-    let plan = locallibrary::format::plan(disk.clone(), &FormatOptions::default(), store.as_ref(), &[], &Ctx::silent())
+    let plan = locallibrary::format::plan(disk.clone(), &FormatOptions::default(), vault.as_ref(), &[], &Ctx::silent())
         .unwrap();
     assert_eq!(plan.erases.len(), kinds.len());
     let mut kept = None;
@@ -81,12 +81,12 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
         let name = format!("Drive{i}");
         assert_eq!(e.tracks, (*kind > 0).then_some(2), "{name}");
         assert_eq!(e.drive_name.as_deref(), (*kind >= 2).then_some(name.as_str()));
-        let saved = *kind == 3 && store.is_some();
-        assert_eq!(e.in_store, store.as_ref().and(Some(saved)).filter(|_| *kind > 0), "{name}");
+        let saved = *kind == 3 && vault.is_some();
+        assert_eq!(e.in_vault, vault.as_ref().and(Some(saved)).filter(|_| *kind > 0), "{name}");
         let warned =
             |what: &str| plan.warnings.iter().any(|w| w.starts_with(&format!("{name} holds")) && w.contains(what));
-        assert_eq!(warned("isn't in the store"), *kind > 0 && store.is_some() && !saved);
-        assert_eq!(warned("Everything on it will be lost"), *kind > 0 && store.is_none());
+        assert_eq!(warned("isn't in the vault"), *kind > 0 && vault.is_some() && !saved);
+        assert_eq!(warned("Everything on it will be lost"), *kind > 0 && vault.is_none());
         if *kind >= 2 {
             kept = kept.or(Some(name));
         }
@@ -96,13 +96,13 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
     let first_label = kept.clone().unwrap_or_else(|| "Drive0".into());
     assert_eq!(plan.label, locallibrary::format::Filesystem::Fat32.label(&first_label));
 
-    let protected = [volumes.join("Drive0").join("store")];
+    let protected = [volumes.join("Drive0").join("vault")];
     assert!(
-        locallibrary::format::plan(disk, &FormatOptions::default(), store.as_ref(), &protected, &Ctx::silent())
+        locallibrary::format::plan(disk, &FormatOptions::default(), vault.as_ref(), &protected, &Ctx::silent())
             .is_err()
     );
     locallibrary::testing::volumes_on_this_thread(None);
-    locallibrary::testing::store_root_on_this_thread(None);
+    locallibrary::testing::vault_root_on_this_thread(None);
 }
 
 /// A 64 GB USB stick whose one FAT32 volume is mounted at `mount`, as a format sees it.
@@ -170,7 +170,7 @@ fn prop_plans_count_the_tracks_fat32_cant_hold(tc: TestCase) {
 
 /// Applying a format plan erases nothing unless the disk is still the planned one, no
 /// locallibrary operation holds a drive on it, and it isn't cancelled: each refuses it with its
-/// own error before the disk is asked anything, leaving the drive as it was. With a store, the
+/// own error before the disk is asked anything, leaving the drive as it was. With a vault, the
 /// plan says the library is safe in it exactly when nothing was exported to the drive since its
 /// pull; without one, that nobody knows.
 #[hegel::test(test_cases = 10)]
@@ -183,23 +183,23 @@ fn prop_applying_refuses_before_the_disk_is_asked_anything(tc: TestCase) {
     use locallibrary::progress::{CancelToken, NoProgress};
     use locallibrary::sync::{self, PullOptions};
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let pull = PullOptions { library: None, message: None, force: false };
-    sync::pull(&store, &mut main, &pull, &Ctx::silent()).unwrap();
+    let pull = PullOptions { export: None, message: None, force: false };
+    sync::pull(&vault, &mut main, &pull, &Ctx::silent()).unwrap();
     let unsaved = tc.draw(gs::booleans());
     if unsaved {
         common::export_new_track(main.root(), "Artist", "Unsaved");
     }
     let disk = stick(main.root());
     let opts = FormatOptions::default();
-    let store = tc.draw(gs::booleans()).then_some(&store);
-    let plan = format::plan(disk.clone(), &opts, store, &[], &Ctx::silent()).unwrap();
-    assert_eq!(plan.erases[0].in_store, store.map(|_| !unsaved));
+    let vault = tc.draw(gs::booleans()).then_some(&vault);
+    let plan = format::plan(disk.clone(), &opts, vault, &[], &Ctx::silent()).unwrap();
+    assert_eq!(plan.erases[0].in_vault, vault.map(|_| !unsaved));
     let warned = |what: &str| plan.warnings.iter().any(|w| w.contains(what));
-    assert_eq!(warned("isn't in the store"), store.is_some() && unsaved, "{:?}", plan.warnings);
-    assert_eq!(warned("Everything on it will be lost"), store.is_none(), "{:?}", plan.warnings);
+    assert_eq!(warned("isn't in the vault"), vault.is_some() && unsaved, "{:?}", plan.warnings);
+    assert_eq!(warned("Everything on it will be lost"), vault.is_none(), "{:?}", plan.warnings);
     assert_eq!(plan.confirmation(), "Main");
 
     let before = common::Before::take(main.root());
@@ -215,15 +215,15 @@ fn prop_applying_refuses_before_the_disk_is_asked_anything(tc: TestCase) {
                 1 => other.size += 512,
                 _ => other.volumes[0].label = Some("OTHER".into()),
             }
-            format::apply(other, &plan.identity, &opts, store, &[], &ctx)
+            format::apply(other, &plan.identity, &opts, vault, &[], &ctx)
         }
         1 => {
             let _syncing = main.lock().unwrap();
-            format::apply(disk, &plan.identity, &opts, store, &[], &ctx)
+            format::apply(disk, &plan.identity, &opts, vault, &[], &ctx)
         }
         _ => {
             cancel.cancel();
-            format::apply(disk, &plan.identity, &opts, store, &[], &ctx)
+            format::apply(disk, &plan.identity, &opts, vault, &[], &ctx)
         }
     };
     match (refusal, &got) {

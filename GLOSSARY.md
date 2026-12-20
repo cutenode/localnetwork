@@ -82,6 +82,22 @@ _Avoid_: percentage (in copy), canary, staged release
 A person's page on the site. Every account has exactly one, and it's who others follow. Being a DJ or a promoter is something a profile opts into, which adds to the same profile.
 _Avoid_: account (when meaning what others see), user page, DJ page
 
+**Look**:
+The colors, title font and corners someone picks for their own pages, made in the dashboard's Look editor and kept on their profile. The record and the code call it a theme. Pages don't draw it yet.
+_Avoid_: theme (in copy), skin, style
+
+**Theme code**:
+A look written out as text: a few settings, then a block for each palette. The Look editor prints it from its controls and reads it back when it's typed or pasted.
+_Avoid_: CSS, stylesheet
+
+**Palette**:
+The colors a look has for one scheme, dark or light. A look has one or both, and the default is the one a page opens in.
+_Avoid_: color scheme, theme
+
+**Accent wash**:
+A faint tint of the accent color, drawn behind things like genre chips, so text has to read on it too.
+_Avoid_: accent soft (the code's `accentSoft`), highlight
+
 **Atmosphere account**:
 An AT Protocol account, at Bluesky or any other host, that someone signs in with. An Atmosphere group is one too, though its people sign in with their own.
 _Avoid_: Bluesky account (it may be hosted elsewhere), PDS account

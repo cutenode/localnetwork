@@ -1,13 +1,13 @@
 //! The check before a set: one report over the drives going to it, each item ok, a warning or a
 //! problem:
 //!
-//! * every drive holds the same library state as the first one;
-//! * on each drive, `export.pdb` and OneLibrary agree, so every player shows the same library;
+//! * every drive holds the same export state as the first one;
+//! * on each drive, `export.pdb` and OneLibrary agree, so every player shows the same export;
 //! * no track's audio, analysis or artwork is missing, and no audio file is cut short (files
 //!   smaller than the database recorded have their end decoded);
 //! * no file is too large for FAT32 when a FAT32 drive is in the set;
 //! * no locallibrary operation was interrupted;
-//! * the drive's history lists are in the store (rekordbox deletes them from the drive when it
+//! * the drive's history lists are in the vault (rekordbox deletes them from the drive when it
 //!   imports them), or it has none;
 //! * the drive's file system and partition table suit players;
 //! * given player models (or remembered ones, see [`crate::equipment::Remembered`]), each model
@@ -22,7 +22,7 @@
 //! [`probe::check_tracks`]), not only the smaller ones, which also finds files that don't decode.
 //!
 //! Tracks over 0 dBTP, clipped, or far from the library's level are a warning, from the levels
-//! analyzers kept in the store already (see [`crate::sound`]): the check analyses nothing for
+//! analyzers kept in the vault already (see [`crate::sound`]): the check analyses nothing for
 //! them, and says nothing about levels on a library never analysed. It's here rather than in the
 //! DJ's profile because this is the report read before a set, when a track that will clip the
 //! mixer or need the trim cranked can still be swapped.
@@ -56,14 +56,14 @@ use crate::plugin::Fix;
 use crate::probe;
 use crate::progress::{Ctx, Phase};
 use crate::sound;
-use crate::store::Store;
 use crate::tree::FileTree;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// Every check, in report order.
 const CHECKS: &[&str] = &[
     "export",
-    "same_library",
+    "same_export",
     "databases",
     "files",
     "audio",
@@ -78,7 +78,7 @@ const CHECKS: &[&str] = &[
 
 pub use loclib_model::finding::{Finding, Level};
 
-/// What a check found on one of the drives. Its `check` is `export`, `same_library`, `databases`,
+/// What a check found on one of the drives. Its `check` is `export`, `same_export`, `databases`,
 /// `files`, `audio`, `loudness`, `large_files`, `interrupted`, `history`, `file_system`, `players`
 /// or `formats`, or a plugin's `<plugin>.<check>`; what was found fine is `info`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -168,9 +168,9 @@ pub struct AudioIssues {
 pub enum PlayersFrom {
     /// `--players`.
     Given,
-    /// Remembered for the drive's library.
-    Library,
-    /// Remembered for every library.
+    /// Remembered for the drive's export.
+    Export,
+    /// Remembered for every export.
     Default,
     /// None given or remembered.
     None,
@@ -183,7 +183,7 @@ pub struct DrivePlayers {
     pub from: PlayersFrom,
     /// The library they're remembered for (with `from: library`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub library: Option<String>,
+    pub export: Option<String>,
 }
 
 /// Tracks one player won't load, for one reason.
@@ -230,7 +230,7 @@ impl CheckReport {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct CheckOptions {
     /// Player models to check the drives against (`CDJ-2000NXS2`, `CDJ-3000X`...). Without any,
-    /// each drive is checked against the models remembered for its library, if any.
+    /// each drive is checked against the models remembered for its export, if any.
     #[serde(default)]
     pub players: Vec<String>,
     /// Also open every audio file and decode its last seconds, to find files that are cut short
@@ -256,23 +256,23 @@ fn names<'a>(items: impl IntoIterator<Item = &'a String>, max: usize) -> String 
     format!("{}{more}", shown.join(", "))
 }
 
-pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx: &Ctx<'_>) -> Result<CheckReport> {
+pub fn check(devices: &[Device], vault: Option<&Vault>, opts: &CheckOptions, ctx: &Ctx<'_>) -> Result<CheckReport> {
     // Each drive's items, in the order the drives were given.
     let mut items: Vec<Vec<CheckItem>> = Vec::new();
     let mut drives: Vec<Drive> = Vec::new();
-    let remembered = match (opts.players.is_empty(), store) {
-        (true, Some(store)) => store.player_models()?,
+    let remembered = match (opts.players.is_empty(), vault) {
+        (true, Some(vault)) => vault.player_models()?,
         _ => equipment::Remembered::default(),
     };
     let mut chosen: Vec<DrivePlayers> = Vec::new();
-    // Each library's history archive, read once for every drive of it.
+    // Each export's history archive, read once for every drive of it.
     let mut archives: FxHashMap<Option<Uuid>, plays::HistoryArchive> = FxHashMap::default();
     let mut unloadable: Vec<Unloadable> = Vec::new();
     let mut audio_issues: Vec<AudioIssues> = Vec::new();
     let mut loudness: Vec<DriveLoudness> = Vec::new();
     for device in devices {
         let name = device.name();
-        let players = choose_players(&name, device, opts, &remembered, store)?;
+        let players = choose_players(&name, device, opts, &remembered, vault)?;
         let models: Vec<(String, Option<&'static Model>)> =
             players.models.iter().map(|m| (m.clone(), equipment::find(m))).collect();
         chosen.push(players);
@@ -301,7 +301,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
                     let issues = audio_items(checked, findings, &mut |c, l, m| mine.add(c, l, m));
                     audio_issues.extend(issues.into_iter().map(|g| AudioIssues { drive: name.clone(), ..g }));
                 }
-                let tracks = loudness_item(device, dbs.primary(), store, &mut |c, l, m| mine.add(c, l, m));
+                let tracks = loudness_item(device, dbs.primary(), vault, &mut |c, l, m| mine.add(c, l, m));
                 if !tracks.is_empty() {
                     loudness.push(DriveLoudness { drive: name.clone(), tracks });
                 }
@@ -340,7 +340,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
         let mut mine = DriveItems { drive: d.name.clone(), root, items: std::mem::take(&mut items[n]) };
         if let (Some((first, first_side)), Some(side), true) = (first, &d.side, n > 0) {
             match packed_item(first, d) {
-                Some((level, message)) => mine.add("same_library", level, message),
+                Some((level, message)) => mine.add("same_export", level, message),
                 None => same_library_item(&first.name, first.device.root(), first_side, side, &mut mine),
             }
         }
@@ -353,7 +353,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
             None => mine.add("interrupted", Level::Info, "no interrupted operation".into()),
         }
         if let (Some(dbs), Some(side)) = (&d.dbs, &d.side) {
-            history_item(d, dbs, side, store, &mut archives, ctx, &mut mine)?;
+            history_item(d, dbs, side, vault, &mut archives, ctx, &mut mine)?;
         }
         items[n] = mine.items;
     }
@@ -361,7 +361,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
     for (mine, d) in items.iter_mut().zip(&drives) {
         mine.sort_by_key(|i| CHECKS.iter().position(|c| i.check == *c));
         if let Some(plugins) = crate::plugin::hosted().filter(|_| d.dbs.is_some()) {
-            mine.extend(plugins.run_checks(d.device, store, ctx)?);
+            mine.extend(plugins.run_checks(d.device, vault, ctx)?);
         }
     }
     let items: Vec<CheckItem> = items.into_iter().flatten().collect();
@@ -378,7 +378,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
 }
 
 /// How the drive compares with the first (named `first_name`, mounted at `first_root`): a problem
-/// unless it's the same library, which a sync of the two fixes when one of them is newer. A sync
+/// unless it's the same export, which a sync of the two fixes when one of them is newer. A sync
 /// takes a low-confidence verdict only when told to, so the command it names says so then.
 fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &Side, item: &mut DriveItems) {
     let name = &item.drive;
@@ -395,7 +395,7 @@ fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &S
         d.added_playlists.len() + d.removed_playlists.len() + d.changed_playlists.len()
     );
     let (level, message) = match c.relation {
-        Relation::Identical => (Level::Info, format!("same library as {first_name}")),
+        Relation::Identical => (Level::Info, format!("same export as {first_name}")),
         Relation::LeftNewer => {
             (Level::Problem, format!("behind {first_name} ({changes}); `{sync}` brings it up to date"))
         }
@@ -403,12 +403,12 @@ fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &S
             (Level::Problem, format!("newer than {first_name} ({changes}); `{sync}` brings {first_name} up to date"))
         }
         Relation::Diverged => (Level::Problem, format!("{name} and {first_name} have both changed ({changes})")),
-        Relation::Unrelated => (Level::Problem, format!("holds a different library from {first_name}")),
+        Relation::Unrelated => (Level::Problem, format!("holds a different export from {first_name}")),
         Relation::Undetermined => (Level::Problem, format!("differs from {first_name} ({changes})")),
     };
     let fix = matches!(c.relation, Relation::LeftNewer | Relation::RightNewer)
         .then(|| Fix::Host(HostAction::Sync(DriveAction { drive: item.drive.clone() })));
-    item.fixed(Finding::new(level, "same_library", message), fix);
+    item.fixed(Finding::new(level, "same_export", message), fix);
 }
 
 /// When one of the two drives was packed from the other (see [`crate::pack`]), it holds some of
@@ -457,7 +457,7 @@ fn databases_item(dbs: &Databases, root: &Path, item: &mut impl FnMut(&'static s
             Level::Problem,
             format!(
                 "export.pdb and OneLibrary differ ({} track(s) only in export.pdb, {} only in OneLibrary, {} changed, \
-                 {} playlist(s)), so players don't all show the same library; `{}` rebuilds OneLibrary from \
+                 {} playlist(s)), so players don't all show the same export; `{}` rebuilds OneLibrary from \
                  export.pdb, or `{}` rebuilds export.pdb from OneLibrary",
                 drift.only_in_device_library.len(),
                 drift.only_in_onelibrary.len(),
@@ -582,12 +582,12 @@ fn large_files_item(d: &Drive<'_>, fat32: &[&String], item: &mut impl FnMut(&'st
     item("large_files", level, message);
 }
 
-/// Whether the drive's history lists are in the store, which pulling the drive fixes.
+/// Whether the drive's history lists are in the vault, which pulling the drive fixes.
 fn history_item(
     d: &Drive<'_>,
     dbs: &Databases,
     side: &Side,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     archives: &mut FxHashMap<Option<Uuid>, plays::HistoryArchive>,
     ctx: &Ctx<'_>,
     item: &mut DriveItems,
@@ -599,26 +599,26 @@ fn history_item(
     }
     let not_archived = |n: usize| {
         format!(
-            "{n} of {} history list(s) aren't in the store; rekordbox deletes them from the drive when it imports \
+            "{n} of {} history list(s) aren't in the vault; rekordbox deletes them from the drive when it imports \
              them (`{}` keeps them)",
             lists.len(),
             locallibrary(&["pull", &d.device.root().to_string_lossy()])
         )
     };
     let pull = || Some(Fix::Host(HostAction::Pull(DriveAction { drive: d.name.clone() })));
-    let Some(store) = store else {
+    let Some(vault) = vault else {
         item.fixed(Finding::new(Level::Warning, "history", not_archived(lists.len())), pull());
         return Ok(());
     };
-    let library = d.device.state().and_then(|s| s.library_id);
-    let libraries = match library {
-        Some(id) => store.library_by_id(id)?.into_iter().collect(),
-        None => store.libraries()?,
+    let library = d.device.state().and_then(|s| s.export_id);
+    let exports = match library {
+        Some(id) => vault.export_by_id(id)?.into_iter().collect(),
+        None => vault.exports()?,
     };
     // The drive's current state is a snapshot...
     if let Some(fp) = side.fingerprint {
-        for lib in &libraries {
-            if let Some(s) = store.find_by_fingerprint(lib, &fp)? {
+        for lib in &exports {
+            if let Some(s) = vault.find_by_fingerprint(lib, &fp)? {
                 let message =
                     format!("{} history list(s) saved in snapshot {} of {}", lists.len(), s.short_id, lib.name);
                 item.add("history", Level::Info, message);
@@ -629,10 +629,10 @@ fn history_item(
     // ...or (the drive changed since) every list is in some snapshot.
     let archive = match archives.entry(library) {
         Entry::Occupied(e) => e.into_mut(),
-        Entry::Vacant(e) => e.insert(plays::archive(store, library, ctx)?),
+        Entry::Vacant(e) => e.insert(plays::archive(vault, library, ctx)?),
     };
     match lists.iter().filter(|l| !plays::is_archived(l, archive)).count() {
-        0 => item.add("history", Level::Info, format!("{} history list(s), all in the store", lists.len())),
+        0 => item.add("history", Level::Info, format!("{} history list(s), all in the vault", lists.len())),
         n => item.fixed(Finding::new(Level::Warning, "history", not_archived(n)), pull()),
     }
     Ok(())
@@ -649,47 +649,47 @@ fn disk_items(disk: &crate::format::Disk, item: &mut impl FnMut(&'static str, Le
     item("file_system", level, format!("{}{notes}", c.summary));
 }
 
-/// The models `--players` names, or else those remembered for the drive's library (or for every
+/// The models `--players` names, or else those remembered for the drive's export (or for every
 /// library).
 fn choose_players(
     drive: &str,
     device: &Device,
     opts: &CheckOptions,
     remembered: &equipment::Remembered,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
 ) -> Result<DrivePlayers> {
     let mut players =
-        DrivePlayers { drive: drive.to_string(), models: Vec::new(), from: PlayersFrom::None, library: None };
+        DrivePlayers { drive: drive.to_string(), models: Vec::new(), from: PlayersFrom::None, export: None };
     if !opts.players.is_empty() {
         players.models = opts.players.clone();
         players.from = PlayersFrom::Given;
         return Ok(players);
     }
-    let library = device.state().and_then(|s| s.library_id);
-    let (models, own) = remembered.for_library(library);
+    let library = device.state().and_then(|s| s.export_id);
+    let (models, own) = remembered.for_export(library);
     players.models = models.to_vec();
     players.from = match (models.is_empty(), own) {
         (true, _) => PlayersFrom::None,
-        (false, true) => PlayersFrom::Library,
+        (false, true) => PlayersFrom::Export,
         (false, false) => PlayersFrom::Default,
     };
-    if own && let (Some(store), Some(id)) = (store, library) {
-        players.library = store.library_by_id(id)?.map(|l| l.name);
+    if own && let (Some(vault), Some(id)) = (vault, library) {
+        players.export = vault.export_by_id(id)?.map(|l| l.name);
     }
     Ok(players)
 }
 
-/// The `loudness` item, from the levels kept in `store` (none without a store, or when none of
+/// The `loudness` item, from the levels kept in `vault` (none without a vault, or when none of
 /// the library's tracks were analysed). Returns the tracks it warns about.
 fn loudness_item(
     device: &Device,
     library: &Library,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     item: &mut impl FnMut(&'static str, Level, String),
 ) -> Vec<sound::LoudnessFinding> {
-    let Some(store) = store else { return Vec::new() };
+    let Some(vault) = vault else { return Vec::new() };
     let tracks: Vec<&Track> = library.tracks.iter().collect();
-    let levels = sound::levels(store, device, &tracks);
+    let levels = sound::levels(vault, device, &tracks);
     if levels.is_empty() {
         return Vec::new();
     }
@@ -826,11 +826,11 @@ impl DriveAudio {
         let reads_pdb = |m: &Model| m.export_pdb.value && dbs.pdb.is_some();
         let pdb = dbs.pdb.as_ref().filter(|_| players.iter().any(|m| reads_pdb(m)));
         let plus = dbs.plus.as_ref().filter(|_| players.iter().any(|m| m.onelibrary.value && !reads_pdb(m)));
-        let libraries: Vec<&Library> = pdb.into_iter().chain(plus).collect();
+        let exports: Vec<&Library> = pdb.into_iter().chain(plus).collect();
         // Files whose rows don't say enough, each opened once.
         let mut todo: Vec<(String, PathBuf, u64)> = Vec::new();
         let mut seen = FxHashSet::default();
-        for t in libraries.iter().flat_map(|l| &l.tracks).filter(|t| needs_probe(t)) {
+        for t in exports.iter().flat_map(|l| &l.tracks).filter(|t| needs_probe(t)) {
             let key = paths::key(&t.file_path);
             if !seen.insert(key.to_lowercase()) {
                 continue;

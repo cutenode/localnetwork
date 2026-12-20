@@ -2,7 +2,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"

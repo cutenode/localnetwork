@@ -22,5 +22,5 @@
     "changed",
     "unreadable_onelibrary"
   ],
-  "description": "What the target holds that packing would replace and that nothing else keeps: it is saved in\nthe store first, as `sync` saves a drive back from a set before overwriting it."
+  "description": "What the target holds that packing would replace and that nothing else keeps: it is saved in\nthe vault first, as `sync` saves a drive back from a set before overwriting it."
 }

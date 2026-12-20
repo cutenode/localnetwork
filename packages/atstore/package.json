@@ -7,7 +7,7 @@
 	"scripts": {
 		"assets": "node src/cli.ts",
 		"check": "tsc",
-		"lint": "oxlint --type-aware",
+		"lint": "oxlint --type-aware --deny-warnings",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
 		"test": "vitest run --project unit",

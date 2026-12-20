@@ -26,7 +26,7 @@ fn host(manifest: Value) -> Plugins {
 
 /// Only a folder the user saved in one of a plugin's `directory` settings is one it may send files
 /// from: never a manifest's default (which `Manifest::validate` refuses, but a manifest built in
-/// isn't checked as it runs), nor a relative path, nor anything without a store.
+/// isn't checked as it runs), nor a relative path, nor anything without a vault.
 #[test]
 fn only_a_folder_the_user_saved_is_chosen() {
     let plugins = host(json!({ "contributes": { "settings": [
@@ -34,12 +34,12 @@ fn only_a_folder_the_user_saved_is_chosen() {
         { "key": "near", "title": "Near", "type": "directory" },
     ] } }));
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let plugin = &plugins.slot("sender").unwrap().plugin;
-    assert_eq!(plugin.chosen_folders(Some(&store)), Vec::<PathBuf>::new(), "the manifest's default was chosen");
+    assert_eq!(plugin.chosen_folders(Some(&vault)), Vec::<PathBuf>::new(), "the manifest's default was chosen");
     let to = dir.path().join("chosen");
-    plugins.set_setting("sender", &store, "to", Some(json!(to))).unwrap();
-    plugins.set_setting("sender", &store, "near", Some(json!("chosen"))).unwrap();
-    assert_eq!(plugin.chosen_folders(Some(&store)), [to]);
+    plugins.set_setting("sender", &vault, "to", Some(json!(to))).unwrap();
+    plugins.set_setting("sender", &vault, "near", Some(json!("chosen"))).unwrap();
+    assert_eq!(plugin.chosen_folders(Some(&vault)), [to]);
     assert_eq!(plugin.chosen_folders(None), Vec::<PathBuf>::new());
 }

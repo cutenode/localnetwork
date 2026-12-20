@@ -4,12 +4,12 @@
 //! Kept like [`crate::audio_cache`]'s results, a small file per audio file keyed by the file's
 //! name, size and modification time, so the same file on another drive, or exported again, keeps
 //! its values, and a changed file's are never read. Each version of each analyzer (its own, not
-//! its plugin's) has a folder, `<store>/cache/fields/<plugin>/<analyzer>/<version>/`. Readers say
+//! its plugin's) has a folder, `<vault>/cache/fields/<plugin>/<analyzer>/<version>/`. Readers say
 //! which versions they read: the plugin host's, those installed. A field may be null: worked out,
 //! with nothing to show (a field left out wasn't worked out).
 //!
 //! An analyzer's beat grid, phrases and waveform (structured fields) aren't columns: they're kept
-//! apart, in the [`overlay`] store.
+//! apart, in the [`overlay`] vault.
 //!
 //! Filters and sorts name a field by its plugin's id and its own (`sound.bpm`): a plugin's
 //! analyzers never share a field name. [`TrackValues`] has a library's, for them. What
@@ -27,7 +27,7 @@ use rustc_hash::FxHashMap;
 use crate::audio_cache::{CACHE_DIR, Cache, Kind};
 use crate::device::Device;
 use crate::model::Library;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
 /// One field's value, and the types a plugin's manifest declares.
@@ -69,7 +69,7 @@ pub struct Analyzer {
 /// A track's fields by plugin, then analyzer.
 pub type PluginsFields = IndexMap<String, IndexMap<String, Fields>>;
 
-/// The fields every analyzer plugin worked out, `<store>/cache/fields`.
+/// The fields every analyzer plugin worked out, `<vault>/cache/fields`.
 pub struct FieldStore {
     root: PathBuf,
 }
@@ -81,15 +81,15 @@ pub(crate) fn is_name(s: &str) -> bool {
 }
 
 impl FieldStore {
-    pub fn in_store(store: &Store) -> FieldStore {
-        FieldStore { root: store.root().join(CACHE_DIR).join(Values::DIR) }
+    pub fn in_vault(vault: &Vault) -> FieldStore {
+        FieldStore { root: vault.root().join(CACHE_DIR).join(Values::DIR) }
     }
 
     fn values(&self, a: &Analyzer) -> Cache<Values> {
         Cache::new(self.root.join(&a.plugin).join(&a.analyzer).join(&a.version))
     }
 
-    /// Folders nothing reads any more, for `store gc`: values kept by their plugin's version
+    /// Folders nothing reads any more, for `vault gc`: values kept by their plugin's version
     /// (`<plugin>/<plugin version>/<analyzer>/`) before each analyzer had a version of its own. A
     /// plugin's version starts with a digit; what's in its place now, an analyzer's name, never
     /// does.
@@ -137,47 +137,47 @@ impl FieldStore {
 /// (`sound.bpm`), with their types, in the order the plugins declare them.
 pub type Declared = IndexMap<String, FieldType>;
 
-/// Where what analyzers worked out is read for filters and sorts naming their fields: the store
+/// Where what analyzers worked out is read for filters and sorts naming their fields: the vault
 /// (none: nothing was worked out), and the analyzers installed with the fields they declare.
 #[derive(Clone, Copy)]
 pub struct Source<'a> {
-    pub store: Option<&'a Store>,
+    pub vault: Option<&'a Vault>,
     pub analyzers: &'a [Analyzer],
     pub declared: &'a Declared,
 }
 
-/// The analyzers installed and the fields they declare, and the store what they worked out is
+/// The analyzers installed and the fields they declare, and the vault what they worked out is
 /// kept in: what filters and sorts naming their fields (`sound.bpm:>120`) read. Plugins that were
 /// refused have none.
 pub struct Installed {
-    store: Option<Store>,
+    vault: Option<Vault>,
     analyzers: Vec<Analyzer>,
     declared: Declared,
 }
 
 impl Installed {
-    /// The analyzers of `plugins` (none without), what they worked out kept in `store`.
-    pub fn new(store: Option<Store>, plugins: Option<&crate::plugin::Plugins>) -> Installed {
+    /// The analyzers of `plugins` (none without), what they worked out kept in `vault`.
+    pub fn new(vault: Option<Vault>, plugins: Option<&crate::plugin::Plugins>) -> Installed {
         Installed {
-            store,
+            vault,
             analyzers: plugins.map(crate::plugin::Plugins::analyzers).unwrap_or_default(),
             declared: plugins.map(crate::plugin::Plugins::fields).unwrap_or_default(),
         }
     }
 
     /// [`Installed::new`] for the plugins the app hosts ([`crate::plugin::set_hosted`]), in the
-    /// store drive lookups consult ([`crate::api::store_root`]): what edits' selectors and sorts
+    /// vault drive lookups consult ([`crate::api::vault_root`]): what edits' selectors and sorts
     /// and smart playlists' rules read.
     pub(crate) fn hosted() -> Installed {
         Installed::new(crate::api::registry(), crate::plugin::hosted())
     }
 
     pub fn source(&self) -> Source<'_> {
-        Source { store: self.store.as_ref(), analyzers: &self.analyzers, declared: &self.declared }
+        Source { vault: self.vault.as_ref(), analyzers: &self.analyzers, declared: &self.declared }
     }
 }
 
-/// What the analyzers installed worked out for a library's tracks, as filters and sorts read it.
+/// What the analyzers installed worked out for an export's tracks, as filters and sorts read it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrackValues {
     pub declared: Declared,
@@ -188,8 +188,8 @@ pub struct TrackValues {
 impl TrackValues {
     /// What `source` has for the tracks of `library`, the library of `device`.
     pub fn read(source: Source<'_>, device: &Device, library: &Library) -> TrackValues {
-        let store = source.store.map(FieldStore::in_store).filter(|_| !source.analyzers.is_empty());
-        let tracks = store.map_or_else(FxHashMap::default, |fields| {
+        let vault = source.vault.map(FieldStore::in_vault).filter(|_| !source.analyzers.is_empty());
+        let tracks = vault.map_or_else(FxHashMap::default, |fields| {
             let values = |t: &crate::model::Track| {
                 let audio = device.checked_path(&paths::key(&t.file_path)).ok()?;
                 let named: Fields = (fields.get(&audio, source.analyzers).into_iter())

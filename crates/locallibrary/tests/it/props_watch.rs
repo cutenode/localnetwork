@@ -14,9 +14,9 @@ use locallibrary::watch::{self, DriveChange, FileStamp, LibraryStamp, MountedDri
 
 const NAMES: [&str; 4] = ["A", "B", "Club", "Main"];
 const LABELS: [&str; 2] = ["Gig", "Home"];
-/// The store's files a change is reported by, and their names.
-const STORE_FILES: [(&str, &str); 7] = [
-    ("libraries", "libraries.json"),
+/// The vault's files a change is reported by, and their names.
+const VAULT_FILES: [(&str, &str); 7] = [
+    ("exports", "exports.json"),
     ("labels", "labels.json"),
     ("pruned", "pruned.json"),
     ("drives", "drives.json"),
@@ -40,9 +40,9 @@ enum Step {
         name: usize,
         label: usize,
     },
-    /// The store's libraries, labels... are written.
-    Store(usize),
-    /// A snapshot is saved in the store, or the oldest pruned.
+    /// The vault's exports, labels... are written.
+    Vault(usize),
+    /// A snapshot is saved in the vault, or the oldest pruned.
     Snapshot {
         add: bool,
     },
@@ -59,7 +59,7 @@ fn step() -> impl hegel::PrintableGenerator<Step> {
         name().map(Step::Export),
         gs::tuples!(name(), gs::integers::<usize>().max_value(LABELS.len() - 1))
             .map(|(name, label)| Step::Adopt { name, label }),
-        gs::integers::<usize>().max_value(STORE_FILES.len() - 1).map(Step::Store),
+        gs::integers::<usize>().max_value(VAULT_FILES.len() - 1).map(Step::Vault),
         gs::booleans().map(|add| Step::Snapshot { add }),
         gs::just(Step::UnplugAll),
         gs::just(Step::Nothing),
@@ -88,10 +88,10 @@ fn replace(path: &Path, bytes: &[u8]) {
 struct Desk {
     _dir: tempfile::TempDir,
     volumes: PathBuf,
-    store: PathBuf,
+    vault: PathBuf,
     plugged: IndexMap<&'static str, Plugged>,
-    /// How many times each store file was written.
-    writes: [usize; STORE_FILES.len()],
+    /// How many times each vault file was written.
+    writes: [usize; VAULT_FILES.len()],
     /// The snapshots saved, oldest first, and how many have been.
     snapshots: Vec<PathBuf>,
     saved: u64,
@@ -172,13 +172,13 @@ impl Desk {
                 self.adopt(NAMES[name], LABELS[label]);
                 vec![WatchEvent::Changed { drive: self.drive(NAMES[name]), changed: vec![DriveChange::State] }]
             }
-            Step::Store(i) => {
+            Step::Vault(i) => {
                 self.writes[i] += 1;
-                replace(&self.store.join(STORE_FILES[i].1), format!("[{}]", "0,".repeat(self.writes[i])).as_bytes());
-                vec![WatchEvent::StoreChanged { root: self.store.clone(), changed: vec![STORE_FILES[i].0] }]
+                replace(&self.vault.join(VAULT_FILES[i].1), format!("[{}]", "0,".repeat(self.writes[i])).as_bytes());
+                vec![WatchEvent::VaultChanged { root: self.vault.clone(), changed: vec![VAULT_FILES[i].0] }]
             }
             Step::Snapshot { add } if add || !self.snapshots.is_empty() => {
-                let dir = self.store.join("snapshots");
+                let dir = self.vault.join("snapshots");
                 match add {
                     true => {
                         let path = dir.join(format!("{}.json", self.saved));
@@ -192,7 +192,7 @@ impl Desk {
                 self.saved += 1;
                 let at = filetime::FileTime::from_unix_time(1_700_000_000 + self.saved as i64, 0);
                 filetime::set_file_mtime(&dir, at).unwrap();
-                vec![WatchEvent::StoreChanged { root: self.store.clone(), changed: vec!["snapshots"] }]
+                vec![WatchEvent::VaultChanged { root: self.vault.clone(), changed: vec!["snapshots"] }]
             }
             Step::UnplugAll => {
                 let names: Vec<&'static str> = self.drives().iter().map(|d| self.name_at(&d.root)).collect();
@@ -203,22 +203,22 @@ impl Desk {
     }
 }
 
-/// Driven by random drives plugged in and out, exports, identities and store writes, each poll
+/// Driven by random drives plugged in and out, exports, identities and vault writes, each poll
 /// reports exactly what changed since the last: each drive attached once, with what it holds,
-/// changed when its databases or identity are rewritten, detached as it was last seen, the store
+/// changed when its databases or identity are rewritten, detached as it was last seen, the vault
 /// by the file written; nothing when nothing changed. What it says is mounted is what is, as a
 /// new watcher and `mounted_drives` (looking in the same folder) see it.
 #[hegel::test(test_cases = 20)]
 fn prop_polls_report_what_changed_since_the_last(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let volumes = dir.path().join("volumes");
-    let store = dir.path().join("store");
+    let vault = dir.path().join("vault");
     std::fs::create_dir_all(&volumes).unwrap();
-    std::fs::create_dir_all(store.join("snapshots")).unwrap();
+    std::fs::create_dir_all(vault.join("snapshots")).unwrap();
     let mut desk = Desk {
         _dir: dir,
         volumes: volumes.clone(),
-        store: store.clone(),
+        vault: vault.clone(),
         plugged: IndexMap::new(),
         writes: [0; 7],
         snapshots: Vec::new(),
@@ -230,7 +230,7 @@ fn prop_polls_report_what_changed_since_the_last(tc: TestCase) {
             desk.plug(name, export);
         }
     }
-    let mut w = VolumeWatcher::in_folders(vec![volumes.clone()]).with_store(&store);
+    let mut w = VolumeWatcher::in_folders(vec![volumes.clone()]).with_vault(&vault);
     assert_eq!(w.drives(), desk.drives());
     assert_eq!(w.poll(), []);
 
@@ -241,7 +241,7 @@ fn prop_polls_report_what_changed_since_the_last(tc: TestCase) {
         assert_eq!(got, want, "after {step:?}");
         for e in &got {
             assert_eq!(serde_json::to_value(e).unwrap()["event"], e.kind());
-            assert_eq!(e.drive().is_none(), matches!(e, WatchEvent::StoreChanged { .. }));
+            assert_eq!(e.drive().is_none(), matches!(e, WatchEvent::VaultChanged { .. }));
         }
         assert_eq!(w.poll(), [], "nothing changed since");
         assert_eq!(w.drives(), desk.drives());

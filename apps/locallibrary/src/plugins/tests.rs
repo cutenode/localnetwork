@@ -351,12 +351,15 @@ fn ids_and_places_that_clash_are_refused() {
         "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them"
     );
     // `import` isn't a command of locallibrary's, but a plugin's id would make it a top-level
-    // verb; `export` is the store's libraries' group already.
+    // verb; `export` is the vault's exports' group already.
     assert_eq!(
         refused(&[manifest("import", json!({}))]),
         "the import plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist import\""
     );
-    assert_eq!(refused(&[manifest("export", json!({}))]), "the export plugin's id is a locallibrary command already");
+    assert_eq!(
+        refused(&[manifest("export", json!({}))]),
+        "the export plugin's id is the sidecar's export.* methods' too: its plans would be named like them"
+    );
     assert_eq!(
         refused(&[echo.clone(), manifest("say", json!({}))]),
         "the say plugin's id is the echo plugin's command already"
@@ -397,7 +400,7 @@ fn commands_and_params_that_clash_are_refused() {
         (json!({ "json": { "type": "boolean" } }), "json"),
         (json!({ "dry_run": { "type": "boolean" } }), "dry-run"),
         (json!({ "params": { "type": "string" } }), "params"),
-        (json!({ "store": { "type": "string" } }), "store"),
+        (json!({ "vault": { "type": "string" } }), "vault"),
         (json!({ "from": { "type": "string", "x-cli": { "flag": "yes" } } }), "yes"),
         (json!({ "a_b": { "type": "string" }, "c": { "type": "string", "x-cli": { "flag": "a-b" } } }), "a-b"),
     ] {
@@ -453,8 +456,7 @@ fn formats_that_clash_are_refused() {
 fn capabilities_are_said_plainly() {
     let m = manifest("p", asking(&["library:read", "net:musicbrainz.org", "exec:ffmpeg"]));
     let said: Vec<String> = CapabilityInfo::all(&m).into_iter().map(|g| g.means).collect();
-    let plainly =
-        ["read your libraries' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
+    let plainly = ["read your exports' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
     assert_eq!(said, plainly);
     assert!(CapabilityInfo::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();
@@ -789,4 +791,27 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
         )),
     };
     assert_eq!(unfit_beside_shipped(&m), expected);
+}
+
+/// Every built-in plugin's manifest, under an id of its own, is one a plugin locallibrary doesn't
+/// ship may have (ADR 0011), but for the account plugins that name Local Network's token exchange,
+/// which waits for a reviewed registry. The atmosphere plugin's runs beside the built-in one too,
+/// so a plugin of your own can publish recordings in its place (docs/plugins.md, "Replacing a
+/// built-in plugin").
+#[test]
+fn a_built_in_plugin_can_be_replaced_by_one_of_your_own() {
+    let launch = Launch { program: "my-plugin".into(), args: Vec::new(), env_remove: Vec::new() };
+    let renamed = |json: &str| {
+        let mut m: Value = serde_json::from_str(json).unwrap();
+        m["id"] = format!("my-{}", m["id"].as_str().unwrap()).into();
+        Manifest::parse(&m.to_string()).unwrap()
+    };
+    for &(id, json, _) in BUILT_IN {
+        let m = renamed(json);
+        let uses_token_exchange = m.contributes.account_types.iter().any(|t| t.token_exchange.is_some());
+        let spec = PluginSpec::third_party(m, launch.clone());
+        assert_eq!(spec.is_err(), uses_token_exchange, "{id}: {:?}", spec.err());
+    }
+    let atmosphere = BUILT_IN.iter().find(|row| row.0 == "atmosphere").expect("locallibrary ships it");
+    assert_eq!(unfit_beside_shipped(&renamed(atmosphere.1)), None);
 }

@@ -52,7 +52,7 @@ fn build(app: &mut App, music: &Path, replace: bool) {
 fn a_drive_is_built_from_a_library_source() {
     let (dir, root) = demo_drive();
     let music = sourcing(dir.path());
-    let (mut blank, _store) = super::super::super::app::testing::blank(super::Screen::Library);
+    let (mut blank, _vault) = super::super::super::app::testing::blank(super::Screen::Library);
     press(&mut blank, ":");
     assert_eq!(entry(&blank, "build from audio files…").1, Some("open a drive first"));
 
@@ -69,7 +69,7 @@ fn a_drive_is_built_from_a_library_source() {
     assert_eq!(c.plan.operation(), "echo.source.folder");
     let s = screen(&mut app, 120, 40);
     for needle in
-        ["Replace the library on", "with the library source echo:folder?", "read the files Audio files", "y build"]
+        ["Replace the export on", "with the library source echo:folder?", "read the files Audio files", "y build"]
     {
         assert!(s.contains(needle), "{needle:?} isn't in\n{s}");
     }

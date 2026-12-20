@@ -4,6 +4,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use serde_json::json;
 
+use super::super::{ADDRESS, DISCUSSION, STRONG_REF};
 use super::*;
 use crate::atmosphere::identity::tests::{Records, StandIns};
 use crate::atmosphere::tests::mock_pds::MockPds;
@@ -71,7 +72,7 @@ fn every_network_document_is_pinned_and_read_from_the_installed_copies() {
     let pinned = fsutil::read_json_opt::<Value>(&manifest).unwrap().unwrap()["lexicons"].clone();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/network");
     let _cache = Cache::at(&dir, false);
-    for nsid in NETWORK {
+    for &nsid in NETWORK.iter() {
         assert!(pinned.as_array().unwrap().contains(&json!(nsid)), "{nsid} isn't in lexicons/network.json");
         assert_eq!(document(nsid).unwrap_or_else(|e| panic!("{e}"))["id"], nsid);
     }
@@ -218,7 +219,7 @@ fn documents_are_kept_in_this_computers_cache_folder() {
 fn the_installed_documents_are_the_pinned_ones() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/network");
     let _cache = Cache::at(&dir, false);
-    for nsid in NETWORK {
+    for &nsid in NETWORK.iter() {
         assert_eq!(unpinned(nsid, &document(nsid).unwrap()), None, "{nsid}");
     }
 }

@@ -183,8 +183,9 @@ describe("a list page's card", () => {
 });
 
 describe("the site's card", () => {
-	// SAFETY: the route reads only locals.
-	const site = (app: typeof directory) => siteCard({ locals: { app, log: silentLogger, flags: flagsOff } } as never);
+	// SAFETY: the route reads only locals. Loops are paused, as the cards test makes them.
+	const site = (app: typeof directory) =>
+		siteCard({ locals: { app, log: silentLogger, flags: { ...flagsOff, pauseOgClips: true } } } as never);
 
 	it('says how many DJs are listed where, kept a day', async () => {
 		const answer = await site(directory);

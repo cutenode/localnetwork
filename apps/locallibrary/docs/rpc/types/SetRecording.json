@@ -10,7 +10,7 @@
         "string",
         "null"
       ],
-      "description": "The mix report kept in the store for it (`mix.reports.get`)."
+      "description": "The mix report kept in the vault for it (`mix.reports.get`)."
     }
   },
   "required": [

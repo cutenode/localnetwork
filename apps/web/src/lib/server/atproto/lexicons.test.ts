@@ -187,7 +187,7 @@ describe('validateRecord', () => {
 		const at = '2026-10-30T00:00:00.000Z';
 		const avatar = { $type: 'blob', ref: { $link: cid }, mimeType: 'image/webp', size: 100 };
 
-		const profile = (sections: JsonObject) => ({
+		const withSections = (sections: JsonObject) => ({
 			basics: { name: 'Neon Tide' },
 			...sections,
 			createdAt: at,
@@ -195,13 +195,13 @@ describe('validateRecord', () => {
 		});
 
 		it('turns a section on with an empty object', () => {
-			expect(validateRecord(COLLECTION.profile, profile({ performer: {} }))).toMatchObject({ performer: {} });
-			expect(validateRecord(COLLECTION.profile, profile({ promoter: {} }))).toMatchObject({ promoter: {} });
-			expect(validateRecord(COLLECTION.profile, profile({}))).not.toHaveProperty('performer');
+			expect(validateRecord(COLLECTION.profile, withSections({ performer: {} }))).toMatchObject({ performer: {} });
+			expect(validateRecord(COLLECTION.profile, withSections({ promoter: {} }))).toMatchObject({ promoter: {} });
+			expect(validateRecord(COLLECTION.profile, withSections({}))).not.toHaveProperty('performer');
 		});
 
 		it('holds every section filled in', () => {
-			const record = profile({
+			const record = withSections({
 				basics: {
 					name: 'Neon Tide',
 					avatar,
@@ -231,8 +231,8 @@ describe('validateRecord', () => {
 		});
 
 		it('needs basics with a short name', () => {
-			expect(() => validateRecord(COLLECTION.profile, profile({ basics: {} }))).toThrow(RecordValidationError);
-			expect(() => validateRecord(COLLECTION.profile, profile({ basics: { name: 'n'.repeat(65) } }))).toThrow(
+			expect(() => validateRecord(COLLECTION.profile, withSections({ basics: {} }))).toThrow(RecordValidationError);
+			expect(() => validateRecord(COLLECTION.profile, withSections({ basics: { name: 'n'.repeat(65) } }))).toThrow(
 				RecordValidationError
 			);
 			expect(() => validateRecord(COLLECTION.profile, { createdAt: at, updatedAt: at })).toThrow(RecordValidationError);

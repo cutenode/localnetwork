@@ -119,11 +119,11 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 	});
 }
 
-/** How much each metric may grow on top of its allowance: the sum of its `raises`. */
-export function declared(raises: Raise[]): Map<string, number> {
+/** How much each metric may grow on top of its allowance: the sum of its `declarations`. */
+export function declared(declarations: Raise[]): Map<string, number> {
 	const raised = new Map<string, number>();
 
-	for (const { metric, amount } of raises) raised.set(metric, (raised.get(metric) ?? 0) + amount);
+	for (const { metric, amount } of declarations) raised.set(metric, (raised.get(metric) ?? 0) + amount);
 
 	return raised;
 }
@@ -229,7 +229,7 @@ function noise(job: string, dirs: string[]): Outcome {
 		});
 
 		for (const [name, { allowance, unit }] of Object.entries(budget.metrics)) {
-			const width = spread(runs.flatMap((run) => (run[name] === undefined ? [] : [run[name]])));
+			const width = spread(runs.flatMap((sample) => (sample[name] === undefined ? [] : [sample[name]])));
 
 			lines.push(`| ${area}/${name} | ${width} | ${allowance} ${unit} |`);
 

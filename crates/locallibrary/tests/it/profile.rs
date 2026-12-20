@@ -11,8 +11,8 @@ use locallibrary::paths;
 use locallibrary::profile::{self, Basis, Count, Precision, PrefsUpdate, ProfilePrefs, Section};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::{self, EntryOrigin, Set, SetBook, SetEntry};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use rekordbox_pdb::PdbEditor;
 
 /// bigger-export: twelve [a]pendics.shuffle tracks, 124-128 BPM, Techno and Electronic.
@@ -30,8 +30,8 @@ fn request(drives: &[&Path]) -> ProfileRequest {
     ProfileRequest { drives: drives.iter().map(|d| d.display().to_string()).collect(), ..Default::default() }
 }
 
-fn build(store: Option<&Store>, req: &ProfileRequest) -> ProfileView {
-    api::profile(store, req, &Ctx::silent()).unwrap()
+fn build(vault: Option<&Vault>, req: &ProfileRequest) -> ProfileView {
+    api::profile(vault, req, &Ctx::silent()).unwrap()
 }
 
 /// The drive's tracks `ids`, in order, as a set's entries.
@@ -42,9 +42,9 @@ fn entries(root: &Path, ids: &[u32]) -> Vec<SetEntry> {
         .collect()
 }
 
-/// Declares sets in `store`, each a title, the day it was played and its tracks, at Fabric.
-fn declare(store: &Store, sets: Vec<(&str, &str, Vec<SetEntry>)>) -> SetBook {
-    let mut book = SetBook::load(store).unwrap();
+/// Declares sets in `vault`, each a title, the day it was played and its tracks, at Fabric.
+fn declare(vault: &Vault, sets: Vec<(&str, &str, Vec<SetEntry>)>) -> SetBook {
+    let mut book = SetBook::load(vault).unwrap();
     for (title, date, tracks) in sets {
         let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
         let at = chrono::Utc::now();
@@ -60,7 +60,7 @@ fn declare(store: &Store, sets: Vec<(&str, &str, Vec<SetEntry>)>) -> SetBook {
             ..Default::default()
         });
     }
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
     book
 }
 
@@ -131,8 +131,8 @@ fn sessions_on_a_drive_describe_how_it_was_played() {
 fn preferences_choose_what_the_document_shows() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let req = ProfileRequest { no_store: true, ..request(&[&root]) };
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let req = ProfileRequest { no_vault: true, ..request(&[&root]) };
 
     let update = PrefsUpdate {
         include: vec![Section::Artists],
@@ -141,9 +141,9 @@ fn preferences_choose_what_the_document_shows() {
         precision: Some(locallibrary::profile::Precision::Exact),
         ..Default::default()
     };
-    api::profile_prefs_update(&store, &update).unwrap();
+    api::profile_prefs_update(&vault, &update).unwrap();
 
-    let v = build(Some(&store), &req);
+    let v = build(Some(&vault), &req);
     assert!(v.published.contains(&Section::Artists));
     assert!(!v.published.contains(&Section::Era));
     let d = &v.document;
@@ -155,21 +155,21 @@ fn preferences_choose_what_the_document_shows() {
 
     // Hiding the artist hides them in the artist list.
     api::profile_prefs_update(
-        &store,
+        &vault,
         &PrefsUpdate { hide_artist: vec!["[A]pendics.Shuffle".into()], ..Default::default() },
     )
     .unwrap();
-    let v = build(Some(&store), &req);
+    let v = build(Some(&vault), &req);
     assert!(v.document.artists.is_none());
 
     // Invalid changes save nothing: a section that's never published, or unpinning what isn't.
-    let before = api::profile_prefs(&store).unwrap();
+    let before = api::profile_prefs(&vault).unwrap();
     for u in [
         PrefsUpdate { unpin: vec!["nothing".into()], ..Default::default() },
         PrefsUpdate { include: vec![Section::Artists, Section::Signature], ..Default::default() },
     ] {
-        assert!(api::profile_prefs_update(&store, &u).is_err());
-        assert_eq!(api::profile_prefs(&store).unwrap(), before);
+        assert!(api::profile_prefs_update(&vault, &u).is_err());
+        assert_eq!(api::profile_prefs(&vault).unwrap(), before);
     }
 }
 
@@ -179,17 +179,17 @@ fn preferences_choose_what_the_document_shows() {
 fn a_track_a_set_marks_unnamed_is_never_named() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut friday = entries(&root, &[1, 2, 3, 4, 5, 6]);
     friday[0].unnamed = true;
     declare(
-        &store,
+        &vault,
         vec![("Friday", "2026-09-12", friday), ("Warm-up", "2026-10-03", entries(&root, &[9, 10, 1, 2, 12, 7]))],
     );
     let pin = PrefsUpdate { pin: vec!["[a]pendics.shuffle - A1 - It's In The Eyes".into()], ..Default::default() };
-    api::profile_prefs_update(&store, &pin).unwrap();
+    api::profile_prefs_update(&vault, &pin).unwrap();
 
-    let v = build(Some(&store), &request(&[&root]));
+    let v = build(Some(&vault), &request(&[&root]));
     let unnamed: Vec<&str> = v.report.signature.tracks.iter().filter(|t| t.unnamed).map(|t| t.title.as_str()).collect();
     assert_eq!(unnamed, ["A1 - It's In The Eyes"], "it still counts, in the report");
 }
@@ -223,11 +223,11 @@ fn the_document_says_nothing_about_what_was_played() {
 fn the_published_profile_is_the_document_in_whole_numbers() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = dir.path().join("store");
-    std::fs::create_dir(&store).unwrap();
-    locallibrary::testing::flags_answered(&store, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
+    let vault = dir.path().join("vault");
+    std::fs::create_dir(&vault).unwrap();
+    locallibrary::testing::flags_answered(&vault, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
     // Signed out, publishing can still be planned: the record, with nowhere to write it yet.
-    let plan = api::profile_publish_plan(&store, &request(&[&root]), &Ctx::silent()).unwrap();
+    let plan = api::profile_publish_plan(&vault, &request(&[&root]), &Ctx::silent()).unwrap();
     assert!(plan.account.is_none() && plan.uri.is_none() && plan.missing_scope.is_none());
     let r = &plan.record;
     assert_eq!(r["$type"], "computer.localnetwork.dj.profile");
@@ -241,7 +241,7 @@ fn the_published_profile_is_the_document_in_whole_numbers() {
     assert!(r.get("tempo").is_none() && r.get("headline").is_none(), "what was played stays out");
     let text = r.to_string();
     assert!(!text.contains("HISTORY") && !text.contains("Contents/"));
-    let err = api::profile_publish_apply(&dir.path().join("store"), &request(&[&root]), &Ctx::silent()).unwrap_err();
+    let err = api::profile_publish_apply(&dir.path().join("vault"), &request(&[&root]), &Ctx::silent()).unwrap_err();
     assert_eq!(err.code(), "account");
 }
 
@@ -249,10 +249,10 @@ fn the_published_profile_is_the_document_in_whole_numbers() {
 fn archived_sessions_keep_counting_after_rekordbox_takes_them_off_the_drive() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(&root).unwrap();
-    let opts = PullOptions { library: Some("Club library".into()), ..Default::default() };
-    sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
+    let opts = PullOptions { export: Some("Club library".into()), ..Default::default() };
+    sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
 
     // rekordbox imports the history (the lists leave the drive), then a new club is played.
     let pdb = root.join(paths::EXPORT_PDB);
@@ -262,26 +262,26 @@ fn archived_sessions_keep_counting_after_rekordbox_takes_them_off_the_drive() {
     ed.save(&pdb).unwrap();
     common::add_history(&root, "HISTORY 001", &[6, 7, 8, 9, 10]);
 
-    let v = build(Some(&store), &request(&[&root]));
+    let v = build(Some(&vault), &request(&[&root]));
     let r = &v.report;
     assert_eq!(r.sets.count, 3);
     assert_eq!(r.sets.not_archived, 1);
     assert!(r.sets.oldest.is_some());
     // Newest first: the one still on the drive.
     assert!(r.sets.list[0].date.is_none());
-    assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["store", "drive"]);
-    // The same tracks from the drive and the store's snapshot are one collection.
+    assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["vault", "drive"]);
+    // The same tracks from the drive and the vault's snapshot are one collection.
     assert_eq!(r.library.tracks, 12);
 
-    // Without the store, only the drive's list is left.
-    let v = build(Some(&store), &ProfileRequest { no_store: true, ..request(&[&root]) });
+    // Without the vault, only the drive's list is left.
+    let v = build(Some(&vault), &ProfileRequest { no_vault: true, ..request(&[&root]) });
     assert_eq!(v.report.sets.count, 1);
 
     // Dates: archived sets were first seen today; sets still on a drive are newer than any date.
     let tomorrow = (chrono::Utc::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
-    let v = build(Some(&store), &ProfileRequest { since: Some(tomorrow.clone()), ..request(&[&root]) });
+    let v = build(Some(&vault), &ProfileRequest { since: Some(tomorrow.clone()), ..request(&[&root]) });
     assert_eq!(v.report.sets.count, 1);
-    let v = build(Some(&store), &ProfileRequest { until: Some(tomorrow), ..request(&[&root]) });
+    let v = build(Some(&vault), &ProfileRequest { until: Some(tomorrow), ..request(&[&root]) });
     assert_eq!(v.report.sets.count, 2);
     assert_eq!(v.report.sets.not_archived, 0);
     assert!(v.report.sets.oldest.is_some());
@@ -373,19 +373,19 @@ fn declared_sets_are_the_sets() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
     common::add_history(&root, "HISTORY 004", &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     // Without sets, the practice session counts as much as anything else.
-    let v = build(Some(&store), &request(&[&root]));
+    let v = build(Some(&vault), &request(&[&root]));
     assert_eq!((v.report.basis, v.report.sets.count), (Basis::History, 3));
 
     let book = declare(
-        &store,
+        &vault,
         vec![
             ("Friday", "2026-09-12", entries(&root, &[1, 2, 3, 4, 5, 6])),
             ("Warm-up", "2026-10-03", entries(&root, &[9, 10, 1, 2, 12, 7])),
         ],
     );
-    let v = build(Some(&store), &ProfileRequest { min_set_tracks: Some(7), ..request(&[&root]) });
+    let v = build(Some(&vault), &ProfileRequest { min_set_tracks: Some(7), ..request(&[&root]) });
     let r = &v.report;
     assert_eq!(r.basis, Basis::Plays);
     assert_eq!((r.sets.count, r.sets.plays, r.sets.distinct_tracks), (2, 12, 10));
@@ -416,15 +416,15 @@ fn declared_sets_are_the_sets() {
 fn set_entries_are_found_in_the_library_by_file() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Demo");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut tracks = entries(&root, &[1, 2]);
     (tracks[0].title, tracks[0].bpm) = ("Renamed since".into(), 0.0);
     let mut dubplate = SetEntry::added("Unknown Artist - Dubplate");
     (dubplate.bpm, dubplate.genre) = (140.0, "Jungle".into());
     tracks.push(dubplate);
-    declare(&store, vec![("Listening party", "2026-09-20", tracks)]);
+    declare(&vault, vec![("Listening party", "2026-09-20", tracks)]);
 
-    let r = build(Some(&store), &request(&[&root])).report;
+    let r = build(Some(&vault), &request(&[&root])).report;
     assert_eq!((r.basis, r.sets.count, r.sets.plays), (Basis::Plays, 1, 3));
     let played: Vec<&str> = r.signature.played.iter().map(|t| t.name.as_str()).collect();
     assert!(played.contains(&"Loopmasters - Demo Track 1"), "{played:?}");
@@ -444,12 +444,12 @@ fn set_entries_are_found_in_the_library_by_file() {
 fn the_collection_counts_each_track_once_played_or_not() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Demo");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let once = entries(&root, &[1]);
     let thrice: Vec<SetEntry> = once.iter().chain(&once).chain(&once).cloned().collect();
-    declare(&store, vec![("Loop", "2026-09-20", thrice)]);
+    declare(&vault, vec![("Loop", "2026-09-20", thrice)]);
 
-    let r = build(Some(&store), &request(&[&root])).report;
+    let r = build(Some(&vault), &request(&[&root])).report;
     assert_eq!((r.basis, r.sets.plays, r.tempo.tracks), (Basis::Plays, 3, 3), "plays still count plays");
     assert_eq!(r.energy.as_ref().map(|e| e.tracks), Some(2), "track 2 was never played");
     assert_eq!(r.artists.known, 2);
@@ -463,9 +463,9 @@ fn the_collection_counts_each_track_once_played_or_not() {
 fn sets_are_taken_by_the_day_they_were_played() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     declare(
-        &store,
+        &vault,
         vec![
             ("NYE", "2025-12-31", entries(&root, &[1, 2, 3, 4, 5, 6])),
             ("Spring", "2026-03-14", entries(&root, &[7, 8, 9, 10, 11, 12])),
@@ -475,7 +475,7 @@ fn sets_are_taken_by_the_day_they_were_played() {
     let names = |since: Option<&str>, until: Option<&str>| {
         let req =
             ProfileRequest { since: since.map(String::from), until: until.map(String::from), ..request(&[&root]) };
-        let r = build(Some(&store), &req).report;
+        let r = build(Some(&vault), &req).report;
         (r.basis, r.sets.list.iter().map(|s| s.name.clone()).collect::<Vec<_>>())
     };
     assert_eq!(names(Some("2026"), None), (Basis::Plays, vec!["Autumn".to_string(), "Spring".into()]));
@@ -518,7 +518,7 @@ fn said(r: &profile::ProfileReport) -> serde_json::Value {
 }
 
 /// A profile built again, with the snapshots' history lists and the analysis files read the first
-/// time kept in the store's cache, reads none of them again and says exactly what the first one
+/// time kept in the vault's cache, reads none of them again and says exactly what the first one
 /// did; and so does one built after a pull adds a snapshot, from what's still kept.
 #[test]
 fn a_profile_built_from_the_cache_says_what_one_built_afresh_does() {
@@ -526,28 +526,28 @@ fn a_profile_built_from_the_cache_says_what_one_built_afresh_does() {
     // Real analysis files, a session and a set played from them.
     let root = common::demo_drive(dir.path(), "Demo");
     common::add_history(&root, "HISTORY 001", &[1, 2]);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(&root).unwrap();
-    let opts = PullOptions { library: Some("Demo library".into()), force: true, ..Default::default() };
-    sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
-    declare(&store, vec![("Listening party", "2026-09-20", entries(&root, &[2, 1]))]);
+    let opts = PullOptions { export: Some("Demo library".into()), force: true, ..Default::default() };
+    sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
+    declare(&vault, vec![("Listening party", "2026-09-20", entries(&root, &[2, 1]))]);
 
-    let cold = build(Some(&store), &request(&[&root])).report;
+    let cold = build(Some(&vault), &request(&[&root])).report;
     let (databases, analysis) = (cold.cached.databases, cold.cached.analysis);
     assert_eq!((databases.0, analysis.0), (0, 0), "nothing kept yet");
     assert!(databases.1 > 0 && analysis.1 > 0, "{:?}", cold.cached);
     assert!(cold.energy.is_some() && cold.prep.is_some(), "the analysis files were read");
-    let warm = build(Some(&store), &request(&[&root])).report;
+    let warm = build(Some(&vault), &request(&[&root])).report;
     assert_eq!(warm.cached.databases, (databases.1, databases.1));
     assert_eq!(warm.cached.analysis, (analysis.1, analysis.1));
     assert_eq!(said(&warm), said(&cold));
 
     common::add_history(&root, "HISTORY 002", &[2, 1, 2]);
-    sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
-    let after = build(Some(&store), &request(&[&root])).report;
+    sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
+    let after = build(Some(&vault), &request(&[&root])).report;
     let fresh = tempfile::tempdir().unwrap();
-    let copy = Store::open_or_init(fresh.path().join("store")).unwrap();
-    common::copy_dir(store.root(), copy.root());
+    let copy = Vault::open_or_init(fresh.path().join("vault")).unwrap();
+    common::copy_dir(vault.root(), copy.root());
     std::fs::remove_dir_all(copy.root().join("cache")).unwrap();
     let afresh = build(Some(&copy), &request(&[&root])).report;
     assert!(after.cached.databases.0 > 0 && afresh.cached.databases.0 == 0);
@@ -555,19 +555,19 @@ fn a_profile_built_from_the_cache_says_what_one_built_afresh_does() {
 }
 
 /// Without declared sets, the profile's sessions are the ones `sets` and `plays` find, with the
-/// windows they find them in: the drive's and the store's lists and imported logs, newest first,
+/// windows they find them in: the drive's and the vault's lists and imported logs, newest first,
 /// but those the DJ dismissed and those too short.
 #[test]
 fn a_profile_stands_in_the_sessions_sets_finds() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(&root).unwrap();
-    let opts = PullOptions { library: Some("Club library".into()), force: true, ..Default::default() };
-    sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
+    let opts = PullOptions { export: Some("Club library".into()), force: true, ..Default::default() };
+    sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
     common::add_history(&root, "HISTORY 004", &[5, 6, 7, 8, 9, 10]);
 
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     let started = chrono::Utc::now() - chrono::Duration::days(3);
     let plays = entries(&root, &[1, 2, 3, 4, 5])
         .into_iter()
@@ -587,14 +587,14 @@ fn a_profile_stands_in_the_sessions_sets_finds() {
         imported_at: chrono::Utc::now(),
         plays,
     });
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let req = api::SessionsRequest { drive: Some(root.display().to_string()), unassigned: false };
-    let found = api::sessions(Some(&store), &req, &Ctx::silent()).unwrap().sessions;
+    let found = api::sessions(Some(&vault), &req, &Ctx::silent()).unwrap().sessions;
     let dismissed = found.iter().find(|s| s.name == "HISTORY 002").unwrap().id.clone();
     book.dismissed.insert(dismissed.clone());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
 
-    let r = build(Some(&store), &request(&[&root])).report;
+    let r = build(Some(&vault), &request(&[&root])).report;
     assert_eq!(r.basis, Basis::History);
     let want: Vec<&sets::Session> =
         found.iter().filter(|s| s.id != dismissed && s.tracks.len() >= profile::DEFAULT_MIN_SET_TRACKS).collect();
