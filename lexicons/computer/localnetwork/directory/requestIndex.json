@@ -13,7 +13,7 @@
 					"properties": {
 						"indexed": {
 							"type": "boolean",
-							"description": "Whether the directory finished reading them in time. When it didn't, it carries on, and the records show up once it's done."
+							"description": "Whether the directory finished reading them in time. False also when it doesn't read one account's records on request, as Local Network's hosted directory doesn't: then nothing was read, and the records show up only once its crawl of the network brings them."
 						}
 					}
 				}

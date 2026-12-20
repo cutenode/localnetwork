@@ -12,6 +12,7 @@ import report from './captures/locallibrary/report.png?enhanced&w=2560;1600;960'
 import reportPhone from './captures/locallibrary/report-phone.png?enhanced';
 import snapshots from './captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960';
 import snapshotsPhone from './captures/locallibrary/snapshots-phone.png?enhanced';
+import clip from './clips/locallibrary.mp4?url';
 import { changelogEntry, docSection, loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
@@ -54,6 +55,8 @@ export const locallibrary: Tool = {
 	pitch: 'A terminal app that keeps your rekordbox USB drives in sync, backed up and edited.',
 	summary:
 		'A command line tool and terminal player for DJs who export from rekordbox to a stick and play it on CDJs or XDJs. Every change shows its plan and asks first, and undo takes the last one back.',
+	// The player full screen, playing Knife Party's "Bonfire" into its bridge.
+	clip,
 	cues: [
 		{
 			name: 'Play',

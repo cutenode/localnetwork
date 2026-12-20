@@ -18,6 +18,7 @@ mod edits;
 mod first_run;
 mod form;
 mod frames;
+mod grid_edit;
 mod icons;
 mod jobs;
 mod keybinds;

@@ -90,17 +90,21 @@ export function writeProject(project: string, rootDid: string): void {
 	writeTaxonomy(project);
 }
 
-/** The NSIDs of the record lexicons in `project`'s src/lexicons/. */
-export function recordLexicons(project: string): string[] {
+/** The lexicons in `project`'s src/lexicons/. */
+function projectLexiconDocs(project: string): { id: string; defs: { main?: { type: string } } }[] {
 	const lexicons = join(project, 'src/lexicons');
 
-	return filesIn(lexicons, '.json').flatMap((file) => {
-		const doc: { id: string; defs: { main?: { type: string } } } = JSON.parse(
-			readFileSync(join(lexicons, file), 'utf8')
-		);
+	return filesIn(lexicons, '.json').map((file) => JSON.parse(readFileSync(join(lexicons, file), 'utf8')));
+}
 
-		return doc.defs.main?.type === 'record' ? [doc.id] : [];
-	});
+/** The NSIDs of every lexicon in `project`'s src/lexicons/. */
+export function projectLexicons(project: string): string[] {
+	return projectLexiconDocs(project).map(({ id }) => id);
+}
+
+/** The NSIDs of the record lexicons in `project`'s src/lexicons/. */
+export function recordLexicons(project: string): string[] {
+	return projectLexiconDocs(project).flatMap((doc) => (doc.defs.main?.type === 'record' ? [doc.id] : []));
 }
 
 /** A record script's file name: the record lexicon's name, the event it handles, and the language's extension. */

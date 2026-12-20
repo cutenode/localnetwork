@@ -376,9 +376,11 @@ fn prop_a_windows_argument_reads_back_as_it_was(tc: TestCase) {
 #[hegel::test(test_cases = 30)]
 fn prop_a_schedule_turned_on_then_off_leaves_nothing_behind(tc: TestCase) {
     let os = tc.draw(gs::sampled_from(&["macos", "linux", "windows"][..]));
-    // Folder names this computer can make: Windows refuses quotes and angle brackets.
+    // Folder names this computer can make: Windows refuses quotes and angle brackets, and trims a
+    // trailing space, so the vault below it would be in a folder that isn't there.
     let alphabet = if cfg!(windows) { "ab &%$日" } else { "ab &<>%$\"\\日" };
     let folder = tc.draw(gs::text().alphabet(alphabet).min_size(1).max_size(12));
+    tc.assume(!(cfg!(windows) && folder.ends_with(' ')));
     let exe = tc.draw(gs::sampled_from(&["/bin/locallibrary", "/opt/my apps/locallibrary"][..]));
     let uid = tc.draw(gs::integers::<u32>().max_value(65535));
     let times = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));

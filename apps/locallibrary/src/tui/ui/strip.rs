@@ -33,6 +33,9 @@ struct Drawn {
     waves: (usize, usize),
     bands: BandMode,
     phrases: usize,
+    /// The beat grid, by its length and first beat (when and which of the bar), which each grid
+    /// edit changes: the zoomed view's ruler is drawn from it, and the phrases move with it.
+    grid: (usize, Option<(u32, u16)>),
     cues: usize,
     looped: Option<(u32, u32)>,
     /// `del` waits for a pad: the hot cues are drawn red.
@@ -97,6 +100,10 @@ pub(super) fn keep_waves(app: &mut App) {
         waves,
         bands: mode,
         phrases: now.map_or(0, |n| n.phrases.len()),
+        grid: now.map_or((0, None), |n| {
+            let beats = &n.analysis.beats;
+            (beats.len(), beats.first().map(|b| (b.time_ms, b.beat_number)))
+        }),
         cues: now.map_or(0, |n| n.analysis.cues.len()),
         looped: app.deck.looped.filter(|l| l.on).map(|l| (l.start as u32, l.end as u32)),
         deleting: app.deck.deleting,

@@ -42,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 					: []
 			)
 		),
-		meta: await listed(locals, setMeta(app.config.publicUrl, account, { name, avatarUrl }, set), {
+		meta: await listed(locals, setMeta(app.config.publicUrl, account, { name, profile }, set), {
 			records: () => setRecords(set.uri, account.did),
 			jsonLd: setPlaylist(set, { name, path: profileHref(account) })
 		})

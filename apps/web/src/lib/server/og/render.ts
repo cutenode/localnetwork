@@ -1,28 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
-import satori, { type Font } from 'satori';
+import satori from 'satori';
 import { html } from 'satori-html';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
+import { UNDRAWABLE } from '#lib/og/drawable.ts';
 import { CARD, SCALE } from '#lib/og/style.ts';
-import { UNDRAWABLE } from './drawable';
+import { baseFonts, cjkFonts, emojiImage } from './fonts';
 
 /** The most a card may weigh: WhatsApp shows no picture over 600 KB. */
 export const MAX_CARD_BYTES = 600_000;
 
 /** A card's bytes, on an ArrayBuffer of their own so a Response takes them. */
 export type Png = Uint8Array<ArrayBuffer>;
-
-/** Static cuts of the site's two typefaces: Satori draws a variable font at its default weight only. */
-const FONTS = [
-	['Instrument Sans', 400, '@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff'],
-	['Instrument Sans', 400, '@fontsource/instrument-sans/files/instrument-sans-latin-ext-400-normal.woff'],
-	['Instrument Sans', 600, '@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff'],
-	['Instrument Sans', 600, '@fontsource/instrument-sans/files/instrument-sans-latin-ext-600-normal.woff'],
-	['JetBrains Mono', 400, '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff']
-] as const;
 
 /**
  * Palettes a card still over MAX_CARD_BYTES at CARD's size is re-encoded with. A PNG stores 17 to 256 colors at 8 bits a
@@ -39,8 +31,6 @@ const PALETTE_EFFORT = 4;
 
 const resolve = createRequire(import.meta.url).resolve;
 
-let fonts: Promise<Font[]> | undefined;
-
 declare global {
 	/**
 	 * resvg's wasm, set up. It can be set up once a process, and the dev server evaluates this module again after an
@@ -55,49 +45,58 @@ declare global {
  */
 const prepare = () =>
 	Promise.all([
-		(fonts ??= Promise.all(
-			FONTS.map(async ([name, weight, file]) => ({
-				name,
-				weight,
-				style: 'normal' as const,
-				data: await readFile(resolve(file))
-			}))
-		)),
+		baseFonts(),
 		(globalThis.resvgReady ??= readFile(resolve('@resvg/resvg-wasm/index_bg.wasm')).then(initWasm))
 	]);
 
 /**
- * The markup as Satori's element tree, without the characters the fonts can't draw (see UNDRAWABLE). Everything else
- * in a card's markup (tags, styles, base64) is ASCII, so they're taken out of the markup as a whole. It goes to
- * satori-html as a template's one string: given a plain string,
+ * `markup` as Satori's element tree. It goes to satori-html as a template's one string: given a plain string,
  * ultrahtml's `html` tag loops over it a character at a time, quadratic in its length, which took 1.7 s for a card
  * with a press photo in it. An empty element needs `display: flex`: satori-html gives it `children: []`, which Satori
  * reads as several children and refuses anywhere else.
  */
 function toVNode(markup: string) {
-	const drawable = markup.replaceAll('\n', '').replace(UNDRAWABLE, '');
-
 	// Satori takes React's element type, which has a key.
-	return { ...html(Object.assign([drawable], { raw: [drawable] })), key: null };
+	return { ...html(Object.assign([markup], { raw: [markup] })), key: null };
 }
 
 /**
- * `component` drawn as a PNG at SCALE times CARD's size: Svelte renders its markup, Satori lays it out as an SVG, and
- * resvg draws that. Characters the fonts lack (emoji, scripts other than Latin) are left out rather than fetched from
- * anywhere.
+ * `component` laid out as an SVG at CARD's size: Svelte renders its markup and Satori lays it out, with its text as
+ * paths and its pictures inline. Characters in a script the cards have no font for (see UNDRAWABLE) are left out rather
+ * than drawn as empty boxes. Everything else in a card's markup (tags, styles, base64) is ASCII, so they're taken out of
+ * the markup as a whole.
  */
-export async function renderCard<Props extends Record<string, unknown>>(
+export async function layoutCard<Props extends Record<string, unknown>>(
 	component: Component<Props>,
 	props: Props
-): Promise<Png> {
-	const [loaded] = await prepare();
-	const { body } = render(component, { props });
+): Promise<string> {
+	const [base] = await prepare();
+	const markup = render(component, { props }).body.replaceAll('\n', '').replace(UNDRAWABLE, '');
+	const cjk = await cjkFonts(markup);
 
-	// No `loadAdditionalAsset`: without one, Satori looks nowhere for glyphs its fonts lack.
-	const svg = await satori(toVNode(body), { ...CARD, fonts: loaded });
+	return satori(toVNode(markup), {
+		...CARD,
+		fonts: cjk.length ? [...base, ...cjk] : base,
+		// Satori asks for what no font has. Only an emoji is drawn, as a picture: the rest is in scripts with no font.
+		loadAdditionalAsset: async (code, grapheme) => (code === 'emoji' ? emojiImage(grapheme) : [])
+	});
+}
 
-	// resvg's wasm build can't read system fonts and is given none, so text reaches it only as Satori's paths.
-	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: CARD.width * SCALE } });
+/**
+ * `component` drawn as a PNG `width` pixels wide, SCALE times CARD's unless a clip's frame asks for its own: laid out
+ * (layoutCard), then drawn (drawCard).
+ */
+export const renderCard = async <Props extends Record<string, unknown>>(
+	component: Component<Props>,
+	props: Props,
+	width?: number
+) => drawCard(await layoutCard(component, props), width);
+
+/** A card's SVG drawn by resvg as a PNG `width` pixels wide, within MAX_CARD_BYTES (fitPng). */
+export async function drawCard(svg: string, width = CARD.width * SCALE): Promise<Png> {
+	// prepare() set up resvg's wasm before Satori could lay out an SVG. resvg's wasm build can't read system fonts and is
+	// given none, so text reaches it only as Satori's paths.
+	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: width } });
 	const image = drawn.render();
 	const png = new Uint8Array(image.asPng());
 	image.free();

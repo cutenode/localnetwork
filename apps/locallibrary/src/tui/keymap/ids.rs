@@ -97,6 +97,17 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Loop => s("deck.loop"),
         Act::LoopSize(false) => s("deck.loop-halve"),
         Act::LoopSize(true) => s("deck.loop-double"),
+        Act::GridEdit => s("deck.grid-edit"),
+        Act::GridNudge(-1) => s("deck.grid-earlier"),
+        Act::GridNudge(1) => s("deck.grid-later"),
+        Act::GridNudge(-10) => s("deck.grid-earlier-10"),
+        Act::GridNudge(10) => s("deck.grid-later-10"),
+        Act::GridBar(-1) => s("deck.grid-bar-earlier"),
+        Act::GridBar(1) => s("deck.grid-bar-later"),
+        Act::GridBarHere => s("deck.grid-bar-here"),
+        Act::GridTempo(true) => s("deck.grid-double"),
+        Act::GridTempo(false) => s("deck.grid-halve"),
+        Act::GridRevert => s("deck.grid-revert"),
         Act::Single => s("deck.single"),
         Act::AutoCue => s("deck.auto-cue"),
         Act::Outputs => s("deck.outputs"),
@@ -196,6 +207,8 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Seek(_)
         | Act::Volume(_)
         | Act::BeatJump(_)
+        | Act::GridNudge(_)
+        | Act::GridBar(_)
         | Act::Move(_)
         | Act::Page(_)
         | Act::End(_)

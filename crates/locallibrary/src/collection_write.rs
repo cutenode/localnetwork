@@ -92,6 +92,14 @@ pub struct Written {
     /// What they were right after it: an undo leaves a track whose values differ from these alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values_after: Vec<TrackBefore>,
+    /// What each track's analysis was before it, for a write of a beat grid, phrases or waveform
+    /// ([`AnalysisPlan`]): its files' backups, and its tempo and key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub analysis_before: Vec<crate::collection_analysis::AnalysisBefore>,
+    /// What `master.db` said of each track's analysis right after it: an undo leaves a track whose
+    /// analysis differs from this alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub analysis_after: Vec<mw::AnalysisStamp>,
     /// The write this one undid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
@@ -630,6 +638,8 @@ impl Written {
             after,
             values_before: Vec::new(),
             values_after: Vec::new(),
+            analysis_before: Vec::new(),
+            analysis_after: Vec::new(),
             undoes: None,
             undone: false,
             repair: false,
@@ -717,7 +727,8 @@ fn recover(vault: &Vault, db: &Path, key: &str) -> Result<()> {
     let same = |a: &CuesBefore, b: &CuesBefore| same_rows(&a.rows, &b.rows) && a.content_cue == b.content_cue;
     let swapped =
         tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)))
-            || values::swapped(db, key, &writing.written)?;
+            || values::swapped(db, key, &writing.written)?
+            || analysis::swapped(db, key, &writing.written)?;
     if !counted && !swapped {
         return forget_intent(vault, db);
     }
@@ -910,6 +921,9 @@ fn undo_written(vault: &Vault, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
     }
     if !w.values_before.is_empty() {
         return values::undo(vault, db, key, &target, &w, ctx);
+    }
+    if !w.analysis_before.is_empty() {
+        return analysis::undo(vault, db, key, &target, &w, ctx);
     }
     let ids: Vec<&str> = w.before.iter().map(|b| b.track_id.as_str()).collect();
     let now: FxHashMap<String, CuesBefore> =
@@ -1132,7 +1146,9 @@ impl Operation for CollectionFlushPlan {
     }
 }
 
+mod analysis;
 mod values;
+pub use analysis::{AnalysisPlan, AnalysisTrack, analysis_plan};
 pub use values::{ValuesPlan, ValuesTrack, values_plan};
 
 #[cfg(test)]

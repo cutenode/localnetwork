@@ -283,6 +283,113 @@ describe('the role record', () => {
 	});
 });
 
+describe('the theme on profiles and events', () => {
+	const at = '2026-12-18T12:00:00.000Z';
+	const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+	const basedOn = { uri: `at://did:plc:neon/${COLLECTION.profile}/self`, cid };
+	const rgb = (r: number, g: number, b: number) => ({ r, g, b });
+
+	const required = {
+		background: rgb(7, 8, 13),
+		text: rgb(245, 247, 251),
+		accent: rgb(0, 225, 255),
+		onAccent: rgb(10, 10, 15)
+	};
+
+	const profileRecord = { basics: { name: 'Neon Tide' }, createdAt: at, updatedAt: at };
+
+	const eventRecord = {
+		name: 'Warehouse 7',
+		audience: 'public',
+		createdBy: 'did:plc:root',
+		createdAt: at,
+		updatedAt: at
+	};
+
+	const pages = [
+		{ page: 'a profile', collection: COLLECTION.profile, record: profileRecord },
+		{ page: 'an event', collection: COLLECTION.event, record: eventRecord }
+	];
+
+	const withTheme = (record: JsonObject, theme: JsonObject) => ({ ...record, theme });
+
+	const without = (record: JsonObject, key: string) =>
+		Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
+	it.each(pages)('validates $page without a theme', ({ collection, record }) => {
+		expect(validateRecord(collection, record)).not.toHaveProperty('theme');
+	});
+
+	it.each(pages)(
+		'validates $page with both palettes, every role, a display font, corners and where it was copied from',
+		({ collection, record }) => {
+			const theme = {
+				name: 'Night Shift',
+				defaultScheme: 'dark',
+				dark: {
+					background: rgb(20, 6, 31),
+					surface: rgb(29, 11, 44),
+					border: rgb(51, 32, 74),
+					text: rgb(245, 247, 251),
+					textMuted: rgb(185, 168, 204),
+					accent: rgb(240, 80, 154),
+					onAccent: rgb(10, 10, 15),
+					accentSoft: rgb(58, 16, 48),
+					art: rgb(12, 3, 19)
+				},
+				light: { ...required, background: rgb(255, 244, 248) },
+				displayFont: 'dela-gothic-one',
+				corners: 'soft',
+				basedOn
+			};
+
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
+		}
+	);
+
+	// An event's theme overrides its party's field by field, so any one field, or none, is a whole theme.
+	it.each(pages)('validates $page whose theme sets one field or none', ({ collection, record }) => {
+		for (const theme of [{}, { corners: 'round' }, { light: required }])
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
+	});
+
+	// Known values, not an enum: a font or corner style added later still validates in an older reader, which draws it in
+	// the base fonts or corners.
+	it("keeps a font, corners or scheme it doesn't know, for its reader to fall back from", () => {
+		const theme = { displayFont: 'comic-neue', corners: 'wobbly', defaultScheme: 'dim' };
+
+		expect(validateRecord(COLLECTION.profile, withTheme(profileRecord, theme))).toMatchObject({ theme });
+	});
+
+	it.each(['background', 'text', 'accent', 'onAccent'])('refuses a palette without %s', (role) => {
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: without(required, role) }))
+		).toThrow(`must have the property "${role}"`);
+	});
+
+	it.each(['background', 'surface', 'border', 'text', 'textMuted', 'accent', 'onAccent', 'accentSoft', 'art'])(
+		'refuses %s that is a hex string, out of range or fractional',
+		(role) => {
+			for (const notRgb of ['#07080d', '#zzzzzz', rgb(256, 0, 0), rgb(0, -1, 0), rgb(0, 0, 1.5), { r: 0, g: 0 }])
+				expect(() =>
+					validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: { ...required, [role]: notRgb } }))
+				).toThrow(RecordValidationError);
+		}
+	);
+
+	it('keeps names short', () => {
+		expect(() => validateRecord(COLLECTION.profile, withTheme(profileRecord, { name: 'n'.repeat(65) }))).toThrow(
+			RecordValidationError
+		);
+	});
+
+	it('refuses a basedOn that only names the record, without the version copied', () => {
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { basedOn: { uri: basedOn.uri } }))
+		).toThrow('must have the property "cid"');
+	});
+});
+
 describe('REFERENCED_DOCS', () => {
 	it("holds every other authority's lexicon ours refer to", () => {
 		const ids = new Set<string>(REFERENCED_DOCS.map((doc) => doc.id));

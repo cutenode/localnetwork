@@ -11,7 +11,10 @@ const words = (fixed: string) => () => fixed;
  * What each action reads as after the actor's name. Keyed on every action so a new one has to say how it reads, but for
  * the few whose summary already says who did it.
  */
-const PHRASES: Record<Exclude<AuditAction, 'system.bootstrap' | 'system.space'>, (summary: string) => string> = {
+const PHRASES: Record<
+	Exclude<AuditAction, 'group.disconnect' | 'system.bootstrap' | 'system.space'>,
+	(summary: string) => string
+> = {
 	'auth.login': words('signed in'),
 	'auth.logout': words('signed out'),
 	'request.submit': said,
@@ -73,6 +76,7 @@ const PHRASES: Record<Exclude<AuditAction, 'system.bootstrap' | 'system.space'>,
 	'flagGroup.create': said,
 	'flagGroup.update': said,
 	'flagGroup.delete': said,
+	'group.connect': said,
 	// Entries written before these were called review requests still say "a submission" or "a request to staff".
 	'record.delete': (summary) =>
 		said(summary)

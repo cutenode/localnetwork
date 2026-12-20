@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
 import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
+import { GroupDisconnectedError } from './groups/sessions';
 import { loadConfig } from './config';
 import { nowIso } from './db';
 import { DJ_COLLECTIONS } from './happyview/refresh';
@@ -255,6 +256,38 @@ describe('createApp', () => {
 		expect(await app.core.userClient(NEON)).toBeNull();
 	});
 
+	it("reads a linked group's shared session from the groups' OAuth client, and finds none stored ended", async () => {
+		const app = await start();
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const event = { action: 'show.save', subject: NEON, subjectKind: 'show', summary: 'Announced a show' } as const;
+
+		await expect(app.groups.write(staff, NEON, 'shows.manage', event, async () => null)).rejects.toThrow(
+			GroupDisconnectedError
+		);
+		expect(await app.groups.connection(NEON)).toBe('disconnected');
+
+		// Linking it again starts Local Network's own sign-in as the group, which can't find a host for it here.
+		await expect(app.groups.link({ group: NEON, kind: 'performer', actor: staff })).rejects.toThrow(
+			'Failed to resolve OAuth server metadata'
+		);
+	});
+
+	it("registers a group space it reads for the group host's notices", async () => {
+		const app = await start({ ...NO_KEY, SYNC_NOTIFY: 'true' });
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const members = `at:space/${NEON}/org.atgrp.members/self`;
+
+		// The group has no session to restore here, so asking for a credential stops at the delegation token, after
+		// registering.
+		await expect(app.groups.renew(NEON, members)).rejects.toThrow(GroupDisconnectedError);
+
+		expect(await app.db.selectFrom('groupSpace').select('spaceUri').execute()).toEqual([{ spaceUri: members }]);
+	});
+
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {
 		const blobs: URL[] = [];
 
@@ -327,7 +360,7 @@ describe('createApp', () => {
 				}
 			});
 
-		// Answers fetchBlob's read from the PDS, which its own ast-grep-ignore in app.ts allows.
+		// Answers fetchBlob's read from the PDS, which blob.ts's own ast-grep-ignore allows.
 		// ast-grep-ignore: no-direct-pds-read
 		net.routes.set('GET /xrpc/com.atproto.sync.getBlob', (_request, url) => {
 			const cid = url.searchParams.get('cid');
@@ -500,6 +533,35 @@ describe('syncDirectory', () => {
 		const app = await start();
 
 		expect(app.directorySync).toEqual({ at: expect.any(String), error: expect.stringContaining('HTTP 500') });
+	});
+
+	it('syncs on a HappyView that refuses every re-read of an account, logs it, and stops asking', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		net.routes.set('POST /admin/backfill', async (request) => {
+			const { collection, dids } = z
+				.object({ collection: z.string(), dids: z.array(z.string()).optional() })
+				.parse(await request.json());
+
+			return dids
+				? Response.json({ error: `${collection} is backfilled as a whole, not per account` }, { status: 400 })
+				: Response.json({ id: 'job', status: 'running' }, { status: 201 });
+		});
+		const { logger, notes } = writtenLog('info');
+		const app = await start({}, logger);
+		const said = (message: string) => notes().filter((note) => note.message === message);
+
+		expect(app.directorySync).toEqual({ at: expect.any(String), error: null });
+		expect(
+			said("HappyView re-reads none of the root's records of these collections, so its crawl brings them")
+		).toMatchObject([{ collections: [COLLECTION.listingProfile, COLLECTION.listing] }]);
+		expect(said('HappyView re-reads no account of this collection')).toContainEqual(
+			expect.objectContaining({ collection: COLLECTION.djSet })
+		);
+		expect(said('could not have HappyView re-read a collection')).toEqual([]);
+
+		const before = net.backfills();
+		await app.refreshRecords();
+		expect(net.backfills()).toBe(before);
 	});
 
 	it("keeps an error that isn't an Error as text", async () => {

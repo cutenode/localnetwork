@@ -161,7 +161,7 @@ export async function compare(cases: ParityCase[], old: HappyViewClient, next: H
  * rests on is kept. The DJs come from the root's DJ listings, since `next` has none of their profiles before those
  * re-reads, and they stand in for the Bluesky follow readers too: a DJ whose press kits don't read follows has their
  * follows dropped by the follow script. Returns how many jobs ended in each status, with a collection HappyView turned
- * away counted once, as its error.
+ * away counted once, as its error, or as `refused` when it re-reads no account of that collection.
  */
 export async function syncLikeTheApp(
 	next: HappyViewClient,
@@ -182,6 +182,8 @@ export async function syncLikeTheApp(
 		queue.add(async () => {
 			try {
 				const jobs = await next.backfill(collection, await accounts?.());
+
+				if (!jobs) return ['refused'];
 
 				return await Promise.all(jobs.map(async (job) => (await next.awaitBackfill(job, options.waitMs)) ?? 'unknown'));
 			} catch (error) {

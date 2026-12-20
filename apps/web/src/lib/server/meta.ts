@@ -1,13 +1,23 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
+import type { EventPageView, EventSummary, ListedEvent } from '#lib/events.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
+import CLIP_ENCODE from '#lib/og/clip-encode.json' with { type: 'json' };
+import { isDrawable } from '#lib/og/drawable.ts';
 import { SERVED } from '#lib/og/style.ts';
 import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
-import { isDrawable } from './og/drawable';
+import { eventCard } from './og/event-card';
+import { LIST_CARDS, type ListPage } from './og/list-cards';
 import { cardPaths } from './og/paths';
+import { setCard } from './og/set-card';
+import { partyCard, venueCard } from './og/space-cards';
+import { rkeyOf } from './atproto/spaces';
+import type { PartyView } from './services/parties';
+import type { UnclaimedDjView } from './services/unclaimed-djs';
+import type { VenueView } from './services/venues';
 import { djShown, type ShownPerformer } from './shown-performer';
 import { jsonLdScript } from '#lib/structured-data.ts';
 import { type JsonLdBuilder, jsonLdFor } from './structured-data';
@@ -15,12 +25,15 @@ import { type JsonLdBuilder, jsonLdFor } from './structured-data';
 /** About as much of a description as link previews show; longer ones are cut at a word. */
 const DESCRIPTION_LENGTH = 200;
 
-type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image'> & {
+type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image' | 'video'> & {
 	/** The page's canonical path. */
 	path: string;
+	/** `video.other` when there's a video, `website` when not. */
 	type?: PageMeta['type'];
 	/** A picture on this site, by its path. The site's card when left out. */
 	image?: Omit<PageImage, 'url'> & { path: string };
+	/** A clip on this site, by its path, encoded as `og/clip-encode.json` says. */
+	video?: string;
 };
 
 /** One of the cards the site draws for link previews (routes/og). */
@@ -37,14 +50,17 @@ const absolute = ({ path, ...picture }: NonNullable<MetaInput['image']>, base: s
 /** A page's metadata, its addresses made absolute against the site's public URL so every page names the same host. */
 export function pageMeta(
 	publicUrl: string,
-	{ path, type = 'website', image = SITE_CARD, description, ...rest }: MetaInput
+	{ path, video, type = video ? 'video.other' : 'website', image = SITE_CARD, description, ...rest }: MetaInput
 ): PageMeta {
 	return {
 		...rest,
 		type,
 		description: clip(description),
 		url: new URL(path, publicUrl).href,
-		image: absolute(image, publicUrl)
+		image: absolute(image, publicUrl),
+		...(video && {
+			video: { url: new URL(video, publicUrl).href, width: CLIP_ENCODE.width, height: CLIP_ENCODE.height }
+		})
 	};
 }
 
@@ -65,6 +81,9 @@ function clip(text: string): string {
 	return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
 }
 
+/** A list page's card (list-cards.ts), with what it lists as its alt text. */
+export const listImage = (page: ListPage) => card(cardPaths.list(page), LIST_CARDS[page].alt);
+
 /** Someone's own picture, for a page without a card of its own. */
 const pictureOf = (name: string, avatarUrl: string | null) =>
 	avatarUrl ? { path: avatarUrl, alt: `${name}'s picture` } : undefined;
@@ -82,10 +101,16 @@ function performerAlt({ name, kind, basics }: ShownPerformer): string {
 const performerCard = (shown: ShownPerformer, path: string, alt: string) =>
 	isDrawable(shown.name) ? card(path, alt) : undefined;
 
-/** A performer's own card (their picture, name, kind, city and genres), or their picture without one. */
+/**
+ * A performer's own card (their picture, name, kind, city and genres, their next gig and their latest mix's waveform),
+ * or their picture without one. Their gigs aren't looked up for the page, so only the mix is in its alt text.
+ */
 export const performerImage = (shown: ShownPerformer) =>
-	performerCard(shown, cardPaths.performer(shown.ref, shown.cid), performerAlt(shown)) ??
-	pictureOf(shown.name, shown.avatarUrl);
+	performerCard(
+		shown,
+		cardPaths.performer(shown.ref, shown.cid),
+		`${performerAlt(shown)}${shown.performer.mixes?.some((mix) => mix.tracklist) ? ', with the waveform of their latest mix' : ''}`
+	) ?? pictureOf(shown.name, shown.avatarUrl);
 
 /**
  * A person's profile, at their current handle, with a DJ's card (a profile with the performer section) or their
@@ -169,21 +194,52 @@ export const mixMeta = (
 		)
 	});
 
-/** A DJ's set, at its page under their address, with their picture when they have one. */
+/**
+ * The page of a DJ a lineup names before they have a profile, at `path`, with their card. Nobody has said who this is
+ * yet, so search engines wait for their profile.
+ */
+export const unclaimedDjMeta = (
+	publicUrl: string,
+	dj: Pick<UnclaimedDjView, 'rkey' | 'cid' | 'name' | 'links'>,
+	path: string
+): PageMeta =>
+	pageMeta(publicUrl, {
+		title: dj.name,
+		description: `${dj.name} plays on lineups on Local Network, and hasn't claimed this page yet.`,
+		path,
+		image: isDrawable(dj.name)
+			? card(
+					cardPaths.unclaimedDj(dj),
+					`${dj.name}, a DJ not on Local Network yet${dj.links.length ? ', and where to find them' : ''}`
+				)
+			: undefined,
+		noindex: true
+	});
+
+/**
+ * A DJ's set, at its page under their address, with its card, or their picture for a name the card's fonts can't draw.
+ */
 export function setMeta(
 	publicUrl: string,
 	account: AccountView,
-	dj: { name: string; avatarUrl: string | null },
+	dj: { name: string; profile: ProfileView | null },
 	set: Pick<DjSet, 'uri' | 'title' | 'venue' | 'location' | 'date' | 'tracks'>
 ): PageMeta {
 	const place = setPlace(set);
+	const name = setName(set);
+	const played = `played ${pluralize(set.tracks.length, 'track')}${place ? ` at ${place}` : ''}`;
 
 	return pageMeta(publicUrl, {
-		title: `${setName(set)} by ${dj.name}`,
-		description: `${dj.name} played ${pluralize(set.tracks.length, 'track')}${place ? ` at ${place}` : ''} on ${formatShowDate(set.date)}.`,
+		title: `${name} by ${dj.name}`,
+		description: `${dj.name} ${played} on ${formatShowDate(set.date)}.`,
 		path: setHref(set.uri, account.handle),
 		type: 'music.playlist',
-		image: dj.avatarUrl ? { path: dj.avatarUrl, alt: `${dj.name}'s picture` } : undefined
+		image: isDrawable(name)
+			? card(
+					cardPaths.set(account.did, rkeyOf(set.uri), setCard(set, dj.name, dj.profile).version),
+					`${name} by ${dj.name}, who ${played}, with the first tracks`
+				)
+			: pictureOf(dj.name, dj.profile?.avatarUrl ?? null)
 	});
 }
 
@@ -227,4 +283,94 @@ export async function listed(
 	locals.crawlerHead = head.filter(Boolean).join('');
 
 	return shown;
+}
+
+/** What a venue's or a party's card says of its nights. */
+const nightsAlt = (nights: unknown[]) => (nights.length ? ', with its next nights' : '');
+
+/**
+ * A venue's page at `path`, with its card (its cover, address and next nights), or the site's for a name the card's
+ * fonts can't draw.
+ */
+export function venueMeta(
+	publicUrl: string,
+	venue: Pick<VenueView, 'skey' | 'name' | 'address'>,
+	events: ListedEvent[],
+	path: string
+): PageMeta {
+	const { name, address } = venue;
+	const { props, version } = venueCard(venue, events);
+
+	return pageMeta(publicUrl, {
+		title: name,
+		description: `${name} in ${[address.locality, address.country].filter(Boolean).join(', ')}: upcoming events on Local Network.`,
+		path,
+		image: isDrawable(name)
+			? card(cardPaths.venue(venue.skey, version), `${name}, a venue at ${props.place}${nightsAlt(props.nights)}`)
+			: undefined
+	});
+}
+
+/**
+ * A party's page at `path`, with its card (its picture, place and next nights), or its picture for a name the card's
+ * fonts can't draw. A draft, which only its people see, has no card and is kept out of search.
+ */
+export function partyMeta(
+	publicUrl: string,
+	party: Pick<PartyView, 'skey' | 'basics' | 'avatarUrl' | 'publishedAt'>,
+	events: EventSummary[],
+	path: string
+): PageMeta {
+	const { name, bio } = party.basics;
+	const { props, version } = partyCard(party, events);
+	const alt = `${name}, a party${props.place ? ` in ${props.place}` : ''}${nightsAlt(props.nights)}`;
+
+	return pageMeta(publicUrl, {
+		title: name,
+		description: bio ?? `${name}, a party on Local Network.`,
+		path,
+		image:
+			party.publishedAt && isDrawable(name)
+				? card(cardPaths.party(party.skey, version), alt)
+				: party.avatarUrl
+					? { path: party.avatarUrl, alt: name }
+					: undefined,
+		noindex: !party.publishedAt
+	});
+}
+
+/**
+ * An event's page at `path`, with its card (its cover, night, place and lineup) while it's listed: published, public
+ * and not left unconfirmed by its venue. Any other, which only some see, has neither a card nor a place in search.
+ */
+export function eventMeta(
+	publicUrl: string,
+	party: Pick<PartyView, 'skey' | 'basics'>,
+	event: EventPageView,
+	{ path, isListed }: { path: string; isListed: boolean }
+): PageMeta {
+	const drawn = isListed && isDrawable(event.name) ? eventCard(party.basics.name, event) : null;
+
+	return pageMeta(publicUrl, {
+		title: event.name,
+		description: event.description ?? `${event.name}, a night by ${party.basics.name}.`,
+		path,
+		image: drawn ? card(cardPaths.event(party.skey, event.rkey, drawn.version), eventAlt(drawn.props)) : undefined,
+		noindex: !isListed
+	});
+}
+
+/** What an event's card says: "Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin, with Ada, Kiln and 2 more". */
+function eventAlt({
+	name,
+	party,
+	night,
+	place,
+	cancelled,
+	lineup
+}: NonNullable<ReturnType<typeof eventCard>>['props']) {
+	const names = lineup.length > 3 ? [...lineup.slice(0, 2), `${lineup.length - 2} more`] : lineup;
+	const playing = names.length ? `, with ${new Intl.ListFormat('en').format(names)}` : '';
+
+	return `${name} by ${party}, ${cancelled ? 'cancelled, ' : ''}${night}${place ? ` at ${place}` : ''}${playing}`;
 }

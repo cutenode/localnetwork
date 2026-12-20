@@ -7,6 +7,8 @@ use crate::query::TrackSelector;
 use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
 use loclib_rekordbox_db::test_util::{Fixture, UPDATE_COUNT, codec, writable};
 
+mod analysis;
+
 const TRACK: u32 = 84935471;
 
 thread_local! {

@@ -2,7 +2,6 @@ import { type Cid, isLexMap, isObject, type LexMap, parseCid } from '@atproto/le
 import { type JsonObject, type JsonValue, jsonToLex, lexToJson } from '@atproto/lex-json';
 import { isNsidString, isSpaceKeyString } from '@atproto/oauth-scopes';
 import { COMMIT_MAC_PROFILE, type RecordPathParts, RepoCommit, type SpaceCommit, verifyCommit } from '@atproto/space';
-import { timingSafeEqual } from 'node:crypto';
 import PQueue from 'p-queue';
 import { z } from 'zod';
 import {
@@ -14,7 +13,7 @@ import {
 	XrpcResponseError
 } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
-import { newToken } from '../auth/session';
+import { newToken, sameToken } from '../auth/session';
 import { isTooDeep, TOO_DEEP } from '../atproto/lexicons';
 import { parseSpaceUri, spaceRecordUri } from '../atproto/spaces';
 import { type Db, nowIso, parseJson } from '../db';
@@ -231,10 +230,7 @@ export class SpaceSyncer {
 
 	/** Whether `token` is the one this app registered for `space`, which is how a host's notice says it's from the host. */
 	async isRegistered(space: string, token: string): Promise<boolean> {
-		const expected = Buffer.from((await this.notifyToken(space)) ?? '');
-		const given = Buffer.from(token);
-
-		return expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
+		return sameToken(await this.notifyToken(space), token);
 	}
 
 	private async notifyToken(space: string): Promise<string | undefined> {

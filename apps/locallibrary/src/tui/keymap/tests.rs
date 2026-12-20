@@ -524,6 +524,12 @@ fn reached(act: Act) -> Reached {
         | Act::KeysPreset(_)
         | Act::SetHotCue
         | Act::DeleteCues
+        | Act::GridEdit
+        | Act::GridNudge(_)
+        | Act::GridBar(_)
+        | Act::GridBarHere
+        | Act::GridTempo(_)
+        | Act::GridRevert
         | Act::WriteCollection => Named,
     }
 }

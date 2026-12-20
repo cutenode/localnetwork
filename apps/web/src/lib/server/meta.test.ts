@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { EventPageView, ListedEvent } from '#lib/events.ts';
+import { EVENT_STATUS } from '#lib/shows.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
-import { artistMeta, listed, mixMeta, pageMeta, performerImage, pressKitMeta, profileMeta } from './meta';
+import {
+	artistMeta,
+	eventMeta,
+	listed,
+	listImage,
+	mixMeta,
+	pageMeta,
+	partyMeta,
+	performerImage,
+	pressKitMeta,
+	profileMeta,
+	unclaimedDjMeta,
+	venueMeta
+} from './meta';
 import type { ShownPerformer } from './shown-performer';
 import { ADDRESS } from '#lib/places.ts';
 
@@ -48,6 +63,18 @@ describe('pageMeta', () => {
 			type: 'website',
 			image: { url: 'https://localnetwork.test/a.png', alt: 'A' }
 		});
+	});
+
+	it('names a clip on this site at its absolute address and size, as a video page', () => {
+		const meta = pageMeta(SITE, { title: 'T', description: 'D', path: '/tools/t', video: '/clips/t.mp4' });
+
+		expect(meta.type).toBe('video.other');
+		expect(meta.video).toEqual({ url: 'https://localnetwork.test/clips/t.mp4', width: 1200, height: 630 });
+		// The site's card stays, as the clip's poster.
+		expect(meta.image).toEqual(SITE_CARD);
+		expect(pageMeta(SITE, { title: 'T', description: 'D', path: '/', video: '/t.mp4', type: 'profile' }).type).toBe(
+			'profile'
+		);
 	});
 
 	it("shows the site's card on a page without a picture of its own", () => {
@@ -113,10 +140,10 @@ describe('profiles', () => {
 		);
 		// A name the cards' fonts can't draw keeps their picture.
 		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'ネオン' } } }, 'ネオン').image
+			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'نيون' } } }, 'نيون').image
 		).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:neon/b',
-			alt: "ネオン's picture"
+			alt: "نيون's picture"
 		});
 	});
 
@@ -130,7 +157,7 @@ describe('profiles', () => {
 });
 
 describe('performers', () => {
-	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "ネオン's picture" };
+	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "نيون's picture" };
 
 	it('says what the performer is on their card, and where only when they have a place', () => {
 		expect(performerImage(dj)).toMatchObject({
@@ -138,17 +165,34 @@ describe('performers', () => {
 			alt: 'Neon Tide, a DJ from Berlin'
 		});
 		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+		// A kind in words is set in lower case, after an when it starts with a vowel.
+		expect(performerImage({ ...dj, kind: 'Electronic duo' })?.alt).toBe('Neon Tide, an electronic duo from Berlin');
+
+		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafyreport' }, mimeType: 'application/json', size: 1 };
+
+		const mixes = [
+			{ title: 'Plain', url: 'https://mixes.test/plain' },
+			{ title: 'Late Room', url: 'https://mixes.test/late', tracklist }
+		];
+
+		expect(performerImage({ ...dj, performer: { mixes } })?.alt).toBe(
+			'Neon Tide, a DJ from Berlin, with the waveform of their latest mix'
+		);
 	});
 
 	it("gives a name the cards' fonts can't draw no card, rather than one with no name on it", () => {
 		const named = (name: string): ShownPerformer => ({ ...dj, name });
 
-		expect(performerImage(named('ネオン'))).toEqual(picture);
-		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
-		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
-		// Some drawable letters are enough: the rest is left out of the card.
-		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
-		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
+		// A right-to-left script, which Satori would set left to right (LOC-1549).
+		expect(performerImage(named('نيون'))).toEqual(picture);
+		expect(mixMeta(SITE, named('נאון'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(artistMeta(SITE, 'نيون', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
+		// Some drawable letters or emoji are enough: the rest is left out of the card.
+		expect(performerImage(named('Neon نيون'))?.path).toMatch(/\/og\/dj\//);
+
+		for (const name of ['ネオン', 'Ñandú', 'Неон', 'Νέον', '네온', '🌊🌊']) {
+			expect(performerImage(named(name))?.path).toMatch(/\/og\/dj\//);
+		}
 	});
 
 	it("shows a press kit's card with its first press photo, or the performer's card", () => {
@@ -198,6 +242,129 @@ describe('performers', () => {
 	});
 });
 
+describe('unclaimed DJs', () => {
+	const ada = {
+		rkey: '3kada',
+		cid: 'bafyada',
+		name: 'DJ Ada',
+		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }]
+	};
+
+	it('shows their card, saying where to find them when there are links, and keeps them out of search', () => {
+		expect(unclaimedDjMeta(SITE, ada, '/dj/3kada/dj-ada')).toMatchObject({
+			title: 'DJ Ada',
+			url: 'https://localnetwork.test/dj/3kada/dj-ada',
+			image: card(
+				'/og/unclaimed-dj/3kada/bafyada.png',
+				'DJ Ada, a DJ not on Local Network yet, and where to find them'
+			),
+			noindex: true
+		});
+		expect(unclaimedDjMeta(SITE, { ...ada, links: [] }, '/dj/3kada/dj-ada').image?.alt).toBe(
+			'DJ Ada, a DJ not on Local Network yet'
+		);
+		expect(unclaimedDjMeta(SITE, { ...ada, name: 'نيون' }, '/dj/3kada').image).toEqual(SITE_CARD);
+	});
+});
+
+describe('venues, parties and events', () => {
+	const tresor = {
+		skey: '3lfv',
+		name: 'Tresor',
+		address: { street: 'Köpenicker Str. 70', locality: 'Berlin', country: 'DE' }
+	};
+
+	const opening: ListedEvent = {
+		kind: 'event',
+		uri: 'at://did:plc:root/computer.localnetwork.event/3lfe',
+		href: '/party/3lfp/3lfe/winter-opening',
+		name: 'Winter Opening',
+		startsAt: '2026-12-05T23:00:00+01:00',
+		status: EVENT_STATUS.scheduled,
+		party: { name: 'Night Shift', href: '/party/3lfp/night-shift' },
+		venue: { name: 'Tresor', href: '/venue/3lfv/tresor' },
+		confirmed: true
+	};
+
+	const nightShift = {
+		skey: '3lfp',
+		basics: { name: 'Night Shift', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
+		avatarUrl: '/media/did:plc:root/bafyflyer',
+		publishedAt: '2026-11-01T00:00:00Z'
+	};
+
+	const winter: EventPageView = {
+		name: 'Winter Opening',
+		startsAt: '2026-12-05T23:00:00+01:00',
+		status: EVENT_STATUS.scheduled,
+		rkey: '3lfe',
+		audience: 'public',
+		venue: { space: 'at://did:plc:root/space/3lfv', skey: '3lfv', name: 'Tresor', locality: 'Berlin', country: 'DE' },
+		timeZone: 'Europe/Berlin',
+		confirmed: true,
+		neverConfirmed: false,
+		lineup: ['Crew', '@dj.test', 'DJ Ada', 'Kiln'].map((name) => ({ name, href: null, value: name }))
+	};
+
+	it("shows a venue's card, with its address and whether it has nights coming up", () => {
+		const meta = venueMeta(SITE, tresor, [opening], '/venue/3lfv/tresor');
+
+		expect(meta).toMatchObject({
+			title: 'Tresor',
+			description: 'Tresor in Berlin, DE: upcoming events on Local Network.'
+		});
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/venue\/3lfv\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Tresor, a venue at Köpenicker Str. 70, Berlin, DE, with its next nights');
+		expect(venueMeta(SITE, tresor, [], '/venue/3lfv/tresor').image?.alt).toBe(
+			'Tresor, a venue at Köpenicker Str. 70, Berlin, DE'
+		);
+		expect(venueMeta(SITE, { ...tresor, name: 'نيون' }, [], '/venue/3lfv').image).toEqual(SITE_CARD);
+	});
+
+	it("shows a published party's card, and a draft's or an undrawable name's picture", () => {
+		const meta = partyMeta(SITE, nightShift, [], '/party/3lfp/night-shift');
+
+		expect(meta).toMatchObject({ description: 'Night Shift, a party on Local Network.', noindex: false });
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/party\/3lfp\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Night Shift, a party in Berlin, DE');
+
+		const picture = { url: `${SITE}/media/did:plc:root/bafyflyer`, alt: 'Night Shift' };
+
+		expect(partyMeta(SITE, { ...nightShift, publishedAt: null }, [], '/party/3lfp')).toMatchObject({
+			image: picture,
+			noindex: true
+		});
+		expect(
+			partyMeta(SITE, { ...nightShift, basics: { name: 'نيون' }, avatarUrl: null }, [], '/party/3lfp').image
+		).toEqual(SITE_CARD);
+	});
+
+	it("shows a listed event's card, naming the first of its lineup, and keeps a private one or a draft to the site's", () => {
+		const meta = eventMeta(SITE, nightShift, winter, { path: '/party/3lfp/3lfe/winter-opening', isListed: true });
+
+		expect(meta).toMatchObject({ description: 'Winter Opening, a night by Night Shift.', noindex: false });
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/party\/3lfp\/3lfe\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe(
+			'Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin, with Crew, @dj.test, and 2 more'
+		);
+
+		const alt = (event: Partial<EventPageView>) =>
+			eventMeta(SITE, nightShift, { ...winter, ...event }, { path: '/', isListed: true }).image?.alt;
+
+		expect(alt({ lineup: winter.lineup.slice(0, 2), venue: null, status: EVENT_STATUS.cancelled })).toBe(
+			'Winter Opening by Night Shift, cancelled, Sat 5 Dec, with Crew and @dj.test'
+		);
+		expect(alt({ lineup: [] })).toBe('Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin');
+		expect(eventMeta(SITE, nightShift, winter, { path: '/', isListed: false })).toMatchObject({
+			image: SITE_CARD,
+			noindex: true
+		});
+		expect(eventMeta(SITE, nightShift, { ...winter, name: 'نيون' }, { path: '/', isListed: true }).image).toEqual(
+			SITE_CARD
+		);
+	});
+});
+
 describe('artists', () => {
 	it("names the artist when the directory knows them, and the page's canonical address either way", () => {
 		const mbid = '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41';
@@ -223,6 +390,20 @@ describe('artists', () => {
 
 	it('keeps an artist no set credits out of search, since anything typed into the address names it', () => {
 		expect(artistMeta(SITE, 'cheap pills here', '/artists/name/cheap%20pills%20here', false).noindex).toBe(true);
+	});
+});
+
+it('gives each list page its own card, which says what it lists', () => {
+	expect(
+		pageMeta(SITE, { title: 'Charts', description: 'Most played.', path: '/charts', image: listImage('charts') })
+	).toMatchObject({
+		image: card('/og/list/charts.png', 'The tracks Local Network DJs played most in the last 30 days')
+	});
+	expect(listImage('shows')).toEqual({
+		path: '/og/list/shows.png',
+		alt: 'The next shows on Local Network',
+		width: 2400,
+		height: 1260
 	});
 });
 

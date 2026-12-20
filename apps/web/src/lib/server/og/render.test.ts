@@ -25,7 +25,7 @@ describe('drawing a card', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('asks nothing of the network, leaving out characters its fonts lack', async () => {
+	it('asks nothing of the network, even for the emoji and the CJK it draws', async () => {
 		vi.stubGlobal('fetch', async (url: string) => {
 			throw new Error(`a card fetched ${url}`);
 		});
@@ -35,8 +35,35 @@ describe('drawing a card', () => {
 
 		// Twice the size it's laid out at, for screens with two or more pixels a point.
 		expect(imageSize(png)).toMatchObject({ type: 'png', width: 2400, height: 1260 });
-		// Drawn as if the emoji and the 夜 weren't there, rather than as empty boxes.
-		expect(png).toEqual(await renderCard(ArtistCard, artist));
+		expect(png).not.toEqual(await renderCard(ArtistCard, artist));
+	});
+
+	// Two characters of a script drawn as empty boxes would come out the same.
+	it.each([
+		['Latin Extended', 'ł', 'ő'],
+		['Vietnamese', 'ệ', 'ẫ'],
+		['Cyrillic', 'Ж', 'Щ'],
+		['Greek', 'α', 'β'],
+		['kana', 'ネ', 'オ'],
+		['Han', '夜', '朝'],
+		['simplified Han, which Japanese lacks', '们', '这'],
+		['Hangul', '네', '온'],
+		['emoji', '🌊', '🔥']
+	])('draws %s', async (_script, one, other) => {
+		const artist = { djCount: 2, tracks: [] };
+
+		expect(await renderCard(ArtistCard, { ...artist, name: `Ferrule ${one}` })).not.toEqual(
+			await renderCard(ArtistCard, { ...artist, name: `Ferrule ${other}` })
+		);
+	});
+
+	it('leaves out what it has no font or picture for, rather than drawing empty boxes', async () => {
+		const artist = { djCount: 2, tracks: [] };
+		const plain = await renderCard(ArtistCard, { ...artist, name: 'Ferrule' });
+
+		// Arabic, which Satori would set left to right (LOC-1549), and a flag, which Noto's set has no picture of.
+		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule نيون' })).toEqual(plain);
+		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule 🇺🇸' })).toEqual(plain);
 	});
 
 	it("draws a card's text, which reaches resvg as paths since resvg here has no fonts of its own", async () => {

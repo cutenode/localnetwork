@@ -19,7 +19,8 @@ export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text
  * read rather than when they're made, so a change of copy reaches the items already there.
  */
 export function kind<S extends z.ZodType>(definition: {
-	topic: NotificationTopic;
+	/** What people opt into getting it by email or DM for. Null for one only the inbox shows. */
+	topic: NotificationTopic | null;
 	data: S;
 	render: (data: z.output<S>) => Rendered;
 	line: (data: z.output<S>) => Line;
