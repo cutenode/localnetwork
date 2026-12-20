@@ -227,7 +227,7 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm generate`                     | The generated files the app reads (SvelteKit, Paraglide, flags, notification kinds, lexicon types, HappyView project); `pnpm install` runs it too       |
 | `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                                |
 | `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`; a warning fails it                                                                       |
-| `pnpm lint`                         | Oxlint (type-aware, tsgolint, anti-slop plugin), then the story and block-edge space checks                                                             |
+| `pnpm lint`                         | Oxlint (type-aware, tsgolint, anti-slop plugin, failing on warnings), then the story and block-edge space checks                                        |
 | `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                                    |
 | `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                                   |
 | `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order; a console error fails one                  |

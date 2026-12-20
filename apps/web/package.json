@@ -21,7 +21,7 @@
 		"prepare": "pnpm generate",
 		"check": "svelte-kit sync && paraglide-js compile --silent && node scripts/flag-keys.ts && node scripts/notification-kinds.ts && pnpm lexicons:types && svelte-check --fail-on-warnings --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && paraglide-js compile --silent && node scripts/flag-keys.ts && node scripts/notification-kinds.ts && pnpm lexicons:types && svelte-check --tsconfig ./tsconfig.json --watch",
-		"lint": "oxlint --type-aware && node scripts/story-coverage.ts && node scripts/block-edge-spaces.ts",
+		"lint": "oxlint --type-aware --deny-warnings && node scripts/story-coverage.ts && node scripts/block-edge-spaces.ts",
 		"lint:fix": "oxlint --type-aware --fix",
 		"i18n:check": "inlang check --project ./project.inlang",
 		"format": "oxfmt",
