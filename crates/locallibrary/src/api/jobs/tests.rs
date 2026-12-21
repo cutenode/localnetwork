@@ -9,17 +9,17 @@ fn steps_are_parsed_by_their_ids() {
     let err = StepKind::parse("dance").unwrap_err().to_string();
     assert!(
         err.contains(
-            "unknown step \"dance\" (clean, replay, smart, player, settings, operations, pull, sync, check, eject)"
+            "unknown step \"dance\" (clean, replay, smart, player, settings, operations, pull, sync, pack, check, eject)"
         ),
         "{err}"
     );
 }
 
 /// Regression: when ejecting the drives failed part way, the report dropped the ones already
-/// ejected.
+/// ejected, and a drive that failed kept the ones after it in.
 #[test]
-fn a_failed_eject_still_reports_the_drives_ejected() {
-    let roots = [PathBuf::from("/drives/A"), PathBuf::from("/drives/B")];
+fn a_failed_eject_still_ejects_and_reports_the_others() {
+    let roots = [PathBuf::from("/drives/B"), PathBuf::from("/drives/A")];
     let mut done = StepReport { step: StepKind::Eject, done: vec![], warnings: vec![], reports: vec![] };
     let result = eject_each(&roots, &mut done, |root| match root.ends_with("A") {
         true => Ok(EjectReport { name: "A".into(), root: root.into(), commands: vec![], powered_off: true }),
@@ -345,10 +345,11 @@ fn a_job_plans_again_only_over_its_own_writes() {
     }
 }
 
-/// Ejecting drives one at a time says, for each ejected before the first that fails, whether it
-/// can be pulled out or only unmounted, with its report; the failure is the result.
+/// Ejecting drives one at a time tries every one: it says, for each ejected, whether it can be
+/// pulled out or only unmounted, with its report; the first failure is the result, and each after
+/// it a warning.
 #[hegel::test(test_cases = 100)]
-fn prop_ejected_drives_are_reported_up_to_the_first_failure(tc: hegel::TestCase) {
+fn prop_every_drive_is_tried_and_the_first_failure_is_the_result(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let outcomes: Vec<Option<bool>> = tc.draw(gs::vecs(gs::optional(gs::booleans())).max_size(4));
     let roots: Vec<PathBuf> = (0..outcomes.len()).map(|i| PathBuf::from(format!("/drives/D{i}"))).collect();
@@ -365,7 +366,7 @@ fn prop_ejected_drives_are_reported_up_to_the_first_failure(tc: hegel::TestCase)
     let ejected: Vec<String> = outcomes
         .iter()
         .enumerate()
-        .map_while(|(i, o)| {
+        .filter_map(|(i, o)| {
             o.map(|off| match off {
                 true => format!("D{i} ejected; it can be pulled out"),
                 false => format!("D{i} ejected (unmounted; power stays on)"),
@@ -374,6 +375,10 @@ fn prop_ejected_drives_are_reported_up_to_the_first_failure(tc: hegel::TestCase)
         .collect();
     assert_eq!(done.done, ejected);
     assert_eq!(done.reports.len(), ejected.len());
+    let later: Vec<String> = (outcomes.iter().enumerate().filter(|(_, o)| o.is_none()).skip(1))
+        .map(|(i, _)| format!("/drives/D{i} wasn't ejected: {}", Error::invalid(format!("D{i} is busy"))))
+        .collect();
+    assert_eq!(done.warnings, later);
     match outcomes.iter().position(Option::is_none) {
         Some(i) => assert_eq!(result.unwrap_err().to_string(), Error::invalid(format!("D{i} is busy")).to_string()),
         None => result.unwrap(),

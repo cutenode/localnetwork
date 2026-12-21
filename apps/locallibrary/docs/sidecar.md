@@ -124,7 +124,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   features a GUI can check for (`progress`, `progress.scope` for the `target`, `step` and
   `items` fields above, `cancel`, `jobs.list`, `shutdown.cancel`, `events`, `plan_id`,
   `describe` for `rpc.describe`, `error.detail` for `error.data`'s `reason`, `fields` and
-  `actions`, `account` in a build with the Atmosphere account, and `peers` in one with
+  `actions`, `prep.pack` for `prep.plan`'s `check_only` and `pack`, `account` in a build with the Atmosphere account, and `peers` in one with
   `vault.serve` and `vault.fetch`); `methods` lists every name. `protocol`
   changes only when a change would break existing clients (2 renamed `status` to `drives.status`). An unknown method gets `-32601`
   (`kind: "method_not_found"`).
@@ -344,7 +344,10 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   and `prep` do, as one plan of steps; its plans' `operation` is still `set`). `refresh.plan` takes
   `operations`, plugins' operations to run as its `operations` step (`[{operation:
   "<plugin>.<name>", params}]`); one that can't be planned fails the plan, its error's
-  `fields.operation` naming it. `sync.many.apply`
+  `fields.operation` naming it. `prep.plan` takes `check_only`, drives it only
+  checks and ejects, and `pack` (`{target, playlists, ...}` as `pack.plan` takes them), a set packed
+  onto `target` after the sync, from the drive the sync copies from, which the check and eject take
+  too. `sync.many.apply`
   returns one result per target: a target that fails carries an `error` and doesn't stop the others.
 - Writes that had no plan step have one: `drive.adopt.plan`, `drive.adopt_as.plan`,
   `drive.rename.plan`, `drive.contact.plan`, `player.set.plan`, `edits.clear.plan`,

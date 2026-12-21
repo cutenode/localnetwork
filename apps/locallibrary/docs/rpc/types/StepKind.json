@@ -42,6 +42,11 @@
     },
     {
       "type": "string",
+      "const": "pack",
+      "description": "Pack a set onto its drive (`pack`)."
+    },
+    {
+      "type": "string",
       "const": "check",
       "description": "Check the drives for the players (`check`)."
     },

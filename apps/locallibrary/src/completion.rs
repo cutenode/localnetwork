@@ -330,7 +330,7 @@ fn models() -> Vec<CompletionCandidate> {
 fn steps() -> Vec<CompletionCandidate> {
     api::StepKind::ALL
         .into_iter()
-        .filter(|s| !matches!(s, api::StepKind::Check | api::StepKind::Eject))
+        .filter(|s| !matches!(s, api::StepKind::Pack | api::StepKind::Check | api::StepKind::Eject))
         .map(|s| CompletionCandidate::new(s.id()).help(Some(s.title().into())))
         .collect()
 }
