@@ -76,7 +76,7 @@ flowchart LR
   Reads["Direct space reads"]
   Reads -- "a press kit's private part,<br/>one of a party's events" --> R1["Space reader: getRecord with the root's<br/>space credential, checked against its MAC"]
   Reads -- "a party's events, and the<br/>approvals in a venue's space" --> R6["Space reader: listWriters, then each<br/>writer's getRepo, checked as the syncer checks it.<br/>Writers whose account is down are left out"]
-  Reads -- "private and draft photos" --> R2["getBlob with the root's<br/>space credential"]
+  Reads -- "private and draft photos,<br/>events' images" --> R2["getBlob with the root's<br/>space credential"]
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
