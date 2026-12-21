@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use hegel::generators as gs;
 use locallibrary::api::StepKind;
 
 use super::super::super::app::testing::*;
@@ -172,6 +173,193 @@ fn esc_during_a_run_offers_to_stop_it() {
     assert!(app.too_late_to_stop());
     press(&mut app, "\u{1b}");
     assert!(app.modal.is_none() && !app.quit && !app.job.as_ref().unwrap().cancel.is_cancelled());
+}
+
+/// The kind of each step's row, the drives and players rows none.
+fn kind_at(i: usize) -> Option<StepKind> {
+    kind(STEPS[i].act)
+}
+
+/// A run's steps that haven't run: what a run that ended leaves none of.
+fn unfinished(app: &App) -> Vec<(StepKind, Stage)> {
+    let steps = app.set_run.as_ref().map_or(&[][..], |r| &r.steps);
+    steps.iter().filter(|(_, s)| matches!(s, Stage::Waiting | Stage::Running)).copied().collect()
+}
+
+/// Run from any row (or all of them), the drive's check passing or not: the steps that run are the
+/// plan's, in its order, each seen as it begins; those the plan has above the row are skipped; and
+/// the run halts at the check that failed or at the eject a folder can't do, with that row
+/// selected. With no drive marked, or from a Fix row, it says what to do instead.
+#[hegel::test(test_cases = 16)]
+fn prop_a_run_goes_through_its_plan_and_halts_where_it_stops(tc: hegel::TestCase) {
+    let Fixture { _dir, mut app, root } = prepared();
+    let row = tc.draw(gs::integers::<usize>().max_value(STEPS.len() - 1));
+    let all = tc.draw(gs::booleans());
+    if tc.draw(gs::booleans()) {
+        app.tonight_marks.insert(root, false);
+        press(&mut app, if all { "g" } else { "t" });
+        return assert_eq!(last_message(&app), "mark tonight's drives in Prepare's drives step");
+    }
+    app.prepare.select(Some(row));
+    if !all && STEPS[row].group == super::super::Group::Fix {
+        press(&mut app, "t");
+        return assert_eq!(last_message(&app), "select one of Tonight's steps to run from");
+    }
+    if tc.draw(gs::booleans()) {
+        let device = locallibrary::Device::open_export(&root).unwrap();
+        let track = device.library().unwrap().tracks.remove(0);
+        std::fs::remove_file(device.path(&locallibrary::paths::key(&track.file_path))).unwrap();
+    }
+    press(&mut app, if all { "g" } else { "t" });
+    settle(&mut app);
+    let Some(Modal::Confirm(c)) = &app.modal else { panic!("no confirmation: {}", last_message(&app)) };
+    let planned = SetRun::of(1, &*c.plan).unwrap().steps;
+    let from = kind_at(row).filter(|_| !all).filter(|f| planned.iter().any(|(k, _)| k == f));
+    for &(k, s) in planned.iter().take_while(|(k, _)| from.is_some_and(|f| *k != f)) {
+        // A save with work to do still runs, so a sync can't lose history lists.
+        assert!(s == Stage::Skipped || (k == StepKind::Pull && s == Stage::Waiting), "{k:?} above {from:?}: {s:?}");
+    }
+    let plan: Vec<StepKind> = planned.iter().filter(|(_, s)| *s == Stage::Waiting).map(|(k, _)| *k).collect();
+    let checked = app.checked.is_some();
+    let seen = run(&mut app);
+    let fails_check = app.checked.as_ref().is_some_and(|c| c.problems > 0) && !checked;
+    let halt = if fails_check { StepKind::Check } else { StepKind::Eject };
+    let upto = plan.iter().position(|&k| k == halt).expect("the plan runs where it halts");
+    assert_eq!(seen, plan[..=upto], "from row {row} (all: {all})");
+    assert_eq!(kind_at(app.prepare.selected().unwrap()), Some(halt), "{}", last_message(&app));
+    assert_eq!(unfinished(&app), [], "a run that ended leaves nothing waiting or running");
+    match halt {
+        StepKind::Check => assert_eq!(stage(&app, StepKind::Eject), Some(Stage::NotRun)),
+        _ => assert_eq!(stage(&app, StepKind::Eject), Some(Stage::Failed)),
+    }
+}
+
+/// However a run's steps begin, are asked to stop and end, only the step under way says
+/// "running", with each one before it done and the rest as they were; esc asks to stop it but
+/// while it ejects; and once it ends nothing waits or runs, it says where it halted, and that
+/// row is selected.
+#[hegel::test(test_cases = 100)]
+fn prop_a_runs_rows_move_on_with_its_steps(tc: hegel::TestCase) {
+    const STAGES: [Option<Stage>; 4] = [None, Some(Stage::Waiting), Some(Stage::Skipped), Some(Stage::NotRun)];
+    let Fixture { _dir, mut app, root } = prepared();
+    let mut steps = Vec::new();
+    for kind in [StepKind::Pull, StepKind::Sync, StepKind::Pack, StepKind::Check, StepKind::Eject] {
+        steps.extend(tc.draw(gs::sampled_from(STAGES.to_vec())).map(|s| (kind, s)));
+    }
+    let before = steps.clone();
+    let waiting: Vec<StepKind> = steps.iter().filter(|(_, s)| *s == Stage::Waiting).map(|(k, _)| *k).collect();
+    app.job = Some(job(true, false));
+    app.set_run = Some(SetRun { job: 99, steps, drives: Vec::new() });
+    let begun = tc.draw(gs::integers::<usize>().max_value(waiting.len()));
+    for (i, &kind) in waiting[..begun].iter().enumerate() {
+        if tc.draw(gs::booleans()) {
+            app.handle_msg(Msg::Step { job: 7, step: kind.id() });
+        }
+        app.handle_msg(Msg::Step { job: 99, step: kind.id() });
+        assert_eq!(app.set_run.as_ref().and_then(SetRun::running), Some(kind));
+        for &done in &waiting[..i] {
+            assert_eq!(stage(&app, done), Some(Stage::Done), "{done:?} before {kind:?}");
+        }
+        for &(k, s) in before.iter().filter(|(_, s)| *s != Stage::Waiting) {
+            assert_eq!(stage(&app, k), Some(s), "{k:?} isn't the run's");
+        }
+        if tc.draw(gs::booleans()) {
+            let s = fresh_screen(&mut app);
+            assert_eq!(s.lines().filter(|l| l.contains("running")).count(), 1, "{s}");
+        }
+        if tc.draw(gs::booleans()) {
+            // Mid-write, as a step's progress says.
+            app.job.as_mut().unwrap().committed |= tc.draw(gs::booleans());
+            let asked_before = app.job.as_ref().unwrap().cancel.is_cancelled();
+            press(&mut app, "\u{1b}");
+            let ejecting = kind == StepKind::Eject;
+            assert_eq!(app.modal.is_some(), !ejecting, "{kind:?}");
+            if !ejecting {
+                press(&mut app, "y");
+            }
+            let asked = app.job.as_ref().unwrap().cancel.is_cancelled();
+            assert_eq!(asked, asked_before || !ejecting, "{kind:?}");
+            assert!(!app.quit);
+        }
+    }
+    let running = app.set_run.as_ref().and_then(SetRun::running);
+    let message = "the drive went away".to_string();
+    let (result, halted, said): (Result<Box<Applied>, locallibrary::Error>, _, _) =
+        match tc.draw(gs::integers::<u8>().max_value(2)) {
+            0 => {
+                let ran = tc.draw(gs::integers::<usize>().max_value(begun));
+                let stopped = running.filter(|_| tc.draw(gs::booleans()));
+                let problems = tc.draw(gs::booleans());
+                let steps = waiting[..ran]
+                    .iter()
+                    .map(|&step| locallibrary::api::StepReport {
+                        step,
+                        done: Vec::new(),
+                        warnings: Vec::new(),
+                        reports: Vec::new(),
+                    })
+                    .collect();
+                let stopped_at = stopped.map(|k| locallibrary::api::StepError {
+                    step: k.id().into(),
+                    kind: "invalid",
+                    message: message.clone(),
+                });
+                let report = locallibrary::api::JobReport { steps, stopped: stopped_at, problems, check: None };
+                // It halts where it stopped, or at a step running that the report doesn't name, or at a
+                // check that found problems.
+                let unnamed = running.filter(|k| !waiting[..ran].contains(k));
+                let halted = stopped.or(unnamed).or(problems.then_some(StepKind::Check));
+                let said = match (stopped, halted) {
+                    (Some(k), _) => Some(format!("stopped at {}: {message}", k.id())),
+                    (None, None) => Some("ready for the set".to_string()),
+                    _ => None,
+                };
+                let applied = Applied { operation: "set".into(), report: serde_json::Value::Null, job: Some(report) };
+                (Ok(Box::new(applied)), halted, said)
+            }
+            1 => {
+                let at = running.map_or("the set", StepKind::id);
+                (
+                    Err(locallibrary::Error::Cancelled),
+                    running,
+                    Some(format!("stopped at {at}: the steps before it stay done")),
+                )
+            }
+            _ => {
+                let at = running.map_or("the set", StepKind::id);
+                (Err(locallibrary::Error::Invalid(message.clone())), running, Some(format!("stopped at {at}: ")))
+            }
+        };
+    // A run asked to stop that ended on its own anyway says the stop came too late.
+    let too_late = result.is_ok() && app.job.as_ref().unwrap().cancel.is_cancelled();
+    let said = said.map(|s| if too_late { format!("too late to stop: {s}") } else { s });
+    app.on_applied(99, root, result);
+    assert_eq!(unfinished(&app), [], "a run that ended leaves nothing waiting or running");
+    for &(k, s) in before.iter().filter(|(_, s)| *s != Stage::Waiting) {
+        assert_eq!(stage(&app, k), Some(s), "{k:?} isn't the run's");
+    }
+    for &k in &waiting[begun..] {
+        assert_eq!(stage(&app, k), Some(Stage::NotRun), "{k:?} never began");
+    }
+    if let Some(said) = said {
+        assert!(last_message(&app).starts_with(&said), "{} isn't {said}", last_message(&app));
+    }
+    if let Some(halted) = halted {
+        assert_eq!(kind_at(app.prepare.selected().unwrap()), Some(halted));
+    }
+    // Each row the run had says how it ended (a check that ran shows its own state).
+    let s = fresh_screen(&mut app);
+    let words = [
+        (Stage::Failed, "failed"),
+        (Stage::Stopped, "stopped"),
+        (Stage::Skipped, "skipped"),
+        (Stage::NotRun, "not run"),
+    ];
+    for (k, stage) in app.set_run.as_ref().unwrap().steps.clone() {
+        let word = words.iter().find(|(s, _)| *s == stage).map_or("done", |(_, w)| w);
+        let ran_check = k == StepKind::Check && stage == Stage::Done;
+        assert!(ran_check || s.contains(word), "{k:?} {stage:?}:\n{s}");
+    }
 }
 
 /// A step's message for another job moves nothing.
