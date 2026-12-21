@@ -225,6 +225,32 @@ it("saves the mix's fields to its DJ's profile, leaving the other mixes and fiel
 	expect(after).toMatchObject({ basics: before.basics, takesInquiries: true });
 });
 
+it("keeps the mix's card colors, which its page doesn't edit", async () => {
+	const { record, cid } = (await f.t.profiles.get(DJ))!;
+	const cardColors = { background: '#101820', accent: '#f2aa4c' };
+
+	const {
+		basics: { avatar: _avatar, ...basics },
+		performer
+	} = record;
+
+	const mixes = performer!.mixes!.with(1, { ...performer!.mixes![1], cardColors });
+
+	await f.t.profiles.save(await f.t.viewer(DJ), {
+		basics,
+		performer: { ...performer, mixes },
+		takesInquiries: true,
+		avatar: 'keep',
+		swap: cid
+	});
+
+	await expect(save('2', { ...fields, mixSet: '' })).rejects.toMatchObject({ status: 303 });
+
+	const [, second] = await f.mixes();
+
+	expect(second).toMatchObject({ title: 'Warehouse, extended', cardColors });
+});
+
 it('keeps the set a mix links, and drops a length and year left empty', async () => {
 	const linked = `${f.set.uri} ${f.set.cid}`;
 
