@@ -24,8 +24,8 @@
 	/**
 	 * A party's page, built in place: its name, picture, bio, area, links and the people who run it, and in edit mode the
 	 * same layout with each part as its field. A party being started has no `party` yet and draws every field empty.
-	 * Its upcoming events are listed, its drafts, private ones and ones never confirmed marked for its people, and in edit
-	 * mode those who can add one get a slot that goes to where it's made (`newEventHref`). Outside edit mode, a published
+	 * Its upcoming events are listed, its drafts, private ones and ones never confirmed marked for its people, or it says
+	 * they can't be read right now. In edit mode those who can add one get a slot that goes to where it's made (`newEventHref`). Outside edit mode, a published
 	 * party's `meta` gives it Share on Bluesky.
 	 */
 	let {
@@ -44,7 +44,8 @@
 			point?: { latE6: number; lngE6: number } | null;
 			cardColors?: CardColors;
 		} | null;
-		events?: EventSummary[];
+		/** Null when its events can't be read right now, as when its space's host is down. */
+		events?: EventSummary[] | null;
 		newEventHref?: string | null;
 		/** Its hosts and cohosts who show to everyone. */
 		people?: (AccountView & { role: string })[];
@@ -88,9 +89,17 @@
 	</ul>
 {/snippet}
 
+{#snippet eventSection(shown: EventSummary[], add: string | null)}
+	<section aria-labelledby="events" class="flex flex-col gap-3">
+		<h2 id="events" class="section-title">Upcoming events</h2>
+		{#if !events}<p class="text-small text-muted">Its events can't be read right now. Try again in a few minutes.</p>{:else if shown.length}{@render eventList(shown)}{/if}
+		{#if add}<AddSlot label="Add an event" hint="Each event you add shows here" href={add} />{/if}
+	</section>
+{/snippet}
+
 <EditMode {...edit} {name} {labels} missing={party ? [] : ['a name']}>
 	{#snippet children(view)}
-		{@const shownEvents = view.visitor ? events.filter((item) => !item.draft && !item.private && !item.neverConfirmed) : events}
+		{@const shownEvents = !events ? [] : view.visitor ? events.filter((item) => !item.draft && !item.private && !item.neverConfirmed) : events}
 		{#if edit.status === 'draft' && !view.visitor}<div class="container-page pt-6"><p class="notice notice-info">This is a draft. Only its people can see it.</p></div>{/if}
 		<div class="border-b border-line">
 			<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:items-end sm:py-14">
@@ -113,13 +122,7 @@
 			<div class="flex min-w-0 flex-[999_1_34rem] flex-col gap-8">
 				{#if view.editing}
 					<InlineText name="bio" label="Bio" multiline placeholder="What the night is about" value={view.value('bio', basics?.bio ?? '')} error={view.error('bio')} readonly={view.busy} class="text-body text-fg-soft" />
-					{#if shownEvents.length || newEventHref}
-						<section aria-labelledby="events" class="flex flex-col gap-3">
-							<h2 id="events" class="section-title">Upcoming events</h2>
-							{#if shownEvents.length}{@render eventList(shownEvents)}{/if}
-							{#if newEventHref}<AddSlot label="Add an event" hint="Each event you add shows here" href={newEventHref} />{/if}
-						</section>
-					{/if}
+					{#if shownEvents.length || newEventHref || !events}{@render eventSection(shownEvents, newEventHref)}{/if}
 					<section aria-labelledby="area" class="card flex flex-col gap-3 p-5">
 						<h2 id="area" class="section-title">Area</h2>
 						<PlacePicker values={{ ...placeValues(basics?.location), ...party?.point }} {geocoder} required={false} missing="Pick a city from the search so people nearby find it." />
@@ -136,12 +139,7 @@
 					</section>
 				{:else}
 					{#if basics?.bio}<p class="text-body whitespace-pre-line text-fg-soft">{basics.bio}</p>{/if}
-					{#if shownEvents.length}
-						<section aria-labelledby="events" class="flex flex-col gap-3">
-							<h2 id="events" class="section-title">Upcoming events</h2>
-							{@render eventList(shownEvents)}
-						</section>
-					{/if}
+					{#if shownEvents.length || !events}{@render eventSection(shownEvents, null)}{/if}
 				{/if}
 			</div>
 
