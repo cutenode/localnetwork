@@ -207,8 +207,9 @@ const forResvg = (svg: string) => {
 			});
 		})
 		.replace(BACKDROP_PICTURE, (...[, x, y, width, height, picture, fit, rest]: string[]) => {
+			// Up to the tag's end, before the slash of an empty one (`<svg .../>`, an empty list's backdrop).
 			const backdrop = decodeURIComponent(picture).replace(
-				/^<svg[^>]*/,
+				/^<svg[^>]*?(?=\/?>)/,
 				(tag) =>
 					`${tag.replaceAll(/ (?:width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${fit}"`
 			);

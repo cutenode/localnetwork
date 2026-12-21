@@ -126,7 +126,7 @@ flowchart LR
   Jet["Jetstream or<br/>the Network store"]
   Jet -- "the root's only" --> Root["listing, listing.profile,<br/>performer.unclaimed, performer.formerly,<br/>verification, city"]
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
-  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
+  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, dj.picks, dj.playlist,<br/>locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts with a profile" --> Events["calendar event"]
   Jet -- "a DJ's own, naming their profile<br/>and their event under its key" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
@@ -155,7 +155,7 @@ flowchart LR
   Pages -- "Follow on performers<br/>and profiles" --> Q7["getFollowStatus"]
   Pages -- "Going and Interested<br/>on event pages" --> Q12["getRsvpStatus"]
   Pages -- "home, /charts, /artists, /for/djs" --> Q8["getCharts, getArtist,<br/>searchArtists"]
-  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks, listed party events<br/>from their calendar copies" --> Q9["getRecords, listRecords"]
+  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks, listed party events<br/>from their calendar copies,<br/>your plans on the calendar" --> Q9["getRecords, listRecords"]
   Pages -- "claiming an unclaimed DJ" --> Q13["listProofs, which asks<br/>the account's PDS"]
 ```
 

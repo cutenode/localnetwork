@@ -1,6 +1,11 @@
 import type { Listing } from '#lib/events.ts';
 import { asShowDate, nightLabel, pluralize } from '#lib/format.ts';
-import { type ListCardProps, ROWS } from '#lib/og/cards/ListCard.svelte';
+import type { Component } from 'svelte';
+import ArtistsCard from '#lib/og/cards/ArtistsCard.svelte';
+import ChartsCard from '#lib/og/cards/ChartsCard.svelte';
+import DjsCard from '#lib/og/cards/DjsCard.svelte';
+import { type ListCardProps, type ListFrameProps, ROWS } from '#lib/og/cards/list.ts';
+import ShowsCard from '#lib/og/cards/ShowsCard.svelte';
 import { isCancelled } from '#lib/shows.ts';
 import { CHART_DAYS, chartFilters } from '#lib/supports.ts';
 import type { Charts, SupportedArtist } from '#lib/types.ts';
@@ -96,25 +101,29 @@ export function showsCard(listings: Listing[]): ListCardProps {
 type Services = App.Locals['app'];
 
 /**
- * The list pages with a card, by the name in its address: each page's alt text, and what its card shows, read the way
- * the page reads it for someone signed out with no filter picked, since one card is kept for everyone.
+ * The list pages with a card, by the name in its address: each page's alt text, the card it's drawn as, and what that
+ * shows, read the way the page reads it for someone signed out with no filter picked, since one card is kept for everyone.
  */
 export const LIST_CARDS = {
 	charts: {
 		alt: `The tracks Local Network DJs played most in the last ${CHART_DAYS} days`,
+		card: ChartsCard,
 		props: async (app: Services) =>
 			chartsCard(await app.supports.charts(chartFilters(new URLSearchParams(), new Date())))
 	},
 	artists: {
 		alt: 'The artists whose tracks Local Network DJs play most',
+		card: ArtistsCard,
 		props: async (app: Services) => artistsCard(await app.supports.search(''))
 	},
 	djs: {
 		alt: 'How many DJs are on Local Network, and the cities with the most',
+		card: DjsCard,
 		props: async (app: Services) => djsCard(await app.performers.stats())
 	},
 	shows: {
 		alt: 'The next shows on Local Network',
+		card: ShowsCard,
 		// One card for everyone, so it lists what the page shows someone signed out, whoever asked for it first.
 		props: async (app: Services) => {
 			const { spacePages } = await app.flags.evaluate(null);
@@ -122,7 +131,10 @@ export const LIST_CARDS = {
 			return showsCard((await upcomingListings(app, { events: spacePages })).items);
 		}
 	}
-} satisfies Record<string, { alt: string; props: (app: Services) => Promise<ListCardProps> }>;
+} satisfies Record<
+	string,
+	{ alt: string; card: Component<ListFrameProps>; props: (app: Services) => Promise<ListCardProps> }
+>;
 
 export type ListPage = keyof typeof LIST_CARDS;
 

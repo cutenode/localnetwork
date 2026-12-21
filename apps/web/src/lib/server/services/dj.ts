@@ -1,6 +1,6 @@
 import type { JsonObject } from '@atproto/lex-json';
-import type { DjActivity, DjProfile, DjSet } from '#lib/dj.ts';
-import { djProfileSchema, readSet } from '#lib/dj-schema.ts';
+import type { DjActivity, DjPicks, DjPlaylist, DjProfile, DjSet } from '#lib/dj.ts';
+import { djPicksSchema, djPlaylistSchema, djProfileSchema, djSetSchema, readRecord } from '#lib/dj-schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { AccountView } from '#lib/types.ts';
 import type { IndexedRepo } from '../happyview/indexed';
@@ -14,14 +14,19 @@ const CACHE_SIZE = 200;
 /** Sets shown per account: the most recent ones. */
 const SET_LIMIT = 25;
 
-/** Leaves out accounts with neither stats nor sets on file. */
-const onFile = (all: DjActivity[]) => all.filter((entry) => entry.profile || entry.sets.length);
+/** Shared playlists shown per account. */
+const PLAYLIST_LIMIT = 25;
 
-/** Where a DJ's stats are: the one record of its collection in their repo. */
-const profileUri = (did: string) => `at://${did}/${COLLECTION.djProfile}/self`;
+/** Leaves out accounts with nothing on file. */
+const onFile = (all: DjActivity[]) =>
+	all.filter((entry) => entry.profile || entry.sets.length || entry.picks || entry.playlists.length);
+
+/** Where a DJ's stats or Picks are: the one record of `collection` in their repo. */
+const selfUri = (did: string, collection: string) => `at://${did}/${collection}/self`;
 
 /**
- * DJs' own records, read from HappyView when a page needs them: the library stats and sets locallibrary publishes to
+ * DJs' own records, read from HappyView when a page needs them: the library stats, sets, Picks and shared playlists
+ * locallibrary publishes to
  * their repos (happyview/src/lexicons/computer/localnetwork/dj/). Nothing is stored here; a short-lived cache in
  * memory keeps a busy profile from asking again within a few minutes. A HappyView that's down gives accounts with
  * nothing on file, never an error page.
@@ -35,7 +40,7 @@ export class DjService {
 		private readonly now: () => number = Date.now
 	) {}
 
-	/** Each account's stats and recent sets, in the order given, leaving out accounts with neither. */
+	/** Each account's records, in the order given, leaving out accounts with none. */
 	async activity(accounts: AccountView[]): Promise<DjActivity[]> {
 		const cached = accounts.map((account) => this.cached(account));
 		const loaded = await this.load(accounts.flatMap((account, i) => (cached[i] ? [] : [account.did])));
@@ -59,15 +64,18 @@ export class DjService {
 		return cached && this.now() - cached.at < FRESH_MS ? { ...cached.value, handle: account.handle } : undefined;
 	}
 
-	/** The records of `dids`, fetched together (every stats record in one lookup) and cached. */
+	/** The records of `dids`, fetched together (every stats and Picks record in one lookup) and cached. */
 	private async load(dids: string[]): Promise<Map<string, DjActivity>> {
 		const unique = [...new Set(dids)];
 
 		if (unique.length === 0) return new Map();
 
-		const [profiles, sets] = await Promise.all([
-			this.repos.getRecords(unique.map(profileUri)),
-			Promise.all(unique.map((did) => this.sets(did)))
+		const [selves, sets, playlists] = await Promise.all([
+			this.repos.getRecords(
+				unique.flatMap((did) => [selfUri(did, COLLECTION.djProfile), selfUri(did, COLLECTION.djPicks)])
+			),
+			Promise.all(unique.map((did) => this.sets(did))),
+			Promise.all(unique.map((did) => this.playlists(did)))
 		]);
 
 		const at = this.now();
@@ -77,8 +85,10 @@ export class DjService {
 				const value = {
 					did,
 					handle: null,
-					profile: this.profile(did, profiles.get(profileUri(did))?.value),
-					sets: sets[i]
+					profile: this.profile(did, selves.get(selfUri(did, COLLECTION.djProfile))?.value),
+					sets: sets[i],
+					picks: this.picks(selves.get(selfUri(did, COLLECTION.djPicks))?.value),
+					playlists: playlists[i]
 				};
 
 				this.cache.set(did, { at, value });
@@ -100,9 +110,28 @@ export class DjService {
 		return parsed.success ? parsed.data : null;
 	}
 
+	/** Their Picks, or null when they publish none or none with a track. */
+	private picks(value: JsonObject | undefined): DjPicks | null {
+		const parsed = djPicksSchema.safeParse(value);
+
+		return parsed.success && parsed.data.tracks.length ? parsed.data : null;
+	}
+
 	private async sets(did: string): Promise<DjSet[]> {
 		const { records } = await this.repos.listRecords(did, COLLECTION.djSet, { limit: SET_LIMIT });
 
-		return records.flatMap((record) => readSet(record) ?? []).sort((a, b) => b.date.localeCompare(a.date));
+		return records
+			.flatMap((record) => readRecord(djSetSchema, record) ?? [])
+			.sort((a, b) => b.date.localeCompare(a.date));
+	}
+
+	/** Their shared playlists with a track, newest first. One shared again replaces itself, keeping its first date. */
+	private async playlists(did: string): Promise<DjPlaylist[]> {
+		const { records } = await this.repos.listRecords(did, COLLECTION.djPlaylist, { limit: PLAYLIST_LIMIT });
+
+		return records
+			.flatMap((record) => readRecord(djPlaylistSchema, record) ?? [])
+			.filter((playlist) => playlist.tracks.length)
+			.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 	}
 }

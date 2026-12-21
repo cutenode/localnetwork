@@ -224,7 +224,27 @@ export const LIFT = 'og-backdrop-lift';
 /** `color` mixed `amount` of the way toward `ground`, both #rrggbb: a darker square of it, for depth Bayer can't give. */
 export function shade(color: string, ground: string, amount: number) {
 	const [from, to] = [rgb(color), rgb(ground)];
-	const mixed = from.map((value, i) => Math.round(value + (to[i] - value) * amount));
 
-	return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+	return hex(from.map((value, i) => Math.round(value + (to[i] - value) * amount)));
+}
+
+/** Red, green and blue, 0 to 255, as #rrggbb. */
+const hex = (values: number[]) => `#${values.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+
+/** An sRGB channel, 0 to 255, as linear light, 0 to 1. */
+const linear = (value: number) =>
+	value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
+
+/** Linear light, 0 to 1, as an sRGB channel, 0 to 255. */
+const encoded = (light: number) =>
+	Math.round(255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055));
+
+/**
+ * The color two lights of `a` and `b`, both #rrggbb, make where they overlap: each channel added in linear light, as
+ * light adds, held at full, and back to sRGB.
+ */
+export function addLight(a: string, b: string) {
+	const [from, to] = [rgb(a), rgb(b)];
+
+	return hex(from.map((value, i) => encoded(Math.min(1, linear(value) + linear(to[i])))));
 }

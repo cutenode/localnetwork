@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
+import type { ListCardProps } from '#lib/og/cards/list.ts';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { CardColors, PerformerTeam } from '#lib/types.ts';
@@ -56,6 +57,9 @@ export const CLIP_VERSION = 2;
 export const clipPaths = {
 	mix: (ref: PerformerTeam['ref'], n: number, cid: string) =>
 		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`,
+	/** A list page's loop (list-loop.ts), named by a hash of what its card shows. */
+	list: (page: ListPage, props: ListCardProps) =>
+		`/og/list/${page}/${versionOf({ props: { card: JSON.stringify(props), clip: CLIP_VERSION } })}.mp4`,
 	/**
 	 * A card's loop (loops.ts), named by a hash of what the card shows (`card`, its props as JSON): under its DJ's address when
 	 * it's theirs, so it goes with their account as their cards do.

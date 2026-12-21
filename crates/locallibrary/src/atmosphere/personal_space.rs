@@ -14,8 +14,8 @@
 //! and the data stays on this computer.
 //!
 //! [`put_in`] and [`delete_in`] write to the DJ's repo in a space someone else holds, which the DJ
-//! is a member of: their project's backstage, under Local Network's root account
-//! ([`backstage`]), where sharing a set with their managers puts it.
+//! is a member of: their backstage, under Local Network's root account ([`backstage`]), where
+//! sharing a set with their managers puts it.
 
 use indexmap::IndexMap;
 use std::path::Path;
@@ -55,19 +55,22 @@ pub fn uri(did: &str) -> String {
     space_uri(did, lexicon::PERSONAL_SPACE, SKEY)
 }
 
-/// The backstage of the project `project` (`at://<root>/computer.localnetwork.project/<rkey>`):
-/// `at:space/<root>/computer.localnetwork.space.backstage/<rkey>`, the space its managers share.
-pub fn backstage(project: &str) -> Result<String> {
+/// The backstage of the DJ whose performer space is `performer`
+/// (`at:space/<root>/computer.localnetwork.space.performer/<skey>`):
+/// `at:space/<root>/computer.localnetwork.space.backstage/<skey>`, the space they and their
+/// managers share, as Local Network's website keys it.
+pub fn backstage(performer: &str) -> Result<String> {
     let bad = || {
         Error::invalid(format!(
-            "{project:?} isn't a project's at:// URI (at://did:.../computer.localnetwork.project/...)"
+            "{performer:?} isn't a performer space's URI (at:space/did:.../{}/...)",
+            lexicon::PERFORMER_SPACE
         ))
     };
-    let rest = project.trim().strip_prefix("at://").ok_or_else(bad)?;
+    let rest = performer.trim().strip_prefix("at:space/").ok_or_else(bad)?;
     let parts: Vec<&str> = rest.split('/').collect();
     match parts[..] {
-        [did, "computer.localnetwork.project", rkey] if did.starts_with("did:") && !rkey.is_empty() => {
-            Ok(space_uri(did, lexicon::BACKSTAGE, rkey))
+        [did, lexicon::PERFORMER_SPACE, skey] if did.starts_with("did:") && !skey.is_empty() => {
+            Ok(space_uri(did, lexicon::BACKSTAGE, skey))
         }
         _ => Err(bad()),
     }

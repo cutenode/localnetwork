@@ -296,6 +296,12 @@ export type VenueRecord = {
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
 	/** `#osm`: its OpenStreetMap element. */
 	osm?: OsmElement;
+	/** About how many people it holds. */
+	capacity?: number;
+	/** Free text on getting in and around. */
+	accessibility?: string;
+	/** Free text opening hours. */
+	hours?: string;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */

@@ -69,11 +69,14 @@ pub const SPACE_PLAYLIST: &str = "computer.localnetwork.locallibrary.playlist";
 /// An export's tracks' prep, batched, in the personal space (record key:
 /// `export.<export>.<batch>`).
 pub const PREP: &str = "computer.localnetwork.locallibrary.prep";
-/// A project's backstage: a space under Local Network's root account, keyed by the project's
-/// record key, that every current manager reads and writes. Not a record type.
+/// A performer's space: who it's for and its people, under Local Network's root account. A DJ's
+/// backstage shares its key. Not a record type.
+pub const PERFORMER_SPACE: &str = "computer.localnetwork.space.performer";
+/// A DJ's backstage: a space under Local Network's root account, keyed like their
+/// [`PERFORMER_SPACE`], that the DJ and every current manager read and write. Not a record type.
 pub const BACKSTAGE: &str = "computer.localnetwork.space.backstage";
 /// A set the DJ shared with their managers before publishing it, in the DJ's repo in their
-/// project's backstage (record key: the set's id).
+/// backstage (record key: the set's id).
 pub const SET_DRAFT: &str = "computer.localnetwork.dj.setDraft";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";

@@ -15,9 +15,20 @@ const OTHER = 'did:plc:other';
 
 type DemoSet = (typeof DEMO_DJ_SETS)[number];
 
-/** A HappyView that has `records` of each account, as Jetstream would have brought them, and counts the queries. */
+/**
+ * A HappyView that has `records` of each account, as Jetstream would have brought them (`playlists` by record key,
+ * each delivered in turn), and counts the queries.
+ */
 async function happyView(
-	records: Record<string, { profile?: Partial<typeof DEMO_DJ_PROFILE>; sets?: DemoSet[] }>,
+	records: Record<
+		string,
+		{
+			profile?: Partial<typeof DEMO_DJ_PROFILE>;
+			sets?: DemoSet[];
+			picks?: JsonObject;
+			playlists?: [string, JsonObject][];
+		}
+	>,
 	down = false
 ) {
 	const hv = new FakeHappyView('did:plc:root');
@@ -27,14 +38,18 @@ async function happyView(
 		did: string,
 		collection: string,
 		rkey: string,
-		value: Partial<typeof DEMO_DJ_PROFILE> | DemoSet
+		value: Partial<typeof DEMO_DJ_PROFILE> | DemoSet | JsonObject
 	) => {
 		const record: JsonObject = JSON.parse(JSON.stringify({ $type: collection, ...value }));
 		await hv.ingest({ did, collection, rkey, cid: (await cidForLex(jsonToLex(record))).toString(), record });
 	};
 
-	for (const [did, { profile, sets = [] }] of Object.entries(records)) {
+	for (const [did, { profile, sets = [], picks, playlists = [] }] of Object.entries(records)) {
 		if (profile) await ingest(did, COLLECTION.djProfile, 'self', profile);
+
+		if (picks) await ingest(did, COLLECTION.djPicks, 'self', picks);
+
+		for (const [rkey, playlist] of playlists) await ingest(did, COLLECTION.djPlaylist, rkey, playlist);
 
 		for (const [i, set] of sets.entries())
 			await ingest(did, COLLECTION.djSet, `3set${String(i).padStart(9, '0')}`, set);
@@ -66,6 +81,47 @@ describe('DjService', () => {
 		expect(activity.sets[0].tracks).toHaveLength(DEMO_DJ_SETS[0].tracks.length);
 		expect(activity.sets[0].tracks[0]).toMatchObject({ bpmCentis: expect.any(Number), key: expect.any(String) });
 		expect(activity.handle).toBe('neon.test');
+	});
+
+	it('reads Picks and shared playlists, newest first, with a hidden track, one shared again and one with no name', async () => {
+		const named = { trackName: 'Night Bus', artist: 'Ferrule' };
+		const hidden = { trackName: 'Unreleased Dub', artist: 'Ferrule', unidentified: true };
+		const playlist = (name: string, createdAt: string, tracks: JsonObject[] = [named]) => ({ name, tracks, createdAt });
+
+		const { repo } = await happyView({
+			[DJ]: {
+				picks: { tracks: [named, hidden], updatedAt: '2026-10-02T00:00:00Z' },
+				playlists: [
+					['3kold', playlist('Warm-up', '2026-09-01T00:00:00Z')],
+					['3knew', playlist('Closing', '2026-10-01T00:00:00Z')],
+					['3kold', playlist('Warm-up, longer', '2026-09-01T00:00:00Z', [named, hidden])],
+					['3kempty', playlist('Nothing yet', '2026-10-03T00:00:00Z', [])],
+					['3knameless', { tracks: [named], createdAt: '2026-10-04T00:00:00Z' }]
+				]
+			}
+		});
+
+		const [activity] = await new DjService(repo, silentLogger).activity([{ did: DJ, handle: null }]);
+
+		expect(activity.picks?.tracks).toEqual([named, { unidentified: true }]);
+		expect(activity.playlists.map((entry) => [entry.name, entry.tracks])).toEqual([
+			['Closing', [named]],
+			['Warm-up, longer', [named, { unidentified: true }]]
+		]);
+	});
+
+	it('reads Picks with no tracks or that do not parse as none, keeping an account with only those out', async () => {
+		const { repo } = await happyView({
+			[DJ]: { picks: { tracks: [], updatedAt: '2026-10-02T00:00:00Z' } },
+			[OTHER]: { picks: { tracks: [{ bpmCentis: 'fast' }], updatedAt: '2026-10-02T00:00:00Z' } }
+		});
+
+		expect(
+			await new DjService(repo, silentLogger).activity([
+				{ did: DJ, handle: null },
+				{ did: OTHER, handle: null }
+			])
+		).toEqual([]);
 	});
 
 	it('leaves out accounts with nothing on file and skips sets that do not parse', async () => {
@@ -125,16 +181,17 @@ describe('DjService', () => {
 
 		expect((await service.activity(accounts)).map((entry) => entry.did)).toEqual([DJ, OTHER]);
 		expect(lookups()).toBe(1);
-		expect(calls).toHaveLength(3);
+		// One lookup, then each account's sets and playlists.
+		expect(calls).toHaveLength(5);
 
 		now = 60_000;
 		await service.activity([{ did: DJ, handle: 'renamed.test' }]);
-		expect(calls).toHaveLength(3);
+		expect(calls).toHaveLength(5);
 
 		now = 6 * 60_000;
 		await service.activity(accounts);
 		expect(lookups()).toBe(2);
-		expect(calls).toHaveLength(6);
+		expect(calls).toHaveLength(10);
 	});
 
 	it('hands over records without waiting only while every account is fresh in the cache', async () => {

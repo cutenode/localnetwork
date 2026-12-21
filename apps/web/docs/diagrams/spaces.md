@@ -23,7 +23,7 @@ flowchart LR
   App -- "a booking inquiry" --> Booking["booking,<br/>one per thread"]
   App -- "first press kit publish" --> Epk["epk,<br/>one per press kit"]
   App -- "first request or grant" --> Requests["epkRequests,<br/>one per performer"]
-  App -- "first draft saved" --> Backstage["backstage,<br/>one per performer"]
+  App -- "a DJ's space starts" --> Backstage["backstage,<br/>one per performer"]
   App -- "SharedSpaces.create or createAct,<br/>no page calls them yet" --> Shared["performer, party, venue"]
   App -- "first planner read or write" --> Planner["planner, under the<br/>person's own DID"]
   App -- "a DJ's first booking<br/>details save" --> Details["bookingDetails, one per<br/>performer, root only"]
@@ -36,7 +36,7 @@ flowchart LR
   Planner --> Session["Read with their session,<br/>no copy kept"]
 ```
 
-Source: [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/atproto/spaces.ts`](../../src/lib/server/atproto/spaces.ts), [`src/lib/nsid.ts`](../../src/lib/nsid.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/atproto/spaces.ts`](../../src/lib/server/atproto/spaces.ts), [`src/lib/nsid.ts`](../../src/lib/nsid.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/performer-teams.ts`](../../src/lib/server/services/performer-teams.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
 
 ## Space credentials
 
@@ -177,8 +177,8 @@ flowchart LR
   Sync -- "moderation.decision,<br/>root only" --> A3["request's decision"]
   Sync -- "staff.role, root only" --> A4["staff_role"]
   Sync -- "booking.inquiry, message, status,<br/>participants and the root" --> A6["booking_thread, booking_event,<br/>inbox items"]
-  Sync -- "epk.request, and epk.grant<br/>from the authority only" --> A7["epk_request, epk_grant"]
-  Sync -- "epk.decision in a request space,<br/>root only" --> A11["the request's answer,<br/>its row if it has none"]
+  Sync -- "epk.request, and epk.grant<br/>from the authority only" --> A7["epk_request, declined for someone<br/>declined before; epk_grant"]
+  Sync -- "epk.decision in a request space,<br/>root only" --> A11["the request's answer,<br/>its row if it has none; a decline<br/>also answers the asker's waiting ones"]
   Sync -- "epk.draft in a backstage" --> A8["epk_draft"]
   Sync -- "people.*, listing.status,<br/>performer, venue, party,<br/>root only" --> A9["shared space tables,<br/>performer, venue or party,<br/>then its listing"]
   Sync -- "staff.flag, staff.group,<br/>root only" --> A10["feature_flag, flag_group"]
@@ -195,7 +195,7 @@ flowchart TD
   Managers --> Threads["Booking spaces: who stops answering<br/>its bookings goes, who starts joins live<br/>threads, the promoter and a DJ stay"]
   Managers --> Back["backstage: press kit managers<br/>read and write"]
   Managers --> Asks["epkRequests: press kit managers read"]
-  Managers --> Kits["epk spaces: press kit managers read,<br/>granted people stay"]
+  Managers --> Kits["epk spaces: press kit managers read,<br/>granted people read and join if missing"]
   Hourly["Startup, hourly, System page"] --> Shared["SharedSpaces:<br/>members follow people records"]
   People["A change to a space's people"] --> Shared
   Shared -- "a DJ's space" --> Teams["PerformerTeams.syncSpaces"]

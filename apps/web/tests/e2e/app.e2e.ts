@@ -375,8 +375,8 @@ test.describe('public pages', () => {
 		await page.getByRole('tab', { name: 'Sets' }).focus();
 		await page.keyboard.press('ArrowRight');
 		await page.keyboard.press('Enter');
-		await expect(page).toHaveURL('/@neon.test?tab=how-they-play');
-		await expect(page.getByRole('tab', { name: 'How they play' })).toBeFocused();
+		await expect(page).toHaveURL('/@neon.test?tab=playlists');
+		await expect(page.getByRole('tab', { name: 'Playlists' })).toBeFocused();
 		await expectAccessible(page);
 
 		const noScripts = await browser.newContext({ javaScriptEnabled: false, baseURL: new URL(page.url()).origin });

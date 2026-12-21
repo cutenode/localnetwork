@@ -1,10 +1,10 @@
 import { cacheBriefly } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { listImage, pageMeta } from '#lib/server/meta.ts';
+import { listPreview, pageMeta } from '#lib/server/meta.ts';
 import { chartFilters, recentMonths } from '#lib/supports.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const { url, locals } = event;
 	const today = new Date();
 	const filters = chartFilters(url.searchParams, today);
@@ -19,7 +19,7 @@ export const load: PageServerLoad = (event) => {
 			title: 'Charts',
 			description: 'The tracks and artists Local Network DJs play most.',
 			path: '/charts',
-			image: listImage('charts')
+			...(await listPreview(locals.app, 'charts'))
 		})
 	};
 };

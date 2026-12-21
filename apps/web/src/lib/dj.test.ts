@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../scripts/seed-data.ts';
-import { countLabel, type DjSet, setPlace, trackBpm } from './dj.ts';
-import { djProfileSchema, djSetSchema } from './dj-schema.ts';
+import { DEMO_DJ_PICKS, DEMO_DJ_PLAYLISTS, DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../scripts/seed-data.ts';
+import { countLabel, type DjSet, setPlace, trackBpm, trackTitle } from './dj.ts';
+import { djPicksSchema, djPlaylistSchema, djProfileSchema, djSetSchema } from './dj-schema.ts';
 
 describe('djProfileSchema', () => {
 	it('reads a full profile as locallibrary publishes it', () => {
@@ -34,6 +34,11 @@ describe('djProfileSchema', () => {
 
 		expect(profile.basis).toBe('library');
 		expect(profile.library).toEqual({ tracks: { atLeast: 3000 }, playlists: { count: 48 } });
+	});
+
+	it('reads the players they play on, and drops a malformed list of them', () => {
+		expect(djProfileSchema.parse(DEMO_DJ_PROFILE).players).toEqual([{ model: 'CDJ-3000' }, { model: 'DJM-A9' }]);
+		expect(djProfileSchema.parse({ ...DEMO_DJ_PROFILE, players: [{ model: '' }] }).players).toBeUndefined();
 	});
 
 	it('reads a profile counted from history lists, and drops a basis it does not know', () => {
@@ -104,6 +109,32 @@ describe('djSetSchema', () => {
 	});
 });
 
+describe('djPicksSchema and djPlaylistSchema', () => {
+	const hidden = {
+		trackName: 'Unreleased Dub',
+		artist: 'Ferrule',
+		isrc: 'DEA622600199',
+		bpmCentis: 12400,
+		unidentified: true
+	};
+
+	it('reads Picks and a shared playlist as locallibrary publishes them', () => {
+		expect(djPicksSchema.parse(DEMO_DJ_PICKS).tracks[0]).toMatchObject({ trackName: 'Copper Wire', key: '7A' });
+		expect(djPlaylistSchema.parse(DEMO_DJ_PLAYLISTS['3kwarmup00001']).name).toBe('Warm-up');
+	});
+
+	it('keeps nothing of a track the DJ chose not to name but that, whatever its writer left in', () => {
+		expect(djPicksSchema.parse({ ...DEMO_DJ_PICKS, tracks: [hidden] }).tracks).toEqual([{ unidentified: true }]);
+		expect(
+			djPlaylistSchema.parse({ name: 'Peak', tracks: [hidden], createdAt: '2026-10-01T00:00:00Z' }).tracks
+		).toEqual([{ unidentified: true }]);
+	});
+
+	it('needs a playlist to have a name', () => {
+		expect(djPlaylistSchema.safeParse({ name: '', tracks: [], createdAt: '2026-10-01T00:00:00Z' }).success).toBe(false);
+	});
+});
+
 describe('labels', () => {
 	it('marks rounded counts', () => {
 		expect(countLabel({ atLeast: 3000 })).toBe('3,000+');
@@ -122,6 +153,12 @@ describe('labels', () => {
 		);
 		expect(setPlace(set({ location: { locality: 'Berlin' } }))).toBe('Berlin');
 		expect(setPlace(set({}))).toBeNull();
+	});
+
+	it('names a track by its title, Untitled without one, and Unreleased when the DJ chose not to name it', () => {
+		expect(trackTitle({ trackName: 'Night Bus' })).toBe('Night Bus');
+		expect(trackTitle({})).toBe('Untitled');
+		expect(trackTitle({ trackName: 'Unreleased Dub', unidentified: true })).toBe('Unreleased');
 	});
 
 	it('shows a whole BPM without decimals', () => {

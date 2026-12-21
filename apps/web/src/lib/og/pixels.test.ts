@@ -1,7 +1,18 @@
 import * as fc from 'fast-check';
 import { assert, describe, expect, it } from 'vitest';
 import { contrast } from '#lib/ui/contrast.ts';
-import { ACCENT_CONTRAST, cardLook, COLS, lookOf, pixelFrame, pixelPaths, ramp, ROWS, TEXT_CONTRAST } from './pixels';
+import {
+	ACCENT_CONTRAST,
+	addLight,
+	cardLook,
+	COLS,
+	lookOf,
+	pixelFrame,
+	pixelPaths,
+	ramp,
+	ROWS,
+	TEXT_CONTRAST
+} from './pixels';
 import { CARD, ink } from './style.ts';
 
 describe('pixelPaths', () => {
@@ -83,6 +94,16 @@ describe('lookOf', () => {
 		expect(lookOf('Ferrule 🇺🇸')).toEqual(lookOf('Ferrule'));
 		expect(lookOf('Ferrule نيون')).toEqual(lookOf('Ferrule'));
 		expect(lookOf('Ferrule')).not.toEqual(lookOf('Kiln'));
+	});
+});
+
+describe('addLight', () => {
+	it('adds two lights in linear light, as light mixes, not as paint or a screen blend would', () => {
+		expect(addLight('#ff0000', '#00ff00')).toBe('#ffff00');
+		// Screen gives #c0c0c0 and adding the sRGB values gives #ffffff.
+		expect(addLight('#808080', '#808080')).toBe('#b0b0b0');
+		expect(addLight('#000000', '#0a0a0a')).toBe('#0a0a0a');
+		expect(addLight('#ffffff', '#ffffff')).toBe('#ffffff');
 	});
 });
 
