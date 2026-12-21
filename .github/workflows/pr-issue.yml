@@ -66,8 +66,8 @@ jobs:
           fi
           # A GitHub issue: GitHub's own reading of its closing keywords (Fixes #123), which only
           # ever links an issue, never a pull request.
-          closes=$(gh api graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F number="$NUMBER" \
-            -f query="$QUERY" --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
+          closes=$(tools/gh-api.sh graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F number="$NUMBER" \
+            -f query="$QUERY" | jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
           if ((closes > 0)); then
             exit 0
           fi

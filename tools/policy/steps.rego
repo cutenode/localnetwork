@@ -35,3 +35,28 @@ reads_repo(step) if startswith(step.uses, "./")
 
 # `node <file>`, but not `node --version` or `node -e`.
 reads_repo(step) if regex.match(`(^|[\s;&|(])node\s+[^\s-]`, step.run)
+
+# A script of the repository's, such as tools/gh-api.sh.
+reads_repo(step) if regex.match(`(^|[\s;&|(])tools/\S+\.sh`, step.run)
+
+# A step's script with its continued lines joined, so the flags on a command's next line count as its own.
+script(step) := replace(object.get(step, "run", ""), "\\\n", " ")
+
+# gh's --jq parses GitHub's reply before it looks at the status, so a 5xx whose body wasn't JSON failed
+# with only "invalid character 'S' looking for beginning of value" (LOC-1637). tools/gh-api.sh fails
+# with the status and the body instead, and prints the JSON for jq.
+deny contains msg if {
+	some s in lib.steps
+	some command in regex.find_n(`gh api[^\n|;]*`, script(s.step), -1)
+	regex.match(`\s(--jq|-q|--template|-t)(\s|=|$)`, command)
+	msg := sprintf("%s: `gh api --jq` fails without GitHub's status when a reply isn't JSON; pipe tools/gh-api.sh into jq instead", [s.path])
+}
+
+# The pull_request event has the pull request's draft flag, labels and body, so a step that has the
+# event reads them with tools/pull-request.sh, which asks the API only on a re-run (LOC-1637).
+deny contains msg if {
+	some s in lib.steps
+	contains(json.marshal(s.step), "github.event.pull_request")
+	regex.match(`(gh api|gh-api\.sh)[^\n|;]*/pulls/[^/\s"']+(["'\s]|$)|gh pr view`, script(s.step))
+	msg := sprintf("%s: a step with the pull_request event reads the pull request from the API; read it with tools/pull-request.sh, which takes it from the event", [s.path])
+}

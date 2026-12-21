@@ -193,6 +193,7 @@ jobs:
               - *locallibrary
               - 'tools/budgets/**'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               # What tools/budgets imports from the rest of tools/.
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
@@ -242,6 +243,7 @@ jobs:
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
@@ -356,6 +358,7 @@ jobs:
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
@@ -754,21 +757,18 @@ jobs:
             done < <(git diff -z --name-only --diff-filter=M "$BASE" HEAD -- 'flags/catalog/*.json')
           fi
           echo "fields=$fields" >> "$GITHUB_OUTPUT"
-      # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
-      # has the pull request as it was when the event was made: #211 was marked ready a second after
-      # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
-      # still said draft. A re-run gets the same event, so only this lets one see that the pull
-      # request is ready, or that the label was added since.
+      # Whether the pull request is a draft, and has the `all-os` or `queue-checks` label. From the
+      # event, but on a re-run, which gets the same event, or for an event that says draft, from the
+      # API (tools/pull-request.sh): #211 was marked ready a second after a push, GitHub started a run
+      # for the push and none for ready_for_review, and the push's event still said draft.
       - if: github.event_name == 'pull_request'
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh api "repos/$GH_REPO/pulls/$NUMBER" \
-            --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
-              "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
+          tools/pull-request.sh | jq -r '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
+            "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
       # A stacked pull request's merge base with main, and what changed since it, through the same
       # filters, with git (dorny/paths-filter takes `base` for a pull request only without a token). Its
       # base branch is one CodeQL never analyzed, but main analyzed the merge base, so the scope step
@@ -779,7 +779,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-        run: gh api "repos/$GH_REPO/compare/main...$SHA" --jq '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
+        run: tools/gh-api.sh "repos/$GH_REPO/compare/main...$SHA" | jq -r '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''
         id: stack_filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -798,7 +798,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh api "repos/$GH_REPO/commits/main" --jq '"sha=\(.sha)"' >> "$GITHUB_OUTPUT"
+        run: tools/gh-api.sh "repos/$GH_REPO/commits/main" | jq -r '"sha=\(.sha)"' >> "$GITHUB_OUTPUT"
       # Whether the group's pull request passed its Windows jobs on the same files, so the group can
       # skip them (tools/queue/windows.ts). Only `true` skips them. A pull request's pass keys below
       # need Node too.
@@ -843,7 +843,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" --jq '.[].filename' |
+          tools/gh-api.sh --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" | jq -r '.[].filename' |
             node tools/imports/cli.ts reaching >> "$GITHUB_OUTPUT"
       # Whether each key has a marker, without restoring it. The path is the one the markers are saved
       # from, which the cache's version is made of.
@@ -1164,7 +1164,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           # Filtered here, not with the list's event and status parameters (see last-passed).
-          gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?per_page=100" --jq '.workflow_runs[]
+          tools/gh-api.sh "repos/$GH_REPO/actions/workflows/ci.yml/runs?per_page=100" | jq -r '.workflow_runs[]
             | select(.event == "merge_group" and .status != "completed") | "\(.id) \(.head_branch)"' |
           while read -r id branch; do
             if [ "$id" = "$RUN_ID" ]; then continue; fi
@@ -1384,7 +1384,10 @@ jobs:
         with:
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
           persist-credentials: true
-          sparse-checkout: .railway
+          sparse-checkout: |
+            /.railway/
+            /tools/gh-api.sh
+          sparse-checkout-cone-mode: false
       # tools/policy/production-job.test.ts runs this step against a stand-in for gh, with git both
       # stood in and real.
       - env:
@@ -1392,7 +1395,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          state=$(gh api "repos/$GH_REPO/compare/production...$SHA" --jq .status)
+          state=$(tools/gh-api.sh "repos/$GH_REPO/compare/production...$SHA" | jq -r .status)
           case $state in
             # The checkout has main's tip alone, and git refuses a push it can't see is a fast-forward
             # ("fetch first", LOC-1554), so this fetches production and the history between them.
