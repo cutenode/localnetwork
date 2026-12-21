@@ -26,15 +26,17 @@ fn a_write_is_put_back_byte_for_byte() {
     assert_eq!((lib.bytes(), files_in(&dir)), (after, files_after), "the write again");
 }
 
-/// A drawn run of writes (cues set, analysis files replaced), then one write's backups put back,
-/// maybe with the file it replaced gone since: master.db and that file are as they were before the
-/// write, and the restore's own backup puts master.db back as it was before the restore.
+/// A drawn run of writes (cues set, analysis files replaced), then any one write's backup put back,
+/// maybe with a file it or a later write replaced gone since: master.db and every analysis file are
+/// as they were before that write, and the restore's own backup puts them back as they were before
+/// the restore.
 #[hegel::test(test_cases = 8)]
-fn prop_a_writes_backups_put_master_db_and_its_file_back(tc: TestCase) {
+fn prop_any_writes_backup_puts_the_collection_back_as_before_it(tc: TestCase) {
     let (lib, dir) = analysed_lib();
+    let state = || (lib.bytes(), files_in(&dir));
     let mut writes = Vec::new();
     for i in 0..tc.draw(gs::integers::<u8>().min_value(1).max_value(3)) {
-        let before = (lib.bytes(), files_in(&dir));
+        let before = state();
         let ext = tc.draw(gs::sampled_from(vec!["DAT", "EXT"]));
         // Bytes of each write's own, so none leaves the file as it was.
         let bytes = [vec![b'w', i], tc.draw(gs::binary().max_size(16))].concat();
@@ -46,23 +48,27 @@ fn prop_a_writes_backups_put_master_db_and_its_file_back(tc: TestCase) {
             e.replace_analysis_file(TRACK, ext, &bytes)
         })
         .unwrap();
-        writes.push((before, ext, written.backup.unwrap()));
+        writes.push((before, dir.join(format!("ANLZ0000.{ext}")), written.backup.unwrap()));
     }
-    let ((db, files), ext, backup) = &writes[tc.draw(gs::integers::<usize>().max_value(writes.len() - 1))];
-    let name = format!("ANLZ0000.{ext}");
-    let file = dir.join(&name);
-    if tc.draw(gs::booleans()) {
-        std::fs::remove_file(&file).unwrap();
+    let k = tc.draw(gs::integers::<usize>().max_value(writes.len() - 1));
+    let mut replaced: Vec<PathBuf> = writes[k..].iter().map(|(_, file, _)| file.clone()).collect();
+    replaced.sort();
+    replaced.dedup();
+    let gone = tc.draw(gs::optional(gs::sampled_from(replaced.clone())));
+    if let Some(file) = &gone {
+        std::fs::remove_file(file).unwrap();
     }
-    let now = lib.bytes();
+    let now = state();
 
-    let restored = restore(&lib.target, backup).unwrap();
-    assert_eq!(&lib.bytes(), db, "master.db as before that write");
-    let was = files.iter().find(|(n, _)| *n == name).map(|(_, b)| b);
-    assert_eq!(std::fs::read(&file).ok().as_ref(), was, "{name} as before that write");
-    assert_eq!(restored.files, [file]);
+    let restored = restore(&lib.target, &writes[k].2).unwrap();
+    assert_eq!(state(), writes[k].0, "as before write {k}");
+    assert_eq!(restored.files, replaced);
     restore(&lib.target, &restored.backup).unwrap();
-    assert_eq!(lib.bytes(), now, "master.db as before the restore");
+    match gone {
+        // A file that wasn't there has no copy to put back, so the one restored stays.
+        Some(_) => assert_eq!(lib.bytes(), now.0, "master.db as before the restore"),
+        None => assert_eq!(state(), now, "as before the restore"),
+    }
 }
 
 /// While rekordbox runs, or Cloud Library Sync might be on, nothing is put back and no backup is

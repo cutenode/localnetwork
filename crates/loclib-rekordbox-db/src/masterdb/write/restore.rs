@@ -1,7 +1,8 @@
 //! Putting the collection back as it was before a write, from that write's backups: `master.db`
-//! from its backup, and each analysis file the write replaced from the copy beside it
-//! (`<backup>.share`). ADR 0007 keeps this for a write that went wrong, as it takes back whatever
-//! rekordbox changed since too, and `localUpdateCount` with it; undo otherwise moves forward.
+//! from its backup, and each analysis file it or a later write (or restore) replaced from the copy
+//! the first of them kept beside its own backup (`<backup>.share`). ADR 0007 keeps this for a write
+//! that went wrong, as it takes back whatever rekordbox changed since too, and `localUpdateCount`
+//! with it; undo otherwise moves forward.
 //!
 //! It goes as a [`write`](super::write) does: only while rekordbox and its agent are closed and Cloud
 //! Library Sync is off, over a
@@ -12,6 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
+use indexmap::IndexMap;
 use loclib_model::paths;
 
 use super::share::{self, RemovedDir};
@@ -60,19 +62,18 @@ pub fn restore(target: &Target, from: &Path) -> Result<Restored> {
     }
 
     let share = share_dir(master);
-    let kept = PathBuf::from(format!("{}.share", from.display()));
-    let keys = files_under(&kept)?;
+    let kept = kept_files(&target.backups, from)?;
     let backup = Removed(backup(master, &target.backups, &before)?);
     // What the analysis files hold now is kept beside the new backup, so this can be put back too.
     let share_backup = RemovedDir::new(PathBuf::from(format!("{}.share", backup.0.display())));
     let mut staged = Vec::new();
-    for key in &keys {
+    for (key, was) in &kept {
         let file = paths::to_fs(&share, key);
         if file.is_file() {
             copy(&file, &paths::to_fs(&share_backup.0, key))?;
         }
         let new = beside(&file, "locallibrary-restore");
-        copy(&paths::to_fs(&kept, key), &new)?;
+        copy(was, &new)?;
         staged.push((Removed(new), file));
     }
     let new = beside(master, "locallibrary-new");
@@ -100,6 +101,37 @@ pub fn restore(target: &Target, from: &Path) -> Result<Restored> {
         return Err(Error::OpenedDuringSwap(backup));
     }
     Ok(Restored { backup, files })
+}
+
+/// The analysis files putting `from` back puts back, by their path below the share folder, each
+/// with the copy that holds it as it was when `from` was taken: `from`'s own, else that of the
+/// first backup in `backups` taken after it that kept one, as every write and restore keeps what
+/// it replaces.
+pub fn kept_files(backups: &Path, from: &Path) -> Result<IndexMap<String, PathBuf>> {
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let taken = name(from);
+    // Named for the time they were taken, so in name order they're oldest first.
+    let mut since: Vec<PathBuf> = std::fs::read_dir(backups)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let n = name(p);
+            n.starts_with("master.") && n.ends_with(".db") && n > taken
+        })
+        .collect();
+    since.sort();
+    let mut kept = IndexMap::new();
+    for b in std::iter::once(from.to_path_buf()).chain(since) {
+        let dir = PathBuf::from(format!("{}.share", b.display()));
+        for key in files_under(&dir)? {
+            let was = paths::to_fs(&dir, &key);
+            kept.entry(key).or_insert(was);
+        }
+    }
+    kept.sort_unstable_keys();
+    Ok(kept)
 }
 
 /// Copy `from` to `to` (its folders made), flushed.

@@ -1,5 +1,5 @@
 //! Taking a write of the collection back whole (`locallibrary collection restore`): `master.db` and
-//! the analysis files as the backups a write took hold them ([`mw::restore`]). Undo moves forward;
+//! the analysis files as they were before a write, later writes' included ([`mw::restore`]). Undo moves forward;
 //! this is ADR 0007's whole restore, for a write that went wrong (one stopped part way, or one
 //! rekordbox started during). It takes back whatever rekordbox changed since too, and the
 //! collection's change counter, so the plan says so first. It takes a backup of its own, so it can
@@ -99,7 +99,7 @@ pub fn restore_plan(vault: &Vault, db: &Path, key: &str, id: Option<&str>) -> Re
     };
     let taken_back = written(vault, db)?.into_iter().rev().filter(|w| w.backup >= backup && !w.undone);
     let writes: Vec<String> = taken_back.map(|w| w.what).collect();
-    let files = walk_count(&PathBuf::from(format!("{}.share", backup.display())));
+    let files = mw::kept_files(&backups_of(vault, db), &backup)?.len();
     let mut summary =
         vec![format!("put back rekordbox's collection as backup {id} holds it, and {files} analysis file(s)")];
     if !writes.is_empty() {
@@ -113,16 +113,6 @@ pub fn restore_plan(vault: &Vault, db: &Path, key: &str, id: Option<&str>) -> Re
         .warnings(vec![warning.to_string()])
         .destructive(true)
         .touches(Touched::path(db, true, Vec::new())))
-}
-
-/// How many files are under `dir`.
-fn walk_count(dir: &Path) -> usize {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| if e.path().is_dir() { walk_count(&e.path()) } else { 1 })
-        .sum()
 }
 
 impl Operation for CollectionRestorePlan {

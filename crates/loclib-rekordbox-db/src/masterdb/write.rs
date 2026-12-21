@@ -72,7 +72,7 @@ pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
-pub use restore::{Restored, restore};
+pub use restore::{Restored, kept_files, restore};
 pub use share::{AnalysisStamp, FileBefore, analysis_stamps_at};
 pub use sync::{sync_on, sync_on_at};
 
