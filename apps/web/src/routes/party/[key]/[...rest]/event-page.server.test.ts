@@ -1,6 +1,7 @@
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
+import { SAVE_TOO_LARGE } from '#lib/events.ts';
 import { CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
@@ -8,6 +9,7 @@ import type { EventInput } from '#lib/server/services/events.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { pngBytes } from '#lib/server/testing/images.ts';
+import { oversizedPost } from '#lib/server/testing/oversized.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
@@ -230,9 +232,9 @@ it("shows a private event's images at addresses that carry its link, a decorativ
 	const { linkToken, media = [] } = (await t.events.get(uriOf(rkey)))!.record;
 	const [flyer, thumbnail] = media.map((picture) => picture.content.ref.$link);
 	const path = `/party/${key}/${rkey}/winter-opening`;
-	const imageAt = (cid: string) => `/party/${key}/${rkey}/image/${cid}?t=${linkToken}`;
+	const imageAt = (cid?: string) => `/party/${key}/${rkey}/image/${cid}?t=${linkToken}`;
 
-	expect((await opened(null, `${path}?t=${linkToken}`)).event.media).toEqual([
+	expect((await opened(null, `${path}?t=${linkToken}`)).event?.media).toEqual([
 		{ cid: flyer, src: imageAt(flyer), role: 'flyer', alt: 'The flyer', width: 1080, height: 1350 },
 		{ cid: thumbnail, src: imageAt(thumbnail), role: 'thumbnail', alt: '', width: 600, height: 600 }
 	]);
@@ -377,6 +379,24 @@ it("hands the lineup editor the party's space, so hosts can add someone not on t
 		href: `/party/${key}/night-shift`,
 		space: party
 	});
+});
+
+it('says a save over what the server takes is too large, and keeps the event as it was', async () => {
+	const rkey = await make();
+	const before = stored(rkey).cid;
+	const path = `/party/${key}/${rkey}/winter-opening?/save`;
+
+	expect(
+		await callRoute(actions.save, {
+			app: app(),
+			viewer: await t.viewer(HOST),
+			url: path,
+			params: paramsOf(path),
+			flags: on,
+			request: oversizedPost(path)
+		})
+	).toMatchObject({ status: 413, data: { error: SAVE_TOO_LARGE, reauth: false } });
+	expect(stored(rkey).cid).toBe(before);
 });
 
 it('saves the event over the version it opened on, publishes a draft, and goes back to its view', async () => {

@@ -1,11 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_MAX_BYTES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { IdentityResolver } from '../atproto/identity';
 import { silentLogger } from '../logger';
 import { ZoneChangeError } from '../services/events';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { createTestServices, ROOT } from '../testing/core';
 import { pngBytes } from '../testing/images';
-import { eventValues, parseEventForm, zoneChoice } from './event';
+import { oversizedPost } from '../testing/oversized';
+import { eventValues, parseEventForm, readEventForm, zoneChoice } from './event';
 
 const UNCLAIMED = 'https://localnetwork.test/dj/abcdefghijklm';
 
@@ -123,6 +126,36 @@ describe('parseEventForm', () => {
 				await refusal(...row(new File(['not a png'], 'fake.png', { type: 'image/png' }), 'flyer', 'Fake'))
 			).toMatchObject({ message: "fake.png isn't the image type it claims to be" });
 		});
+	});
+});
+
+describe('readEventForm', () => {
+	it("refuses a body over the server's limit with the reason, and reads one under it", async () => {
+		expect(await readEventForm(oversizedPost('/party/3k/new?/save'), silentLogger)).toMatchObject({
+			status: 413,
+			data: { error: SAVE_TOO_LARGE, reauth: false }
+		});
+
+		const form = await readEventForm(
+			new Request('https://localnetwork.test/', { method: 'POST', body: formOf([['name', 'Winter']]) }),
+			silentLogger
+		);
+
+		expect(form instanceof FormData && form.get('name')).toBe('Winter');
+	});
+
+	it('leaves any other failure to read the body as the error it is', async () => {
+		const broken = new Request('https://localnetwork.test/', {
+			method: 'POST',
+			body: 'name=Winter',
+			headers: { 'content-type': 'text/plain' }
+		});
+
+		await expect(readEventForm(broken, silentLogger)).rejects.toThrow(TypeError);
+	});
+
+	it("matches the limit the server runs with (apps/web/Dockerfile's BODY_SIZE_LIMIT, in 1024s)", () => {
+		expect(readFileSync('Dockerfile', 'utf8')).toContain(`BODY_SIZE_LIMIT=${SAVE_MAX_BYTES / 1024 / 1024}M`);
 	});
 });
 

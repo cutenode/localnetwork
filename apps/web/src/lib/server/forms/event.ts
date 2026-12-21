@@ -1,10 +1,12 @@
-import type { EditChoice, FieldValues } from '#lib/components/edit/types.ts';
-import { MEDIA_MAX, MEDIA_ROLES } from '#lib/events.ts';
+import { type ActionFailure, fail } from '@sveltejs/kit';
+import type { EditChoice, EditRefusal, FieldValues } from '#lib/components/edit/types.ts';
+import { MEDIA_MAX, MEDIA_ROLES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { venueClock, venueDay } from '#lib/shows.ts';
 import type { EventRecord } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { optionalText, text } from '../http';
 import { EVENT_MEDIA_MAX_BYTES, EVENT_MEDIA_TYPES } from '../images';
+import type { Logger } from '../logger';
 import type { EventInput, MediaInput, ZoneChangeError } from '../services/events';
 import { dimensions } from './epk';
 import { sniffImage } from './sections';
@@ -12,6 +14,23 @@ import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { blockSubject } from '../venue-blocks';
 
 const ZONE_CHANGES = ['clock', 'instant'] as const;
+
+/**
+ * An event save's form, or a refusal saying why when it's over the server's BODY_SIZE_LIMIT. adapter-node errors the
+ * body with a 413 as it's read, which would otherwise reach the editor as an error with no reason.
+ */
+export async function readEventForm(request: Request, log: Logger): Promise<FormData | ActionFailure<EditRefusal>> {
+	try {
+		return await request.formData();
+	} catch (cause) {
+		const isTooLarge = cause instanceof Error && 'status' in cause && cause.status === 413;
+
+		if (!isTooLarge) throw cause;
+		log.warn('an event save was over BODY_SIZE_LIMIT', { err: cause });
+
+		return fail(413, { error: SAVE_TOO_LARGE, reauth: false });
+	}
+}
 
 /**
  * An event page's form as what saving it writes. Each lineup row names its performer by a handle, an act's page link

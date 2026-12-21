@@ -4,7 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
-import type { EventPageView } from '#lib/events.ts';
+import { type EventPageView, SAVE_MAX_BYTES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { sharedPost, shareLink } from '#lib/testing/share.ts';
@@ -413,6 +413,60 @@ describe('EventPage', () => {
 			await expect
 				.element(page.getByRole('textbox', { name: 'Alt text' }).first())
 				.toHaveAccessibleDescription('Describe the image, or mark it decorative');
+		});
+
+		describe('over what one save can send', () => {
+			/** Picks a file of `bytes` in the last image row, set in place: sending tens of MB to the test driver is slow. */
+			const pick = (bytes: number) => {
+				const input = page.getByLabelText('Image', { exact: true }).last().element();
+				const files = new DataTransfer();
+				files.items.add(new File([new Uint8Array(bytes)], 'flyer.png', { type: 'image/png' }));
+				// SAFETY: the Image field is a file input.
+				(input as HTMLInputElement).files = files.files;
+				// A browser sends both as a file is picked: the editor counts changes from `input`.
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+				input.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+
+			const saveButton = () => page.getByRole('button', { name: 'Save' });
+
+			it('holds the save back, saying why, until enough images are taken out', async () => {
+				const server = answering({ type: 'success', status: 200, location: host.url.pathname });
+				await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed', editing: true });
+				await editorReady();
+
+				pick(SAVE_MAX_BYTES - 1024);
+				await page.getByRole('button', { name: 'Add image' }).click();
+				pick(2048);
+
+				await expect.element(page.getByRole('alert')).toHaveTextContent(SAVE_TOO_LARGE);
+				await expect
+					.element(page.getByLabelText('Image', { exact: true }).last())
+					.toHaveAccessibleDescription(SAVE_TOO_LARGE);
+				await saveButton().click();
+				expect(server.sent).toEqual([]);
+
+				await page.getByRole('button', { name: 'Remove image' }).last().click();
+				expect(page.getByRole('alert').elements()).toHaveLength(0);
+				await saveButton().click();
+				await expect.poll(() => server.sent).toHaveLength(1);
+			});
+
+			it('says why when the server refused one that got through anyway', async () => {
+				const server = answering({
+					type: 'failure',
+					status: 413,
+					location: host.url.pathname,
+					data: { error: SAVE_TOO_LARGE, reauth: false }
+				});
+
+				await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed', editing: true });
+				await editorReady();
+				await userEvent.fill(name(), 'Winter Opening II');
+				await saveButton().click();
+
+				await expect.element(bar()).toMatchTextContent(new RegExp(`Couldn't save ${SAVE_TOO_LARGE}`));
+			});
 		});
 
 		it('starts an event without any on one empty row', async () => {

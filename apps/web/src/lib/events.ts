@@ -15,6 +15,12 @@ export type MediaRole = (typeof MEDIA_ROLES)[number];
 /** The most pictures an event holds, as `community.lexicon.calendar.event`'s `media` allows. */
 export const MEDIA_MAX = 16;
 
+/** The most one save can send: the server's BODY_SIZE_LIMIT (40M in apps/web/Dockerfile, in adapter-node's 1024s). */
+export const SAVE_MAX_BYTES = 40 * 1024 * 1024;
+
+/** Why a save over SAVE_MAX_BYTES can't go through, said before it's sent and by the server if it's sent anyway. */
+export const SAVE_TOO_LARGE = 'Images in one save can add up to 40 MB. Save some, then add the rest.';
+
 /**
  * One of an event's pictures as its page draws it: where it's served from (through the event, so a private one's
  * stays behind its link), its role, its alt text (empty for a decorative one) and its size in pixels.

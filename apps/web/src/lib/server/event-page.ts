@@ -10,7 +10,7 @@ import { eventImagePath, eventPagePath, spacePagePath, unclaimedDjPath } from '#
 import type { EventCredit, Viewer } from '#lib/types.ts';
 import { parseSpaceUri, spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
-import { eventValues, parseEventForm, zoneChoice } from './forms/event';
+import { eventValues, parseEventForm, readEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
 import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
 import { eventMeta } from './meta';
@@ -215,7 +215,9 @@ type ActionEvent = { locals: Locals; request: Request; url: URL };
 export async function saveEvent(event: ActionEvent, shown: EventView) {
 	const { locals, request, url } = event;
 	const viewer = requireViewer(locals, url);
-	const form = await request.formData();
+	const form = await readEventForm(request, locals.log);
+
+	if (!(form instanceof FormData)) return form;
 	let asked: ZoneChangeError | undefined;
 
 	const result = await savePage(
