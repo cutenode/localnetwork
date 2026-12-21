@@ -100,6 +100,13 @@ it("shows a DJ's details", async () => {
 	await expect.element(page.getByRole('link', { name: 'Manage' })).not.toBeInTheDocument();
 });
 
+it('heads a DJ with an alias by it, and names them under it', async () => {
+	await open(view({ basics: { name: 'Neon Tide' }, alias: 'Zephyr' }), null, 'Zephyr');
+
+	await expect.element(page.getByRole('heading', { level: 1, name: 'Zephyr' })).toBeInTheDocument();
+	await expect.element(page.getByText('Neon Tide', { exact: true })).toBeInTheDocument();
+});
+
 it('puts At a glance before the tabs, so a phone shows the booking facts first', async () => {
 	await open(
 		view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' }, performer: { setTypes: ['closing'] } }),

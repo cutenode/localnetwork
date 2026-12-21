@@ -1,4 +1,4 @@
-import { feeSummary, kindLabel, profileHref } from './format';
+import { feeSummary, kindLabel, profileHref, stageName } from './format';
 import { addressOf } from './places.ts';
 import type { ListedDj, PerformerResult } from './types';
 
@@ -28,7 +28,7 @@ export function djSummary(dj: ListedDj): PerformerSummary {
 	return {
 		uri: dj.profile.uri,
 		href: profileHref({ did: dj.profile.did, handle: dj.handle }),
-		name: basics.name,
+		name: stageName(dj.profile.record),
 		avatarUrl: dj.profile.avatarUrl,
 		kind: kindLabel('solo'),
 		place: city?.locality ? `${city.locality}, ${city.country}` : null,

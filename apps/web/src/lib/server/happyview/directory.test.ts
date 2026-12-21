@@ -1697,6 +1697,18 @@ describe('searchPerformers', () => {
 		expect((await call(hv, 'searchPerformers', { limit: 99 })).status).toBe(400);
 	});
 
+	it('sorts a DJ by their alias, and finds them by it or by their own name', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:mara', 'Mara Lind', { performer: {}, alias: 'Zephyr' });
+		await listDj(hv, 'did:plc:yuki', 'Yuki');
+		const find = async (params: Params) => performerNames(await search(hv, { sort: 'name', ...params }));
+
+		// Zephyr sorts after Yuki, though Mara Lind would sort before.
+		expect(await find({})).toEqual(['Yuki', 'Mara Lind']);
+		expect(await find({ q: 'zephyr' })).toEqual(['Mara Lind']);
+		expect(await find({ q: 'lind' })).toEqual(['Mara Lind']);
+	});
+
 	it('orders names by their UTF-8 bytes, whatever their case, then by URI', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listDj(hv, 'did:plc:beta', 'Beta');

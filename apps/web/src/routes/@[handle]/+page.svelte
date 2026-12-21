@@ -61,6 +61,7 @@
 				<h1 class="w-fit text-title" style:view-transition-name={morph?.name} style:view-transition-class="text">{data.name}</h1>
 				{#if performer?.tagline}<p class="text-lede text-fg-soft sm:text-intro">{performer.tagline}</p>{/if}
 				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
+					{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}
 					<span class="break-all">{accountLabel(data.account)}</span>
 					{#if place}<span class="inline-flex items-center gap-1.5"><MapPin class="size-4" />{place}</span>{/if}
 					{#if data.pronouns}<span>{data.pronouns}</span>{/if}

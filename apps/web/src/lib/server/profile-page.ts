@@ -1,6 +1,6 @@
 import { isValidDid, isValidHandle } from '@atproto/syntax';
 import { error, isRedirect, redirect } from '@sveltejs/kit';
-import { accountLabel, profileHref } from '#lib/format.ts';
+import { accountLabel, profileHref, stageName } from '#lib/format.ts';
 import type { AccountView } from '#lib/types.ts';
 import { hideUnlessActive } from './active-accounts';
 import type { IdentityResolver } from './atproto/identity';
@@ -79,7 +79,7 @@ export const hideInactiveAccount = (app: App.Locals['app'], did: string, who = '
 	});
 
 /**
- * A person's profile, the name their pages go by (the profile's, else their Bluesky display name when the directory
+ * A person's profile, the name their pages go by (the profile's stageName, else their Bluesky display name when the directory
  * keeps it, else their handle), and their pronouns: their Bluesky profile's, else the ones profiles kept before
  * pronouns came from there. Never asks their PDS.
  */
@@ -88,7 +88,7 @@ export async function personName(app: App.Locals['app'], account: AccountView) {
 
 	return {
 		profile,
-		name: profile?.record.basics.name ?? bluesky.name ?? accountLabel(account),
+		name: profile ? stageName(profile.record) : (bluesky.name ?? accountLabel(account)),
 		pronouns: bluesky.pronouns ?? profile?.record.basics.pronouns ?? null
 	};
 }
