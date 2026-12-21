@@ -255,8 +255,8 @@ describe('SpaceSyncer', () => {
 		await s.sync(SPACE);
 		expect(pages).toBe(100);
 		// The pass is a job, so its warning is a note on the job's line.
-		const notes = lines.flatMap(({ notes = [] }) => notes).filter(({ level }) => level === 'warn');
-		expect(notes.map(({ message, pages }) => [message, pages])).toEqual([
+		const warnings = lines.flatMap(({ notes = [] }) => notes).filter(({ level }) => level === 'warn');
+		expect(warnings.map(({ message, pages: noted }) => [message, noted])).toEqual([
 			['repo list ran past the page limit; reading on next pass', 100]
 		]);
 		expect((await watchRow())?.spaceRev).toBe('100');

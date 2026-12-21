@@ -23,6 +23,11 @@
 						"type": "boolean",
 						"description": "Whether promoters can send this DJ booking inquiries on Local Network. Off unless true, and only counts while the performer section is on."
 					},
+					"theme": {
+						"type": "ref",
+						"ref": "computer.localnetwork.defs#theme",
+						"description": "The look of this person's pages. What it leaves out comes from the site's look."
+					},
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }
 				}

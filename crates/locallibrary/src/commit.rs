@@ -5,16 +5,16 @@
 //!    from ([`Error::StalePlan`] otherwise).
 //! 2. The caller builds the new databases and files in memory and verifies them by reading them
 //!    back; a failure there leaves nothing behind.
-//! 3. [`commit`]: back up the databases and the files about to be overwritten or removed, mark the
+//! 3. [`commit`]: keep an undo copy of the databases and the files about to be overwritten or removed, mark the
 //!    drive as being written (an interrupted write is reported by `info` and `doctor`, and refuses
 //!    the next one, see [`Device::begin`]), copy the new files next to where they go (without an
 //!    fsync each, then flushed together, and only then given their modification time), and swap
 //!    everything in back to back: the files, then the databases, OneLibrary's old WAL removed
-//!    first. Then delete what nothing references any more, note in the backup what the write left
-//!    (so `undo` can tell whether anything changed the drive since, see [`backup::seal`]), record
-//!    the new state in the drive's lineage, add the edit to the journal and prune old backups.
+//!    first. Then delete what nothing references any more, note in the undo copy what the write left
+//!    (so `undo` can tell whether anything changed the drive since, see [`undo_copy::seal`]), record
+//!    the new state in the drive's lineage, add the edit to the journal and prune old undo copies.
 //!
-//! Until the swap, the only changes on the drive are the pending marker, the backup and temp files
+//! Until the swap, the only changes on the drive are the pending marker, the undo copy and temp files
 //! next to where the new files go: a failure or cancellation before then takes them away again,
 //! so the drive is left byte-identical (locallibrary's lock file aside). There's one exception: a
 //! write that takes over a cut-off write's marker removes the temp files that write left first
@@ -22,7 +22,7 @@
 //! the drive is changed, what records the change runs to the end.
 //!
 //! Refusing to write to an archive or retired drive is [`crate::op`]'s part: every plan checks it
-//! before it is applied. Sync, push and pack copy whole libraries incrementally with their own
+//! before it is applied. Sync, push and pack copy whole exports incrementally with their own
 //! staged copy, which a run that's stopped resumes ([`crate::sync`], [`crate::pack::apply`]).
 
 use std::cell::{Cell, RefCell};
@@ -33,31 +33,31 @@ use chrono::Utc;
 use tempfile::TempPath;
 use uuid::Uuid;
 
-use crate::backup;
 use crate::device::{Device, DriveLock, LineageEntry, LineageOp};
 use crate::edit::Edit;
 use crate::error::IoContext;
 use crate::hash::{self, Hash};
 use crate::progress::{Ctx, Event, Phase};
+use crate::undo_copy;
 use crate::{Error, Result, fsutil, paths};
 
 thread_local! {
     static FAIL_BEFORE_SWAP: Cell<bool> = const { Cell::new(false) };
     static FAIL_AFTER_SWAP: Cell<bool> = const { Cell::new(false) };
-    static UNDER_BACKUP: RefCell<Option<String>> = const { RefCell::new(None) };
+    static UNDER_UNDO_COPY: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-/// Run `f` with each write in it that takes no backup of its own noting what it left in backup
-/// `id` (see [`backup::seal`]): a replay's steps, made under the one backup the replay took, so
+/// Run `f` with each write in it that takes no undo copy of its own noting what it left in undo copy
+/// `id` (see [`undo_copy::seal`]): a replay's steps, made under the one undo copy the replay took, so
 /// a replay cut off part way can be undone without forcing it.
-pub(crate) fn under_backup<T>(id: &str, f: impl FnOnce() -> T) -> T {
+pub(crate) fn under_undo_copy<T>(id: &str, f: impl FnOnce() -> T) -> T {
     struct Restore(Option<String>);
     impl Drop for Restore {
         fn drop(&mut self) {
-            UNDER_BACKUP.with(|u| *u.borrow_mut() = self.0.take());
+            UNDER_UNDO_COPY.with(|u| *u.borrow_mut() = self.0.take());
         }
     }
-    let _restore = Restore(UNDER_BACKUP.with(|u| u.borrow_mut().replace(id.to_string())));
+    let _restore = Restore(UNDER_UNDO_COPY.with(|u| u.borrow_mut().replace(id.to_string())));
     f()
 }
 
@@ -80,7 +80,7 @@ pub(crate) fn database_state(device: &Device) -> Hash {
 
 /// [`database_state`] of the drive (or folder laid out like one) at `root`. A missing file counts
 /// as an empty one: SQLite leaves OneLibrary's WAL empty or removes it as a connection closes,
-/// which changes nothing, and an empty database file holds no library either.
+/// which changes nothing, and an empty database file holds no export either.
 pub(crate) fn database_state_at(root: &Path) -> Hash {
     let mut hasher = blake3::Hasher::new();
     for key in paths::DATABASE_FILES {
@@ -128,7 +128,7 @@ impl NewDatabases {
 /// Where a new file's bytes come from.
 pub(crate) enum Content<'a> {
     Bytes(Vec<u8>),
-    /// A file (on this or another drive, or in the store), verified against `expected` if given.
+    /// A file (on this or another drive, or in the vault), verified against `expected` if given.
     Copy {
         path: PathBuf,
         expected: Option<Hash>,
@@ -183,14 +183,14 @@ pub(crate) struct Options<'a> {
     pub op: LineageOp,
     /// For the pending marker an interrupted write leaves.
     pub description: String,
-    /// Back up first (the databases and every file overwritten or removed but `unbacked`), giving
+    /// Keep an undo copy first (the databases and every file overwritten or removed but `without_undo_copy`), giving
     /// this reason. `None` when there's nothing to undo (a repair writes back good copies of the
     /// same state; copies of firmware or recordings would only fill the drive) or the caller has
-    /// made one (a replay backs up once for all its steps).
-    pub backup: Option<String>,
-    /// The backup this write puts back, when it's an undo (see [`backup::BackupInfo::undoes`]).
+    /// made one (a replay makes one for all its steps).
+    pub undo_copy: Option<String>,
+    /// The undo copy this write puts back, when it's an undo (see [`undo_copy::UndoCopyInfo::undoes`]).
     pub undoes: Option<String>,
-    /// Record the drive's new library state in its lineage (`false` when the library didn't
+    /// Record the drive's new export state in its lineage (`false` when the library didn't
     /// change: settings files, the player name, files outside the library).
     pub lineage: bool,
     /// The drive the content came from (merge).
@@ -201,11 +201,11 @@ pub(crate) struct Options<'a> {
     /// Edits to add to the drive's journal, with what they did.
     pub journal: Option<(&'a [Edit], &'a [String])>,
     /// Files it writes in place of ones the databases name (artwork replaced in place) or puts back,
-    /// for the backup: kept like those overwritten, or noted as added when they aren't there.
+    /// for the undo copy: kept like those overwritten, or noted as added when they aren't there.
     pub in_place: Vec<String>,
-    /// Of the files it removes, those the backup leaves out (see
-    /// [`backup::BackupInfo::unbacked`]).
-    pub unbacked: Vec<String>,
+    /// Of the files it removes, those the undo copy leaves out (see
+    /// [`undo_copy::UndoCopyInfo::without_undo_copy`]).
+    pub without_undo_copy: Vec<String>,
 }
 
 impl Options<'_> {
@@ -213,19 +213,19 @@ impl Options<'_> {
         Options {
             op,
             description: description.into(),
-            backup: None,
+            undo_copy: None,
             undoes: None,
             lineage: true,
             source: None,
             held: None,
             journal: None,
             in_place: Vec::new(),
-            unbacked: Vec::new(),
+            without_undo_copy: Vec::new(),
         }
     }
 
-    pub fn backup(mut self, reason: impl Into<String>) -> Self {
-        self.backup = Some(reason.into());
+    pub fn undo_copy(mut self, reason: impl Into<String>) -> Self {
+        self.undo_copy = Some(reason.into());
         self
     }
 }
@@ -233,7 +233,7 @@ impl Options<'_> {
 /// What a commit did.
 #[derive(Debug, Default)]
 pub(crate) struct Committed {
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
     /// Files written, as keys (not the databases).
     pub written: Vec<String>,
@@ -302,9 +302,9 @@ struct Undo {
     /// `state.json` as it was (`None`: there was none).
     state: Option<Vec<u8>>,
     state_path: PathBuf,
-    backup: Option<PathBuf>,
-    /// Whether `.locallibrary/backups/` was there before.
-    had_backups: bool,
+    undo_copy: Option<PathBuf>,
+    /// Whether `.locallibrary/undo-copies/` was there before.
+    had_undo_copies: bool,
     /// Folders made for new files, outermost first.
     dirs: Vec<PathBuf>,
 }
@@ -321,8 +321,8 @@ impl Undo {
         Ok(Undo {
             state,
             state_path,
-            backup: None,
-            had_backups: device.state_dir().join("backups").is_dir(),
+            undo_copy: None,
+            had_undo_copies: device.state_dir().join("undo-copies").is_dir(),
             dirs: Vec::new(),
         })
     }
@@ -338,10 +338,10 @@ impl Undo {
 
     /// Put the drive back as it was. Best effort: the error that got here is what's reported.
     fn rollback(self, device: &mut Device) {
-        if let Some(dir) = &self.backup {
+        if let Some(dir) = &self.undo_copy {
             let _ = std::fs::remove_dir_all(dir);
-            if !self.had_backups {
-                let _ = std::fs::remove_dir(device.state_dir().join("backups"));
+            if !self.had_undo_copies {
+                let _ = std::fs::remove_dir(device.state_dir().join("undo-copies"));
             }
         }
         for d in self.dirs.iter().rev() {
@@ -414,12 +414,12 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
         ctx.phase_end(Phase::Delete);
     }
 
-    // What the write left, the new state, the journal, and the backups kept.
-    if let Some(id) = done.backup.clone().or_else(|| UNDER_BACKUP.with(|u| u.borrow().clone())) {
-        backup::seal(device, &id, &done.new)?;
+    // What the write left, the new state, the journal, and the undo copies kept.
+    if let Some(id) = done.undo_copy.clone().or_else(|| UNDER_UNDO_COPY.with(|u| u.borrow().clone())) {
+        undo_copy::seal(device, &id, &done.new)?;
     }
     if opts.lineage {
-        // Stamped now, after the backup: putting that back drops it (see `backup::restore_with`).
+        // Stamped now, after the undo copy: putting that back drops it (see `undo_copy::restore_with`).
         if let Some(held) = opts.held {
             device.state_mut()?.record(LineageEntry { at: Utc::now(), ..held });
         }
@@ -443,15 +443,15 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
     if let Some((edits, changes)) = opts.journal
         && !edits.is_empty()
     {
-        crate::edit::journal::append(device, edits, changes, done.backup.as_deref())?;
+        crate::edit::journal::append(device, edits, changes, done.undo_copy.as_deref())?;
     }
-    if done.backup.is_some() {
-        backup::prune(device)?;
+    if done.undo_copy.is_some() {
+        undo_copy::prune(device)?;
     }
     Ok(done)
 }
 
-/// Everything before the swap: the pending marker, the backup, and the files and databases staged.
+/// Everything before the swap: the pending marker, the undo copy, and the files and databases staged.
 #[allow(clippy::too_many_arguments)]
 fn prepare(
     device: &mut Device,
@@ -474,15 +474,15 @@ fn prepare(
     let keys = files.iter().zip(&targets).map(|(f, p)| (f.key.clone(), p.is_file()));
     let (there, new): (Vec<_>, Vec<_>) = keys.partition(|(_, there)| *there);
     done.new = new.into_iter().map(|(key, _)| key).collect();
-    // The backup: the databases, and what's overwritten or removed.
-    if let Some(reason) = &opts.backup {
+    // The undo copy: the databases, and what's overwritten or removed.
+    if let Some(reason) = &opts.undo_copy {
         let mut extra: Vec<String> = there.into_iter().map(|(key, _)| key).collect();
-        extra.extend(deletes.iter().filter(|k| !opts.unbacked.contains(k)).chain(&opts.in_place).cloned());
-        let info = backup::create(device, reason, &extra, &opts.unbacked, opts.undoes.as_deref())?;
-        undo.backup = Some(backup::dir(device, &info.id));
-        done.backup = Some(info.id);
+        extra.extend(deletes.iter().filter(|k| !opts.without_undo_copy.contains(k)).chain(&opts.in_place).cloned());
+        let info = undo_copy::create(device, reason, &extra, &opts.without_undo_copy, opts.undoes.as_deref())?;
+        undo.undo_copy = Some(undo_copy::dir(device, &info.id));
+        done.undo_copy = Some(info.id);
     }
-    device.begin(opts.op, opts.description.clone(), done.backup.clone())?;
+    device.begin(opts.op, opts.description.clone(), done.undo_copy.clone())?;
 
     // New files, staged next to where they go: written without an fsync each, then flushed
     // together, and only then given their modification time.

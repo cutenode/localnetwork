@@ -28,7 +28,7 @@
       "items": {
         "$ref": "#/$defs/ImportedSession"
       },
-      "description": "The sessions it keeps in the store, as `sessions.list` will list them."
+      "description": "The sessions it keeps in the vault, as `sessions.list` will list them."
     }
   },
   "required": [

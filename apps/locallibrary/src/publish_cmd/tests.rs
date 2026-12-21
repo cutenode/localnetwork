@@ -15,7 +15,7 @@ fn what_publishing_asks_for_names_everything_it_gets() {
         let may_delete = scope.starts_with("repo:") && !scope.contains('?');
         let name = match scope.split('?').next().unwrap().rsplit(['.', ':']).next().unwrap() {
             "settings" => "My Settings",
-            "lock" => "locks of your libraries",
+            "lock" => "locks of your exports",
             "profile" => "profile",
             "set" => "sets",
             "recording" => "recordings",
@@ -31,6 +31,18 @@ fn what_publishing_asks_for_names_everything_it_gets() {
             assert!(records.contains(name), "{name}");
             assert_eq!(writes_and_deletes, may_delete, "{name}");
         }
+    }
+    let set: Value =
+        serde_json::from_str(include_str!("../../../../lexicons/computer/localnetwork/locallibraryPublishing.json"))
+            .unwrap();
+    let spaces = set["defs"]["main"]["permissions"].as_array().unwrap().iter().filter(|p| p["resource"] == "space");
+    for space in spaces {
+        let name = match space["spaceType"].as_str().unwrap().rsplit('.').next().unwrap() {
+            "personal" => "to keep your personal space",
+            "backstage" => "share sets with your managers",
+            other => panic!("{other} isn't named in {ASKS:?}"),
+        };
+        assert!(ASKS.contains(name), "{name}");
     }
 }
 
@@ -155,10 +167,10 @@ const PICKS: &str = "computer.localnetwork.dj.picks";
 const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 
-/// Sign the DJ in at their data server, asking for `scopes` and granted them as a server grants them.
+/// Sign the DJ in at their data server, asking for `scopes` and given them as a server gives them.
 fn signed_in(root: &Path, pds: &str, scopes: &[&str], info: Value) -> AccountInfo {
     let key = serde_json::to_value(jacquard_oauth::utils::generate_key(&["ES256"]).unwrap()).unwrap();
-    session::sign_in_dj(root, pds, scopes, &mock_pds::granted(scopes), key, info);
+    session::sign_in_dj(root, pds, scopes, &mock_pds::allowed(scopes), key, info);
     locallibrary::atmosphere::status(root).unwrap().unwrap()
 }
 
@@ -180,19 +192,19 @@ fn allows_and_publishes(root: &Path, account: &AccountInfo) -> AccountInfo {
     info
 }
 
-/// A store whose DJ is signed in at a pretend data server (that's also Local Network's directory
+/// A vault whose DJ is signed in at a pretend data server (that's also Local Network's directory
 /// and website, publishing on and its permission set published), with `scopes` and `info`, and My
 /// Settings to publish; and someone at a terminal who says yes, and signs in again as `again` does.
-fn signed_in_store(scopes: &[&str], info: Value, again: SignsInAgain) -> (mock_pds::MockPds, tempfile::TempDir) {
+fn signed_in_vault(scopes: &[&str], info: Value, again: SignsInAgain) -> (mock_pds::MockPds, tempfile::TempDir) {
     let pds = mock_pds::MockPds::start();
     pds.set_flags(&[(locallibrary::flags::keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
     locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
     let dir = tempfile::tempdir().unwrap();
     signed_in(dir.path(), &pds.url, scopes, info);
-    let store = Store::open(dir.path()).unwrap();
+    let vault = Vault::open(dir.path()).unwrap();
     let values = indexmap::IndexMap::from([("quantize".to_string(), "off".to_string())]);
-    api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+    api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     SIGNS_IN_AGAIN.set(Some(again));
     (pds, dir)
 }
@@ -211,7 +223,7 @@ fn prop_unpublishing_signs_in_again_to_take_it_down(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (picks, published, allowed) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
     let (pds, dir) =
-        signed_in_store(&["atproto"], json!({}), if allowed { allows as SignsInAgain } else { doesnt_allow });
+        signed_in_vault(&["atproto"], json!({}), if allowed { allows as SignsInAgain } else { doesnt_allow });
     let (collection, key) = if picks { (PICKS, "self") } else { (PLAYLIST, "0123456789abcdef") };
     if published {
         pds.put(session::DID, collection, key, json!({ "$type": collection }));
@@ -230,7 +242,7 @@ fn prop_unpublishing_signs_in_again_to_take_it_down(tc: hegel::TestCase) {
         true => assert!(done.is_ok() && !left, "{said}"),
         false => {
             let err = done.as_ref().unwrap_err().to_string();
-            assert!(err.ends_with("didn't allow taking it down (it wasn't granted when you signed in)"), "{said}");
+            assert!(err.ends_with("didn't allow taking it down (it wasn't allowed when you signed in)"), "{said}");
             assert_eq!(left, published, "{said}");
         }
     }
@@ -242,13 +254,13 @@ fn prop_unpublishing_signs_in_again_to_take_it_down(tc: hegel::TestCase) {
 fn publishing_signs_in_again_to_publish() {
     let cases = [(allows as SignsInAgain, "published"), (doesnt_allow, "refused"), (allows_and_publishes, "unchanged")];
     for (again, ends) in cases {
-        let (pds, dir) = signed_in_store(&["atproto"], json!({}), again);
+        let (pds, dir) = signed_in_vault(&["atproto"], json!({}), again);
         let done = settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(true), &Ctx::silent());
         let published = pds.record(session::DID, SETTINGS, "self");
         match ends {
             "refused" => {
                 let err = done.unwrap_err().to_string();
-                assert!(err.ends_with("didn't allow publishing (it wasn't granted when you signed in)"), "{err}");
+                assert!(err.ends_with("didn't allow publishing (it wasn't allowed when you signed in)"), "{err}");
                 assert!(published.is_none());
             }
             // Written once, by the flow or meanwhile and not again: told to use the server's nonce,
@@ -266,7 +278,7 @@ fn publishing_signs_in_again_to_publish() {
 #[test]
 fn publishing_in_a_sessions_last_days_offers_to_sign_in_again() {
     let soon = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();
-    let (pds, dir) = signed_in_store(&PUBLISHING, json!({ "sign_in_again_by": soon }), allows);
+    let (pds, dir) = signed_in_vault(&PUBLISHING, json!({ "sign_in_again_by": soon }), allows);
     settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
     let account = locallibrary::atmosphere::status(dir.path()).unwrap().unwrap();
     assert!(!account.due_soon(), "signed in again");

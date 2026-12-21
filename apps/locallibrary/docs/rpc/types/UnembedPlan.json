@@ -1,8 +1,8 @@
 {
   "type": "object",
   "properties": {
-    "backup": {
-      "$ref": "#/$defs/EmbedBackup"
+    "undo_copy": {
+      "$ref": "#/$defs/EmbedUndoCopy"
     },
     "restored": {
       "type": "array",
@@ -27,7 +27,7 @@
     }
   },
   "required": [
-    "backup",
+    "undo_copy",
     "restored",
     "skipped"
   ],

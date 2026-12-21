@@ -12,7 +12,7 @@ use loclib_rekordbox_db::onelibrary::cipher::{self, PAGE_SIZE};
 use loclib_rekordbox_db::onelibrary::{ContentRecord, CueRow, Tree};
 use rusqlite::types::Value;
 
-use crate::props_onelibrary::new_library;
+use crate::props_onelibrary::new_export;
 
 const LIST: u32 = 2;
 const HISTORY: u32 = 1;
@@ -24,7 +24,7 @@ const BANK: u32 = 1;
 pub(crate) fn rich_library() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     BYTES.get_or_init(|| {
-        let mut one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+        let mut one = OneLibrary::from_encrypted(new_export(), None).unwrap();
         let defaults = one.content_defaults().unwrap();
         let image = one.add_image("/PIONEER/Artwork/00001/b1.jpg").unwrap();
         for n in 1..=3 {
@@ -366,7 +366,7 @@ fn prop_a_damaged_working_copy_is_never_saved(tc: TestCase) {
 /// without it.
 #[hegel::test(test_cases = 10)]
 fn prop_a_property_table_of_many_pages_is_hashed_as_it_is(tc: TestCase) {
-    let one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     // Without the table every page is hashed as it is, and still not its IVs.
     let none = tc.draw(gs::weighted_booleans(0.2));
     if none {

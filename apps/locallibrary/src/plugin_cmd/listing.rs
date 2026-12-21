@@ -35,11 +35,17 @@ pub(super) fn list(all: &[Listed]) {
             say!();
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
-        for g in &p.capabilities {
-            say!("  {} {}  {}", dim("may"), g.means, dim(&g.reason));
+        if let Some(why) = &p.held_back {
+            say!("  {}", dim(why));
+        }
+        for c in &p.capabilities {
+            say!("  {} {}  {}", dim(c.may()), c.means, dim(&c.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
+        }
+        if !p.uploads_from.is_empty() {
+            say!("  {} any file in the folder you choose for {}", dim("may upload"), p.uploads_from.join(" or "));
         }
         let adds: Vec<String> = [
             named("account type", &p.account_types),
@@ -53,6 +59,7 @@ pub(super) fn list(all: &[Listed]) {
             named("import format", &p.importers),
             named("provider", &p.providers),
             named("panel", &p.panels),
+            named("schedule", &p.schedules),
             named("service", &p.services),
             named("library source", &p.sources),
             named("theme", &p.themes),
@@ -90,7 +97,12 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), g.reason.clone())).collect());
+    let may = |apart: bool| {
+        let each = d.capabilities.iter().filter(|c| c.agreed_apart == apart);
+        each.map(|c| (c.means.clone(), c.reason.clone())).collect()
+    };
+    section("May:", may(false));
+    section(&format!("May once you agree (locallibrary plugin settings {} capabilities.NAME true):", m.id), may(true));
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());
@@ -116,8 +128,8 @@ pub(super) fn info(d: &Described) {
     section("Commands:", commands.collect());
     let destinations = c.destinations.iter().map(|x| {
         let keeps = match x.kind {
-            DestinationKind::Store => {
-                format!("a copy of the store, for locallibrary store copy --to {}:{}", m.id, x.name)
+            DestinationKind::Vault => {
+                format!("a copy of the vault, for locallibrary vault copy --to {}:{}", m.id, x.name)
             }
             DestinationKind::Set => format!("sets, for locallibrary sets publish SET --to {}:{}", m.id, x.name),
         };
@@ -148,7 +160,7 @@ pub(super) fn info(d: &Described) {
     section("Checks (locallibrary plugin checks):", checks.collect());
     // Each kind of what they write out, and how it's run.
     let of = [
-        (ExportFrom::Drive, "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
+        (ExportFrom::Drive, "Export formats (locallibrary library export DRIVE --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
@@ -164,7 +176,7 @@ pub(super) fn info(d: &Described) {
         let provides: Vec<&str> = i.provides.iter().map(|k| k.name()).collect();
         (i.format.clone(), format!("{}, {reads}: {}", i.title, provides.join(", ")))
     });
-    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):", importers.collect());
+    section("Import formats (locallibrary library import FILE DRIVE --format FORMAT):", importers.collect());
     let providers = c.providers.iter().map(|p| {
         let verb = match p.kind {
             loclib_plugin::ProviderKind::Artwork => "art fetch",
@@ -178,8 +190,14 @@ pub(super) fn info(d: &Described) {
         (s.name.clone(), format!("{}: {}", s.title, if on { "on" } else { "off" }))
     });
     section(&format!("Services (locallibrary plugin settings {} services.NAME on):", m.id), services.collect());
+    let schedules = c.schedules.iter().map(|s| {
+        let on = d.settings.get(&format!("{}{}", locallibrary::plugin::SCHEDULES, s.name)) == Some(&Value::Bool(true));
+        (s.name.clone(), format!("{}, {}: {}", s.title, s.every(), if on { "on" } else { "off" }))
+    });
+    let turn_on = format!("locallibrary plugin settings {} schedules.NAME true", m.id);
+    section(&format!("Schedules, run on this computer ({turn_on}):"), schedules.collect());
     let sources = c.sources.iter().map(|x| (format!("{}:{}", m.id, x.name), x.title.clone()));
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(&format!("Library sources ({build}):"), sources.collect());
     let themes = c.themes.iter().map(|t| (t.name.clone(), format!("{}, in the player", t.title)));
     section("Themes:", themes.collect());
@@ -220,7 +238,7 @@ pub(super) fn settings(
     plugin: String,
     key: Option<String>,
     change: Change,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     let listed = plugins.setting_list(&plugin)?;
@@ -258,17 +276,21 @@ pub(super) fn settings(
         _ => None,
     };
     let Some((setting, value)) = change else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let mut settings = plugins.settings(&plugin, store.as_ref())?;
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let mut settings = plugins.settings(&plugin, vault.as_ref())?;
         settings.retain(|k, _| setting.is_none_or(|s| s.key == *k));
-        let mut secrets = Secrets::of(plugins, &plugin, store.as_ref())?;
+        let mut secrets = Secrets::of(plugins, &plugin, vault.as_ref())?;
         secrets.set.retain(|k, _| setting.is_none_or(|s| s.key == *k));
         let shown: Vec<&Setting> = listed.iter().filter(|s| setting.is_none_or(|o| o.key == s.key)).collect();
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
         return Ok(ExitCode::SUCCESS);
     };
+    let uploads = plugins::uploads_from(plugins.manifest(&plugin)?).contains(&setting.key);
     let change = match (&value, keychained.is_some()) {
         (Some(_), true) => format!("set the {plugin} plugin's {}", setting.key),
+        (Some(v), false) if uploads => {
+            format!("set the {plugin} plugin's {} to {}: {}", setting.key, cell(v), plugins::UPLOADS_FROM)
+        }
         (Some(v), false) => format!("set the {plugin} plugin's {} to {}", setting.key, cell(v)),
         (None, true) => format!("forget the {plugin} plugin's {}", setting.key),
         (None, false) => format!("put the {plugin} plugin's {} back to its default", setting.key),
@@ -282,9 +304,10 @@ pub(super) fn settings(
         &change,
         question,
         || {
-            let store = crate::open_store(store_path)?;
-            let settings = plugins.set_setting(&plugin, &store, &setting.key, value.clone())?;
-            let secrets = Secrets::of(plugins, &plugin, Some(&store))?;
+            let vault = crate::open_vault(vault_path)?;
+            let settings =
+                crate::plugins::schedules::set_setting(plugins, &plugin, &vault, &setting.key, value.clone())?;
+            let secrets = Secrets::of(plugins, &plugin, Some(&vault))?;
             Ok(Settings { plugin: plugin.clone(), settings, secrets })
         },
         |s| ok(format!("{} is {}", setting.key, shown(setting, &s.settings, &s.secrets))),
@@ -316,7 +339,7 @@ pub(super) fn roles(
     analyzer: Option<String>,
     reset: bool,
     none: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     let role: Option<RoleOrPart> = role.map(|r| r.parse().map_err(usage)).transpose()?;
@@ -324,7 +347,7 @@ pub(super) fn roles(
         return out.one_step(
             &format!("read {} from no analyzer", role.name()),
             "Change it?",
-            || Ok(fields::roles::turn_off(&crate::open_store(store_path)?, role)?),
+            || Ok(fields::roles::turn_off(&crate::open_vault(vault_path)?, role)?),
             |all| show_roles(&all.iter().filter(|c| c.role == role).cloned().collect::<Vec<_>>()),
         );
     }
@@ -334,8 +357,8 @@ pub(super) fn roles(
         _ => None,
     };
     let Some((role, analyzer)) = change else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let mut all = fields::roles::choices(store.as_ref());
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let mut all = fields::roles::choices(vault.as_ref());
         all.retain(|c| role.is_none_or(|r| r == c.role));
         out.emit(&all, |all| show_roles(all));
         return Ok(ExitCode::SUCCESS);
@@ -347,7 +370,7 @@ pub(super) fn roles(
     out.one_step(
         &change,
         "Change it?",
-        || Ok(fields::roles::choose(&crate::open_store(store_path)?, role, analyzer.as_deref())?),
+        || Ok(fields::roles::choose(&crate::open_vault(vault_path)?, role, analyzer.as_deref())?),
         |all| show_roles(&all.iter().filter(|c| c.role == role).cloned().collect::<Vec<_>>()),
     )
 }
@@ -377,25 +400,25 @@ pub(super) fn providers(
     plugins: &Plugins,
     auto_pick: Option<f64>,
     reset: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     if auto_pick.is_none() && !reset {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        out.emit(&Providers::of(plugins, store.as_ref()), show_providers);
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        out.emit(&Providers::of(plugins, vault.as_ref()), show_providers);
         return Ok(ExitCode::SUCCESS);
     }
     let change = match auto_pick {
         Some(score) => format!("choose a candidate alone scoring {score} or more"),
-        None => format!("choose a candidate alone scoring {} or more, as by default", locallibrary::plugin::AUTO_PICK),
+        None => "choose no candidate for you, as by default".to_string(),
     };
     out.one_step(
         &change,
         "Change it?",
         || {
-            let store = crate::open_store(store_path)?;
-            locallibrary::plugin::set_auto_pick(&store, auto_pick)?;
-            Ok(Providers::of(plugins, Some(&store)))
+            let vault = crate::open_vault(vault_path)?;
+            locallibrary::plugin::set_auto_pick(&vault, auto_pick)?;
+            Ok(Providers::of(plugins, Some(&vault)))
         },
         show_providers,
     )
@@ -411,5 +434,8 @@ fn show_providers(p: &Providers) {
         let name = format!("{}.{}", x.plugin, x.name);
         say!("{}  {}  {}", output::fit(&name, width), output::fit(x.kind.name(), kinds), dim(&x.title));
     }
-    say!("{}", dim(format!("a candidate alone scoring {} or more is chosen for you", p.auto_pick)));
+    match p.auto_pick {
+        Some(score) => say!("{}", dim(format!("a candidate alone scoring {score} or more is chosen for you"))),
+        None => say!("{}", dim("no candidate is chosen for you: you pick each one")),
+    }
 }

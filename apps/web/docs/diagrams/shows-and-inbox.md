@@ -68,22 +68,24 @@ Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/fol
 
 ## Inbox delivery
 
-How a booking event reaches someone. Items and their deliveries are written in one transaction, and booking events are the only source so far.
+How a booking event or a group admission reaches someone. Items and their deliveries are written in one transaction. A kind with no topic, like `group.joined`, only shows on the site.
 
 ```mermaid
 flowchart TD
   Event["Booking record indexed,<br/>from a write or a sync"]
+  Group["Group host notice: a membership<br/>read on demand"]
   Event -- "over 14 days old" --> Skip["Nothing"]
   Event --> Item["notification: one per other<br/>participant, once per record"]
+  Group --> Item
   Item --> Site["/dashboard/inbox, one row per thread,<br/>and the sidebar dot"]
-  Item -- "over 6 hours old, or<br/>no active channel on the topic" --> Stays["Stays on the site"]
+  Item -- "over 6 hours old, no topic, or<br/>no active channel on the topic" --> Stays["Stays on the site"]
   Item --> Delivery["notification_delivery,<br/>due after the channel's window"]
   Delivery --> Batch["Outbox: up to 20 items per person<br/>and channel, read ones left out"]
   Batch --> Email["Resend,<br/>2 minute window"]
   Batch --> Dm["Bluesky DM from the root,<br/>1 minute window"]
 ```
 
-Source: [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts), [`src/lib/server/notifications/outbox.ts`](../../src/lib/server/notifications/outbox.ts), [`src/lib/server/notifications/email.ts`](../../src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](../../src/lib/server/notifications/dm.ts), [`src/lib/server/notifications/kinds.ts`](../../src/lib/server/notifications/kinds.ts), [`src/lib/server/notifications/kinds/`](../../src/lib/server/notifications/kinds/)
+Source: [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts), [`src/lib/server/notifications/outbox.ts`](../../src/lib/server/notifications/outbox.ts), [`src/lib/server/notifications/email.ts`](../../src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](../../src/lib/server/notifications/dm.ts), [`src/lib/server/notifications/kinds.ts`](../../src/lib/server/notifications/kinds.ts), [`src/lib/server/notifications/kinds/`](../../src/lib/server/notifications/kinds/), [`src/lib/server/groups/notices.ts`](../../src/lib/server/groups/notices.ts)
 
 ## Delivery lifecycle
 

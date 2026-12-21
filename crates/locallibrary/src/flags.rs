@@ -2,7 +2,7 @@
 //!
 //! [`check`] is the only gate: commands that don't call it run none of this, and nothing asks the
 //! website but a check that finds the cache due, or `account flags`. The website's answer is kept
-//! in [`CACHE_FILE`] in the store folder, and every flag is off without one. Asking is
+//! in [`CACHE_FILE`] in the vault folder, and every flag is off without one. Asking is
 //! `atmosphere::flags`' part, so a build without the account never asks and has every flag off.
 //!
 //! A flag here is for rolling something out. Anyone can edit the cache, so anything that has to be
@@ -24,7 +24,7 @@ pub mod keys {
     include!(concat!(env!("OUT_DIR"), "/flag_keys.rs"));
 }
 
-/// The website's last answer, in the store folder.
+/// The website's last answer, in the vault folder.
 pub const CACHE_FILE: &str = "flags.json";
 
 /// How long an answer lasts before a check asks again.
@@ -115,7 +115,7 @@ pub(crate) struct Cache {
 }
 
 impl Cache {
-    /// What's in the store at `root`. One that's damaged or can't be read is no answer, never an
+    /// What's in the vault at `root`. One that's damaged or can't be read is no answer, never an
     /// error: a flag check has nothing to say to whoever ran the command.
     #[cfg(feature = "account")]
     pub(crate) fn load(root: &Path) -> Cache {
@@ -139,6 +139,13 @@ impl Cache {
         let for_someone_else = caller.did.is_some() && !caller.lacks_scope && caller.did != self.did;
         (self.freshness(now) != Freshness::Fresh || for_someone_else)
             && self.last_attempt_at.is_none_or(|at| now - at >= RETRY_AFTER_FAILURE)
+    }
+
+    /// When the answer is next [`Cache::due`] for the same caller: once it's no longer fresh and
+    /// the last attempt is past the back-off. `None` is at once.
+    fn due_at(&self) -> Option<DateTime<Utc>> {
+        let stale_at = self.fetched_at.map(|at| at + FRESH);
+        stale_at.max(self.last_attempt_at.map(|at| at + RETRY_AFTER_FAILURE))
     }
 
     /// Whether `key` is on for `did`, signed in now. `targeted` only counts for the account it was
@@ -183,7 +190,7 @@ fn answer(root: &Path, force: bool, now: DateTime<Utc>) -> (Cache, Caller) {
 }
 
 /// Without the account there's nothing to ask with, and every flag is off, whatever a build with
-/// it left in the same store.
+/// it left in the same vault.
 #[cfg(not(feature = "account"))]
 fn answer(_: &Path, _: bool, _: DateTime<Utc>) -> (Cache, Caller) {
     Default::default()
@@ -197,9 +204,32 @@ pub fn check(root: &Path, key: &str) -> bool {
     check_at(root, key, Utc::now())
 }
 
+/// Whether the flag `key` was on for whoever's signed in, as the cache last knew it, never asking
+/// the website however old the answer is: for what only shows a flag (`plugin list`), where a
+/// stale answer shouldn't cost a request.
+pub fn known(root: &Path, key: &str) -> bool {
+    known_at(root, key, Utc::now())
+}
+
+#[cfg(feature = "account")]
+pub(crate) fn known_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
+    Cache::load(root).on(key, caller(root).did.as_deref(), now)
+}
+
+#[cfg(not(feature = "account"))]
+pub(crate) fn known_at(_: &Path, _: &str, _: DateTime<Utc>) -> bool {
+    false
+}
+
 pub(crate) fn check_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
+    check_until(root, key, now).0
+}
+
+/// [`check_at`], with when its answer is next due to be asked again (`None`: on the next check),
+/// for a caller that keeps the answer meanwhile, as a plugin does in a host that runs for days.
+pub(crate) fn check_until(root: &Path, key: &str, now: DateTime<Utc>) -> (bool, Option<DateTime<Utc>>) {
     let (cache, caller) = answer(root, false, now);
-    cache.on(key, caller.did.as_deref(), now)
+    (cache.on(key, caller.did.as_deref(), now), cache.due_at())
 }
 
 /// Refused unless the release flag `key` is on: `what` ("publishing to an Atmosphere account")
@@ -219,7 +249,7 @@ pub fn unless_paused(root: &Path, key: &str, what: &str) -> Result<()> {
     }
 }
 
-fn off(key: &str, message: String) -> Error {
+pub(crate) fn off(key: &str, message: String) -> Error {
     Error::invalid(message).because(Reason::Unavailable).with("flag", key)
 }
 

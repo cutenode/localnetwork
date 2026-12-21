@@ -20,7 +20,7 @@ use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::{Library, backup, paths, pdb};
+use locallibrary::{Library, paths, pdb, undo_copy};
 
 fn pdb_library(root: &Path) -> Library {
     pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap()
@@ -92,7 +92,7 @@ fn playlist_edits_land_in_both_databases_and_can_be_undone() {
     assert_eq!(d.state().unwrap().lineage.last().unwrap().op, LineageOp::Edit);
     assert_eq!(edit::journal::list(&d).unwrap().len(), 1);
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(fs::read(root.join(paths::EXPORT_PDB)).unwrap(), before);
     assert!(common::plus_library(&root).find_playlist("Shows").is_none());
 }
@@ -187,9 +187,9 @@ fn deleting_tracks_removes_files_nobody_else_uses() {
         assert_eq!(lib.tracks.len(), 11);
         assert!(lib.playlists.iter().all(|p| p.track_ids.iter().all(|id| lib.track(*id).is_some())));
     }
-    // Undo brings the file back from the backup.
+    // Undo brings the file back from the undo copy.
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert!(audio.exists());
     assert_eq!(pdb_library(&root).tracks.len(), 12);
 }
@@ -352,9 +352,9 @@ fn a_replay_of_edits_the_drive_still_has_writes_nothing() {
 }
 
 /// `tags` and `cues` edits are recorded too, and a replay after a new export makes them again
-/// with the playlist edits, under one backup that undoes the whole replay.
+/// with the playlist edits, under one undo copy that undoes the whole replay.
 #[test]
-fn a_replay_redoes_my_tag_and_cue_edits_under_one_backup() {
+fn a_replay_redoes_my_tag_and_cue_edits_under_one_undo_copy() {
     use locallibrary::cue_edit::{self, CueEdit, CuePosition, HotCue, SetCue};
     use locallibrary::tags;
     let dir = tempfile::tempdir().unwrap();
@@ -415,21 +415,21 @@ fn a_replay_redoes_my_tag_and_cue_edits_under_one_backup() {
         fs::write(paths::to_fs(&root, key), bytes).unwrap();
     }
     let undone = common::drive_files(&root);
-    let backups = backup::list(&d).unwrap().len();
+    let undo_copies = undo_copy::list(&d).unwrap().len();
     let (edits, _) = replay(&root);
     assert_eq!(edits.len(), 3);
     let d = Device::open_export(&root).unwrap();
     assert_eq!(state(&d), edited);
-    assert_eq!(backup::list(&d).unwrap().len(), backups + 1, "one backup for the replay");
+    assert_eq!(undo_copy::list(&d).unwrap().len(), undo_copies + 1, "one undo copy for the replay");
     assert_eq!(edit::journal::list(&d).unwrap().len(), 3, "a replay isn't recorded again");
 
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(common::changed_files(&undone, &common::drive_files(&root)), Vec::<String>::new());
 }
 
-/// Regression: restoring a backup (undo) left the edits it undid in the journal, so `edits
-/// replay` made them again. A restore takes them off: the edit the backup was made for, and
+/// Regression: restoring an undo copy (undo) left the edits it undid in the journal, so `edits
+/// replay` made them again. A restore takes them off: the edit the undo copy was made for, and
 /// every one recorded since.
 #[test]
 fn undoing_edits_takes_them_off_the_journal() {
@@ -440,9 +440,9 @@ fn undoing_edits_takes_them_off_the_journal() {
     }
     let mut d = Device::open_export(&root).unwrap();
     let journal = edit::journal::list(&d).unwrap();
-    let backups: Vec<&str> = journal.iter().map(|e| e.backup.as_deref().unwrap()).collect();
-    assert_eq!(backups.len(), 3);
-    backup::restore(&mut d, Some(backups[1]), false).unwrap();
+    let undo_copies: Vec<&str> = journal.iter().map(|e| e.undo_copy.as_deref().unwrap()).collect();
+    assert_eq!(undo_copies.len(), 3);
+    undo_copy::restore(&mut d, Some(undo_copies[1]), false).unwrap();
     let journal = edit::journal::list(&d).unwrap();
     assert_eq!(journal.iter().map(|e| e.changes.clone()).collect::<Vec<_>>(), [["create playlist One"]]);
     let (_, lib) = replay(&root);

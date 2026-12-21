@@ -5,15 +5,18 @@ import { P256Keypair } from '@atproto/crypto';
 import { cidForLex } from '@atproto/lex-cbor';
 import { jsonToLex } from '@atproto/lex-json';
 import { createSpaceCredential } from '@atproto/space';
+import { sql } from 'kysely';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
 import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
+import { GroupDisconnectedError } from './groups/sessions';
 import { loadConfig } from './config';
 import { nowIso } from './db';
 import { DJ_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
+import { FakeSpaceHost } from './testing/space-host';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
 import { FakeHappyView, type Web } from './testing/happyview';
@@ -25,6 +28,8 @@ const NEON = 'did:plc:neonneonneonneonneonneon';
 
 /** Where the app lists the DJs staff list, which every re-read of DJ records starts from. */
 const DJ_LISTINGS = `GET /xrpc/${DIRECTORY.listRecords}`;
+
+const NOTE = 'computer.localnetwork.test.note';
 
 const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 
@@ -86,6 +91,8 @@ beforeAll(async () => {
  * `routes` are keyed `METHOD /path`, for a test to change one; anything without a route is a 404.
  */
 function stubNetwork() {
+	/** The did:key of each account's KEM key, for the accounts whose DID documents publish one. */
+	const kemKeys = new Map<string, string>();
 	const seen: { method: string; host: string; path: string; headers: Headers; url: URL }[] = [];
 	const happyView = new FakeHappyView(ROOT);
 
@@ -129,7 +136,13 @@ function stubNetwork() {
 				id: did,
 				alsoKnownAs: [],
 				verificationMethod: [
-					{ id: `${did}#atproto`, type: 'Multikey', controller: did, publicKeyMultibase: signingKey }
+					{ id: `${did}#atproto`, type: 'Multikey', controller: did, publicKeyMultibase: signingKey },
+					...[kemKeys.get(did) ?? []].flat().map((kemKey) => ({
+						id: `${did}#atproto_kem`,
+						type: 'Multikey',
+						controller: did,
+						publicKeyMultibase: kemKey.slice('did:key:'.length)
+					}))
 				],
 				service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }]
 			});
@@ -150,6 +163,7 @@ function stubNetwork() {
 		routes,
 		happyView,
 		seen,
+		kemKeys,
 		/** How many backfills HappyView was asked for. */
 		backfills: () => seen.filter((call) => call.host === 'hv.test' && call.path === '/admin/backfill').length
 	};
@@ -242,6 +256,38 @@ describe('createApp', () => {
 		expect(await app.core.userClient(NEON)).toBeNull();
 	});
 
+	it("reads a linked group's shared session from the groups' OAuth client, and finds none stored ended", async () => {
+		const app = await start();
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const event = { action: 'show.save', subject: NEON, subjectKind: 'show', summary: 'Announced a show' } as const;
+
+		await expect(app.groups.write(staff, NEON, 'shows.manage', event, async () => null)).rejects.toThrow(
+			GroupDisconnectedError
+		);
+		expect(await app.groups.connection(NEON)).toBe('disconnected');
+
+		// Linking it again starts Local Network's own sign-in as the group, which can't find a host for it here.
+		await expect(app.groups.link({ group: NEON, kind: 'performer', actor: staff })).rejects.toThrow(
+			'Failed to resolve OAuth server metadata'
+		);
+	});
+
+	it("registers a group space it reads for the group host's notices", async () => {
+		const app = await start({ ...NO_KEY, SYNC_NOTIFY: 'true' });
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const members = `at:space/${NEON}/org.atgrp.members/self`;
+
+		// The group has no session to restore here, so asking for a credential stops at the delegation token, after
+		// registering.
+		await expect(app.groups.renew(NEON, members)).rejects.toThrow(GroupDisconnectedError);
+
+		expect(await app.db.selectFrom('groupSpace').select('spaceUri').execute()).toEqual([{ spaceUri: members }]);
+	});
+
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {
 		const blobs: URL[] = [];
 
@@ -268,6 +314,41 @@ describe('createApp', () => {
 		expect(call?.headers.get('authorization')).toMatch(/^Atproto-Space-Credential /);
 	});
 
+	it("reads a space's records straight from the space, leaving every table's row count as it was", async () => {
+		const app = await start();
+		const space = app.spaces.staff;
+		const host = await FakeSpaceHost.create(space);
+		const reader = app.core.spaceReader;
+		await host.put(NEON, NOTE, 'a', { $type: NOTE, text: 'hi' });
+		net.kemKeys.set(NEON, host.kemKey(NEON)!);
+
+		for (const nsid of ['listWriters', 'getRepo', 'getRecord'])
+			net.routes.set(`GET /xrpc/com.atproto.space.${nsid}`, (request) => host.fetch(request));
+
+		const rowCounts = async () => {
+			const tables = await sql<{ name: string }>`
+				SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name
+			`.execute(app.db);
+
+			return Promise.all(
+				tables.rows.map(async ({ name }) => {
+					const { rows } = await sql<{ rows: number }>`SELECT count(*) AS rows FROM ${sql.table(name)}`.execute(app.db);
+
+					return [name, rows[0].rows];
+				})
+			);
+		};
+
+		const before = await rowCounts();
+
+		expect(await reader.list({ space, collection: NOTE })).toMatchObject([{ repo: NEON, value: { text: 'hi' } }]);
+		expect(await reader.get({ space, repo: NEON, collection: NOTE, rkey: 'a' })).toMatchObject({
+			value: { text: 'hi' }
+		});
+		expect(before.length).toBeGreaterThan(10);
+		expect(await rowCounts()).toEqual(before);
+	});
+
 	it("fetches a public blob from the account's PDS, refusing failures and blobs over the limit", async () => {
 		const endless = streamed(64);
 
@@ -279,7 +360,7 @@ describe('createApp', () => {
 				}
 			});
 
-		// Answers fetchBlob's read from the PDS, which its own ast-grep-ignore in app.ts allows.
+		// Answers fetchBlob's read from the PDS, which blob.ts's own ast-grep-ignore allows.
 		// ast-grep-ignore: no-direct-pds-read
 		net.routes.set('GET /xrpc/com.atproto.sync.getBlob', (_request, url) => {
 			const cid = url.searchParams.get('cid');
@@ -452,6 +533,35 @@ describe('syncDirectory', () => {
 		const app = await start();
 
 		expect(app.directorySync).toEqual({ at: expect.any(String), error: expect.stringContaining('HTTP 500') });
+	});
+
+	it('syncs on a HappyView that refuses every re-read of an account, logs it, and stops asking', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		net.routes.set('POST /admin/backfill', async (request) => {
+			const { collection, dids } = z
+				.object({ collection: z.string(), dids: z.array(z.string()).optional() })
+				.parse(await request.json());
+
+			return dids
+				? Response.json({ error: `${collection} is backfilled as a whole, not per account` }, { status: 400 })
+				: Response.json({ id: 'job', status: 'running' }, { status: 201 });
+		});
+		const { logger, notes } = writtenLog('info');
+		const app = await start({}, logger);
+		const said = (message: string) => notes().filter((note) => note.message === message);
+
+		expect(app.directorySync).toEqual({ at: expect.any(String), error: null });
+		expect(
+			said("HappyView re-reads none of the root's records of these collections, so its crawl brings them")
+		).toMatchObject([{ collections: [COLLECTION.listingProfile, COLLECTION.listing] }]);
+		expect(said('HappyView re-reads no account of this collection')).toContainEqual(
+			expect.objectContaining({ collection: COLLECTION.djSet })
+		);
+		expect(said('could not have HappyView re-read a collection')).toEqual([]);
+
+		const before = net.backfills();
+		await app.refreshRecords();
+		expect(net.backfills()).toBe(before);
 	});
 
 	it("keeps an error that isn't an Error as text", async () => {

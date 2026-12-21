@@ -11,7 +11,7 @@
     },
     "kind": {
       "$ref": "#/$defs/DestinationKind",
-      "description": "What it keeps: `store` or `set`."
+      "description": "What it keeps: `vault` or `set`."
     }
   },
   "required": [
@@ -19,5 +19,5 @@
     "title",
     "kind"
   ],
-  "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
+  "description": "`contributes.destinations`: somewhere the user copies their vault to (`vault`), or\npublishes sets at (`set`)."
 }

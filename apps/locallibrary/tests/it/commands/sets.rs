@@ -4,7 +4,7 @@
 use crate::support::{Env, path, play};
 
 #[test]
-fn with_no_store_there_are_no_sets_and_nothing_played() {
+fn with_no_vault_there_are_no_sets_and_nothing_played() {
     let env = Env::ascii();
     let out = env.ok(&["sets"]);
     assert!(out.contains("no sets yet\n`locallibrary sets suggest` finds them"), "{out}");
@@ -12,12 +12,12 @@ fn with_no_store_there_are_no_sets_and_nothing_played() {
     assert_eq!(out, "\"Anything\" isn't in any of your sets\n");
     let out = env.ok(&["sets", "suggest"]);
     assert!(out.contains("no sets to suggest: every session long enough is in a set or was dismissed"), "{out}");
-    // What they'd refuse with a store, they refuse with none.
+    // What they'd refuse with a vault, they refuse with none.
     let err = env.fails(1, &["sets", "list", "--since", "soon"]);
     assert!(err.contains("\"soon\" isn't a date"), "{err}");
     let err = env.fails(1, &["sets", "played", " "]);
     assert!(err.contains("say which track"), "{err}");
-    assert!(!env.store.exists(), "a read made the store");
+    assert!(!env.vault.exists(), "a read made the vault");
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn sessions_are_dismissed_and_a_set_is_made_of_two() {
     let d = path(&club);
     play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
     play(&club, "HISTORY 002", &[7, 8, 9, 10, 11, 12]);
-    env.ok(&["pull", d, "--library", "Club", "--new-library"]);
+    env.ok(&["pull", d, "--export", "Club", "--new-export"]);
     let sessions = env.json(&["plays", d])["sessions"].clone();
     let ids: Vec<&str> = sessions.as_array().unwrap().iter().map(|s| &s["id"].as_str().unwrap()[..8]).collect();
 

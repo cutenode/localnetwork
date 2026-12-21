@@ -44,7 +44,7 @@ static REPLACING: RwLock<()> = RwLock::new(());
 
 /// Rename the temp file `tmp` over `dst`. On Windows a plain rename over a file that another
 /// handle has open fails ("Access is denied"), and tempfile's `persist` makes only that one: so
-/// another process taking a look at `dst` (the sidecar's watcher stamps the store's files and
+/// another process taking a look at `dst` (the sidecar's watcher stamps the vault's files and
 /// each drive's state every second) failed a write now and then. std's rename then replaces it
 /// as Unix does, the open handles keeping the old file. A file system without that (FAT and exFAT)
 /// still refuses, so this also waits for the other renames this process makes and for the looks
@@ -388,6 +388,12 @@ pub fn absolute(path: &Path) -> PathBuf {
 
 pub use loclib_model::paths::resolved;
 
+thread_local! {
+    /// For tests: [`seal`] on this thread says the disk kept nothing, as FAT, exFAT and some
+    /// network shares do, which mounting one would take root for.
+    pub(crate) static KEEPS_NO_READ_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Take the write permission off `path` for everyone, and say whether it's read-only now: some
 /// disks accept this and keep nothing. Being renamed over or deleted still works, since that
 /// writes its folder. Not on Windows, where a read-only file can't be replaced or deleted.
@@ -399,7 +405,7 @@ pub(crate) fn seal(path: &Path) -> std::io::Result<bool> {
             permissions.set_readonly(true);
             fs::set_permissions(path, permissions)?;
         }
-        Ok(fs::metadata(path)?.permissions().readonly())
+        Ok(fs::metadata(path)?.permissions().readonly() && !KEEPS_NO_READ_ONLY.get())
     }
     #[cfg(not(unix))]
     {

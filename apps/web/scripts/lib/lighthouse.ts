@@ -193,7 +193,7 @@ export function summarizePage(
 	const problems: string[] = [];
 	const ok = lhrs.filter((lhr) => !lhr.runtimeError);
 
-	for (const lhr of lhrs.filter((lhr) => lhr.runtimeError)) {
+	for (const lhr of lhrs.filter((run) => run.runtimeError)) {
 		problems.push(`a run failed: ${lhr.runtimeError?.code} (${lhr.runtimeError?.message})`);
 	}
 

@@ -37,7 +37,7 @@ fn set(heard: &[Heard]) -> Value {
     json!({ "id": "1a2b", "date": "2026-10-03", "title": "Friday", "venue": "Warehouse", "tracks": tracks })
 }
 
-/// `mix.reports.get`'s answer for a mix of `heard`: each play's track as the drive's library has
+/// `mix.reports.get`'s answer for a mix of `heard`: each play's track as the drive's export has
 /// it.
 fn mix(heard: &[Heard]) -> Value {
     let plays: Vec<Value> = heard
@@ -64,7 +64,7 @@ fn played(drive: &Drive, name: &str, files: &[&str]) -> Expected {
     want
 }
 
-/// `drive`, with the store keeping `answer` as `id`.
+/// `drive`, with the vault keeping `answer` as `id`.
 fn kept(mut drive: Drive, id: &str, answer: Value) -> Drive {
     drive.kept.insert(id.into(), answer);
     drive
@@ -146,7 +146,7 @@ fn a_mix_without_a_name_is_called_mix() {
 }
 
 /// Without a drive there's nothing for the files to point at: refused, saying how to name one,
-/// before anything is read. With none of its tracks on the drive, or a set the store hasn't, it's
+/// before anything is read. With none of its tracks on the drive, or a set the vault hasn't, it's
 /// not found.
 #[test]
 fn a_set_needs_its_tracks_on_a_drive() {
@@ -179,7 +179,7 @@ fn a_set_needs_its_tracks_on_a_drive() {
 /// once, their files in any case), typed in or gone from it, with or without a drive, in any of
 /// the formats with any options its schema takes: an export without a drive, or with none of the
 /// tracks on it, is refused; otherwise the dry run names exactly the files then written, and
-/// they're what loclib-interop builds of the drive's library narrowed to one playlist of the
+/// they're what loclib-interop builds of the drive's export narrowed to one playlist of the
 /// tracks found, in play order, each play left out named in a warning of its own.
 #[hegel::test(test_cases = 60)]
 fn prop_any_set_or_mix_exports_the_tracks_played_on_the_drive(tc: TestCase) {
@@ -268,10 +268,10 @@ fn prop_any_set_or_mix_exports_the_tracks_played_on_the_drive(tc: TestCase) {
     is_built(&want, &asked, &drive, &output, &done, left_out);
 }
 
-/// A set or mix the store hasn't is not found, as the host says, before anything is written; and
+/// A set or mix the vault hasn't is not found, as the host says, before anything is written; and
 /// a mix with neither a day nor a title still gets a playlist named `Mix`.
 #[hegel::test(test_cases = 20)]
-fn prop_a_set_or_mix_is_read_as_the_store_has_it(tc: TestCase) {
+fn prop_a_set_or_mix_is_read_as_the_vault_has_it(tc: TestCase) {
     let mut answer = mix(&[on_drive(DEMO_1)]);
     answer["mix"] = json!({ "title": "", "kind": "audio" });
     let drive = kept(drive(), "live", answer);

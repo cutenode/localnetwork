@@ -1,12 +1,12 @@
-//! What's set for identifying mixes, kept in the store's [`PREFS_FILE`].
+//! What's set for identifying mixes, kept in the vault's [`PREFS_FILE`].
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Result, fsutil};
 
-/// The file in the store that [`MixPrefs`] are kept in.
+/// The file in the vault that [`MixPrefs`] are kept in.
 pub const PREFS_FILE: &str = "mix.json";
 
 /// The largest fingerprint index kept for a drive (MiB) unless [`MixPrefs::index_limit_mib`]
@@ -23,12 +23,12 @@ pub struct MixPrefs {
 }
 
 impl MixPrefs {
-    pub fn load(store: &Store) -> Result<MixPrefs> {
-        Ok(fsutil::read_json_opt(&store.root().join(PREFS_FILE))?.unwrap_or_default())
+    pub fn load(vault: &Vault) -> Result<MixPrefs> {
+        Ok(fsutil::read_json_opt(&vault.root().join(PREFS_FILE))?.unwrap_or_default())
     }
 
-    pub fn save(&self, store: &Store) -> Result<()> {
-        fsutil::write_json_atomic(&store.root().join(PREFS_FILE), self)
+    pub fn save(&self, vault: &Vault) -> Result<()> {
+        fsutil::write_json_atomic(&vault.root().join(PREFS_FILE), self)
     }
 
     /// The largest index kept, in bytes.

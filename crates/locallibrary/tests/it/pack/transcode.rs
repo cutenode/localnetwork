@@ -48,7 +48,7 @@ fn options(players: &[&str]) -> PackOptions {
     }
 }
 
-fn libraries(root: &Path) -> [Library; 2] {
+fn exports(root: &Path) -> [Library; 2] {
     [pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap(), common::plus_library(root)]
 }
 
@@ -88,7 +88,7 @@ fn unplayable_lossless_tracks_are_packed_as_copies_the_players_play() {
     // symphonia 0.5 counts SSND's offset and block size fields as one more frame.
     assert!(format.duration_secs.is_some_and(|d| (d - 1.0).abs() < 1e-4), "{format:?}");
     let size = fs::metadata(&copy).unwrap().len();
-    for lib in libraries(&club_root) {
+    for lib in exports(&club_root) {
         let t = lib.tracks.iter().find(|t| t.title == "Hi Res.wav").unwrap();
         assert_eq!(t.file_path, "/Contents/Artist/Album/Hi Res.aiff");
         assert_eq!((t.file_size, t.sample_rate, t.sample_depth, t.bitrate), (size, 48_000, 24, 2304));
@@ -147,7 +147,7 @@ fn a_copy_s_analysis_is_where_rekordbox_puts_it() {
     let plan = pack::plan(&src, &club, &options(&["CDJ-2000NXS"]), &Ctx::silent()).unwrap();
     pack::apply(&plan, &src, &mut club, None, &Ctx::silent()).unwrap();
     let folder = anlz::AnalysisFolder::of("/Contents/Artist/Album/Hi Res.aiff");
-    for lib in libraries(club.root()) {
+    for lib in exports(club.root()) {
         let t = lib.tracks.iter().find(|t| t.title == "Hi Res.wav").unwrap();
         assert_eq!(t.analyze_path, format!("/{folder}/ANLZ0000.DAT"));
     }
@@ -341,7 +341,7 @@ fn every_track_sharing_a_master_plays_its_copy() {
     let mut club = club(dir.path());
     let plan = pack::plan(&src, &club, &options(&["CDJ-2000NXS"]), &Ctx::silent()).unwrap();
     pack::apply(&plan, &src, &mut club, None, &Ctx::silent()).unwrap();
-    for library in libraries(club.root()) {
+    for library in exports(club.root()) {
         let shared: Vec<&Track> = library.tracks.iter().filter(|t| t.title.starts_with("Hi Res")).collect();
         let files: Vec<&str> = shared.iter().map(|t| t.file_path.as_str()).collect();
         assert_eq!(files, ["/Contents/Artist/Album/Hi Res.aiff"; 2], "both rows play the copy");
@@ -368,7 +368,7 @@ fn a_flac_copy_is_recorded_at_its_average_bit_rate() {
     let file = club.root().join(&t.to);
     let size = fs::metadata(&file).unwrap().len() as f64;
     let secs = probe::format(&file).unwrap().duration_secs.unwrap();
-    for library in libraries(club.root()) {
+    for library in exports(club.root()) {
         let row = library.tracks.iter().find(|r| r.file_path == format!("/{}", t.to)).unwrap();
         assert_eq!(row.bitrate, (size * 8.0 / secs / 1000.0).round() as u32);
     }

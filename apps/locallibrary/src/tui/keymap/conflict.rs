@@ -23,13 +23,14 @@ pub struct Place {
 pub fn places() -> &'static [Place] {
     static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
         let mut out: Vec<Place> = Vec::new();
-        let focuses = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Crate];
+        let focuses = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Queue];
         let panes = [DrivePane::List, DrivePane::Snapshots, DrivePane::History];
         for view in View::ALL {
-            for (replay, deck, pads, empty) in (0..16).map(|n| (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0)) {
+            for n in 0..32 {
+                let (replay, deck, pads, empty, grid) = (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0, n & 16 > 0);
                 for (focus, drive_pane) in focuses.into_iter().flat_map(|f| panes.map(|p| (f, p))) {
                     let deck = deck && view == View::Library;
-                    let s = Situation { replay, deck, view, focus, empty, pads: pads || deck, drive_pane };
+                    let s = Situation { replay, deck, view, focus, empty, pads: pads || deck, grid, drive_pane };
                     let scopes = scopes_of(&s);
                     if !out.iter().any(|p| p.scopes == scopes) {
                         // The replay offer is up over a view, which names it: every situation
@@ -76,8 +77,9 @@ fn place_name(s: Scope) -> Option<&'static str> {
         Scope::Steps => "the next steps",
         Scope::Tree => "the playlists",
         Scope::Details => "the details",
-        Scope::Crate => "the queue",
+        Scope::QueuePanel => "the queue",
         Scope::Pads => "pads on",
+        Scope::Grid => "grid edit",
         Scope::Tracks | Scope::Library => "Library",
         Scope::Prepare => "Prepare",
         Scope::Drives => "Drives",

@@ -1,18 +1,18 @@
-//! Fetching snapshots from another store over the network (`peers`), on this computer's own
+//! Fetching snapshots from another vault over the network (`peers`), on this computer's own
 //! network: no relays.
 
 use std::sync::mpsc;
 use std::thread;
 
 use locallibrary::device::Device;
-use locallibrary::peers::{self, FetchOptions, LibraryOutcome, ServeEvent, ServeOptions, ShareCode};
+use locallibrary::peers::{self, ExportOutcome, FetchOptions, ServeEvent, ServeOptions, ShareCode};
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 
 use crate::common;
 
-/// `store` served until the returned guard is dropped, and its share code.
+/// `vault` served until the returned guard is dropped, and its share code.
 struct Serving {
     cancel: CancelToken,
     thread: Option<thread::JoinHandle<()>>,
@@ -26,14 +26,14 @@ impl Drop for Serving {
     }
 }
 
-fn serve(store: &Store) -> Serving {
-    let (store, cancel) = (store.clone(), CancelToken::new());
+fn serve(vault: &Vault) -> Serving {
+    let (vault, cancel) = (vault.clone(), CancelToken::new());
     let (tx, rx) = mpsc::channel();
     let c = cancel.clone();
     let thread = thread::spawn(move || {
         let ctx = Ctx { progress: &NoProgress, cancel: c };
         let opts = ServeOptions { local_only: true };
-        peers::serve(&store, &opts, &ctx, &mut |e| {
+        peers::serve(&vault, &opts, &ctx, &mut |e| {
             if let ServeEvent::Ready { code } = e {
                 tx.send(code.clone()).unwrap();
             }
@@ -44,21 +44,21 @@ fn serve(store: &Store) -> Serving {
     Serving { cancel, thread: Some(thread), code }
 }
 
-fn fetch(store: &Store, code: &ShareCode, libraries: &[&str]) -> peers::FetchReport {
+fn fetch(vault: &Vault, code: &ShareCode, exports: &[&str]) -> peers::FetchReport {
     let opts =
-        FetchOptions { libraries: libraries.iter().map(|s| s.to_string()).collect(), local_only: true, dry_run: false };
-    peers::fetch(store, code, &opts, &Ctx::silent()).unwrap()
+        FetchOptions { exports: exports.iter().map(|s| s.to_string()).collect(), local_only: true, dry_run: false };
+    peers::fetch(vault, code, &opts, &Ctx::silent()).unwrap()
 }
 
-fn pull(store: &Store, drive: &mut Device) -> locallibrary::hash::Hash {
-    sync::pull(store, drive, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap().id
+fn pull(vault: &Vault, drive: &mut Device) -> locallibrary::hash::Hash {
+    sync::pull(vault, drive, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap().id
 }
 
 #[test]
 fn a_library_comes_over_and_follows_the_other_computer() {
     let dir = tempfile::tempdir().unwrap();
-    let laptop = Store::open_or_init(dir.path().join("laptop")).unwrap();
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let laptop = Vault::open_or_init(dir.path().join("laptop")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     let mut drive = Device::open_export(common::demo_drive(dir.path(), "Home")).unwrap();
     let first = pull(&laptop, &mut drive);
     laptop.add_label(&first, "before NYE").unwrap();
@@ -68,28 +68,28 @@ fn a_library_comes_over_and_follows_the_other_computer() {
     let opts = FetchOptions { local_only: true, dry_run: true, ..Default::default() };
     let dry = peers::fetch(&studio, &serving.code, &opts, &Ctx::silent()).unwrap();
     assert!(dry.files > 0 && dry.snapshots == 1, "{dry:?}");
-    assert!(studio.libraries().unwrap().is_empty());
+    assert!(studio.exports().unwrap().is_empty());
 
     let r = fetch(&studio, &serving.code, &[]);
     assert_eq!((r.snapshots, r.files, r.bytes), (dry.snapshots, dry.files, dry.bytes));
-    assert_eq!(r.libraries.len(), 1);
-    assert_eq!((r.libraries[0].name.as_str(), r.libraries[0].outcome), ("Home", LibraryOutcome::Added));
-    let home = studio.find_library("Home").unwrap().unwrap();
-    assert_eq!((home.id, home.head), (laptop.find_library("Home").unwrap().unwrap().id, Some(first)));
+    assert_eq!(r.exports.len(), 1);
+    assert_eq!((r.exports[0].name.as_str(), r.exports[0].outcome), ("Home", ExportOutcome::Added));
+    let home = studio.find_export("Home").unwrap().unwrap();
+    assert_eq!((home.id, home.head), (laptop.find_export("Home").unwrap().unwrap().id, Some(first)));
     assert_eq!(studio.find_label("before NYE").unwrap().unwrap().snapshot, first);
     assert!(studio.verify(&Ctx::silent()).unwrap().missing.is_empty(), "every file the snapshot lists");
 
     // Nothing new: nothing copied.
     let again = fetch(&studio, &serving.code, &["home"]);
-    assert_eq!((again.snapshots, again.files, again.libraries[0].outcome), (0, 0, LibraryOutcome::UpToDate));
+    assert_eq!((again.snapshots, again.files, again.exports[0].outcome), (0, 0, ExportOutcome::UpToDate));
 
     // A new export on the laptop: the studio's library moves to it, and only new files come.
     common::export_new_track(drive.root(), "New", "Track");
     let second = pull(&laptop, &mut drive);
     let r = fetch(&studio, &serving.code, &[]);
-    assert_eq!((r.snapshots, r.libraries[0].outcome), (1, LibraryOutcome::Updated));
+    assert_eq!((r.snapshots, r.exports[0].outcome), (1, ExportOutcome::Updated));
     assert!(r.present > 0, "files the studio had aren't sent again");
-    assert_eq!(studio.find_library("Home").unwrap().unwrap().head, Some(second));
+    assert_eq!(studio.find_export("Home").unwrap().unwrap().head, Some(second));
     drop(serving);
 
     // Both change: the studio keeps its own latest.
@@ -104,15 +104,15 @@ fn a_library_comes_over_and_follows_the_other_computer() {
     pull(&laptop, &mut drive);
     let serving = serve(&laptop);
     let r = fetch(&studio, &serving.code, &[]);
-    assert_eq!(r.libraries[0].outcome, LibraryOutcome::Diverged);
-    assert_eq!(studio.find_library("Home").unwrap().unwrap().head, Some(studio_head));
+    assert_eq!(r.exports[0].outcome, ExportOutcome::Diverged);
+    assert_eq!(studio.find_export("Home").unwrap().unwrap().head, Some(studio_head));
 }
 
 #[test]
 fn a_library_of_the_same_name_is_kept_apart_and_a_wrong_code_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let laptop = Store::open_or_init(dir.path().join("laptop")).unwrap();
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let laptop = Vault::open_or_init(dir.path().join("laptop")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     pull(&laptop, &mut Device::open_export(common::demo_drive(dir.path(), "Home")).unwrap());
     let other = dir.path().join("other");
     std::fs::create_dir(&other).unwrap();
@@ -120,9 +120,9 @@ fn a_library_of_the_same_name_is_kept_apart_and_a_wrong_code_is_refused() {
     let serving = serve(&laptop);
 
     let r = fetch(&studio, &serving.code, &[]);
-    assert_eq!(r.libraries[0].outcome, LibraryOutcome::Added);
-    assert_eq!((r.libraries[0].name.as_str(), r.libraries[0].was.as_deref()), ("Home 2", Some("Home")));
-    assert_eq!(studio.libraries().unwrap().len(), 2);
+    assert_eq!(r.exports[0].outcome, ExportOutcome::Added);
+    assert_eq!((r.exports[0].name.as_str(), r.exports[0].was.as_deref()), ("Home 2", Some("Home")));
+    assert_eq!(studio.exports().unwrap().len(), 2);
 
     let wrong: ShareCode = {
         let code = serving.code.to_string();
@@ -136,14 +136,14 @@ fn a_library_of_the_same_name_is_kept_apart_and_a_wrong_code_is_refused() {
     let err =
         peers::fetch(&laptop, &serving.code, &FetchOptions { local_only: true, ..Default::default() }, &Ctx::silent())
             .unwrap_err();
-    assert!(err.to_string().contains("this store's own"), "{err}");
+    assert!(err.to_string().contains("this vault's own"), "{err}");
     let err = fetch_err(&studio, &serving.code, "Nope");
-    assert!(err.contains("library \"Nope\" on the other computer (it has Home)"), "{err}");
+    assert!(err.contains("export \"Nope\" on the other computer (it has Home)"), "{err}");
 }
 
-fn fetch_err(store: &Store, code: &ShareCode, library: &str) -> String {
-    let opts = FetchOptions { libraries: vec![library.into()], local_only: true, dry_run: false };
-    peers::fetch(store, code, &opts, &Ctx::silent()).unwrap_err().to_string()
+fn fetch_err(vault: &Vault, code: &ShareCode, library: &str) -> String {
+    let opts = FetchOptions { exports: vec![library.into()], local_only: true, dry_run: false };
+    peers::fetch(vault, code, &opts, &Ctx::silent()).unwrap_err().to_string()
 }
 
 #[test]
@@ -156,8 +156,8 @@ fn share_codes_read_back_and_others_are_refused() {
 #[test]
 fn a_damaged_file_is_refused_and_nothing_is_recorded() {
     let dir = tempfile::tempdir().unwrap();
-    let laptop = Store::open_or_init(dir.path().join("laptop")).unwrap();
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let laptop = Vault::open_or_init(dir.path().join("laptop")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     let head = pull(&laptop, &mut Device::open_export(common::demo_drive(dir.path(), "Home")).unwrap());
     let file = laptop.load_snapshot(&head).unwrap().files.into_iter().max_by_key(|f| f.size).unwrap();
     let object = laptop.object_path(&file.hash.unwrap());
@@ -172,14 +172,14 @@ fn a_damaged_file_is_refused_and_nothing_is_recorded() {
             .unwrap_err();
     assert!(err.to_string().contains("came back damaged"), "{err}");
     assert!(!studio.has_object(&file.hash.unwrap()));
-    assert!(studio.libraries().unwrap().is_empty() && studio.snapshot_ids().unwrap().is_empty());
+    assert!(studio.exports().unwrap().is_empty() && studio.snapshot_ids().unwrap().is_empty());
 }
 
 #[test]
 fn snapshots_pruned_here_stay_pruned_and_a_missing_latest_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let laptop = Store::open_or_init(dir.path().join("laptop")).unwrap();
-    let studio = Store::open_or_init(dir.path().join("studio")).unwrap();
+    let laptop = Vault::open_or_init(dir.path().join("laptop")).unwrap();
+    let studio = Vault::open_or_init(dir.path().join("studio")).unwrap();
     let mut drive = Device::open_export(common::demo_drive(dir.path(), "Home")).unwrap();
     let first = pull(&laptop, &mut drive);
     common::export_new_track(drive.root(), "New", "Track");
@@ -192,12 +192,12 @@ fn snapshots_pruned_here_stay_pruned_and_a_missing_latest_is_left_alone() {
     assert!(studio.load_info(&first).is_err());
     drop(serving);
 
-    // The laptop's latest snapshot is gone from its store: the library isn't added, or moved, to it.
+    // The laptop's latest snapshot is gone from its vault: the library isn't added, or moved, to it.
     common::export_new_track(drive.root(), "Newer", "Track");
     let gone = pull(&laptop, &mut drive);
     std::fs::remove_file(laptop.root().join("snapshots").join(format!("{}.json", gone.to_hex()))).unwrap();
     let serving = serve(&laptop);
     let r = fetch(&studio, &serving.code, &[]);
-    assert_eq!(r.libraries[0].outcome, LibraryOutcome::Unavailable);
-    assert_ne!(studio.find_library("Home").unwrap().unwrap().head, Some(gone));
+    assert_eq!(r.exports[0].outcome, ExportOutcome::Unavailable);
+    assert_ne!(studio.find_export("Home").unwrap().unwrap().head, Some(gone));
 }

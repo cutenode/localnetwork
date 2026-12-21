@@ -43,7 +43,7 @@ fn rows_with<'a>(screen: &'a str, text: &str) -> Vec<&'a str> {
 fn the_row_selected_is_told_of_beside_the_list_or_under_it() {
     let (mut app, _dir) = opened();
     let wide = screen(&mut app, 160, 45);
-    for said in ["Change keys", "PLAYBACK", "172 actions", "enter change", "esc close", "Kept on this computer"] {
+    for said in ["Change keys", "PLAYBACK", "184 actions", "enter change", "esc close", "Kept on this computer"] {
         assert!(wide.contains(said), "{said}:\n{wide}");
     }
     let heading = rows_with(&wide, "PLAYBACK");
@@ -162,7 +162,7 @@ fn its_own_key_puts_it_back() {
 fn a_keyless_action_goes_back_to_no_key_by_its_own_key() {
     let (mut app, _dir) = capturing("playback.shuffle");
     press(&mut app, "F\n\u{1b}");
-    assert_eq!(locallibrary::keybinds::load(&app.store_root).unwrap().keys["playback.shuffle"], ["F"]);
+    assert_eq!(locallibrary::keybinds::load(&app.vault_root).unwrap().keys["playback.shuffle"], ["F"]);
     press(&mut app, ":change the keys\nplayback.shuffle\n");
     let asked = screen(&mut app, 80, 24);
     assert!(asked.contains("F puts it back to no key"), "{asked}");
@@ -170,7 +170,7 @@ fn a_keyless_action_goes_back_to_no_key_by_its_own_key() {
     let s = screen(&mut app, 80, 24);
     assert!(s.contains("back to no key") && s.contains("enter reset"), "{s}");
     press(&mut app, "\n");
-    assert!(!locallibrary::keybinds::load(&app.store_root).unwrap().keys.contains_key("playback.shuffle"));
+    assert!(!locallibrary::keybinds::load(&app.vault_root).unwrap().keys.contains_key("playback.shuffle"));
     let e = crate::tui::keymap::effective::current();
     assert!(e.keys(crate::tui::keymap::Act::Shuffle).is_empty());
     let row = &crate::tui::keybinds::rows(&e, &[], "playback.shuffle")[0];
@@ -211,14 +211,14 @@ fn an_import_says_what_it_leaves_out() {
 fn a_file_with_problems_says_so() {
     let (mut app, _dir) = app_with(library());
     let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["mod-q"]), ("playback.shuffle", &["cmd-y"])]);
-    locallibrary::keybinds::save(&app.store_root, &bad).unwrap();
+    locallibrary::keybinds::save(&app.vault_root, &bad).unwrap();
     app.load_keybinds();
     press(&mut app, ":change the keys\n");
     let s = screen(&mut app, 160, 45);
     assert!(s.contains("keybinds.json: playback.shuffle: \"cmd-y\" isn't") && s.contains("more)"), "{s}");
 
     let (mut app, _dir) = app_with(library());
-    let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
+    let file = locallibrary::vault::player_dir(&app.vault_root).unwrap().join(locallibrary::vault::KEYBINDS_FILE);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "{ not json").unwrap();
     app.load_keybinds();
@@ -311,7 +311,7 @@ fn an_action_with_no_key_is_found_by_name() {
 fn a_file_with_one_problem_says_just_that() {
     let (mut app, _dir) = app_with(library());
     let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["mod-q"])]);
-    locallibrary::keybinds::save(&app.store_root, &bad).unwrap();
+    locallibrary::keybinds::save(&app.vault_root, &bad).unwrap();
     app.load_keybinds();
     press(&mut app, ":change the keys\n");
     let s = screen(&mut app, 160, 45);

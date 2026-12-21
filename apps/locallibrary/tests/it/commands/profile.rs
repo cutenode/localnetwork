@@ -38,7 +38,7 @@ fn choices_are_said_as_they_are_made_and_shown_in_the_report() {
     play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
     play(&club, "HISTORY 002", &[1, 2, 9, 10, 12, 6]);
     let d = path(&club);
-    env.ok(&["pull", d, "--library", "Club", "--new-library"]);
+    env.ok(&["pull", d, "--export", "Club", "--new-export"]);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
 
     let out = env.ok(&["profile", "sections"]);

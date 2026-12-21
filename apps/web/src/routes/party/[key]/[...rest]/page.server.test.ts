@@ -163,19 +163,20 @@ it('is not found while spacePages is off, for a key with no party, and for a dra
 	expect(await opened(ADMIN)).toMatchObject({ status: 'draft', role: 'staff' });
 });
 
-it('describes a party with no bio by its name, and previews its picture', async () => {
+it('describes a party with no bio by its name, and previews its card', async () => {
 	space = await t.parties.start(await t.viewer(HOST), {
 		basics: { name: 'Night Shift' },
 		avatar: { upload: { bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' } },
 		publish: true
 	});
 	key = parseSpaceUri(space)!.skey;
-	const { avatarUrl } = (await t.parties.bySpace(space))!;
+	const { meta } = await opened(null);
 
-	expect((await opened(null)).meta).toMatchObject({
+	expect(meta).toMatchObject({
 		description: 'Night Shift, a party on Local Network.',
-		image: { url: `https://localnetwork.test${avatarUrl}`, alt: 'Night Shift' }
+		image: { alt: 'Night Shift, a party' }
 	});
+	expect(meta.image?.url).toMatch(new RegExp(`^https://localnetwork\\.test/og/party/${key}/[0-9a-f]{24}\\.png$`));
 });
 
 it('saves the page and goes back to its view, and publishes a draft', async () => {
@@ -189,6 +190,16 @@ it('saves the page and goes back to its view, and publishes a draft', async () =
 		basics: { name: 'Night Shift Late' },
 		publishedAt: expect.any(String)
 	});
+});
+
+it("saves the page while its events can't be read, since its name is no event's key", async () => {
+	await start(true);
+	t.net.spacesDown.add(space);
+
+	await expect(
+		save(HOST, { name: 'Night Shift Late', bio: '', city: '', region: '', country: '' })
+	).rejects.toMatchObject({ status: 303 });
+	await expect(opened(HOST, `/party/${key}/night-shift-late`)).rejects.toMatchObject({ space, status: 503 });
 });
 
 it('hands back the latest values when someone saved first, and the field a save was refused for', async () => {

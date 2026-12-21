@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Where the copy goes: a folder on a NAS, another disk, a cloud-synced folder."
+    },
+    "mirror": {
+      "type": "boolean",
+      "description": "Also remove from the copy what the vault no longer has (pruned or collected snapshots,\nand files nothing in the vault uses).",
+      "default": false
+    },
+    "verify": {
+      "type": "boolean",
+      "description": "Re-hash the files the copy has already, copying again any that changed.",
+      "default": false
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Copy over a copy that was written to since it was last copied to (with `--vault`), or that\nhas snapshots the vault doesn't.",
+      "default": false
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Say what would be copied, and copy nothing.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "path"
+  ]
+}

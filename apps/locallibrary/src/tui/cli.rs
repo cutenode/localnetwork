@@ -2,11 +2,11 @@
 //! it run here as the player's own jobs do: a report shows in a panel, a change is planned in the
 //! background and confirmed in the same dialog as an edit, and `u` takes it back. Each is the
 //! library call its command makes. What the player doesn't do itself (formatting, firmware, the
-//! store's upkeep) is shown as the command to run in a terminal, the drive filled in.
+//! vault's upkeep) is shown as the command to run in a terminal, the drive filled in.
 
 use std::path::{Path, PathBuf};
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, DriveRef};
 use locallibrary::check::Level as FindingLevel;
 use locallibrary::command_line::word;
@@ -74,11 +74,11 @@ impl App {
                 self.modal = Some(Modal::Prompt(Prompt { label: label.into(), text: String::new(), purpose, root }));
             }
             Cli::Refresh => {
-                let store_root = self.store_root.clone();
+                let vault_root = self.vault_root.clone();
                 self.plan(root, move |ctx| {
-                    let store = Store::open_or_init(&store_root)?;
+                    let vault = Vault::open_or_init(&vault_root)?;
                     let req = api::RefreshRequest { drive: Some(drive), ..Default::default() };
-                    Ok(Box::new(api::refresh_plan(&store, &req, ctx)?))
+                    Ok(Box::new(api::refresh_plan(&vault, &req, ctx)?))
                 });
             }
         }
@@ -132,10 +132,10 @@ impl App {
     /// What's using the drive's space, in a panel.
     fn drive_space(&mut self, root: PathBuf) {
         let label = format!("Measuring {}", self.drive_label(&root));
-        let (drive, store_root) = (root.display().to_string(), self.store_root.clone());
+        let (drive, vault_root) = (root.display().to_string(), self.vault_root.clone());
         self.task(label, move |ctx| {
-            let store = Store::open(&store_root).ok();
-            let report = api::drive_space(store.as_ref(), &DriveRef { drive }, ctx)?;
+            let vault = Vault::open(&vault_root).ok();
+            let report = api::drive_space(vault.as_ref(), &DriveRef { drive }, ctx)?;
             let (title, lines) = (format!("Space · {}", report.drive), space_lines(&report));
             Ok(Box::new(move |app: &mut App| app.modal = Some(Modal::Report(Report { title, lines, scroll: 0 }))))
         });
@@ -144,11 +144,11 @@ impl App {
     /// The drive's play counts, in a panel.
     fn play_stats(&mut self, root: PathBuf) {
         let label = format!("Counting plays on {}", self.drive_label(&root));
-        let (source, store_root) = (root.display().to_string(), self.store_root.clone());
+        let (source, vault_root) = (root.display().to_string(), self.vault_root.clone());
         self.task(label, move |_| {
-            let store = Store::open(&store_root).ok();
+            let vault = Vault::open(&vault_root).ok();
             let req = api::PlayStatsRequest { source, since: None, limit: Some(LISTED) };
-            let stats = api::play_stats(store.as_ref(), &req)?;
+            let stats = api::play_stats(vault.as_ref(), &req)?;
             let (title, lines) = (format!("Plays · {}", stats.source), stats_lines(&stats));
             Ok(Box::new(move |app: &mut App| app.modal = Some(Modal::Report(Report { title, lines, scroll: 0 }))))
         });
@@ -157,7 +157,7 @@ impl App {
     /// The command line for what the player doesn't do itself, to copy into a terminal: `DRIVE` in
     /// `command` is the drive actions work on.
     pub(super) fn copy_command(&mut self, command: &'static str) {
-        let line = command_line(command, self.action_drive().as_deref(), &self.store_root);
+        let line = command_line(command, self.action_drive().as_deref(), &self.vault_root);
         let mut lines = vec![
             (Tone::Text, "The player doesn't do this itself. In a terminal, run:".to_string()),
             (Tone::Text, String::new()),
@@ -184,17 +184,17 @@ fn home(typed: &str) -> PathBuf {
     }
 }
 
-/// `command` as a line to paste: `DRIVE` the drive at `root` (`<drive>` with none), and the store
+/// `command` as a line to paste: `DRIVE` the drive at `root` (`<drive>` with none), and the vault
 /// named when it isn't the one the command line uses by default.
-pub fn command_line(command: &str, root: Option<&Path>, store: &Path) -> String {
+pub fn command_line(command: &str, root: Option<&Path>, vault: &Path) -> String {
     let drive = root.map_or_else(|| "<drive>".to_string(), |r| word(&r.display().to_string()));
-    let store = match store == Store::default_root() {
+    let vault = match vault == Vault::default_root() {
         true => String::new(),
-        false => format!(" --store {}", word(&store.display().to_string())),
+        false => format!(" --vault {}", word(&vault.display().to_string())),
     };
     let words: Vec<String> =
         command.split(' ').map(|w| if w == "DRIVE" { drive.clone() } else { w.to_string() }).collect();
-    format!("locallibrary{store} {}", words.join(" "))
+    format!("locallibrary{vault} {}", words.join(" "))
 }
 
 /// Up to [`LISTED`] lines of `items`, then how many more.
@@ -346,7 +346,7 @@ pub fn space_lines(r: &SpaceReport) -> Vec<(Tone, String)> {
         };
         let full = f.full_around.map(|d| format!("; full around {}", d.format("%B %Y"))).unwrap_or_default();
         out.push((Tone::Text, String::new()));
-        out.push((Tone::Text, format!("{} {rate}{full}", f.library)));
+        out.push((Tone::Text, format!("{} {rate}{full}", f.export)));
     }
     for d in &r.fits {
         out.push(match d.fits {

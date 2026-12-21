@@ -84,7 +84,7 @@ fn prop_a_pack_brings_what_its_lists_use_and_says_when_it_wont_fit(tc: TestCase)
         let plan = pack::plan(&Device::open_export(&root).unwrap(), &fresh, &set, &Ctx::silent()).unwrap();
         assert!(!plan.fits);
         let said = format!(
-            "the pack needs about {} bytes (its files, copies, databases and backup) but only {} are free on Fresh",
+            "the pack needs about {} bytes (its files, copies, databases and undo copy) but only {} are free on Fresh",
             plan.needed_bytes,
             plan.free_space.unwrap()
         );

@@ -1,0 +1,17 @@
+id: no-style-interpolation
+valid:
+  - |
+    <div style="display: flex; margin-top: 12px;"></div>
+  - |
+    <div style={`display: flex; color: ${ink.fg};`}>{name}</div>
+  - |
+    <span style={styles.name} style:color={color}>{name}</span>
+  - |
+    <div class="flex {open ? 'block' : ''}"></div>
+invalid:
+  - |
+    <div style="display: flex; color: {ink.fg};"></div>
+  - |
+    <span style="{clamp(1)} font-size: {size}px;">{name}</span>
+  - |
+    <img src={src} alt="" style='width: {width}px;' />

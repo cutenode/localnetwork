@@ -1,9 +1,9 @@
 ### Added
 
-- **Accounts kept once per store.** Plugins ask for accounts by type (`accounts`, with the
+- **Accounts kept once per vault.** Plugins ask for accounts by type (`accounts`, with the
   scopes they need and why): youtube for a google account, mixcloud and soundcloud for one of
   their own type, each to upload with. An account is signed in to once, through an account
-  plugin, and kept in the store; a plugin uses it through the access you give it, which you can
+  plugin, and kept in the vault; a plugin uses it through the access you give it, which you can
   make its default for the account type or take away without signing out, and never sees its
   token: a request names the account as `{account:TYPE}`, and the token goes in only where a
   scope of the access covers the request. `account` lists them after the DJ account, `account

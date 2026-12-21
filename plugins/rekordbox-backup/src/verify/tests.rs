@@ -89,7 +89,7 @@ fn verify_says_when_a_zip_has_a_name_twice() {
 
 /// Each way a `contents.xml` can let the backup down is said: one that isn't XML, a value that
 /// can't be read, none at all, entries missing, music out of its folder or misnamed, and another
-/// library's id.
+/// export's id.
 #[test]
 fn verify_says_what_contents_xml_gets_wrong() {
     stamped();

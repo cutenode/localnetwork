@@ -695,11 +695,11 @@ const STATUS = new Map(
 /** What an expression, bare as an `if:` or in `${{ }}`, comes to with `contexts`, as GitHub evaluates it. */
 function evaluated(expression: string, contexts: Contexts) {
 	const bare = /^\$\{\{([\s\S]*)\}\}$/.exec(expression.trim())?.[1] ?? expression;
-	const tree = new Parser(new Lexer(bare).lex().tokens, Object.keys(contexts), [...STATUS.values()]).parse();
+	const ast = new Parser(new Lexer(bare).lex().tokens, Object.keys(contexts), [...STATUS.values()]).parse();
 	// SAFETY: the reviver turns each JSON object into a dictionary, the top one included.
 	const context = JSON.parse(JSON.stringify(contexts), data.reviver) as data.Dictionary;
 
-	return new Evaluator(tree, context, STATUS).evaluate();
+	return new Evaluator(ast, context, STATUS).evaluate();
 }
 
 const holds = (condition: string | undefined, contexts: Contexts) =>

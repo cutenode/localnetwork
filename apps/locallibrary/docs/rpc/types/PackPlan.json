@@ -55,7 +55,7 @@
       "format": "uint",
       "minimum": 0
     },
-    "replaces_library": {
+    "replaces_export": {
       "type": "boolean",
       "description": "The target holds a library that isn't an earlier pack of this source."
     },
@@ -68,7 +68,7 @@
           "type": "null"
         }
       ],
-      "description": "What the target holds that only it has: saved in the store before packing."
+      "description": "What the target holds that only it has: saved in the vault before packing."
     },
     "transcodes": {
       "type": "array",
@@ -105,7 +105,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space the pack needs on the target: the files it copies, the copies it makes, its new\ndatabases and the backup of what it replaces."
+      "description": "Space the pack needs on the target: the files it copies, the copies it makes, its new\ndatabases and the undo copy of what it replaces."
     },
     "free_space": {
       "type": [
@@ -137,7 +137,7 @@
     "deletes",
     "delete_bytes",
     "unchanged",
-    "replaces_library",
+    "replaces_export",
     "unsaved",
     "transcodes",
     "transcode_bytes",

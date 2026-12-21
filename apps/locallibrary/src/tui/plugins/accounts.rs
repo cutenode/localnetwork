@@ -1,5 +1,5 @@
 //! Accounts in the player: signing in to an account of each type the account plugins provide (in
-//! the browser, or with keys, see [`super::keys`]), and out of each the store keeps, from the
+//! the browser, or with keys, see [`super::keys`]), and out of each the vault keeps, from the
 //! palette beside the plugins' settings, and a warning as it starts of each that signs itself out
 //! within `WARN_DAYS`. Each runs in the background: nothing here reads the keychain or reaches a
 //! service while the player draws.
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{Account, AccountSignIn, AccountSignedIn, Plugins};
 use locallibrary::progress::Ctx;
 use loclib_plugin::{Manifest, a_or_an};
@@ -29,10 +29,10 @@ pub(super) fn sign_in_items(m: &'static Manifest) -> Vec<(Act, Item)> {
     types.map(|t| (Act::AccountSignIn(&t.name, &m.id), item(&t.title))).collect()
 }
 
-/// Signing out of each account the store at `store_root` keeps.
-pub(super) fn sign_out_items(plugins: &Plugins, store_root: &Path) -> Vec<(Act, Item)> {
-    let Ok(Some(store)) = Store::open_existing(store_root) else { return Vec::new() };
-    let kept = plugins.kept_accounts(&store).unwrap_or_default();
+/// Signing out of each account the vault at `vault_root` keeps.
+pub(super) fn sign_out_items(plugins: &Plugins, vault_root: &Path) -> Vec<(Act, Item)> {
+    let Ok(Some(vault)) = Vault::open_existing(vault_root) else { return Vec::new() };
+    let kept = plugins.kept_accounts(&vault).unwrap_or_default();
     let item = |a: &Account| Item::new(format!("sign out of {}", a.name), title(plugins, a));
     kept.iter().map(|a| (Act::AccountSignOut(mark(a)), item(a))).collect()
 }
@@ -97,24 +97,24 @@ impl App {
     /// Sign in to an account of type `kind` through the account plugin `with` in the background:
     /// the browser opens on the service's sign-in page (the link is shown when it can't), or for
     /// a type signed in to with keys a form takes them, and once it comes back (or they're
-    /// entered) the store keeps the account. Esc stops waiting, or closes the form.
+    /// entered) the vault keeps the account. Esc stops waiting, or closes the form.
     pub(in crate::tui) fn account_sign_in(&mut self, kind: &'static str, with: &'static str) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let (store_root, tx) = (self.store_root.clone(), self.sender());
+        let (vault_root, tx) = (self.vault_root.clone(), self.sender());
         self.task_showing("Signing in".into(), move |ctx, show| {
-            let store = Store::open_or_init(&store_root)?;
-            let start = plugins.begin_account_sign_in(kind, with, None, None, &[], None, &store)?;
+            let vault = Vault::open_or_init(&vault_root)?;
+            let start = plugins.begin_account_sign_in(kind, with, None, None, &[], None, &vault)?;
             let said = format!("{} signed in", finish_sign_in(plugins, &start, &tx, ctx, show)?.account.name);
             Ok(Box::new(move |app: &mut App| app.toast(said, Level::Info)))
         });
     }
 
-    /// As the player starts, a warning of each account the store keeps that signs itself out
+    /// As the player starts, a warning of each account the vault keeps that signs itself out
     /// within `WARN_DAYS` (read without the keychain), saying where to sign in again.
     pub(in crate::tui) fn warn_signing_out(&mut self) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let Ok(Some(store)) = Store::open_existing(&self.store_root) else { return };
-        let kept = plugins.kept_accounts(&store).unwrap_or_default();
+        let Ok(Some(vault)) = Vault::open_existing(&self.vault_root) else { return };
+        let kept = plugins.kept_accounts(&vault).unwrap_or_default();
         let due = kept.iter().filter(|a| a.due_soon()).filter_map(|a| {
             Some(format!("the {} {} {}", title(plugins, a), a.name, crate::account_cmd::signing_out(a.signs_out?)))
         });
@@ -129,13 +129,13 @@ impl App {
     /// access to it is removed until signing in again restores it.
     pub(in crate::tui) fn account_sign_out(&mut self, marked: u64) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Signing out".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
-            let kept = plugins.kept_accounts(&store)?;
+            let vault = Vault::open_or_init(&vault_root)?;
+            let kept = plugins.kept_accounts(&vault)?;
             let a = kept.iter().find(|a| mark(a) == marked);
             let a = a.ok_or_else(|| locallibrary::Error::NotFound("that account: it was signed out".into()))?;
-            let out = plugins.sign_out_account(&a.plugin, &a.subject, &store)?;
+            let out = plugins.sign_out_account(&a.plugin, &a.subject, &vault)?;
             let said = match out.revoked {
                 true => format!("signed out of {}", a.name),
                 false => format!("signed out of {} on this computer", a.name),

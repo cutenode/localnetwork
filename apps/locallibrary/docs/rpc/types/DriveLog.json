@@ -70,5 +70,5 @@
     "writes",
     "clean_ejects"
   ],
-  "description": "A drive's logbook, kept in the store's registry."
+  "description": "A drive's logbook, kept in the vault's registry."
 }

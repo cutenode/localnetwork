@@ -1,10 +1,10 @@
 //! What plugins tell the user in the player: a message, and what they suggest, waiting in the
-//! palette (and the store) to be reviewed, planned and confirmed as any plan, or dismissed.
+//! palette (and the vault) to be reviewed, planned and confirmed as any plan, or dismissed.
 
 use std::path::Path;
 use std::sync::PoisonError;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{MAX_SUGGESTED, PluginNotice, suggested};
 use locallibrary::sets::{Set, SetBook};
 use loclib_plugin::{AnalyzeAction, ExportAction, FetchAction, HostAction, ProviderKind, Suggested, Suggestion};
@@ -41,10 +41,10 @@ fn waiting(app: &App) -> Vec<&str> {
     app.suggested.iter().map(|n| n.message.as_str()).collect()
 }
 
-/// The messages of the suggestions kept in the store at `root`.
+/// The messages of the suggestions kept in the vault at `root`.
 fn kept(root: &Path) -> Vec<String> {
-    let store = locallibrary::Store::open(root).unwrap();
-    suggested(&store).unwrap().notices.into_iter().map(|n| n.message).collect()
+    let vault = locallibrary::Vault::open(root).unwrap();
+    suggested(&vault).unwrap().notices.into_iter().map(|n| n.message).collect()
 }
 
 /// What a plugin says is a message; what it suggests waits in the palette, newest first, and
@@ -83,7 +83,7 @@ fn what_a_plugin_suggests_is_reviewed_from_the_palette() {
     assert_eq!(waiting(&app)[0], "3", "the oldest go");
 }
 
-/// What a plugin suggests is kept in the store until it's reviewed or dismissed: the player
+/// What a plugin suggests is kept in the vault until it's reviewed or dismissed: the player
 /// opened again offers what it didn't, and one dismissed is gone for good.
 #[test]
 fn a_suggestion_waits_until_its_reviewed_or_dismissed() {
@@ -98,17 +98,17 @@ fn a_suggestion_waits_until_its_reviewed_or_dismissed() {
     press(&mut app, ":dismiss: make First\n");
     assert_eq!(last_message(&app), "suggestion dismissed");
     assert_eq!(waiting(&app), ["make Second"]);
-    let store = app.store_root.clone();
-    wait(&mut app, |_| kept(&store) == ["make Second"]);
+    let vault = app.vault_root.clone();
+    wait(&mut app, |_| kept(&vault) == ["make Second"]);
     let mut app = app_on(&root);
     app.start_plugins();
     wait(&mut app, |a| waiting(a) == ["make Second"]);
     press(&mut app, ":review: make Second\n");
     assert_eq!(confirming(&mut app), ("echo.playlist".into(), "make the playlist Second".into()));
-    wait(&mut app, |_| kept(&store).is_empty());
+    wait(&mut app, |_| kept(&vault).is_empty());
 }
 
-/// Regression: what's kept, told the player after another change but before the store forgot a
+/// Regression: what's kept, told the player after another change but before the vault forgot a
 /// suggestion dismissed, offered that one again. On a slow runner the reviews in
 /// `a_suggested_action_opens_the_players_own_flow` landed out of turn and left one offered.
 #[test]
@@ -119,15 +119,15 @@ fn one_dismissed_isnt_offered_again_by_what_was_kept_before() {
     let (first, second) = (suggests("make First", "First"), suggests("make Second", "Second"));
     tell(&mut app, vec![first.clone(), second.clone()]);
     wait(&mut app, |a| waiting(a) == ["make First", "make Second"]);
-    // The store can't forget it until this is let go: what's told meanwhile was kept before.
+    // The vault can't forget it until this is let go: what's told meanwhile was kept before.
     let changing = super::super::events::CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     press(&mut app, ":dismiss: make First\n");
     app.sender().send(Msg::Suggested(vec![first, second])).unwrap();
     app.tick();
     assert_eq!(waiting(&app), ["make Second"]);
     drop(changing);
-    let store = app.store_root.clone();
-    wait(&mut app, |a| a.forgetting.is_empty() && kept(&store) == ["make Second"]);
+    let vault = app.vault_root.clone();
+    wait(&mut app, |a| a.forgetting.is_empty() && kept(&vault) == ["make Second"]);
     assert_eq!(waiting(&app), ["make Second"]);
 }
 
@@ -140,7 +140,7 @@ fn a_service_is_turned_on_in_the_settings_form() {
     crate::tui::app::testing::edit_echo(dir.path(), |m| {
         m["contributes"]["services"] = serde_json::json!([{ "name": "beat", "title": "The beat" }]);
     });
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     // After the settings, before the commands' keys.
     let fifth = settings_form(&mut app).fields.get(4).map(|x| (x.name.clone(), x.text.clone()));
     assert_eq!(fifth, Some(("services.beat".into(), "false".into())));
@@ -234,7 +234,7 @@ fn a_suggested_action_opens_the_players_own_flow() {
     });
     let mut app = app_on(&root);
     let friday = Set { id: "3m2friday2222".into(), title: Some("Friday".into()), ..Set::default() };
-    SetBook { sets: vec![friday], ..SetBook::default() }.save(&Store::open_or_init(&app.store_root).unwrap()).unwrap();
+    SetBook { sets: vec![friday], ..SetBook::default() }.save(&Vault::open_or_init(&app.vault_root).unwrap()).unwrap();
     let drive = app.plugin_drive(&root).unwrap();
     let name = app.drive_label(&root);
     let first = app.loaded.as_ref().unwrap().library.tracks[0].id;
@@ -358,7 +358,7 @@ fn a_suggestion_on_a_name_two_drives_share_is_refused() {
 #[hegel::test(test_cases = 15)]
 fn prop_reviewing_a_suggested_action_starts_nothing_by_itself(tc: hegel::TestCase) {
     use hegel::generators as gs;
-    let (_, mut app, plugged, _store) = super::somewhere(&tc);
+    let (_, mut app, plugged, _vault) = super::somewhere(&tc);
     let named = plugged.as_ref().and_then(|d| app.plugin_drive(&d.0));
     let drive = match named.filter(|_| tc.draw(gs::weighted_booleans(0.8))) {
         Some(named) => named,
@@ -422,7 +422,7 @@ fn prop_reviewing_a_suggested_action_starts_nothing_by_itself(tc: hegel::TestCas
 
 /// Any notices a plugin tells (messages, and suggestions of its `playlist` operation), then any
 /// of those waiting reviewed or dismissed: each suggestion waits in the palette, newest first,
-/// and in the store, until it's reviewed (planned and confirmed as any plan, here declined) or
+/// and in the vault, until it's reviewed (planned and confirmed as any plan, here declined) or
 /// dismissed; a message alone only says it. The player opened again offers what's still waiting.
 #[hegel::test(test_cases = 8)]
 fn prop_suggestions_wait_until_reviewed_or_dismissed(tc: hegel::TestCase) {
@@ -471,17 +471,17 @@ fn prop_suggestions_wait_until_reviewed_or_dismissed(tc: hegel::TestCase) {
                 press(&mut app, "n");
             }
         }
-        // The store answers each change with what it keeps, in the background, and the player
+        // The vault answers each change with what it keeps, in the background, and the player
         // takes that list: one sent for an earlier change can land after this one (see
-        // `change_kept` in tui/plugins/events.rs), so it's waited for, the store's last word.
-        let store = app.store_root.clone();
-        wait(&mut app, |a| waiting(a) == model && kept(&store) == model);
-        assert_eq!((waiting(&app), kept(&store)), (model.iter().map(String::as_str).collect(), model.clone()));
+        // `change_kept` in tui/plugins/events.rs), so it's waited for, the vault's last word.
+        let vault = app.vault_root.clone();
+        wait(&mut app, |a| waiting(a) == model && kept(&vault) == model);
+        assert_eq!((waiting(&app), kept(&vault)), (model.iter().map(String::as_str).collect(), model.clone()));
     }
-    // Nothing suggested, there's no store.
-    let store = app.store_root.clone();
-    wait(&mut app, |_| if store.exists() { kept(&store) == model } else { model.is_empty() });
-    assert_eq!(if store.exists() { kept(&store) } else { Vec::new() }, model);
+    // Nothing suggested, there's no vault.
+    let vault = app.vault_root.clone();
+    wait(&mut app, |_| if vault.exists() { kept(&vault) == model } else { model.is_empty() });
+    assert_eq!(if vault.exists() { kept(&vault) } else { Vec::new() }, model);
     drop(app);
     let mut app = app_on(&drive.0);
     app.start_plugins();

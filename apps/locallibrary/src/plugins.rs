@@ -14,6 +14,7 @@ pub mod events;
 pub mod params;
 pub mod providers;
 pub mod roles;
+pub mod schedules;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -311,7 +312,7 @@ fn load() -> Result<Loaded> {
         let manifest = std::fs::read_to_string(&file)
             .map_err(|e| Error::Invalid(format!("the test plugin {}: {e}", file.display())))?;
         let parsed = Manifest::parse(&manifest).map_err(|e| Error::Invalid(format!("a plugin's manifest: {e}")))?;
-        parsed.validate(true).map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
+        parsed.validate().map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
         found.push((parsed, Some(Serves::Test(manifest))));
     }
     let (mut specs, mut serves, mut left_out) = (Vec::new(), FxHashMap::default(), Vec::new());
@@ -686,23 +687,23 @@ impl Reads for SidecarReads {
     }
 }
 
-/// The analyzers installed and what they worked out, kept in `store`, for filters and sorts
+/// The analyzers installed and what they worked out, kept in `vault`, for filters and sorts
 /// naming their fields (`sound.bpm:>120`).
-pub fn installed(store: Option<locallibrary::Store>) -> locallibrary::fields::Installed {
-    locallibrary::fields::Installed::new(store, host().ok())
+pub fn installed(vault: Option<locallibrary::Vault>) -> locallibrary::fields::Installed {
+    locallibrary::fields::Installed::new(vault, host().ok())
 }
 
-/// What analyzers worked out for a track on a drive, kept in `store`, that a page shows: each
+/// What analyzers worked out for a track on a drive, kept in `vault`, that a page shows: each
 /// field whose analyzer says how it's shown, so (see [`locallibrary::mix::report::ShownFields`]).
 pub fn shown_fields(
-    store: Option<locallibrary::Store>,
+    vault: Option<locallibrary::Vault>,
 ) -> impl Fn(&locallibrary::Device, &locallibrary::Track) -> Vec<ShownField> {
     let plugins = host().ok();
     let analyzers = plugins.map(Plugins::analyzers).unwrap_or_default();
     move |device, track| {
-        let (Some(plugins), Some(store)) = (plugins, &store) else { return Vec::new() };
+        let (Some(plugins), Some(vault)) = (plugins, &vault) else { return Vec::new() };
         let Ok(audio) = device.checked_path(&locallibrary::paths::key(&track.file_path)) else { return Vec::new() };
-        let kept = locallibrary::fields::FieldStore::in_store(store).get(&audio, &analyzers);
+        let kept = locallibrary::fields::FieldStore::in_vault(vault).get(&audio, &analyzers);
         let each = kept.iter().flat_map(|(plugin, by)| by.values().flatten().map(move |(field, v)| (plugin, field, v)));
         let shown = each.filter_map(|(plugin, field, v)| {
             let hint = plugins.display(plugin, field)?;
@@ -714,22 +715,31 @@ pub fn shown_fields(
 
 /// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct Granted {
+pub struct CapabilityInfo {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
     /// The plugin's own words, from its manifest.
     pub reason: String,
+    /// It's off until the user agrees to it on its own, with `capabilities.<name>` among the
+    /// plugin's settings, apart from the rest.
+    pub agreed_apart: bool,
 }
 
-impl Granted {
-    pub fn all(m: &Manifest) -> Vec<Granted> {
-        let info = |n: &CapabilityNeed| Granted {
+impl CapabilityInfo {
+    pub fn all(m: &Manifest) -> Vec<CapabilityInfo> {
+        let info = |n: &CapabilityNeed| CapabilityInfo {
             capability: n.capability.clone(),
             means: means(&n.capability),
             reason: n.reason.clone(),
+            agreed_apart: n.capability.agreed_apart(),
         };
         m.capabilities.needs().iter().map(info).collect()
+    }
+
+    /// How a listing says what follows: what it may do, or may once the user agrees.
+    pub fn may(&self) -> &'static str {
+        if self.agreed_apart { "may once you agree" } else { "may" }
     }
 }
 
@@ -749,39 +759,48 @@ pub fn rate(limit: &NetLimit) -> String {
 
 fn means(c: &Capability) -> String {
     match c {
-        Capability::LibraryRead => "read your libraries' tracks and playlists",
+        Capability::LibraryRead => "read your exports' tracks and playlists",
         Capability::AnalysisRead => "read tracks' analysis (beat grids, waveforms) and what analyzers worked out",
         Capability::ArtworkRead => "read cover art",
         Capability::DriveInfo => "see your drives and their details",
         Capability::HealthRead => "check your drives' health",
-        Capability::StoreRead => "read the store's libraries and snapshots",
+        Capability::VaultRead => "read the vault's exports and snapshots",
         Capability::SettingsRead => "read My Settings and your player models",
         Capability::PlaysRead => "read what players recorded",
         Capability::SetsRead => "read your sets",
         Capability::AccountStatus => "see whether you're signed in to your Atmosphere account",
         Capability::CollectionRead => "read rekordbox's collection on this computer",
         Capability::CollectionFiles => {
-            "read your rekordbox library's files here, including its rekordbox and Dropbox sign-in tokens"
+            "read rekordbox's own files and your tracks' audio here, including its settings, which hold your \
+             rekordbox and Dropbox sign-in tokens"
+        }
+        Capability::CollectionSignIn => {
+            "copy rekordbox's database with its sign-in tokens, a copy that can sign in to rekordbox's cloud and \
+             Dropbox as you"
         }
         Capability::LibraryPlan => "plan changes to playlists and tracks, which you confirm",
-        Capability::LibraryDeleteUnbacked => {
-            "remove tracks rekordbox's next export puts back, without backing up their files"
+        Capability::LibraryDeleteWithoutUndoCopy => {
+            "remove tracks rekordbox's next export puts back, without an undo copy of their files"
         }
         Capability::LibraryDelete => "plan removing tracks, playlists and their entries, which you confirm",
         Capability::TagsPlan => "plan My Tag changes, which you confirm",
         Capability::CuesPlan => "plan cue changes, which you confirm",
         Capability::ArtworkPlan => "plan cover art changes, which you confirm",
         Capability::AnalysisPlan => "plan beat grid, phrase and waveform changes, which you confirm",
-        Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
+        Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the vault",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
-        Capability::FsRead => "read audio files in folders you grant it, to build a drive from",
+        Capability::EventsCollection => {
+            "hear of rekordbox's library here changing, and of rekordbox starting and quitting"
+        }
+        Capability::FsRead => "read audio files in folders you choose, to build a drive from",
         Capability::Net(host) => {
             return match host.strip_prefix("*.") {
                 Some(domain) => format!("talk to any server under {domain}"),
                 None => format!("talk to {host}"),
             };
         }
+        Capability::Exec(program) => return format!("run {program} on this computer"),
         Capability::AtmosphereWrite(nsid) => {
             return format!("write {nsid} records in your Atmosphere account, each one you confirm");
         }
@@ -795,12 +814,12 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
-    /// analyzers, checks, providers, services, library sources and themes by name, the events it
-    /// listens for, its export and import formats and its settings' keys.
+    /// analyzers, checks, providers, schedules, services, library sources and themes by name, the
+    /// events it listens for, its export and import formats and its settings' keys.
     pub account_types: Vec<String>,
     pub commands: Vec<String>,
     pub destinations: Vec<String>,
@@ -812,25 +831,32 @@ pub struct Listed {
     pub exporters: Vec<String>,
     pub importers: Vec<String>,
     pub providers: Vec<String>,
+    pub schedules: Vec<String>,
     pub services: Vec<String>,
     pub sources: Vec<String>,
     pub themes: Vec<String>,
     pub settings: Vec<String>,
+    /// The keys of its `directory` settings whose folder it may upload any file from (see
+    /// [`uploads_from`]).
+    pub uploads_from: Vec<String>,
     /// It's running now: plugins start when they're first used, and stop once they're idle.
     pub running: bool,
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
     /// the sidecar lists these: the command line says why as it starts.
     pub left_out: Option<String>,
+    /// Why its flags hold it back, as the flags cache last knew (never asked for this): it's
+    /// checked when a command first reaches it.
+    pub held_back: Option<String>,
 }
 
 impl Listed {
-    pub fn of(m: &Manifest, plugins: &Plugins) -> Listed {
+    pub fn of(m: &Manifest, plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Listed {
         let c = &m.contributes;
         Listed {
             id: m.id.clone(),
             name: m.name.clone(),
             version: m.version.clone(),
-            capabilities: Granted::all(m),
+            capabilities: CapabilityInfo::all(m),
             accounts: m.accounts.iter().map(|x| x.name.clone()).collect(),
             account_types: c.account_types.iter().map(|x| x.name.clone()).collect(),
             commands: c.commands.iter().map(|x| x.name.clone()).collect(),
@@ -843,15 +869,32 @@ impl Listed {
             exporters: c.exporters.iter().map(|x| x.format.clone()).collect(),
             importers: c.importers.iter().map(|x| x.format.clone()).collect(),
             providers: c.providers.iter().map(|x| x.name.clone()).collect(),
+            schedules: c.schedules.iter().map(|x| x.name.clone()).collect(),
             services: c.services.iter().map(|x| x.name.clone()).collect(),
             sources: c.sources.iter().map(|x| x.name.clone()).collect(),
             themes: c.themes.iter().map(|x| x.name.clone()).collect(),
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
+            uploads_from: uploads_from(m),
             running: plugins.is_running(&m.id),
             left_out: None,
+            held_back: plugins.held_back_as_known(&m.id, vault).ok().flatten(),
         }
     }
 }
+
+/// The keys of `m`'s `directory` settings whose folder it may upload any file from: with `net:`
+/// access, a hook's `net/fetch` may send any file below a folder chosen there, however big (see
+/// `Plugin::chosen_folders`). None for a plugin that can't reach the network.
+pub fn uploads_from(m: &Manifest) -> Vec<String> {
+    if !m.capabilities.iter().any(|c| matches!(c, Capability::Net(_))) {
+        return Vec::new();
+    }
+    let folders = m.contributes.settings.iter().filter(|s| s.kind == SettingType::Directory);
+    folders.map(|s| s.key.clone()).collect()
+}
+
+/// What choosing a folder in one of [`uploads_from`]'s settings means, said where it's chosen.
+pub const UPLOADS_FROM: &str = "it may upload any file in that folder";
 
 /// A plugin in full, as `plugin info` and the sidecar's `plugins.describe` show it: its manifest
 /// (with the JSON Schemas of its params and options, to draw forms from), what its capabilities
@@ -859,25 +902,25 @@ impl Listed {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Described {
     pub manifest: Manifest,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     pub settings: IndexMap<String, Value>,
     #[serde(flatten)]
     pub secrets: Secrets,
-    /// Its access to the accounts the store keeps, of the types it asks for (`manifest.accounts`)
+    /// Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)
     /// or any other.
     pub accesses: Vec<Access>,
     pub running: bool,
 }
 
 impl Described {
-    pub fn of(plugin: &str, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Result<Described> {
+    pub fn of(plugin: &str, plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Result<Described> {
         let manifest = plugins.manifest(plugin)?;
-        let secrets = Secrets::of(plugins, plugin, store)?;
-        let accesses = store.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
+        let secrets = Secrets::of(plugins, plugin, vault)?;
+        let accesses = vault.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
         Ok(Described {
             manifest: manifest.clone(),
-            capabilities: Granted::all(manifest),
-            settings: plugins.settings(plugin, store)?,
+            capabilities: CapabilityInfo::all(manifest),
+            settings: plugins.settings(plugin, vault)?,
             secrets,
             accesses,
             running: plugins.is_running(plugin),
@@ -908,10 +951,10 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    /// A plugin's, with `store`'s (none set without one).
-    pub fn of(plugins: &Plugins, plugin: &str, store: Option<&locallibrary::Store>) -> Result<Secrets> {
+    /// A plugin's, with `vault`'s (none set without one).
+    pub fn of(plugins: &Plugins, plugin: &str, vault: Option<&locallibrary::Vault>) -> Result<Secrets> {
         let manifest = plugins.manifest(plugin)?;
-        Ok(match plugins.secrets(plugin, store) {
+        Ok(match plugins.secrets(plugin, vault) {
             Ok(set) => Secrets { set: set.into_iter().map(|(key, set)| (key, Some(set))).collect(), unknown: None },
             Err(e) => {
                 let keys = manifest.contributes.settings.iter().filter(|s| s.kind == SettingType::Secret);

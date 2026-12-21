@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::CollectionRef;
 use locallibrary::fields::Role;
 use locallibrary::plugin::ApplyFields;
@@ -126,7 +126,7 @@ impl App {
     }
 
     /// Run a plugin's analyzer on the tracks of the drive at `root` in the background (esc stops
-    /// it), keeping what it works out in the store; then its columns, filters and sorts read it.
+    /// it), keeping what it works out in the vault; then its columns, filters and sorts read it.
     /// `over` says which: [`Over::Picked`] those with ids `tracks` (every one without), leaving
     /// those it analysed already as they are; [`Over::New`] those with no key or no BPM, as
     /// rekordbox hasn't analysed them, leaving those it analysed already too; [`Over::All`] every
@@ -147,7 +147,7 @@ impl App {
             return;
         };
         let title = named(&declared.title);
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let open = self.loaded.as_ref().filter(|l| l.root() == root);
         let (collection, library) = (open.and_then(|l| l.collection.clone()), open.map(|l| l.library.clone()));
         let again = over == Over::All;
@@ -158,7 +158,7 @@ impl App {
             (None, Over::Picked) => "Analyzing the tracks".to_string(),
         };
         self.task(label, move |ctx| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             // Those rekordbox hasn't analysed: no key or no BPM.
             let unanalyzed = match (over, &tracks) {
                 (Over::New, None) => {
@@ -182,12 +182,12 @@ impl App {
                 (Some(db), again) => {
                     let c = CollectionRef { db: Some(db), key: None };
                     match again {
-                        true => plugins.analyze_collection_again(plugin, analyzer, &c, tracks, &store, ctx)?,
-                        false => plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?,
+                        true => plugins.analyze_collection_again(plugin, analyzer, &c, tracks, &vault, ctx)?,
+                        false => plugins.analyze_collection(plugin, analyzer, &c, tracks, &vault, ctx)?,
                     }
                 }
-                (None, true) => plugins.analyze_again(plugin, analyzer, &drive, tracks, &store, ctx)?,
-                (None, false) => plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?,
+                (None, true) => plugins.analyze_again(plugin, analyzer, &drive, tracks, &vault, ctx)?,
+                (None, false) => plugins.analyze(plugin, analyzer, &drive, tracks, &vault, ctx)?,
             };
             Ok(Box::new(move |app: &mut App| {
                 let tracks = crate::output::plural(done.analyzed, "track");
@@ -250,7 +250,7 @@ impl App {
         given: Value,
     ) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let fields: Vec<Role> = serde_json::from_value(given["fields"].clone()).unwrap_or_default();
         let req = ApplyFields {
             plugin: plugin.into(),
@@ -264,12 +264,12 @@ impl App {
         if self.loaded.as_ref().is_some_and(|l| l.is_collection() && l.root() == root.as_path()) {
             let collection = CollectionRef { db: self.collection_db.clone(), key: None };
             return self.plan_collection(move |_| {
-                let store = Store::open_or_init(&store_root)?;
-                Ok(Box::new(plugins.plan_apply_fields_to_collection(&req, &collection, &store)?))
+                let vault = Vault::open_or_init(&vault_root)?;
+                Ok(Box::new(plugins.plan_apply_fields_to_collection(&req, &collection, &vault)?))
             });
         }
         self.plan(root, move |ctx| {
-            Ok(Box::new(plugins.plan_apply_fields(&req, &Store::open_or_init(&store_root)?, ctx)?))
+            Ok(Box::new(plugins.plan_apply_fields(&req, &Vault::open_or_init(&vault_root)?, ctx)?))
         });
     }
 }

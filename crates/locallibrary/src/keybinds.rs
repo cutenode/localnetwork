@@ -1,5 +1,5 @@
 //! The keys someone set in the player: `keybinds.json`, beside what the player remembers
-//! ([`crate::store::PLAYER_FILE`]). It holds only the actions whose keys differ from the player's
+//! ([`crate::vault::PLAYER_FILE`]). It holds only the actions whose keys differ from the player's
 //! defaults, by the action's id (`playback.next`, `plugin.sound.analyze`), each with its keys in
 //! order, spelled as [`Key`] spells them; an empty list means the action has no key. An id this
 //! version doesn't know is kept and ignored, and spellings are kept as written: the player checks
@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
-use crate::store::{KEYBINDS_FILE, KEYBINDS_OFF_FILE, player_dir, player_fallback, player_file};
+use crate::vault::{KEYBINDS_FILE, KEYBINDS_OFF_FILE, player_dir, player_fallback, player_file};
 use crate::{Error, Result, fsutil};
 
 mod key;
@@ -46,19 +46,19 @@ pub struct Keybinds {
     pub updated_at: Option<String>,
 }
 
-/// The keys set for the player whose store is at `store_root`: none when there's no file. An
+/// The keys set for the player whose vault is at `vault_root`: none when there's no file. An
 /// error when there's one that can't be read or isn't the file: the player runs on its defaults
 /// then, and mustn't save over it.
-pub fn load(store_root: &Path) -> Result<Keybinds> {
-    let Some(file) = player_file(store_root, KEYBINDS_FILE) else { return Ok(Keybinds::default()) };
+pub fn load(vault_root: &Path) -> Result<Keybinds> {
+    let Some(file) = player_file(vault_root, KEYBINDS_FILE) else { return Ok(Keybinds::default()) };
     Ok(fsutil::read_json_opt(&file)?.unwrap_or_default())
 }
 
-/// Keep `keybinds` for the player whose store is at `store_root`, sorted by action, in the store
+/// Keep `keybinds` for the player whose vault is at `vault_root`, sorted by action, in the vault
 /// once there is one (see [`player_dir`]).
-pub fn save(store_root: &Path, keybinds: &Keybinds) -> Result<()> {
-    let dir = player_dir(store_root)
-        .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", store_root.display())))?;
+pub fn save(vault_root: &Path, keybinds: &Keybinds) -> Result<()> {
+    let dir = player_dir(vault_root)
+        .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", vault_root.display())))?;
     std::fs::create_dir_all(&dir).at(&dir)?;
     let mut sorted = keybinds.clone();
     sorted.keys.sort_unstable_keys();
@@ -67,16 +67,16 @@ pub fn save(store_root: &Path, keybinds: &Keybinds) -> Result<()> {
 
 /// Whether the keys stay off the account: they were taken down, and nothing publishes them until
 /// the DJ does (`api::keybinds_publish`).
-pub fn kept_off(store_root: &Path) -> bool {
-    player_file(store_root, KEYBINDS_OFF_FILE).is_some_and(|f| f.is_file())
+pub fn kept_off(vault_root: &Path) -> bool {
+    player_file(vault_root, KEYBINDS_OFF_FILE).is_some_and(|f| f.is_file())
 }
 
 /// Keep the keys off the account (`off`), or let the player publish them again.
-pub fn keep_off(store_root: &Path, off: bool) -> Result<()> {
+pub fn keep_off(vault_root: &Path, off: bool) -> Result<()> {
     if !off {
-        // Both places: one written beside the store before it was made would otherwise still count.
-        let beside = player_fallback(store_root).map(|d| d.join(KEYBINDS_OFF_FILE));
-        for file in [Some(store_root.join(KEYBINDS_OFF_FILE)), beside].into_iter().flatten() {
+        // Both places: one written beside the vault before it was made would otherwise still count.
+        let beside = player_fallback(vault_root).map(|d| d.join(KEYBINDS_OFF_FILE));
+        for file in [Some(vault_root.join(KEYBINDS_OFF_FILE)), beside].into_iter().flatten() {
             match std::fs::remove_file(&file) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 done => done.at(&file)?,
@@ -84,8 +84,8 @@ pub fn keep_off(store_root: &Path, off: bool) -> Result<()> {
         }
         return Ok(());
     }
-    let dir = player_dir(store_root)
-        .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", store_root.display())))?;
+    let dir = player_dir(vault_root)
+        .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", vault_root.display())))?;
     std::fs::create_dir_all(&dir).at(&dir)?;
     let file = dir.join(KEYBINDS_OFF_FILE);
     std::fs::write(&file, "").at(&file)

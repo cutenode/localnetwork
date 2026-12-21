@@ -1,10 +1,10 @@
 {
   "type": "object",
   "properties": {
-    "library": {
+    "export": {
       "type": "string"
     },
-    "library_id": {
+    "export_id": {
       "type": "string",
       "format": "uuid"
     },
@@ -35,7 +35,7 @@
       "type": "integer",
       "format": "uint",
       "minimum": 0,
-      "description": "Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write\nwhere the volume can (with [`crate::store::prefs::StorePrefs::copy_on_write`] on); the rest\nwere copied from the drive."
+      "description": "Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write\nwhere the volume can (with [`crate::vault::prefs::VaultPrefs::copy_on_write`] on); the rest\nwere copied from the drive."
     },
     "reused_files": {
       "type": "integer",
@@ -44,8 +44,8 @@
     }
   },
   "required": [
-    "library",
-    "library_id",
+    "export",
+    "export_id",
     "snapshot",
     "up_to_date",
     "imported_files",

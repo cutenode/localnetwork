@@ -17,7 +17,7 @@ fn drive(dir: &Path) -> Device {
 
 /// The audio files a folder offers: those with an audio extension (in any case), below it at any
 /// depth, but not OS clutter, not inside locallibrary's own folders, and not the files of the
-/// drive's own library when the folder is (or holds) the drive. A folder that isn't there is
+/// drive's own export when the folder is (or holds) the drive. A folder that isn't there is
 /// refused.
 #[hegel::test(test_cases = 12)]
 #[hegel::explicit_test_case(files = vec![0usize, 2, 3, 5, 7], holds_drive = true)]
@@ -30,7 +30,7 @@ fn prop_a_folder_offers_its_audio_but_not_the_drives_library(tc: hegel::TestCase
         ("Loose.WAV", true),
         ("Album/._Song.flac", false),
         ("Deep/er/Track.aiff", true),
-        (".locallibrary/backups/1/Old.mp3", false),
+        (".locallibrary/undo-copies/1/Old.mp3", false),
         ("notes.txt", false),
         ("Album/Song.mp3", true),
     ];
@@ -47,7 +47,7 @@ fn prop_a_folder_offers_its_audio_but_not_the_drives_library(tc: hegel::TestCase
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, b"audio").unwrap();
     }
-    // The drive's library audio, and a file on it outside Contents/ that its library doesn't use.
+    // The drive's export audio, and a file on it outside Contents/ that its library doesn't use.
     let library = [device.path("Contents/Artist/In library.mp3"), device.root().join("Elsewhere/Spare.mp3")];
     for p in &library {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -76,7 +76,7 @@ fn prop_a_folder_offers_its_audio_but_not_the_drives_library(tc: hegel::TestCase
 }
 
 /// The space copies need: each file rounded up to whole clusters, plus the edit's and what else
-/// is backed up; it fits exactly when the drive has that much free, a warning says so when it
+/// goes in the undo copy; it fits exactly when the drive has that much free, a warning says so when it
 /// doesn't, and applying then refuses with the same numbers before writing anything.
 #[hegel::test(test_cases = 10)]
 #[hegel::explicit_test_case(sizes = vec![1u64, 4096, 4097], extra = 0u64)]

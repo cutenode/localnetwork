@@ -1,5 +1,5 @@
 //! Tonight's drives: the ones Prepare's steps act on. Each drive plugged in (the rekordbox drives
-//! found, and those the store knows) goes in a lane, from what the store says of it: the open
+//! found, and those the vault knows) goes in a lane, from what the vault says of it: the open
 //! drive's library's clones are synced, a set drive is packed, and the rest are only checked, each
 //! saying why. The Drives step's picker marks which go tonight, the open drive and its clones to
 //! begin with: Check and Eject take every drive marked, and Sync the clones marked. Which drives
@@ -80,7 +80,7 @@ impl App {
                 roots.push(r.clone());
             }
         }
-        let library = self.fleet_drive(root).and_then(|f| f.status.library.clone());
+        let library = self.fleet_drive(root).and_then(|f| f.status.export.clone());
         roots
             .into_iter()
             .map(|r| {
@@ -92,17 +92,17 @@ impl App {
             .collect()
     }
 
-    /// The lane of the drive at `root` in a set of `library`'s drives, from what the store says of
+    /// The lane of the drive at `root` in a set of `library`'s drives, from what the vault says of
     /// it (nothing before the drives' status is read).
     fn lane(&self, root: &Path, library: Option<&str>) -> Lane {
-        let Some(f) = self.fleet_drive(root) else { return Lane::CheckOnly("not in the store") };
+        let Some(f) = self.fleet_drive(root) else { return Lane::CheckOnly("not in the vault") };
         let packed = || Device::open(root).is_ok_and(|d| pack::record(&d).is_ok_and(|r| r.is_some()));
         match f.role {
             Some(Role::Archive) => Lane::CheckOnly("archive"),
             _ if f.log.as_ref().is_some_and(|l| l.retired.is_some()) => Lane::CheckOnly("retired"),
             Some(Role::Set) => Lane::Set,
-            _ if f.status.library.is_none() => Lane::CheckOnly("not in the store"),
-            _ if f.status.library.as_deref() != library => Lane::CheckOnly("another library"),
+            _ if f.status.export.is_none() => Lane::CheckOnly("not in the vault"),
+            _ if f.status.export.as_deref() != library => Lane::CheckOnly("another export"),
             _ if packed() => Lane::CheckOnly("packed"),
             _ => Lane::Clone,
         }
@@ -119,6 +119,27 @@ impl App {
             self.tonight(root).into_iter().filter(|t| t.marked && t.lane == Lane::Clone).map(|t| t.root).collect();
         clones.sort_by_key(|r| self.fleet_drive(r).is_none_or(|f| f.role != Some(Role::Primary)));
         clones
+    }
+
+    /// The drive a pack copies from, with the drive at `open` open: the one Sync copied from this
+    /// run, while it's plugged in and one of that drive's clones, so a drive that was behind is
+    /// never packed from; else that drive.
+    pub(super) fn pack_source(&self, open: &Path) -> PathBuf {
+        let synced = self.synced_from.as_ref().and_then(|k| self.mounted(k));
+        let clone = |s: &PathBuf| self.tonight(open).iter().any(|t| t.root == *s && t.lane == Lane::Clone);
+        synced.filter(clone).unwrap_or_else(|| open.to_path_buf())
+    }
+
+    /// Whether a pack from `source` can go onto a drive: any but it, and never a clone Sync takes
+    /// tonight, which a sync would write over.
+    pub(super) fn packs_onto(&self, source: &Path) -> impl Fn(&PathBuf) -> bool + use<> {
+        let (synced, source) = (self.marked_clones(source), source.to_path_buf());
+        move |r| *r != source && !synced.contains(r)
+    }
+
+    /// The drives plugged in that a pack from `source` can go onto.
+    pub(super) fn pack_targets(&self, source: &Path) -> Vec<PathBuf> {
+        self.drives.iter().map(|d| d.root.clone()).filter(self.packs_onto(source)).collect()
     }
 
     /// The lines a check's report gives the drives in `drives` that aren't clones: their lanes in a
@@ -202,8 +223,8 @@ impl App {
             return self.show(Modal::Confirm(*c));
         }
         let name = self.drive_label(&root);
-        let Some(library) = self.fleet_drive(&root).and_then(|f| f.status.library.clone()) else {
-            return self.toast(format!("{name} isn't in the store yet: save a snapshot of it first"), Level::Info);
+        let Some(library) = self.fleet_drive(&root).and_then(|f| f.status.export.clone()) else {
+            return self.toast(format!("{name} isn't in the vault yet: save a snapshot of it first"), Level::Info);
         };
         let plugged = self.tonight(&root).iter().filter(|t| t.lane == Lane::Clone).count();
         if plugged < 2 {

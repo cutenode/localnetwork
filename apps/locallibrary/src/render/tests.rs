@@ -126,7 +126,7 @@ fn prop_disks_are_listed_with_what_players_make_of_them(tc: TestCase) {
 
 /// A plan to format a disk is made for any disk players can use (an MBR disk under 2 TiB),
 /// erasing each of its volumes, and is shown with every part of it: the volumes it erases (an
-/// adopted drive's name and role, a library and whether the store has it), what it creates, how
+/// adopted drive's name and role, a library and whether the vault has it), what it creates, how
 /// players get on with that, the name the drive keeps, the steps and the warnings. Its report
 /// says where the new volume is, or that it isn't mounted yet.
 #[hegel::test(test_cases = 100)]
@@ -164,7 +164,7 @@ fn prop_format_plans_and_reports_show_every_part(tc: TestCase) {
         e.role = maybe(&tc, || tc.draw(gs::sampled_from(&Role::ALL[..])));
         e.retired = tc.draw(gs::booleans());
         e.tracks = maybe(&tc, || tc.draw(gs::integers::<usize>().max_value(5000)));
-        e.in_store = maybe(&tc, || tc.draw(gs::booleans()));
+        e.in_vault = maybe(&tc, || tc.draw(gs::booleans()));
     }
     plan.keeps_name = maybe(&tc, || name(&tc));
     plan.compatibility = compatibility_drawn(&tc);

@@ -76,8 +76,9 @@ flowchart LR
   Responses["Cache-Control"]
   Responses -- "/charts, /artists, party, venue,<br/>event and unclaimed DJ pages: 60 s" --> Brief["cacheBriefly: public with no session<br/>cookie, else private, Vary: Cookie;<br/>no-store for anyone who can edit it"]
   Responses -- "a DJ's mix page: 5 minutes" --> Brief
-  Responses -- "/media, recordings, most /og cards" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
-  Responses -- "/og artist cards, /og/site.png" --> Hour["public, an hour and a day"]
+  Responses -- "/media, recordings, most /og cards,<br/>mix clips" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
+  Responses -- "/og artist, DJ, event and list cards,<br/>/og/site.png" --> Hour["public, an hour and a day"]
+  Responses -- "/og cards drawn without a picture,<br/>tracklist, gig or DJ count that didn't load" --> Partial["public, 10 minutes"]
   Responses -- "public press kit photos" --> Day["public, a day, immutable"]
   Responses -- "private and draft photos" --> Private["private, an hour"]
   Responses -- "/api/actors, /api/places" --> Api["private, 5 minutes"]
@@ -102,13 +103,17 @@ flowchart LR
   Thrown -- "bad record in an action" --> Invalid["fail(400)"]
   Thrown -- "HTTP error or redirect" --> Kit["SvelteKit answers it"]
   Thrown -- "HappyViewError" --> Directory["503: the directory<br/>isn't answering"]
+  Thrown -- "SpaceUnavailableError" --> Space["503: the space<br/>can't be read right now"]
+  Thrown -- "SpaceNotFoundError" --> Gone["404: the space's authority<br/>says it's gone"]
   Thrown -- "anything else" --> Ours["500, logged with<br/>its request id"]
   Directory --> Page["Error page"]
+  Space --> Page
+  Gone --> Page
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
 ```
 
-Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
+Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
 
 ## Rate limits
 
@@ -195,10 +200,11 @@ flowchart LR
   Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
   Dash --> Claim["/claim/dj/[rkey] (spacePages),<br/>/venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]
   Dash --> Access["/access/[rkey]"]
+  Dash --> Look["/look, behind themeEditor"]
   Dash --> Own["/profile/booking, /shows/[rkey],<br/>/press-kits, /press-kits/[rkey]/access<br/>a DJ's own"]
 ```
 
-Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
+Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts), [`src/routes/dashboard/look/+page.server.ts`](../../src/routes/dashboard/look/+page.server.ts)
 
 ## Staff console routes
 

@@ -178,11 +178,11 @@ fn install_method(exe: &Path) -> Option<&'static str> {
 
 /// `locallibrary bug`.
 #[cfg_attr(not(feature = "account"), allow(unused_variables, unused_mut))]
-pub fn run(args: BugArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: BugArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let mut report = Report::here(args.title.clone(), args.message.clone());
     #[cfg(feature = "account")]
     if let Some(code) =
-        post(&args, &store.clone().unwrap_or_else(locallibrary::Store::default_root), &mut report, out, ctx)?
+        post(&args, &vault.clone().unwrap_or_else(locallibrary::Vault::default_root), &mut report, out, ctx)?
     {
         return Ok(code);
     }

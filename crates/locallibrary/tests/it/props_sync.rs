@@ -1,13 +1,13 @@
 //! Model-based tests of the copy paths: drive-to-drive sync (to one drive or several at once),
-//! pull and push through the store, pack and merge, and what compare says after each. The drives
-//! are built from the fixtures, with the DJ's own files around their libraries, and runs are
+//! pull and push through the vault, pack and merge, and what compare says after each. The drives
+//! are built from the fixtures, with the DJ's own files around their exports, and runs are
 //! cancelled at any progress checkpoint, or cut off there as by a pulled plug, then run again.
 //!
 //! What must hold (docs/how-it-works.md, "Safety"):
 //! * nothing outside `PIONEER/`, `Contents/` and `.locallibrary/` is written or deleted, except
 //!   audio a library references there;
 //! * after a sync the drives compare as identical, and the next sync never runs the other way;
-//! * a run cancelled or cut off at any checkpoint leaves the drive's library finding every file
+//! * a run cancelled or cut off at any checkpoint leaves the drive's export finding every file
 //!   it references (with `--delete-first`, possibly no library at all), and run again, ends where
 //!   an uninterrupted run does;
 //! * a push writes the snapshot back exactly, and undoing a merge gives every file back.
@@ -33,10 +33,10 @@ use locallibrary::pack::{self, PackOptions};
 use locallibrary::paths::{self, FileClass};
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase, Progress};
 use locallibrary::query::TrackSelector;
-use locallibrary::store::{Snapshot, Store};
 use locallibrary::sync::{self, PullOptions, PushOptions, SyncOptions};
 use locallibrary::tidy::{self, TidyKind, TidyOptions};
-use locallibrary::{Error, Library, backup, plays};
+use locallibrary::vault::{Snapshot, Vault};
+use locallibrary::{Error, Library, plays, undo_copy};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
 // ---------------------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ fn tear(path: &Path) {
     filetime::set_file_mtime(path, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
 }
 
-/// The drive's library still reads, and every file its database references is there.
+/// The drive's export still reads, and every file its database references is there.
 fn assert_consistent(root: &Path) {
     let d = Device::open(root).unwrap();
     if !d.has_export() {
@@ -392,7 +392,7 @@ struct Copies {
     scratch: PathBuf,
     /// `drives[0]` is Main.
     drives: Vec<PathBuf>,
-    store: Store,
+    vault: Vault,
     /// The DJ's own files on each drive, outside its library.
     user: Vec<Files>,
     /// Keys of Main's tracks outside `Contents/` (they're never deleted from any drive).
@@ -436,7 +436,7 @@ impl Copies {
             .collect();
         Copies {
             cfg,
-            store: Store::open_or_init(root.join("store")).unwrap(),
+            vault: Vault::open_or_init(root.join("vault")).unwrap(),
             _dir: dir,
             scratch,
             drives,
@@ -471,7 +471,7 @@ impl Copies {
         files
     }
 
-    /// Whether a drive's library references `key`.
+    /// Whether a drive's export references `key`.
     fn references(&self, d: usize, key: &str) -> bool {
         let dev = self.device(d);
         dev.has_export()
@@ -522,7 +522,7 @@ impl Copies {
             }
             Origin::Snapshot(i) => {
                 let opts = PushOptions { force: true, sync: opts.clone(), ..Default::default() };
-                sync::push(&self.store, &self.snapshots[i].snapshot, &mut target, &opts, ctx).map(|_| ())
+                sync::push(&self.vault, &self.snapshots[i].snapshot, &mut target, &opts, ctx).map(|_| ())
             }
         }
     }
@@ -778,12 +778,12 @@ impl Copies {
         }
     }
 
-    /// Main's library is saved in the store.
+    /// Main's library is saved in the vault.
     #[rule]
     fn pull(&mut self, _tc: TestCase) {
         let mut main = self.device(0);
-        let report = sync::pull(&self.store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
-        let snapshot = self.store.load_snapshot(&report.snapshot.unwrap().id).unwrap();
+        let report = sync::pull(&self.vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+        let snapshot = self.vault.load_snapshot(&report.snapshot.unwrap().id).unwrap();
         self.snapshots.push(Pulled { snapshot, version: self.version, files: self.managed(0) });
     }
 
@@ -849,7 +849,7 @@ fn prop_keep_extra_never_turns_a_copy_into_the_newer_drive(tc: TestCase) {
 }
 
 /// Audio outside `Contents/` goes where the database says, but never over a file of the DJ's
-/// that the target's own library doesn't use.
+/// that the target's own export doesn't use.
 #[hegel::test(test_cases = 30)]
 fn prop_copies_never_overwrite_the_djs_own_files(tc: TestCase) {
     run_copies(tc, Config { outside: true, ..Config::default() });
@@ -875,7 +875,7 @@ impl Progress for CancelOnFirstCopy {
 }
 
 /// Sync a copy of `template` onto a fresh copy of the demo drive (another library), cancelled at
-/// each of the run's checkpoints in turn: the drive's library never refers to a file that isn't
+/// each of the run's checkpoints in turn: the drive's export never refers to a file that isn't
 /// there, then or after `then` (more runs, stopped as they please), and the next sync ends where
 /// an uninterrupted one does.
 fn sync_onto_another_library_cancelled_anywhere(template: &Path, opts: &SyncOptions, then: impl Fn(&Path, &Path)) {
@@ -1031,7 +1031,7 @@ fn run_packs(tc: TestCase, cfg: PackConfig) {
     };
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).unwrap();
-    let store = Store::open_or_init(root.join("store")).unwrap();
+    let vault = Vault::open_or_init(root.join("vault")).unwrap();
     let mut user = Files::new();
     for key in tc.draw(gs::subsequences(USER_FILES)) {
         let bytes = format!("the DJ's own {key}").into_bytes();
@@ -1093,7 +1093,7 @@ fn run_packs(tc: TestCase, cfg: PackConfig) {
             let src = Device::open_export(&main)?;
             let mut dst = Device::open(&club)?;
             let plan = pack::plan(&src, &dst, &opts, ctx)?;
-            pack::apply(&plan, &src, &mut dst, Some(&store), ctx)?;
+            pack::apply(&plan, &src, &mut dst, Some(&vault), ctx)?;
             Ok(plan.playlists)
         };
         let (result, image) = watched(&club, &scratch, stop, false, run);
@@ -1164,8 +1164,8 @@ fn run_packs(tc: TestCase, cfg: PackConfig) {
         );
 
         if cfg.sets {
-            // Nothing players recorded is lost: it's on the drive or in the store.
-            let archive = plays::archive(&store, None, &Ctx::silent()).unwrap();
+            // Nothing players recorded is lost: it's on the drive or in the vault.
+            let archive = plays::archive(&vault, None, &Ctx::silent()).unwrap();
             let on_drive: Vec<Recorded> = plays::drive_history(&d).unwrap().lists.iter().map(recorded).collect();
             for list in &sets {
                 assert!(
@@ -1177,15 +1177,14 @@ fn run_packs(tc: TestCase, cfg: PackConfig) {
             let hashes: BTreeSet<locallibrary::Hash> =
                 common::library_files(&club).iter().map(|(_, b)| locallibrary::Hash::of(b)).collect();
             for cue in &cues {
-                assert!(hashes.contains(cue) || store.has_object(cue), "memory cues saved on a player were lost");
+                assert!(hashes.contains(cue) || vault.has_object(cue), "memory cues saved on a player were lost");
             }
-            // Packing over a library first backs up its databases.
+            // Packing over a library first keeps an undo copy of its databases.
             if let Some(pdb) = before.get(paths::EXPORT_PDB) {
-                let saved = backup::list(&d)
-                    .unwrap()
-                    .iter()
-                    .any(|b| fs::read(backup::dir(&d, &b.id).join(paths::EXPORT_PDB)).is_ok_and(|saved| saved == *pdb));
-                assert!(saved, "no backup of the database the pack replaced");
+                let saved = undo_copy::list(&d).unwrap().iter().any(|b| {
+                    fs::read(undo_copy::dir(&d, &b.id).join(paths::EXPORT_PDB)).is_ok_and(|saved| saved == *pdb)
+                });
+                assert!(saved, "no undo copy of the database the pack replaced");
             }
         }
     }
@@ -1200,7 +1199,7 @@ fn prop_packs_match_the_model(tc: TestCase) {
 }
 
 /// A club drive back from a set keeps what the players recorded: packing it again saves its
-/// history lists and cues first, and backs up the databases it replaces.
+/// history lists and cues first, and keeps an undo copy of the databases it replaces.
 #[hegel::test(test_cases = 25)]
 fn prop_packing_again_keeps_what_players_recorded(tc: TestCase) {
     run_packs(tc, PackConfig { sets: true, ..PackConfig::default() });
@@ -1276,11 +1275,11 @@ fn run_merge(tc: TestCase, outside: bool) {
         Err(e) => panic!("merge failed: {e}"),
     }
     // Undo: every file the drive had is back as it was.
-    if backup::list(&d).unwrap().is_empty() {
-        assert_same_files("a merge cancelled before its backup", &fold(common::drive_files(&main)), &fold(before));
+    if undo_copy::list(&d).unwrap().is_empty() {
+        assert_same_files("a merge cancelled before its undo copy", &fold(common::drive_files(&main)), &fold(before));
         return;
     }
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     user_files_intact();
     let after = common::drive_files(&main);
     for (key, bytes) in &before {

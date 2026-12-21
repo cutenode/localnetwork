@@ -1,5 +1,5 @@
 //! My Tags in the player (rekordbox's own track tags, which players filter by): giving the marked
-//! or selected tracks a tag or taking one off, through the library's tags plan; and the store's
+//! or selected tracks a tag or taking one off, through the library's tags plan; and the vault's
 //! rule-based playlists ("smart" playlists): listing the rules, filling them on the open drive,
 //! and making one from the search box's filter. The My Tags column and Browse › My Tags are drawn
 //! from the tags the library load reads (`app/library.rs`, `browse.rs`).
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use locallibrary::api::{self, DriveRef, SetSmartPlaylist, TagAction, TagsEdit};
 use locallibrary::query::{Filter, TrackSelector};
-use locallibrary::{Error, Store, paths};
+use locallibrary::{Error, Vault, paths};
 
 use super::app::{App, Level};
 use super::browse::sort_spec;
@@ -108,13 +108,13 @@ impl App {
     // Rule-based playlists
     // -----------------------------------------------------------------------------------------
 
-    /// The store's rule-based playlists, in a panel.
+    /// The vault's rule-based playlists, in a panel.
     pub(super) fn smart_list(&mut self) {
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Reading the rules".into(), move |_| {
-            let store =
-                Store::open(&store_root).map_err(|_| Error::NotFound("a store: pull a drive to make one".into()))?;
-            let all = api::smart_list(&store)?;
+            let vault =
+                Vault::open(&vault_root).map_err(|_| Error::NotFound("a vault: pull a drive to make one".into()))?;
+            let all = api::smart_list(&vault)?;
             let mut lines = Vec::new();
             if all.playlists.is_empty() {
                 lines.push((Tone::Text, "No rules yet.".to_string()));
@@ -133,7 +133,7 @@ impl App {
                 if let Some(n) = p.limit {
                     extra.push(format!("at most {n}"));
                 }
-                let scope = if p.drives.is_empty() { "every drive" } else { "some libraries only" };
+                let scope = if p.drives.is_empty() { "every drive" } else { "some exports only" };
                 extra.push(scope.to_string());
                 lines.push((Tone::Text, extra.join("  ·  ")));
             }
@@ -158,15 +158,15 @@ impl App {
             self.toast("open a drive first", Level::Info);
             return;
         };
-        let (drive, store_root) = (root.display().to_string(), self.store_root.clone());
+        let (drive, vault_root) = (root.display().to_string(), self.vault_root.clone());
         self.plan(root, move |ctx| {
-            let store = Store::open(&store_root).map_err(|_| Error::NotFound("a store with rules in it".into()))?;
-            Ok(Box::new(api::smart_apply_plan(&store, &DriveRef { drive }, ctx)?))
+            let vault = Vault::open(&vault_root).map_err(|_| Error::NotFound("a vault with rules in it".into()))?;
+            Ok(Box::new(api::smart_apply_plan(&vault, &DriveRef { drive }, ctx)?))
         });
     }
 
     /// A rule from the search box's filter (and the list's sort): asks where the playlist goes,
-    /// saves the rule in the store, then shows what filling it on the open drive does.
+    /// saves the rule in the vault, then shows what filling it on the open drive does.
     pub(super) fn smart_from_search(&mut self) {
         let query = self.query.trim().to_string();
         if query.is_empty() {
@@ -190,20 +190,20 @@ impl App {
 
     /// Save the rule for the playlist at `path`, then plan filling it on the drive at `root`.
     pub(super) fn save_smart_rule(&mut self, root: PathBuf, path: String, filter: String, sort: Option<String>) {
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let drive = root.display().to_string();
         let shown = path.clone();
         self.task("Saving the rule".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
-            let store_root = store_root.clone();
-            api::smart_set(&store, &SetSmartPlaylist { path, filter, sort, limit: None, drives: Vec::new() })?;
+            let vault = Vault::open_or_init(&vault_root)?;
+            let vault_root = vault_root.clone();
+            api::smart_set(&vault, &SetSmartPlaylist { path, filter, sort, limit: None, drives: Vec::new() })?;
             Ok(Box::new(move |app: &mut App| {
                 app.toast(format!("rule saved for {shown}: here's what filling it does"), Level::Info);
                 let root = PathBuf::from(drive);
                 app.plan(root.clone(), move |ctx| {
-                    let store = Store::open(&store_root)?;
+                    let vault = Vault::open(&vault_root)?;
                     let drive = root.display().to_string();
-                    Ok(Box::new(api::smart_apply_plan(&store, &DriveRef { drive }, ctx)?))
+                    Ok(Box::new(api::smart_apply_plan(&vault, &DriveRef { drive }, ctx)?))
                 });
             }))
         });

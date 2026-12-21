@@ -6,7 +6,7 @@
     },
     "path": {
       "type": "string",
-      "description": "`<id>.html` in the store's reports folder: open it in a browser or a webview."
+      "description": "`<id>.html` in the vault's reports folder: open it in a browser or a webview."
     },
     "bytes": {
       "type": "integer",

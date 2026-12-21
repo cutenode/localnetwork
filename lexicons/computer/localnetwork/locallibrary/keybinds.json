@@ -124,7 +124,7 @@
 						"drive.smart-playlists",
 						"drive.smart-apply",
 						"drive.smart-new",
-						"drive.export-list",
+						"drive.list-export",
 						"drive.snapshots",
 						"drive.doctor",
 						"drive.duplicates-by-sound",
@@ -158,7 +158,7 @@
 						"recordings.forget",
 						"recordings.show-in-library",
 						"recordings.save-report",
-						"recordings.export-set",
+						"recordings.set-export",
 						"dialog.yes",
 						"dialog.no",
 						"dialog.next-choice",
@@ -201,7 +201,18 @@
 						"drive.players",
 						"deck.delete-pad",
 						"keys.unpublish",
-						"keys.publish"
+						"keys.publish",
+						"deck.grid-edit",
+						"deck.grid-earlier",
+						"deck.grid-later",
+						"deck.grid-earlier-10",
+						"deck.grid-later-10",
+						"deck.grid-bar-earlier",
+						"deck.grid-bar-later",
+						"deck.grid-bar-here",
+						"deck.grid-double",
+						"deck.grid-halve",
+						"deck.grid-revert"
 					]
 				},
 				"keys": {

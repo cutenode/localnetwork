@@ -55,12 +55,12 @@
       },
       "description": "Files to delete (removed tracks' audio, analysis and artwork), as drive keys."
     },
-    "unbacked": {
+    "without_undo_copy": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Those of `files` the backup leaves out (see [`Edit::DeleteUnbacked`])."
+      "description": "Those of `files` the undo copy leaves out (see [`Edit::DeleteWithoutUndoCopy`])."
     },
     "bytes": {
       "type": "integer",

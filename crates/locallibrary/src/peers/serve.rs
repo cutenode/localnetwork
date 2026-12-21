@@ -1,4 +1,4 @@
-//! The serving end: answers [`protocol`](super::protocol) requests from the store, read only.
+//! The serving end: answers [`protocol`](super::protocol) requests from the vault, read only.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,18 +12,18 @@ use super::protocol::{self, ALPN, NOT_FOUND, OK, REFUSED, Request, answer};
 use super::{ServeEvent, ServeOptions, ServeReport, ShareCode, endpoint, runtime, short};
 use crate::catalog;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
-/// Serve `store` until `ctx` is cancelled, telling `on_event` what happens (first the share code
+/// Serve `vault` until `ctx` is cancelled, telling `on_event` what happens (first the share code
 /// to give the other computer).
 pub fn serve(
-    store: &Store,
+    vault: &Vault,
     opts: &ServeOptions,
     ctx: &Ctx<'_>,
     on_event: &mut dyn FnMut(&ServeEvent),
 ) -> Result<ServeReport> {
-    catalog::of(store)?;
+    catalog::of(vault)?;
     runtime()?.block_on(async {
         let endpoint = endpoint(opts.local_only, vec![ALPN.to_vec()]).await?;
         if !opts.local_only {
@@ -33,7 +33,7 @@ pub fn serve(
         }
         let code = ShareCode::new(endpoint.addr());
         let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
-        let handler = Handler { store: store.clone(), token: code.token.clone(), events };
+        let handler = Handler { vault: vault.clone(), token: code.token.clone(), events };
         let router = Router::builder(endpoint).accept(ALPN, handler).spawn();
         on_event(&ServeEvent::Ready { code: code.to_string() });
         let mut report = ServeReport::default();
@@ -57,7 +57,7 @@ pub fn serve(
 
 #[derive(Debug, Clone)]
 struct Handler {
-    store: Store,
+    vault: Vault,
     token: String,
     events: UnboundedSender<ServeEvent>,
 }
@@ -85,8 +85,8 @@ impl ProtocolHandler for Handler {
             conn.close(1u32.into(), b"refused");
             return Ok(());
         }
-        let store = self.store.clone();
-        let catalog = tokio::task::spawn_blocking(move || catalog::of(&store)).await.map_err(AcceptError::from_err)?;
+        let vault = self.vault.clone();
+        let catalog = tokio::task::spawn_blocking(move || catalog::of(&vault)).await.map_err(AcceptError::from_err)?;
         match catalog {
             Ok(c) => answer(&mut send, OK, &serde_json::to_vec(&c).expect("serializes")).await,
             Err(e) => answer(&mut send, NOT_FOUND, e.to_string().as_bytes()).await,
@@ -98,8 +98,8 @@ impl ProtocolHandler for Handler {
         let sent = Arc::new(Sent::default());
         let mut answering = tokio::task::JoinSet::new();
         while let Ok((send, recv)) = conn.accept_bi().await {
-            let (store, sent) = (self.store.clone(), sent.clone());
-            answering.spawn(async move { respond(&store, send, recv, &sent).await });
+            let (vault, sent) = (self.vault.clone(), sent.clone());
+            answering.spawn(async move { respond(&vault, send, recv, &sent).await });
         }
         while answering.join_next().await.is_some() {}
         let _ = self.events.send(ServeEvent::Done {
@@ -113,14 +113,14 @@ impl ProtocolHandler for Handler {
 }
 
 async fn respond(
-    store: &Store,
+    vault: &Vault,
     mut send: iroh::endpoint::SendStream,
     mut recv: iroh::endpoint::RecvStream,
     sent: &Sent,
 ) -> Result<()> {
     let (path, counter) = match protocol::read_request(&mut recv).await? {
-        Request::Snapshot { id } => (store.snapshot_path(&id), &sent.snapshots),
-        Request::Object { hash } => (store.object_path(&hash), &sent.files),
+        Request::Snapshot { id } => (vault.snapshot_path(&id), &sent.snapshots),
+        Request::Object { hash } => (vault.object_path(&hash), &sent.files),
         Request::Hello { .. } => return answer(&mut send, REFUSED, b"").await,
     };
     let mut file = match tokio::fs::File::open(&path).await {

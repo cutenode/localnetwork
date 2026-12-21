@@ -19,15 +19,15 @@ use rustc_hash::FxHashMap;
 use crate::device::Device;
 use crate::model::{Track, TrackRef};
 use crate::progress::{Ctx, Phase};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil, paths, probe};
 
-/// The name of the store's folder the caches are in.
+/// The name of the vault's folder the caches are in.
 pub(crate) const CACHE_DIR: &str = "cache";
 
 /// What one cache holds.
 pub trait Kind {
-    /// Its folder in the store's `cache/`.
+    /// Its folder in the vault's `cache/`.
     const DIR: &'static str;
     /// Its files' extension.
     const EXT: &'static str;
@@ -39,7 +39,7 @@ pub trait Kind {
     fn encode(value: &Self::Value) -> Vec<u8>;
     /// `None` for bytes it can't read (a file cut short), which count as not cached.
     fn decode(bytes: &[u8]) -> Option<Self::Value>;
-    /// The [`Kind::VERSION`] that wrote a value, from its first bytes (at most 8), for `store gc`
+    /// The [`Kind::VERSION`] that wrote a value, from its first bytes (at most 8), for `vault gc`
     /// to remove the values of older ones: `None` when the bytes don't say.
     fn written_by(_head: &[u8]) -> Option<u32> {
         None
@@ -64,20 +64,20 @@ impl<K: Kind> Cache<K> {
         Cache { root: root.into(), kind: PhantomData }
     }
 
-    /// The store's cache of this kind, `<store>/cache/<kind>`.
-    pub fn in_store(store: &Store) -> Cache<K> {
-        Cache::new(store.root().join(CACHE_DIR).join(K::DIR))
+    /// The vault's cache of this kind, `<vault>/cache/<kind>`.
+    pub fn in_vault(vault: &Vault) -> Cache<K> {
+        Cache::new(vault.root().join(CACHE_DIR).join(K::DIR))
     }
 
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// The cache of the store drive lookups consult ([`crate::api::set_store_root`]), or without
+    /// The cache of the vault drive lookups consult ([`crate::api::set_vault_root`]), or without
     /// one, a cache in a temporary folder that lasts as long as the folder returned with it.
-    pub(crate) fn of_default_store() -> Result<(Cache<K>, Option<tempfile::TempDir>)> {
-        if let Some(store) = crate::api::registry() {
-            return Ok((Cache::in_store(&store), None));
+    pub(crate) fn of_default_vault() -> Result<(Cache<K>, Option<tempfile::TempDir>)> {
+        if let Some(vault) = crate::api::registry() {
+            return Ok((Cache::in_vault(&vault), None));
         }
         let dir = tempfile::tempdir().map_err(|e| Error::Io { path: std::env::temp_dir(), source: e })?;
         Ok((Cache::new(dir.path()), Some(dir)))
@@ -144,16 +144,16 @@ impl<K: Kind> Cache<K> {
     }
 }
 
-/// Caches in `store` nothing reads any more, for `store gc` to remove: the tempo, key and
+/// Caches in `vault` nothing reads any more, for `vault gc` to remove: the tempo, key and
 /// loudness analyses core kept itself (`analysis/`) before the sound plugin's fields replaced
 /// them, fields kept in an earlier layout (see [`crate::fields::FieldStore::unread`]), and
 /// fingerprints, recordings heard and indexes older versions made (see
 /// [`crate::mix::index::older`]). Folders and files.
-pub(crate) fn unread(store: &Store) -> Vec<PathBuf> {
-    let mut unread = crate::fields::FieldStore::in_store(store).unread();
-    unread.push(store.root().join(CACHE_DIR).join("analysis"));
+pub(crate) fn unread(vault: &Vault) -> Vec<PathBuf> {
+    let mut unread = crate::fields::FieldStore::in_vault(vault).unread();
+    unread.push(vault.root().join(CACHE_DIR).join("analysis"));
     unread.retain(|d| d.is_dir());
-    unread.extend(crate::mix::index::older(&Cache::in_store(store)));
+    unread.extend(crate::mix::index::older(&Cache::in_vault(vault)));
     unread
 }
 

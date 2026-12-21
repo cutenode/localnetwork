@@ -4,7 +4,7 @@
     "drive": {
       "$ref": "#/$defs/DeviceInfo"
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
@@ -19,7 +19,7 @@
           "type": "null"
         }
       ],
-      "description": "The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to a library."
+      "description": "The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to an export."
     },
     "head": {
       "anyOf": [
@@ -55,12 +55,12 @@
   },
   "required": [
     "drive",
-    "library",
+    "export",
     "relation",
     "head",
     "back_from_set",
     "settings_drift",
     "error"
   ],
-  "description": "One drive's standing relative to its library's latest snapshot."
+  "description": "One drive's standing relative to its export's latest snapshot."
 }

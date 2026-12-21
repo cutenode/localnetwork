@@ -1,7 +1,7 @@
 //! Checks in the player: a fix a check gave, in the palette and planned from it, confirmed as any
 //! plugin's operation is; and which checks run, a form kept where `plugin checks` keeps it.
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, CheckRequest};
 use locallibrary::check::{CheckItem, Finding, Level};
 use locallibrary::plugin::{Fix, PluginFix, TIMEOUT, check_timeout};
@@ -93,7 +93,7 @@ fn the_checks_own_fixes_open_the_players_flows() {
 #[test]
 fn which_checks_run_is_a_form_kept_where_plugin_checks_keeps_it() {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     app.perform(Act::CheckSettings, None);
     let fields =
         ["demos.tracks", "echo.untitled", "echo.edits", "echo.edits.blocking", "timeout"].map(String::from).to_vec();
@@ -106,19 +106,19 @@ fn which_checks_run_is_a_form_kept_where_plugin_checks_keeps_it() {
     };
     let given = json!({ "echo.untitled": false, "echo.edits": true, "echo.edits.blocking": true, "timeout": 4 });
     assert_eq!(saved(&mut app, given.clone()), "check settings saved");
-    let store = Store::open(&app.store_root).unwrap();
+    let vault = Vault::open(&app.vault_root).unwrap();
     let kept: Vec<(bool, bool)> = plugins
-        .checks(Some(&store))
+        .checks(Some(&vault))
         .into_iter()
         .filter(|(p, ..)| *p == "echo")
         .map(|(_, _, s)| (s.on, s.blocking))
         .collect();
     assert_eq!(kept, [(false, false), (true, true)]);
-    assert_eq!(check_timeout(Some(&store)).as_secs(), 4);
+    assert_eq!(check_timeout(Some(&vault)).as_secs(), 4);
     assert_eq!(saved(&mut app, given), "nothing changed");
     let given = json!({ "echo.untitled": false, "echo.edits": true, "echo.edits.blocking": true, "timeout": null });
     assert_eq!(saved(&mut app, given), "check settings saved");
-    assert_eq!(check_timeout(Some(&store)), TIMEOUT);
+    assert_eq!(check_timeout(Some(&vault)), TIMEOUT);
 }
 
 /// Any check report's fixes, of plugins and operations there or not: only those a plugin can make
@@ -182,7 +182,7 @@ fn prop_check_settings_saved_from_the_form_are_kept_as_given(tc: hegel::TestCase
     use hegel::generators as gs;
     use loclib_plugin::When;
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     // Offered in the palette, by the plugins with a check.
     press(&mut app, ":");
     let (items, acts) = palette(&app);
@@ -194,7 +194,7 @@ fn prop_check_settings_saved_from_the_form_are_kept_as_given(tc: hegel::TestCase
     let plugins = crate::plugins::host().unwrap();
     let mut given = serde_json::Map::new();
     let (mut wanted, mut changed) = (Vec::new(), false);
-    for (plugin, c, now) in plugins.checks(Store::open(&app.store_root).ok().as_ref()) {
+    for (plugin, c, now) in plugins.checks(Vault::open(&app.vault_root).ok().as_ref()) {
         let guard = c.when.contains(&When::Apply);
         let on = tc.draw(gs::optional(gs::booleans()));
         let blocking = if guard { tc.draw(gs::optional(gs::booleans())) } else { None };
@@ -214,10 +214,10 @@ fn prop_check_settings_saved_from_the_form_are_kept_as_given(tc: hegel::TestCase
     };
     let said = saved(&mut app, given.clone().into());
     assert_eq!(said, if changed { "check settings saved" } else { "nothing changed" }, "{given:?}");
-    let store = Store::open_or_init(&app.store_root).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let kept: Vec<(bool, bool)> =
-        plugins.checks(Some(&store)).into_iter().map(|(_, _, s)| (s.on, s.blocking)).collect();
+        plugins.checks(Some(&vault)).into_iter().map(|(_, _, s)| (s.on, s.blocking)).collect();
     assert_eq!(kept, wanted, "{given:?}");
-    assert_eq!(check_timeout(Some(&store)).as_secs_f64(), timeout.unwrap_or(TIMEOUT.as_secs_f64()));
+    assert_eq!(check_timeout(Some(&vault)).as_secs_f64(), timeout.unwrap_or(TIMEOUT.as_secs_f64()));
     assert_eq!(saved(&mut app, given.into()), "nothing changed");
 }

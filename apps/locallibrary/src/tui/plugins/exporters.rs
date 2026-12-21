@@ -1,10 +1,10 @@
-//! Exports in the player: a drive's library, or the set open (Browse › Sets), in a plugin's
+//! Exports in the player: a drive's export, or the set open (Browse › Sets), in a plugin's
 //! format, planned and confirmed (overwriting asked about) before the plugin writes it. A mix's
 //! formats are the command line's and the sidecar's.
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::sets::SetBook;
 use loclib_plugin::{ExportAction, ExportFrom, ExportSource, Manifest};
 use serde_json::{Map, Value, json};
@@ -97,7 +97,7 @@ impl App {
         if from == ExportFrom::Mix {
             return self.toast("the player doesn't export mixes", Level::Info);
         }
-        // The set: the one open, or the one suggested as the store has it, so where it goes is
+        // The set: the one open, or the one suggested as the vault has it, so where it goes is
         // named from the set found, never from what a plugin said.
         let (set, name) = match (from, suggested) {
             (ExportFrom::Set, None) => {
@@ -107,7 +107,7 @@ impl App {
             }
             (ExportFrom::Set, Some(s)) => {
                 let query = s.set.as_deref().unwrap_or_default();
-                let found = Store::open(&self.store_root).and_then(|store| SetBook::load(&store));
+                let found = Vault::open(&self.vault_root).and_then(|vault| SetBook::load(&vault));
                 match found.and_then(|book| book.find(query).map(|set| (Some(set.id.clone()), set_label(set)))) {
                     Ok(found) => found,
                     Err(e) => return self.toast(e.to_string(), Level::Info),
@@ -149,11 +149,11 @@ impl App {
         let mut options = given;
         let output = options.as_object_mut().and_then(|o| o.remove(WRITE_TO));
         let output = PathBuf::from(output.as_ref().and_then(Value::as_str).unwrap_or_default());
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let source = ExportSource { drive: root.display().to_string(), playlists, set, ..ExportSource::default() };
         self.plan(root, move |ctx| {
-            let store = Store::open(&store_root).ok();
-            Ok(Box::new(plugins.export_plan(plugin, format, source, &output, options, store.as_ref(), ctx)?))
+            let vault = Vault::open(&vault_root).ok();
+            Ok(Box::new(plugins.export_plan(plugin, format, source, &output, options, vault.as_ref(), ctx)?))
         });
     }
 }

@@ -9,9 +9,14 @@ export function resolved<T, I = T>(load: () => T | Promise<T>, initial: I) {
 
 	$effect(() => {
 		let live = true;
-		void Promise.resolve(load()).then((next) => {
+		// Loaded here, outside the async part, so the effect tracks what `load` reads.
+		const pending = load();
+
+		void (async () => {
+			const next = await pending;
+
 			if (live) value = next;
-		});
+		})();
 
 		return () => {
 			live = false;

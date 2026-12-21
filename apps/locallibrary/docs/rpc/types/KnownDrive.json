@@ -18,7 +18,7 @@
         }
       ]
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
@@ -57,7 +57,7 @@
     "id",
     "name",
     "role",
-    "library",
+    "export",
     "mounted",
     "last_mount",
     "last_seen",

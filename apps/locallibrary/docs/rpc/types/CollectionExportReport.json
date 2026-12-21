@@ -62,14 +62,14 @@
           "type": "null"
         }
       ],
-      "description": "The target's state, saved in the store before the export (see\n[`CollectionExportPlan::unsaved`])."
+      "description": "The target's state, saved in the vault before the export (see\n[`CollectionExportPlan::unsaved`])."
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The backup of what the export replaced (its databases, analysis and artwork)."
+      "description": "The undo copy of what the export replaced (its databases, analysis and artwork)."
     }
   },
   "required": [
@@ -83,6 +83,6 @@
     "tagged_tracks",
     "fingerprint",
     "saved",
-    "backup"
+    "undo_copy"
   ]
 }

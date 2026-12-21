@@ -3,6 +3,8 @@
 // paths: crates/locallibrary/src/keybinds.rs
 // paths: crates/locallibrary/src/keybinds/key.rs
 // paths: crates/locallibrary/src/keybinds/record.rs
+// coverage: crates/locallibrary/src/keybinds/{key,record}.rs
+// floor: lines 73 regions 73
 //! Someone else's keybinds record, as the player imports it: the record read back, then each key it
 //! kept spelled again and read again. The input as text is a key spelled any way at all.
 

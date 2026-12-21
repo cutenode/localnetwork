@@ -6,6 +6,8 @@ import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
 import type { EventPageView } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import EventPage from './EventPage.svelte';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
@@ -46,6 +48,13 @@ const timeZones = ['UTC', 'Europe/Berlin', 'Europe/London'];
 
 const link = 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening?t=secret';
 
+/** A public event's metadata, which its page shares. */
+const meta = {
+	...PAGE_META,
+	title: 'Winter Opening',
+	url: 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening'
+};
+
 /** One of the party's hosts, signed in, on the event's page, with what a test stands in for the app's navigation. */
 const host = {
 	subject: {
@@ -71,17 +80,17 @@ function answering(result: ActionResult) {
 	const sent: { action: string; body: FormData }[] = [];
 
 	const enhance: NonNullable<ComponentProps<typeof EventPage>['enhance']> = (form, submit) => {
-		const send = async (event: SubmitEvent) => {
-			event.preventDefault();
+		const send = async (submitEvent: SubmitEvent) => {
+			submitEvent.preventDefault();
 			const action = new URL(form.action);
-			const body = new FormData(form, event.submitter);
+			const body = new FormData(form, submitEvent.submitter);
 			let cancelled = false;
 
 			const callback = await submit?.({
 				action,
 				formData: body,
 				formElement: form,
-				submitter: event.submitter,
+				submitter: submitEvent.submitter,
 				cancel: () => (cancelled = true),
 				controller: new AbortController()
 			});
@@ -92,7 +101,7 @@ function answering(result: ActionResult) {
 			await callback?.({ action, formData: body, formElement: form, update: async () => {}, result: result as never });
 		};
 
-		const listener = (event: SubmitEvent) => void send(event);
+		const listener = (submitEvent: SubmitEvent) => void send(submitEvent);
 		form.addEventListener('submit', listener);
 
 		return { destroy: () => form.removeEventListener('submit', listener) };
@@ -248,8 +257,8 @@ describe('EventPage', () => {
 		await expect.element(page.getByLabelText('Ends')).toHaveValue('06:00');
 		expect(page.getByLabelText('Time zone').elements()).toHaveLength(0);
 
-		const values = (name: string) =>
-			[...document.querySelectorAll<HTMLInputElement>(`input[name=${name}]`)].map((field) => field.value);
+		const values = (field: string) =>
+			[...document.querySelectorAll<HTMLInputElement>(`input[name=${field}]`)].map((input) => input.value);
 
 		expect(values('performer')).toEqual(['/act/3crew/crew', 'dj.test']);
 		expect(values('setStart')).toEqual(['23:00', '']);
@@ -450,6 +459,25 @@ describe('EventPage', () => {
 		expect(page.getByText("This is a draft. Only the party's people can see it.").elements()).toHaveLength(0);
 	});
 
+	it('shares a public event on Bluesky beside its tickets, and never a private one', async () => {
+		const screen = await render(EventPage, { event, party, status: 'listed', version: 'bafyreiopened', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
+		await screen.unmount();
+		// Its people see the private event with its link, which the page's metadata never carries, and still no way to share.
+		await render(EventPage, {
+			...host,
+			event: { ...event, audience: 'private' },
+			link,
+			status: 'private',
+			meta: { ...meta, noindex: true }
+		});
+
+		await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+		expect(shareLink().elements()).toHaveLength(0);
+	});
+
 	it('takes typing in the name once the editor is ready', async () => {
 		await render(EventPage, { ...host, event, status: 'listed', editing: true });
 		await editorReady();
@@ -485,6 +513,16 @@ describe('Going and Interested', () => {
 		await expect.poll(() => server.sent.map(({ body }) => body.get('answer'))).toEqual(['interested', '']);
 		expect(server.sent[0].action).toMatch(/\?\/rsvp$/);
 		expect(page.getByRole('alert').elements()).toHaveLength(0);
+	});
+
+	it('puts Share on Bluesky after them', async () => {
+		await render(EventPage, { ...guest, event, rsvp, status: 'listed', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		// In the answers' row, after Tickets.
+		expect(shareLink().element().previousElementSibling?.textContent).toBe('Tickets');
+		expect(document.getElementById('rsvp')?.contains(shareLink().element())).toBe(true);
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
 	});
 
 	it('shows them without a ticket link when there is none', async () => {

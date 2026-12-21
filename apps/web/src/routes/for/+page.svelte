@@ -94,7 +94,7 @@
 						{#if door.side === 'djs'}{@render wave()}{:else}{@render running()}{/if}
 					</div>
 					<p class="mt-6 flex items-center justify-between gap-3 border-t border-line bg-bg px-5 py-4 font-semibold sm:px-6 {tone}">
-						<span class="inline-flex items-center gap-2" style:view-transition-name={transition}><SideMark side={door.side} />{name}</span>
+						<span class="inline-flex items-center gap-2" style:view-transition-name={transition} style:view-transition-class="text"><SideMark side={door.side} />{name}</span>
 						<ArrowRight aria-hidden="true" class="size-5 transition-transform duration-300 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />
 					</p>
 				</li>

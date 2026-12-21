@@ -76,7 +76,7 @@ pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
         own(
             "drives",
             'd',
-            "which drives go tonight, each in its lane: the open one and its library's clones to begin with",
+            "which drives go tonight, each in its lane: the open one and its export's clones to begin with",
         )
         .shows(state::drives),
         step(Act::Players, "players", 'p', Group::Tonight),

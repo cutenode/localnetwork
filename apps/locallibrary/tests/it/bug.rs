@@ -74,7 +74,7 @@ mod posting {
     fn signed_in_it_posts_the_report_from_the_account() {
         let (pds, space) = server_with_a_space();
         let env = Env::new().with_directory(&pds.url);
-        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        sign_in(&env.vault, &pds.url, &REPORTING, json!({}));
         let args = ["--no-browser", "--title", "Sync stops", "-m", "It stopped."];
 
         // Without a terminal or --yes it shows the report and stops (exit status 3), offering GitHub.
@@ -116,7 +116,7 @@ mod posting {
         let space = Space::parse(SPACE).unwrap();
         let space_cid = pds.put(&space.did, "app.userinput.space", &space.rkey, json!({ "name": "locallibrary" }));
         let env = Env::new().with_directory(&pds.url);
-        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        sign_in(&env.vault, &pds.url, &REPORTING, json!({}));
         let v = env.json(&["--yes", "bug", "--title", "Sync stops"]);
         assert_eq!(v["outcome"], "applied", "{v}");
         let record = &pds.calls(CREATE).pop().expect("posted").json()["record"];
@@ -130,7 +130,7 @@ mod posting {
         let (pds, space) = server_with_a_space();
         pds.set_flags(&[(locallibrary::flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS, true, 0)], &[]);
         let env = Env::new().with_directory(&pds.url);
-        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        sign_in(&env.vault, &pds.url, &REPORTING, json!({}));
         let r = bug(&env, Some(&space), &["--json", "--yes", "--title", "Sync stops", "-m", "It stopped."]);
         let v: Value = serde_json::from_str(&r.out).unwrap();
         assert_eq!(r.code, 0, "{}", r.err);
@@ -146,14 +146,14 @@ mod posting {
         let args = ["--yes", "--no-browser", "--title", "Sync stops", "-m", "It stopped."];
 
         // Signed in only to publish, without a terminal to sign in again on.
-        sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+        sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
         let r = bug(&env, Some(&space), &args);
         assert_eq!(r.code, 0, "{}", r.err);
         assert!(r.out.contains("can't post bug reports yet"), "{}", r.out);
         assert!(form_in(&r.out).contains("what-happened=It%20stopped."), "{}", r.out);
 
         // The server refuses it.
-        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        sign_in(&env.vault, &pds.url, &REPORTING, json!({}));
         pds.set_writes(Writes::RefuseRecord);
         let r = bug(&env, Some(&space), &args);
         assert_eq!(r.code, 0, "{}", r.err);

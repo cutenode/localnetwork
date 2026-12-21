@@ -132,17 +132,14 @@ const lexiconPublishing = z
 
 export type LexiconPublication = z.output<typeof lexiconPublishing>[number];
 
-const backfillJob = z.object({ id: z.string(), status: z.string(), note: z.string().nullish() });
+const backfillJob = z.object({ id: z.string(), status: z.string() });
 
 /**
- * What HappyView notes on an account's job that it completes without reading anything, for a collection it backfills
- * another way, as the hosted instance does all of ours
- * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/crates/happyview-source-jetstream/src/backfill/mod.rs#L691).
+ * The error HappyView answers a re-read of accounts with, as a 400 and no job, for a collection it backfills as a whole
+ * from the network, as the hosted instance's record store does all of ours
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.48/crates/happyview-source-jetstream/src/backfill/mod.rs#L698-L712).
  */
-const SKIPPED_NOTE = 'is backfilled as a whole, not per account';
-
-/** The status `backfillStatus` gives such a job. */
-export const BACKFILL_SKIPPED = 'skipped';
+const WHOLE_COLLECTION = 'is backfilled as a whole, not per account';
 
 const BACKFILL_POLL_MS = 250;
 
@@ -155,7 +152,7 @@ const BACKFILL_DIDS = 500;
  */
 export const BACKFILL_FAILED = new Set(['failed', 'cancelled', 'paused']);
 
-const BACKFILL_DONE = new Set(['completed', BACKFILL_SKIPPED, ...BACKFILL_FAILED]);
+const BACKFILL_DONE = new Set(['completed', ...BACKFILL_FAILED]);
 
 /** How far behind HappyView's Jetstream consumer is (GET /admin/jetstream/status). */
 export type JetstreamStatus = { connected: boolean; lagMs: number | null };
@@ -215,6 +212,12 @@ export const HAPPYVIEW_PERMISSIONS = [
 
 const TIMEOUT_MS = 10_000;
 
+/**
+ * An admin's HappyView sign-in (a `HappyViewSession` from `@happyview/oauth-client-node`), which the manual scripts
+ * use instead of an API key. It sends each admin call itself, signed with its DPoP key.
+ */
+export type AdminSession = { fetchHandler(url: string, init: RequestInit): Promise<Response> };
+
 /** A directory query by name, with the params it sent. Keys only: values hold search text and lists of DIDs. */
 type QueryKeys = { name: string; params: string[] };
 
@@ -238,13 +241,15 @@ export class HappyViewError extends Error {
 export class HappyViewClient {
 	readonly url: string;
 	private readonly apiKey?: string;
+	private readonly session?: AdminSession;
 	/** The API client directory queries identify themselves as. A server proves it with the secret. */
 	private readonly client: Config['happyView']['client'];
 	private readonly fetch: typeof globalThis.fetch;
 
-	constructor(options: Config['happyView'] & { fetch?: typeof globalThis.fetch }) {
+	constructor(options: Config['happyView'] & { fetch?: typeof globalThis.fetch; session?: AdminSession }) {
 		this.url = options.url;
 		this.apiKey = options.apiKey;
+		this.session = options.session;
 		this.client = options.client;
 		this.fetch = options.fetch ?? globalThis.fetch;
 	}
@@ -269,9 +274,9 @@ export class HappyViewClient {
 		return lexicons.assertValidXrpcOutput(nsid, await response.json()) as DirectoryOutputs[K];
 	}
 
-	/** Whether this client can make admin calls, which need HAPPYVIEW_API_KEY. */
+	/** Whether this client can make admin calls, which need HAPPYVIEW_API_KEY or an admin's session. */
 	get admin(): boolean {
-		return this.apiKey !== undefined;
+		return this.apiKey !== undefined || this.session !== undefined;
 	}
 
 	/** Whether HappyView answers at all, within a couple of seconds. */
@@ -332,11 +337,12 @@ export class HappyViewClient {
 
 	/**
 	 * Asks HappyView to re-read the records of `collection` in each repo `dids` lists from its PDS, through the record
-	 * script. The hosted instance reads nothing and its jobs end BACKFILL_SKIPPED. HappyView takes 500 accounts per job, so
-	 * a longer list starts a job per 500, one after another. Without `dids`, one job re-reads every account the relay lists
-	 * as holding records of `collection` (HappyView's network backfill). Returns the job ids.
+	 * script. HappyView takes 500 accounts per job, so a longer list starts a job per 500, one after another. Without
+	 * `dids`, one job re-reads every account the relay lists as holding records of `collection` (HappyView's network
+	 * backfill). Returns the job ids, or null when HappyView refuses to re-read accounts of `collection` because it
+	 * backfills it as a whole, as the hosted instance does all of ours: their records come from its network crawl instead.
 	 */
-	async backfill(collection: string, dids?: string[]): Promise<string[]> {
+	async backfill(collection: string, dids?: string[]): Promise<string[] | null> {
 		const start = async (body: { collection: string; dids?: string[] }) => {
 			const response = await this.request('/admin/backfill', { admin: true, body });
 
@@ -346,16 +352,21 @@ export class HappyViewClient {
 		if (!dids) return [await start({ collection })];
 		const jobs: string[] = [];
 
-		for (let first = 0; first < dids.length; first += BACKFILL_DIDS)
-			jobs.push(await start({ collection, dids: dids.slice(first, first + BACKFILL_DIDS) }));
+		try {
+			for (let first = 0; first < dids.length; first += BACKFILL_DIDS)
+				jobs.push(await start({ collection, dids: dids.slice(first, first + BACKFILL_DIDS) }));
+		} catch (error) {
+			const isWholeCollection =
+				error instanceof HappyViewError && error.status === 400 && error.message.includes(WHOLE_COLLECTION);
+
+			if (isWholeCollection) return null;
+			throw error;
+		}
 
 		return jobs;
 	}
 
-	/**
-	 * A backfill job's status (`running`, `completed`, `failed`, ...), BACKFILL_SKIPPED for one HappyView completed without
-	 * reading anything, or null when HappyView doesn't know it.
-	 */
+	/** A backfill job's status (`running`, `completed`, `failed`, ...), or null when HappyView doesn't know it. */
 	async backfillStatus(id: string): Promise<string | null> {
 		const response = await this.request('/admin/backfill/status', { admin: true });
 
@@ -364,7 +375,7 @@ export class HappyViewClient {
 			.parse(await response.json())
 			.find((listed) => listed.id === id);
 
-		return job?.note?.includes(SKIPPED_NOTE) ? BACKFILL_SKIPPED : (job?.status ?? null);
+		return job?.status ?? null;
 	}
 
 	/**
@@ -410,26 +421,30 @@ export class HappyViewClient {
 	) {
 		const url = new URL(`${this.url}${path}`);
 		const headers = new Headers();
+		const session = options.admin ? this.session : undefined;
 
-		if (options.admin) {
+		if (options.admin && !session) {
 			if (!this.apiKey) throw new Error('HappyView admin calls need HAPPYVIEW_API_KEY');
 			headers.set('authorization', `Bearer ${this.apiKey}`);
-		} else if (this.client) {
+		} else if (!options.admin && this.client) {
 			headers.set('x-client-key', this.client.key);
 			headers.set('x-client-secret', this.client.secret);
 		}
 
 		if (options.body) headers.set('content-type', 'application/json');
 
+		const init: RequestInit = {
+			method: options.method ?? (options.body ? 'POST' : 'GET'),
+			headers,
+			body: options.body && JSON.stringify(options.body),
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		};
+
 		let response: Response;
 
 		try {
-			response = await this.fetch(url, {
-				method: options.method ?? (options.body ? 'POST' : 'GET'),
-				headers,
-				body: options.body && JSON.stringify(options.body),
-				signal: AbortSignal.timeout(TIMEOUT_MS)
-			});
+			// The session signs each call with its DPoP key, so it sends the request itself.
+			response = await (session ? session.fetchHandler(url.href, init) : this.fetch(url, init));
 		} catch (cause) {
 			// Unreachable or too slow reads the same to callers as HappyView saying it's unavailable.
 			throw new HappyViewError(

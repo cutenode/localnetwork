@@ -12,22 +12,24 @@ use super::SHIPPED;
 use crate::props_rpc::{at, contract, violation};
 use crate::support::{Env, Rpc, path};
 
-/// Every capability a manifest can name but `net:<host>`.
-const CAPABILITIES: [&str; 22] = [
+/// Every capability a manifest can name but `net:<host>` and `exec:<program>`.
+const CAPABILITIES: [&str; 25] = [
     "library:read",
     "analysis:read",
     "artwork:read",
     "drive:info",
     "health:read",
-    "store:read",
+    "vault:read",
     "settings:read",
     "plays:read",
     "sets:read",
     "account:status",
     "collection:read",
     "collection:files",
+    "collection:sign-in",
     "library:plan",
     "library:delete",
+    "library:delete-without-undo-copy",
     "tags:plan",
     "cues:plan",
     "artwork:plan",
@@ -35,6 +37,7 @@ const CAPABILITIES: [&str; 22] = [
     "events:drives",
     "events:jobs",
     "events:plans",
+    "events:collection",
     "fs:read",
 ];
 
@@ -53,7 +56,7 @@ fn title(tc: &TestCase) -> String {
     }
 }
 
-/// A setting of a drawn kind, with a default or not, keyed `key`.
+/// A setting of a drawn kind, with a default or not (a directory never has one), keyed `key`.
 #[hegel::test_helper]
 fn setting(tc: &TestCase, key: &str) -> Value {
     let kind = tc.draw(gs::sampled_from(&["string", "number", "boolean", "enum", "file", "directory"][..]));
@@ -62,7 +65,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
     if kind == "enum" {
         s["choices"] = json!(choices);
     }
-    if tc.draw(gs::booleans()) {
+    if kind != "directory" && tc.draw(gs::booleans()) {
         s["default"] = match kind {
             "number" => match tc.draw(gs::booleans()) {
                 true => json!(tc.draw(gs::integers::<i64>().min_value(-500).max_value(500))),
@@ -70,7 +73,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
             },
             "boolean" => json!(tc.draw(gs::booleans())),
             "enum" => json!(tc.draw(gs::sampled_from(choices))),
-            "file" | "directory" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
+            "file" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
             _ => json!(title(tc)),
         };
     }
@@ -95,6 +98,9 @@ fn offered(tc: &TestCase, x: &mut Value) {
     }
 }
 
+/// The capabilities agreed to on their own, each a switch among the settings of a plugin asking.
+const AGREED_APART: [&str; 2] = ["collection:sign-in", "library:delete-without-undo-copy"];
+
 /// `capabilities` as a manifest asks for them, each with a reason naming it.
 fn asked<S: AsRef<str>>(capabilities: &[S]) -> Value {
     let asked =
@@ -106,9 +112,9 @@ fn asked<S: AsRef<str>>(capabilities: &[S]) -> Value {
 /// operations (`op0`...), each at a place of its own on the command line or not and in drawn
 /// menus; analyzers of drawn fields and versions, and the test plugin's `size` (`bytes`, shown
 /// in bytes or not) and `order` (`a`, `b`) it can run; export formats writing a file or a folder;
-/// providers of either kind (granted reading tracks); account types the account plugins
-/// locallibrary ships provide (granted the servers their scopes talk to); destinations of either
-/// kind; panels; library sources (granted reading folders); themes; and
+/// providers of either kind (allowed to read tracks); account types the account plugins
+/// locallibrary ships provide (allowed the servers their scopes talk to); destinations of either
+/// kind; panels; library sources (allowed to read folders); themes; and
 /// settings of every kind.
 #[hegel::test_helper]
 fn manifest(tc: &TestCase, id: &str) -> Value {
@@ -194,7 +200,7 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
                 true => e["extension"] = json!(tc.draw(gs::sampled_from(&["txt", "m3u8", "nml"][..]))),
                 false => e["folder"] = json!(true),
             }
-            // A drive's library unless it says.
+            // A drive's export unless it says.
             if let Some(source) = tc.draw(gs::optional(gs::sampled_from(&["set", "mix"][..]))) {
                 e["source"] = json!(source);
             }
@@ -231,16 +237,16 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
     ]));
     let accounts: Vec<Value> = kinds
         .into_iter()
-        .map(|(kind, scope, grant)| {
-            if !capabilities.iter().any(|c| c == grant) {
-                capabilities.push(grant.into());
+        .map(|(kind, scope, needed)| {
+            if !capabilities.iter().any(|c| c == needed) {
+                capabilities.push(needed.into());
             }
             json!({ "type": kind, "scopes": [scope], "reason": title(tc) })
         })
         .collect();
     let destinations: Vec<Value> = (0..tc.draw(gs::integers::<usize>().max_value(2)))
         .map(|j| {
-            let kind = tc.draw(gs::sampled_from(&["store", "set"][..]));
+            let kind = tc.draw(gs::sampled_from(&["vault", "set"][..]));
             json!({ "name": format!("ds{j}"), "title": title(tc), "kind": kind })
         })
         .collect();
@@ -271,15 +277,15 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
             json!({ "name": format!("th{j}"), "title": title(tc), "tokens": tokens })
         })
         .collect();
-    // Some events, each granted, and services.
+    // Some events, each allowed, and services.
     let heard: Vec<(&str, &str)> = tc.draw(gs::subsequences(vec![
         ("drive.mounted", "events:drives"),
         ("job.finished", "events:jobs"),
         ("plan.applied", "events:plans"),
     ]));
-    for (_, grant) in &heard {
-        if !capabilities.iter().any(|c| c == grant) {
-            capabilities.push(grant.to_string());
+    for (_, needed) in &heard {
+        if !capabilities.iter().any(|c| c == needed) {
+            capabilities.push(needed.to_string());
         }
     }
     let on: Vec<&str> = heard.iter().map(|(e, _)| *e).collect();
@@ -305,6 +311,7 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
             "exporters": exporters,
             "importers": importers,
             "providers": providers,
+            "schedules": [],
             "services": services,
             "sources": sources,
             "themes": themes,
@@ -370,12 +377,20 @@ fn listed_text(listed: &[Value]) -> String {
             p["name"].as_str().unwrap(),
             p["version"].as_str().unwrap()
         ));
+        if let Some(why) = p["held_back"].as_str() {
+            out.push_str(&format!("  {why}\n"));
+        }
         for c in p["capabilities"].as_array().unwrap() {
-            out.push_str(&format!("  may {}  {}\n", c["means"].as_str().unwrap(), c["reason"].as_str().unwrap()));
+            let may = if c["agreed_apart"] == true { "may once you agree" } else { "may" };
+            out.push_str(&format!("  {may} {}  {}\n", c["means"].as_str().unwrap(), c["reason"].as_str().unwrap()));
         }
         let asked = names(&p["accounts"]);
         if !asked.is_empty() {
             out.push_str(&format!("  asks for {} accounts\n", asked.join(", ")));
+        }
+        let uploads = names(&p["uploads_from"]);
+        if !uploads.is_empty() {
+            out.push_str(&format!("  may upload any file in the folder you choose for {}\n", uploads.join(" or ")));
         }
         let kinds = [
             ("account type", "account_types"),
@@ -389,6 +404,7 @@ fn listed_text(listed: &[Value]) -> String {
             ("import format", "importers"),
             ("provider", "providers"),
             ("panel", "panels"),
+            ("schedule", "schedules"),
             ("service", "services"),
             ("library source", "sources"),
             ("theme", "themes"),
@@ -429,9 +445,13 @@ fn described_text(d: &Value) -> String {
         }
     };
     let list = |key: &str| m["contributes"][key].as_array().cloned().unwrap_or_default();
-    let means = d["capabilities"].as_array().unwrap().iter().map(|c| (str_of(&c["means"]), str_of(&c["reason"])));
-    section("May:".into(), means.collect());
-    // No access to any, in a store of the test's own.
+    let may = |apart: bool| {
+        let each = d["capabilities"].as_array().unwrap().iter().filter(|c| c["agreed_apart"] == apart);
+        each.map(|c| (str_of(&c["means"]), str_of(&c["reason"]))).collect()
+    };
+    section("May:".into(), may(false));
+    section(format!("May once you agree (locallibrary plugin settings {id} capabilities.NAME true):"), may(true));
+    // No access to any, in a vault of the test's own.
     let needs = m["accounts"].as_array().cloned().unwrap_or_default();
     let accounts = needs.iter().map(|n| {
         let scopes: Vec<String> = n["scopes"].as_array().unwrap().iter().map(str_of).collect();
@@ -460,7 +480,7 @@ fn described_text(d: &Value) -> String {
         .map(|x| {
             let name = str_of(&x["name"]);
             let keeps = match x["kind"].as_str().unwrap() {
-                "store" => format!("a copy of the store, for locallibrary store copy --to {id}:{name}"),
+                "vault" => format!("a copy of the vault, for locallibrary vault copy --to {id}:{name}"),
                 _ => format!("sets, for locallibrary sets publish SET --to {id}:{name}"),
             };
             (name, format!("{}: {keeps}", str_of(&x["title"])))
@@ -494,7 +514,7 @@ fn described_text(d: &Value) -> String {
         .collect();
     section("Checks (locallibrary plugin checks):".into(), checks);
     for (source, title) in [
-        ("drive", "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
+        ("drive", "Export formats (locallibrary library export DRIVE --format FORMAT -o ...):"),
         ("set", "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         ("mix", "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ] {
@@ -516,7 +536,7 @@ fn described_text(d: &Value) -> String {
             (str_of(&i["format"]), format!("{}, {reads}: {}", str_of(&i["title"]), provides.join(", ")))
         })
         .collect();
-    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):".into(), importers);
+    section("Import formats (locallibrary library import FILE DRIVE --format FORMAT):".into(), importers);
     let providers = list("providers")
         .iter()
         .map(|p| {
@@ -538,7 +558,7 @@ fn described_text(d: &Value) -> String {
     section(format!("Services (locallibrary plugin settings {id} services.NAME on):"), services);
     let sources =
         list("sources").iter().map(|x| (format!("{id}:{}", str_of(&x["name"])), str_of(&x["title"]))).collect();
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(format!("Library sources ({build}):"), sources);
     let themes = list("themes")
         .iter()
@@ -598,6 +618,7 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
             ("importers", "format"),
             ("providers", "name"),
             ("panels", "name"),
+            ("schedules", "name"),
             ("services", "name"),
             ("sources", "name"),
             ("themes", "name"),
@@ -668,10 +689,16 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
         for s in m["contributes"]["services"].as_array().unwrap() {
             defaults.insert(format!("services.{}", s["name"].as_str().unwrap()), json!(false));
         }
+        // And each capability agreed to on its own, not agreed to.
+        for c in m["capabilities"].as_array().unwrap().iter().map(|c| c["capability"].as_str().unwrap()) {
+            if ["collection:sign-in", "library:delete-without-undo-copy"].contains(&c) {
+                defaults.insert(format!("capabilities.{c}"), json!(false));
+            }
+        }
         assert_eq!(described["settings"], Value::Object(defaults));
         assert_eq!(described["capabilities"], listed.iter().find(|p| p["id"] == id).unwrap()["capabilities"]);
         assert_eq!(env.ok(&["plugin", "info", id]), described_text(&described));
-        // Each service's switch, as a boolean setting.
+        // Each service's switch and each agreement, as a boolean setting.
         let switches: Vec<Value> = m["contributes"]["services"]
             .as_array()
             .unwrap()
@@ -680,6 +707,14 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
                 let (name, title) = (s["name"].as_str().unwrap(), s["title"].as_str().unwrap());
                 json!({ "key": format!("services.{name}"), "title": format!("{title}: keep it running"), "default": false })
             })
+            .chain(m["capabilities"].as_array().unwrap().iter().filter_map(|c| {
+                let title = match c["capability"].as_str().unwrap() {
+                    "collection:sign-in" => "Keep rekordbox's sign-in tokens in copies of its collection",
+                    "library:delete-without-undo-copy" => "Delete tracks without keeping an undo copy of their files",
+                    _ => return None,
+                };
+                Some(json!({ "key": format!("capabilities.{}", c["capability"].as_str().unwrap()), "title": title, "default": false }))
+            }))
             .collect();
         let shown: Vec<&Value> = m["contributes"]["settings"].as_array().unwrap().iter().chain(&switches).collect();
         assert_eq!(env.ok(&["plugin", "settings", id]), settings_text(id, &shown, &described["settings"]));
@@ -689,31 +724,33 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
     assert!(r.err.contains("not found: plugin \"plug-z\""), "{}", r.err);
 }
 
-/// For a plugin granted any capabilities (every one, in any order, but up to three left out),
+/// For a plugin asking for any capabilities (every one, in any order, but up to three left out),
 /// `plugin list` and `plugin info` say each in words of its own, in the manifest's order; and
 /// `plugin serve` for an id that's no plugin's is refused, writing nothing on stdout.
 #[hegel::test(test_cases = 6)]
 fn prop_each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     let left_out: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(&CAPABILITIES[..])).max_size(3).unique(true));
-    let mut granted: Vec<&str> = CAPABILITIES.into_iter().filter(|c| !left_out.contains(c)).collect();
-    for i in (1..granted.len()).rev() {
-        granted.swap(i, tc.draw(gs::integers::<usize>().max_value(i)));
+    let mut asking: Vec<&str> = CAPABILITIES.into_iter().filter(|c| !left_out.contains(c)).collect();
+    for i in (1..asking.len()).rev() {
+        asking.swap(i, tc.draw(gs::integers::<usize>().max_value(i)));
     }
     let m =
-        json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": asked(&granted) });
+        json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": asked(&asking) });
     let env = env_with(&[m]);
     let info = env.json(&["plugin", "info", "plug-a"]);
     let said: Vec<(&str, &str)> = (info["capabilities"].as_array().unwrap().iter())
         .map(|g| (g["capability"].as_str().unwrap(), g["means"].as_str().unwrap()))
         .collect();
-    assert_eq!(said.iter().map(|(c, _)| *c).collect::<Vec<_>>(), granted);
+    assert_eq!(said.iter().map(|(c, _)| *c).collect::<Vec<_>>(), asking);
     let mut means: Vec<&str> = said.iter().map(|(_, m)| *m).collect();
     means.sort_unstable();
     means.dedup();
-    assert_eq!(means.len(), granted.len(), "{said:?}");
+    assert_eq!(means.len(), asking.len(), "{said:?}");
     let (text, list) = (env.ok(&["plugin", "info", "plug-a"]), env.ok(&["plugin", "list"]));
-    for (_, means) in &said {
-        assert!(text.contains(means) && list.contains(&format!("may {means}")), "{means}:\n{text}\n{list}");
+    for (g, (_, means)) in info["capabilities"].as_array().unwrap().iter().zip(&said) {
+        // One agreed to on its own says so.
+        let may = if g["agreed_apart"] == true { "may once you agree" } else { "may" };
+        assert!(text.contains(means) && list.contains(&format!("{may} {means}")), "{means}:\n{text}\n{list}");
     }
 
     let id = tc.draw(gs::sampled_from(&["plug-b", "nope", "echo"][..]));
@@ -797,10 +834,13 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
         .map(|j| setting(&tc, &format!("k{j}")))
         .collect();
     m["contributes"]["settings"] = json!(settings);
-    // Its declared settings alone: services' switches are another property's.
+    // Its declared settings alone: the services' and agreements' switches are another property's.
     m["contributes"]["services"] = json!([]);
+    m["capabilities"].as_array_mut().unwrap().retain(|c| !AGREED_APART.contains(&c["capability"].as_str().unwrap()));
     // A command that answers what it's given, settings included.
     m["contributes"]["commands"] = json!([{ "name": "ask", "title": "Ask", "mode": "headless" }]);
+    let reaches_net =
+        m["capabilities"].as_array().unwrap().iter().any(|c| c["capability"].as_str().unwrap().starts_with("net:"));
     let env = env_with(&[m]);
     let mut set: Map<String, Value> = Map::new();
     let now = |set: &Map<String, Value>| -> Value {
@@ -822,7 +862,10 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
                 let (raw, value) = typed_value(&tc, s);
                 let yes = tc.draw(gs::weighted_booleans(0.7));
                 let args = [&["plugin", "settings", id, key][..], &["--", &raw]].concat();
-                let change = format!("• set the {id} plugin's {key} to {}\n", cell(&value));
+                // A folder a plugin that reaches the network may upload from says so.
+                let warning =
+                    if kind == "directory" && reaches_net { ": it may upload any file in that folder" } else { "" };
+                let change = format!("• set the {id} plugin's {key} to {}{warning}\n", cell(&value));
                 match yes {
                     true => {
                         let out = env.ok(&[&["-y"], &args[..]].concat());
@@ -1634,9 +1677,15 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
         push(&mut c["settings"], setting(&tc, "k0"));
     }
     let settings = c["settings"].as_array().unwrap().clone();
-    // Each service's switch, off: set from the command line in another property.
-    let switches: Vec<String> =
+    // Each service's switch and each capability agreed to on its own, off: set from the command
+    // line in other properties.
+    let services: Vec<String> =
         c["services"].as_array().unwrap().iter().map(|x| format!("services.{}", x["name"].as_str().unwrap())).collect();
+    let apart = manifests[0]["capabilities"].as_array().unwrap().iter().filter_map(|x| {
+        let name = x["capability"].as_str().unwrap();
+        AGREED_APART.contains(&name).then(|| format!("capabilities.{name}"))
+    });
+    let switches: Vec<String> = services.into_iter().chain(apart).collect();
     // Its operation plans edits and its export reads the drive's tracks: each needs a capability.
     let caps = &mut manifests[0]["capabilities"];
     for cap in ["library:read", "library:plan"] {
@@ -1726,7 +1775,7 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     if !tracks.is_empty() {
         given.insert("tracks".into(), json!(tracks));
     }
-    // Never the services' switches.
+    // Never the switches.
     let mut hooked = now(&set);
     hooked.retain(|k, _| !switches.contains(k));
     if !hooked.is_empty() {
@@ -1734,7 +1783,7 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     }
     let ran = json!({ "plugin": id, "command": "ask", "params": { "context": true }, "context": context });
     let mut got = answer(&mut s, call, "plugins.run", ran).unwrap();
-    // And a scratch folder of its own, and its folder for what it keeps when there's a store.
+    // And a scratch folder of its own, and its folder for what it keeps when there's a vault.
     let kept = got.as_object_mut().unwrap();
     assert!(kept.shift_remove("scratch").is_some_and(|s| s.is_string()));
     let data = kept.shift_remove("data_dir").map(|d| std::path::PathBuf::from(d.as_str().unwrap()));

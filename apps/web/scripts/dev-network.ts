@@ -580,7 +580,7 @@ async function main() {
 			() => false
 		);
 
-	while (app && !(await answers())) await sleep(1_000);
+	if (app) while (!(await answers())) await sleep(1_000);
 	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 }
 
@@ -594,12 +594,17 @@ type SeededRepo = { collection: string; did: string };
 async function backfill(client: HappyViewClient, repos: SeededRepo[]) {
 	const unread: string[] = [];
 
-	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
-		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))])) {
+	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection)) {
+		const jobs = await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))]);
+
+		if (!jobs) unread.push(`${collection} (refused)`);
+
+		for (const job of jobs ?? []) {
 			const status = await client.awaitBackfill(job, 30_000);
 
 			if (status !== 'completed') unread.push(`${collection} (${status ?? 'gone'})`);
 		}
+	}
 
 	return unread;
 }

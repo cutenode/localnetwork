@@ -301,7 +301,7 @@ fn prop_tempo_fixes_follow_each_findings_track(tc: TestCase) {
     }
 }
 
-/// Orphans whose backup wouldn't fit in the drive's free space: the plan says so and how much
+/// Orphans whose undo copy wouldn't fit in the drive's free space: the plan says so and how much
 /// it needs, and removing them is refused with the drive left as it was. Ones that fit are
 /// removed.
 #[hegel::test(test_cases = 3)]
@@ -330,7 +330,7 @@ fn prop_orphans_too_big_to_back_up_are_not_removed(tc: TestCase) {
         }
         false => {
             let warned =
-                format!("the backup needs about {} bytes but only {free} are free on the drive", plan.needed_bytes);
+                format!("the undo copy needs about {} bytes but only {free} are free on the drive", plan.needed_bytes);
             assert_eq!(plan.warnings, [warned]);
             let e = doctor::apply_orphans(&plan, &mut d, &Ctx::silent()).unwrap_err();
             assert_eq!(e.code(), "no_space", "{e}");

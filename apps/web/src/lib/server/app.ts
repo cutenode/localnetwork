@@ -1,9 +1,11 @@
+import { dirname, join } from 'node:path';
 import type { SpaceKind } from '#lib/capabilities.ts';
 import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
-import { SpaceCredentialManager } from './atproto/credentials';
+import { getBlob } from './atproto/blob';
+import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
 import { grantsSpaces, OAuthService } from './atproto/oauth';
 import type { RepoClient } from './atproto/repo-client';
@@ -31,6 +33,7 @@ import { confirmationSender, emailChannel, LogEmailSender, ResendEmailSender } f
 import { Notifier } from './notifications/notifier';
 import { dmChannel, LogDmSender, RootDmSender } from './notifications/dm';
 import { type ChannelSender, Outbox } from './notifications/outbox';
+import { CLIP_BYTES, createClipStore } from './og/clips';
 import { PlyrClient } from './plyr';
 import { RateLimiter } from './rate-limit';
 import { AccountService } from './services/accounts';
@@ -55,6 +58,7 @@ import { PerformerService } from './services/performer-registry';
 import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
+import { ThemeService } from './services/themes';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
 import { FollowService } from './services/follows';
@@ -73,7 +77,10 @@ import { SupportService } from './services/supports';
 import { TracklistService } from './services/tracklists';
 import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
+import { GroupNotices } from './groups/notices';
+import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
+import { SpaceReader } from './sync/space-reader';
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 
@@ -97,6 +104,8 @@ export type CreateAppOptions = {
 /** Wires the whole server side together. Used by SvelteKit hooks and integration tests. */
 export async function createApp(options: CreateAppOptions) {
 	const { config } = options;
+	// Where space hosts send the syncer's and group spaces' notices, or null to register for none.
+	const notifyEndpoint = config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null;
 
 	const logger =
 		options.logger ?? createLogger({ level: config.logLevel, pretty: config.dev && config.env !== 'test' });
@@ -129,6 +138,18 @@ export async function createApp(options: CreateAppOptions) {
 		userClient,
 		spacesCapable: (did) => accounts.spacesCapable(did),
 		maxAttempts: config.auditMaxAttempts
+	});
+
+	const groups = new GroupSessions({
+		db,
+		logger: logger.child({ component: 'groups' }),
+		identity,
+		audit,
+		rootDid,
+		client: (group) => oauth.groupClient(group),
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm)),
+		// Only called on a read, once `groupNotices` below exists.
+		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space)
 	});
 
 	const { email } = config;
@@ -183,6 +204,15 @@ export async function createApp(options: CreateAppOptions) {
 
 	const notifications = new Notifier({ db, logger: logger.child({ component: 'notifications' }), outbox });
 
+	const groupNotices = new GroupNotices({
+		db,
+		logger: logger.child({ component: 'group-notices' }),
+		identity,
+		groups,
+		notify: notifications.notify.bind(notifications),
+		endpoint: notifyEndpoint
+	});
+
 	const credentials = new SpaceCredentialManager({
 		source: async () => rootClient,
 		identity,
@@ -193,8 +223,8 @@ export async function createApp(options: CreateAppOptions) {
 
 	/**
 	 * Asks HappyView to re-read a reinstated account's records, which it dropped at the takedown. Nothing tries again
-	 * later, so a re-read that's paused, failed, skipped or still going after its wait is logged. Staff can run one by
-	 * hand, except on the hosted instance, which skips every one (LOC-1129).
+	 * later, so a re-read that's paused, failed, refused or still going after its wait is logged. Staff can run one by
+	 * hand, except on the hosted instance, which refuses every one (LOC-1129).
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
@@ -246,18 +276,10 @@ export async function createApp(options: CreateAppOptions) {
 
 			return { bytes, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
 		},
-		readSpaceRecord: (input) => credentials.readRecord(input),
+		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
-			// Blobs come from the account's PDS until HappyView serves them.
-			// ast-grep-ignore: no-direct-pds-read
-			const url = new URL('/xrpc/com.atproto.sync.getBlob', (await identity.resolve(did)).pds);
-			url.searchParams.set('did', did);
-			url.searchParams.set('cid', cid);
-
-			const response = await identity.serviceApiFetch(url, {
-				redirect: 'error',
-				signal: AbortSignal.timeout(15_000)
-			});
+			const { pds } = await identity.resolve(did);
+			const response = await getBlob(identity.serviceApiFetch, { pds, did, cid, signal: AbortSignal.timeout(15_000) });
 
 			if (!response.ok) throw new Error(`getBlob ${cid}: HTTP ${response.status}`);
 
@@ -280,9 +302,18 @@ export async function createApp(options: CreateAppOptions) {
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
 	const sets = new SetService(core, happyView, backfills);
 	const tracklists = new TracklistService(core);
+	// Next to the database, on the volume.
+
+	const clips = createClipStore({
+		dir: join(dirname(config.databasePath), 'og-clips'),
+		budget: CLIP_BYTES,
+		logger: logger.child({ component: 'og-clips' })
+	});
+
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
+	const themes = new ThemeService(core, indexedRepo);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const performers = new PerformerSearch(core, happyView, profiles);
@@ -374,6 +405,7 @@ export async function createApp(options: CreateAppOptions) {
 		parties,
 		profiles,
 		points,
+		indexedRepo,
 		config.publicUrl
 	);
 
@@ -420,7 +452,7 @@ export async function createApp(options: CreateAppOptions) {
 			await bookings.forget(space);
 			await sharedSpaces.forget(space);
 		},
-		notifyEndpoint: config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null
+		notifyEndpoint
 	});
 
 	const sessions = new WebSessions(db, config.sessionDays);
@@ -496,6 +528,8 @@ export async function createApp(options: CreateAppOptions) {
 		spaces,
 		core,
 		oauth,
+		groups,
+		groupNotices,
 		credentials,
 		syncer,
 		happyView,
@@ -516,8 +550,10 @@ export async function createApp(options: CreateAppOptions) {
 		bookings,
 		planner,
 		tracklists,
+		clips,
 		dj,
 		profiles,
+		themes,
 		djListings,
 		performers,
 		performerRegistry,
@@ -586,7 +622,12 @@ export async function createApp(options: CreateAppOptions) {
 			if (!config.happyView.apiKey) return;
 
 			try {
-				await syncHappyView(happyView, rootDid);
+				const unread = await syncHappyView(happyView, rootDid);
+
+				if (unread.length)
+					logger.info("HappyView re-reads none of the root's records of these collections, so its crawl brings them", {
+						collections: unread
+					});
 				logger.info('synced the HappyView directory');
 				directorySync = { at: nowIso(), error: null };
 				// In the background: the shows Jetstream missed don't hold the app up.
@@ -701,7 +742,8 @@ export async function createApp(options: CreateAppOptions) {
 			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
-			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
+			// drifted: one listRecords of the root's own repo and one read of each party's events from its space, and writes
+			// only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.

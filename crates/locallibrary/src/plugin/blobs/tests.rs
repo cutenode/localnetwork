@@ -16,7 +16,7 @@ fn read(file: Result<std::fs::File, String>) -> Result<Vec<u8>, String> {
 fn made() -> (tempfile::TempDir, Arc<Scratches>, Scratch) {
     let dir = tempfile::tempdir().unwrap();
     let scratches = Arc::new(Scratches::default());
-    let scratch = scratches.make(dir.path(), &[]).unwrap();
+    let scratch = scratches.make(dir.path(), &[], Vec::new()).unwrap();
     (dir, scratches, scratch)
 }
 
@@ -40,7 +40,7 @@ fn a_scratch_folder_is_there_until_its_read_and_holds_its_files() {
 
 #[test]
 fn without_the_blobs_feature_there_is_no_folder() {
-    let scratch = Arc::new(Scratches::default()).none(&[]);
+    let scratch = Arc::new(Scratches::default()).none(&[], Vec::new());
     assert_eq!((scratch.dir(), scratch.size()), (None, 0));
     assert_eq!(scratch.blob("a.jpg").unwrap_err(), "it has no scratch folder for files (the blobs feature)");
 }
@@ -127,14 +127,14 @@ fn prop_a_blob_is_a_file_in_the_scratch_folder_and_nothing_else(tc: TestCase) {
     assert_eq!(held.is_ok(), plain && !linked, "{name:?}: {held:?}");
 }
 
-/// A scratch folder a stopped host left (its lock held by nobody) goes with `store gc`, which
+/// A scratch folder a stopped host left (its lock held by nobody) goes with `vault gc`, which
 /// counts its files; one in use stays however old it is, and so does a folder without a lock.
 #[test]
-fn store_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
+fn vault_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
-    let root = store.root().join("plugins/echo/scratch");
-    let scratch = Arc::new(Scratches::default()).make(&root, &[]).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
+    let root = vault.root().join("plugins/echo/scratch");
+    let scratch = Arc::new(Scratches::default()).make(&root, &[], Vec::new()).unwrap();
     let live = scratch.dir().unwrap().to_path_buf();
     std::fs::write(live.join("a"), "in use").unwrap();
     // As a host that crashed leaves one: its lock file, held by nobody.
@@ -144,12 +144,12 @@ fn store_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
     std::fs::write(root.join("left.lock"), "").unwrap();
     let unlocked = root.join("unlocked");
     std::fs::create_dir(&unlocked).unwrap();
-    assert_eq!(abandoned(&store), std::slice::from_ref(&left));
-    let plan = store.gc(true).unwrap();
+    assert_eq!(abandoned(&vault), std::slice::from_ref(&left));
+    let plan = vault.gc(true).unwrap();
     assert_eq!((plan.removed_objects, plan.freed_bytes), (1, 10));
     assert!(left.exists(), "a plan removes nothing");
-    let _lock = store.lock().unwrap();
-    assert_eq!(store.gc(false).unwrap().removed_objects, 1);
+    let _lock = vault.lock().unwrap();
+    assert_eq!(vault.gc(false).unwrap().removed_objects, 1);
     assert!(!left.exists() && !root.join("left.lock").exists());
     assert!(live.join("a").exists() && unlocked.exists());
     drop(scratch);
@@ -166,7 +166,7 @@ fn prop_bytes_sent_of_a_lent_file_are_progress_once_reported(tc: hegel::TestCase
     let (lent, gone) = (dir.path().join("set.wav"), dir.path().join("gone.wav"));
     std::fs::write(&lent, "rec").unwrap();
     let scratches = Arc::new(Scratches::default());
-    let scratch = scratches.none(&[&lent, &gone]);
+    let scratch = scratches.none(&[&lent, &gone], Vec::new());
     let (_, under) = scratches.open(&lent).unwrap();
     let (before, after): (Vec<u64>, Vec<u64>) =
         tc.draw(gs::tuples!(gs::vecs(gs::integers::<u64>()).max_size(3), gs::vecs(gs::integers::<u64>()).max_size(3)));
@@ -192,15 +192,15 @@ fn prop_bytes_sent_of_a_lent_file_are_progress_once_reported(tc: hegel::TestCase
     assert_eq!(scratch.blob("a.jpg").unwrap_err(), "it has no scratch folder for files (the blobs feature)");
 }
 
-/// For any scratch folders a stopped host left in a store (their locks held by nobody), `store gc`
+/// For any scratch folders a stopped host left in a vault (their locks held by nobody), `vault gc`
 /// finds exactly those: never one in use, nor a folder without a lock, nor a file.
 #[hegel::test(test_cases = 20)]
 fn prop_only_the_scratch_folders_a_stopped_host_left_are_abandoned(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
-    let root = store.root().join("plugins/echo/scratch");
-    let scratch = Arc::new(Scratches::default()).make(&root, &[]).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
+    let root = vault.root().join("plugins/echo/scratch");
+    let scratch = Arc::new(Scratches::default()).make(&root, &[], Vec::new()).unwrap();
     let names: Vec<String> = tc.draw(gs::vecs(gs::from_regex("[a-z]{1,6}").fullmatch(true)).max_size(4));
     let mut left: Vec<PathBuf> = Vec::new();
     for (i, name) in names.iter().enumerate() {
@@ -215,7 +215,7 @@ fn prop_only_the_scratch_folders_a_stopped_host_left_are_abandoned(tc: hegel::Te
             _ => std::fs::write(&folder, "").unwrap(),
         }
     }
-    let mut found = abandoned(&store);
+    let mut found = abandoned(&vault);
     found.sort();
     left.sort();
     assert_eq!(found, left);
@@ -233,12 +233,12 @@ fn prop_a_scratch_folder_that_cant_be_made_fails_the_call(tc: TestCase) {
     let file = dir.path().join("file");
     std::fs::write(&file, "").unwrap();
     let under_file = file.join(tc.draw(gs::from_regex("[a-z]{1,4}").fullmatch(true)));
-    let e = scratches.make(&under_file, &[]).err().unwrap();
+    let e = scratches.make(&under_file, &[], Vec::new()).err().unwrap();
     assert!(e.to_string().contains(&under_file.display().to_string()), "{e}");
     let locked = dir.path().join("locked");
     std::fs::create_dir(&locked).unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
-    let e = scratches.make(&locked, &[]).err().unwrap();
+    let e = scratches.make(&locked, &[], Vec::new()).err().unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert!(e.to_string().contains(&locked.display().to_string()), "{e}");
     assert_eq!(std::fs::read_dir(&locked).unwrap().count(), 0);
@@ -255,8 +255,8 @@ fn prop_a_file_named_is_found_in_its_calls_folder_and_read_only_as_text(tc: Test
     let dir = tempfile::tempdir().unwrap();
     let scratches = Arc::new(Scratches::default());
     // A call without a folder is under way first.
-    let _without = scratches.none(&[]);
-    let scratch = scratches.make(dir.path(), &[]).unwrap();
+    let _without = scratches.none(&[], Vec::new());
+    let scratch = scratches.make(dir.path(), &[], Vec::new()).unwrap();
     let _another = made();
     let folder = scratch.dir().unwrap().to_path_buf();
     let name: String = tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true));
@@ -272,4 +272,33 @@ fn prop_a_file_named_is_found_in_its_calls_folder_and_read_only_as_text(tc: Test
     assert!(e.starts_with(&format!("its file {name:?} can't be read: ")), "{e}");
     let e = scratches.open(&folder.join(&name)).err().unwrap();
     assert!(e.starts_with(&format!("its file {name:?} can't be read: ")), "{e}");
+}
+
+/// A file below a folder the user chose in one of the plugin's `directory` settings may be sent,
+/// however big (a collection backup), in a folder below it too. One outside it isn't, nor one
+/// leading out of it by `..` or a link, nor the folder itself. A refusal names the chosen folder,
+/// not the scratch folder.
+#[test]
+fn a_file_below_a_chosen_folder_may_be_sent_and_nothing_outside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (chosen, outside) = (dir.path().join("undo-copies"), dir.path().join("elsewhere"));
+    std::fs::create_dir_all(chosen.join("2026")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(chosen.join("2026/lib.zip"), "zip").unwrap();
+    std::fs::write(outside.join("secret.txt"), "no").unwrap();
+    let scratches = Arc::new(Scratches::default());
+    let _scratch = scratches.none(&[], vec![chosen.clone()]);
+    let (file, _) = scratches.open(&chosen.join("2026/lib.zip")).unwrap();
+    assert_eq!(read(Ok(file)).unwrap(), b"zip");
+    for refused in [outside.join("secret.txt"), chosen.join("../elsewhere/secret.txt"), chosen.clone()] {
+        assert!(scratches.open(&refused).is_err(), "{} was opened", refused.display());
+    }
+    let e = scratches.open(&chosen.join("../elsewhere/secret.txt")).err().unwrap();
+    assert_eq!(e, "\"../elsewhere/secret.txt\" isn't a file's name in the folder its settings chose");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.join("secret.txt"), chosen.join("link.txt")).unwrap();
+        let e = scratches.open(&chosen.join("link.txt")).err().unwrap();
+        assert_eq!(e, "its file \"link.txt\" leads out of the folder its settings chose");
+    }
 }

@@ -1,7 +1,7 @@
 ### Changed
 
 - `sets new` and `sets edit` take a partner with an Atmosphere account as `--with 'Name=did:...'`, so a DID is never published as their name. A DID on its own, or one that isn't well formed, is refused (exit 2), and a name that looks like a handle gets a warning that they won't be asked to confirm the credit.
-- A bare word names a drive or a library, never a folder of that name in the working directory: give a folder by its path (`./home`).
+- A bare word names a drive or an export, never a folder of that name in the working directory: give a folder by its path (`./home`).
 
 ### Fixed
 

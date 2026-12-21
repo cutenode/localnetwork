@@ -3,7 +3,7 @@
 //! samples) more when rekordbox times the MP3 from a frame early.
 
 use crate::common;
-use crate::upgrade::{DELAY_MS, append, setup, signal, store, waveform};
+use crate::upgrade::{DELAY_MS, append, setup, signal, vault, waveform};
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -17,7 +17,7 @@ use locallibrary::upgrade::UpgradeOptions;
 fn prop_cues_move_by_where_rekordboxs_timeline_starts(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let lead = tc.draw(gs::sampled_from(vec![0usize, 1152]));
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let dat = paths::to_fs(&root, &paths::key(&lib.track(song).unwrap().analyze_path));

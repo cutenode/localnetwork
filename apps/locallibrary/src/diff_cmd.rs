@@ -1,4 +1,4 @@
-//! `locallibrary diff` (playlist entries added, removed and moved between two libraries; with
+//! `locallibrary diff` (playlist entries added, removed and moved between two exports; with
 //! `--summary`, which of two drives is newer) and the playlist changes `undo` and `restore` show.
 
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::Args;
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api;
 use locallibrary::progress::Ctx;
 use loclib_model::diff::{Entry, PlaylistDiff};
@@ -20,15 +20,15 @@ use crate::render;
 locallibrary diff snapshot:3f9a2c Home\n  \
 locallibrary diff REKORDBOX BACKUP --summary    # which is newer, the evidence, and the differences")]
 pub struct DiffArgs {
-    /// A library (its newest drive plugged in, else its latest snapshot), a drive, or
-    /// snapshot:<id prefix>; with --summary, a drive (a library's name: its newest)
+    /// An export (its newest drive plugged in, else its latest snapshot), a drive, or
+    /// snapshot:<id prefix>; with --summary, a drive (an export's name: its newest)
     left: String,
     /// Same, compared against the first
     right: String,
     /// Only this playlist, or the playlists in this folder
     #[arg(long, short, conflicts_with = "summary")]
     playlist: Option<String>,
-    /// Which of two drives is newer, the evidence, and how their libraries differ (what `sync`
+    /// Which of two drives is newer, the evidence, and how their exports differ (what `sync`
     /// goes by)
     #[arg(long)]
     summary: bool,
@@ -37,32 +37,32 @@ pub struct DiffArgs {
     all: bool,
 }
 
-/// The store, if there is one: read-only commands never create it.
-pub fn existing_store(path: &Option<PathBuf>) -> Result<Option<Store>> {
-    crate::open_store_with(path, Store::open_existing)
+/// The vault, if there is one: read-only commands never create it.
+pub fn existing_vault(path: &Option<PathBuf>) -> Result<Option<Vault>> {
+    crate::open_vault_with(path, Vault::open_existing)
 }
 
-/// What `read` finds in the store, or its empty value when there's no store.
+/// What `read` finds in the vault, or its empty value when there's no vault.
 pub fn read_or_empty<T: Default>(
     path: &Option<PathBuf>,
-    read: impl FnOnce(&Store) -> locallibrary::Result<T>,
+    read: impl FnOnce(&Vault) -> locallibrary::Result<T>,
 ) -> Result<T> {
-    Ok(existing_store(path)?.as_ref().map(read).transpose()?.unwrap_or_default())
+    Ok(existing_vault(path)?.as_ref().map(read).transpose()?.unwrap_or_default())
 }
 
-/// The store, for a read about the store itself: with none, it fails (`not_found`).
-pub fn store_to_read(path: &Option<PathBuf>) -> Result<Store> {
-    crate::open_store_with(path, Store::open)
+/// The vault, for a read about the vault itself: with none, it fails (`not_found`).
+pub fn vault_to_read(path: &Option<PathBuf>) -> Result<Vault> {
+    crate::open_vault_with(path, Vault::open)
 }
 
-pub fn run(args: DiffArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: DiffArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     crate::output::show_all(args.all);
     if args.summary {
         return compare(args.left, args.right, out, ctx);
     }
-    let store = existing_store(store)?;
+    let vault = existing_vault(vault)?;
     let req = api::DiffRequest { left: args.left, right: args.right, playlist: args.playlist };
-    let d = api::diff(store.as_ref(), &req)?;
+    let d = api::diff(vault.as_ref(), &req)?;
     out.emit_paged(&d, render);
     Ok(ExitCode::SUCCESS)
 }

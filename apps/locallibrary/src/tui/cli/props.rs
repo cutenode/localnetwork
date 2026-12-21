@@ -256,7 +256,7 @@ fn prop_a_space_report_shares_out_what_is_used(tc: TestCase) {
     let forecast =
         tc.draw(gs::optional(gs::integers::<i64>().min_value(-(1 << 30)).max_value(1 << 30))).map(|per_month| {
             let full_around = tc.draw(gs::booleans()).then(|| chrono::NaiveDate::from_ymd_opt(2030, 6, 1).unwrap());
-            Forecast { library: "Main".into(), library_bytes: 0, per_month, snapshots: 2, span_days: 30, full_around }
+            Forecast { export: "Main".into(), library_bytes: 0, per_month, snapshots: 2, span_days: 30, full_around }
         });
     let fits: Vec<DriveFit> = (0..tc.draw(gs::integers::<usize>().max_value(2)))
         .map(|i| DriveFit {
@@ -350,8 +350,8 @@ fn prop_play_counts_list_the_played_and_the_never_played(tc: TestCase) {
     assert_eq!(has(&lines, Tone::Faint, &more), never > LISTED, "{lines:?}");
 }
 
-/// A command to copy, for any drive name and store folder: the line shown splits back into the
-/// command's own words, the drive's path where the command takes the drive, and the store named
+/// A command to copy, for any drive name and vault folder: the line shown splits back into the
+/// command's own words, the drive's path where the command takes the drive, and the vault named
 /// only when it isn't the one the command line uses by itself. It's titled for what it runs, and
 /// what's left to fill in is said.
 #[hegel::test(test_cases = 30)]
@@ -367,9 +367,9 @@ fn prop_a_command_to_copy_reads_back_as_its_words(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join(tc.draw(gs::sampled_from(DRIVES)));
     std::fs::create_dir(&root).unwrap();
-    let words = |drive: &str, store: Option<&Path>| {
+    let words = |drive: &str, vault: Option<&Path>| {
         let mut out = vec!["locallibrary".to_string()];
-        out.extend(store.map(|s| ["--store".to_string(), s.display().to_string()]).into_iter().flatten());
+        out.extend(vault.map(|s| ["--vault".to_string(), s.display().to_string()]).into_iter().flatten());
         out.extend(command.split(' ').map(|w| if w == "DRIVE" { drive.to_string() } else { w.to_string() }));
         out
     };
@@ -379,19 +379,19 @@ fn prop_a_command_to_copy_reads_back_as_its_words(tc: TestCase) {
     assert!(app.job.is_none(), "it runs nothing");
     let Some(Modal::Report(r)) = &app.modal else { panic!("no command shown: {}", last_message(&app)) };
     let line = &r.lines.iter().find(|(t, _)| *t == Tone::Row).unwrap().1;
-    let store = (app.store_root != Store::default_root()).then_some(app.store_root.as_path());
+    let vault = (app.vault_root != Vault::default_root()).then_some(app.vault_root.as_path());
     let drive = app.action_drive().unwrap().display().to_string();
-    assert_eq!(shell_words(line), words(&drive, store), "{line}");
+    assert_eq!(shell_words(line), words(&drive, vault), "{line}");
     let to_fill = r.lines.iter().any(|(_, l)| l.contains("<brackets>"));
     assert_eq!(to_fill, command.contains('<'));
     let titled = r.title.strip_prefix("In a terminal · ").unwrap();
     assert!(!titled.is_empty() && command.starts_with(titled), "{}", r.title);
 
-    // The store the command line uses by itself isn't named; with no drive, where it goes is.
+    // The vault the command line uses by itself isn't named; with no drive, where it goes is.
     let drive = Path::new("/Volumes").join(tc.draw(gs::sampled_from(&["DJ \"B\" USB", "it's", "a\\b"][..])));
-    let line = command_line(command, Some(&drive), &Store::default_root());
+    let line = command_line(command, Some(&drive), &Vault::default_root());
     assert_eq!(shell_words(&line), words(&drive.display().to_string(), None), "{line}");
-    let line = command_line(command, None, &Store::default_root());
+    let line = command_line(command, None, &Vault::default_root());
     assert_eq!(line.contains("<drive>"), command.contains("DRIVE"), "{line}");
 }
 

@@ -8,6 +8,7 @@ import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
 import type { ADDRESS } from './places.ts';
+import type { Theme } from './theme/record.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 
@@ -187,6 +188,8 @@ export type ProfileRecord = LexiconRead<
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
 		langs?: string[];
+		/** The look their pages use. What it leaves out comes from the site's look. */
+		theme?: Theme;
 		createdAt: string;
 		updatedAt: string;
 	},
@@ -264,6 +267,9 @@ export type EventRecord = {
 	createdAt: string;
 	updatedAt: string;
 };
+
+/** A venue's confirmation of an event (`computer.localnetwork.venue.approval`), as the root wrote it into its space. */
+export type VenueApprovalRecord = { event: string; approvedBy: string; createdAt: string };
 
 /** How a venue takes events that name it (`computer.localnetwork.venue#approval`'s knownValues). */
 export type VenueApproval = 'open' | 'approval';

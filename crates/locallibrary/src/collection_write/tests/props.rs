@@ -103,11 +103,11 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
     // While rekordbox runs the write is refused, and nothing changes or waits.
     if tc.draw(gs::weighted_booleans(0.2)) {
         RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-        let e = planned.apply(Some(&lib.store), &Ctx::silent()).unwrap_err().to_string();
+        let e = planned.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err().to_string();
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
         assert!(e.contains("rekordbox is open"), "{e}");
         assert_eq!(std::fs::read(&lib.db).unwrap(), before);
-        assert!(staged(&lib.store, &lib.db).unwrap().is_empty() && written(&lib.store, &lib.db).unwrap().is_empty());
+        assert!(staged(&lib.vault, &lib.db).unwrap().is_empty() && written(&lib.vault, &lib.db).unwrap().is_empty());
     }
 
     // Each track planned and still as planned takes its tempo, and its key where the collection
@@ -138,7 +138,7 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
     }
     let cut = tc.draw(gs::sampled_from(vec![None, Some(Cut::BeforeSwap), Some(Cut::AfterSwap)]));
     CUT.set(cut);
-    let made = planned.apply(Some(&lib.store), &Ctx::silent());
+    let made = planned.apply(Some(&lib.vault), &Ctx::silent());
     CUT.set(None);
     match cut {
         None => {
@@ -155,7 +155,7 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
         // Cut short, it's finished or dropped by the next look, by what master.db holds.
         Some(c) => {
             assert!(made.is_err());
-            recover(&lib.store, &canonical(&lib.db), DEFAULT_KEY).unwrap();
+            recover(&lib.vault, &canonical(&lib.db), DEFAULT_KEY).unwrap();
             if c == Cut::BeforeSwap {
                 assert_eq!(std::fs::read(&lib.db).unwrap(), before, "cut short before the swap");
                 changed.clear();
@@ -164,9 +164,9 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
         }
     }
     assert_eq!(values(&lib), want);
-    let done = written(&lib.store, &lib.db).unwrap();
+    let done = written(&lib.vault, &lib.db).unwrap();
     assert_eq!(done.len(), usize::from(!changed.is_empty()), "{done:?}");
-    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists(), "nothing half done");
+    assert!(!writing_path(&lib.vault, &canonical(&lib.db)).exists(), "nothing half done");
 
     // rekordbox changes a written track since (both columns, as undo compares only those the write
     // wrote): undo leaves it, saying so, and puts the rest back.
@@ -174,7 +174,7 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
     if let Some(id) = &moved {
         rekordbox_at(&lib.db, &format!("UPDATE djmdContent SET BPM = 5000, KeyID = NULL WHERE ID = '{id}'"));
     }
-    let undo = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let undo = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert_eq!(undo.noop, changed.is_empty(), "{:?}", undo.summary);
     if undo.noop {
         return;
@@ -182,11 +182,11 @@ fn prop_keys_and_tempos_land_as_planned_or_say_why_and_undo_puts_them_back(tc: h
     assert_eq!(undo.summary, ["put back what write keys and BPMs from Heard replaced, as a new change"]);
     if tc.draw(gs::weighted_booleans(0.2)) {
         RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-        let e = undo.apply(Some(&lib.store), &Ctx::silent()).unwrap_err().to_string();
+        let e = undo.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err().to_string();
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
         assert!(e.contains("rekordbox is open"), "{e}");
     }
-    let back = undo.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let back = undo.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(back.write.tracks, changed.len() - usize::from(moved.is_some()), "{back:?}");
     let left: Vec<&String> = back.write.warnings.iter().collect();
     match &moved {
@@ -214,7 +214,7 @@ fn as_it_starts(id: &str) -> (Json, Json) {
 }
 
 /// Any cue edits made while rekordbox runs wait, and a look at the collection counts them and says
-/// why, nothing decrypted. Undo drops them newest first, through the store the CLI names, and a
+/// why, nothing decrypted. Undo drops them newest first, through the vault the CLI names, and a
 /// drop applied twice is stale; once none waits, the look says nothing and master.db never changed.
 #[hegel::test(test_cases = 10)]
 fn prop_waiting_edits_are_counted_and_undo_drops_them_newest_first(tc: hegel::TestCase) {
@@ -226,15 +226,15 @@ fn prop_waiting_edits_are_counted_and_undo_drops_them_newest_first(tc: hegel::Te
         let w = lib.apply(&[TRACK], CueOp::Set(set_cue(Some(*hot), 3000 + 100 * n as u32))).collection.unwrap();
         assert_eq!((w.written, w.waiting), (0, n + 1), "{w:?}");
     }
-    let waiting: Vec<String> = staged(&lib.store, &lib.db).unwrap().iter().map(|s| s.edit.describe()).collect();
+    let waiting: Vec<String> = staged(&lib.vault, &lib.db).unwrap().iter().map(|s| s.edit.describe()).collect();
     assert_eq!(waiting.len(), hots.len());
 
     for left in (0..hots.len()).rev() {
-        let seen = look(&lib.store, &lib.db).unwrap();
+        let seen = look(&lib.vault, &lib.db).unwrap();
         assert_eq!(seen.waiting, left + 1, "{seen:?}");
         assert!(seen.why.as_deref().is_some_and(|w| w.contains("rekordbox is open")), "{seen:?}");
         assert!(seen.held.is_empty(), "{seen:?}");
-        let undo = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+        let undo = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
         assert!(undo.plan.waiting, "{:?}", undo.summary);
         assert_eq!(undo.summary, [format!("drop {} (waiting, not written yet)", waiting[left])]);
         let r = undo.apply(None, &Ctx::silent()).unwrap();
@@ -242,9 +242,9 @@ fn prop_waiting_edits_are_counted_and_undo_drops_them_newest_first(tc: hegel::Te
         let e = undo.apply(None, &Ctx::silent()).unwrap_err().to_string();
         assert!(e.contains("written meanwhile"), "{e}");
     }
-    let seen = look(&lib.store, &lib.db).unwrap();
+    let seen = look(&lib.vault, &lib.db).unwrap();
     assert_eq!((seen.waiting, seen.why), (0, None));
-    assert!(undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().noop);
+    assert!(undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().noop);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     assert_eq!(std::fs::read(&lib.db).unwrap(), original);
 }

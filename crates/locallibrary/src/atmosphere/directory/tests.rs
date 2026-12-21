@@ -178,8 +178,8 @@ fn prop_a_read_gives_what_the_directory_answered(tc: hegel::TestCase) {
 /// and however its address ends.
 #[hegel::test(test_cases = 20)]
 fn prop_a_read_from_a_directory_nobody_answers_at_says_so(tc: hegel::TestCase) {
-    // A port that was just free: nothing listens there now.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Nothing listens on port 1: it needs root, so no test's server can take it.
+    let port = 1;
     let slashes = "/".repeat(tc.draw(gs::integers::<usize>().max_value(2)));
     at(&format!("http://127.0.0.1:{port}{slashes}"));
     let did = tc.draw(word(vec!["did:plc:abc", "did:web:dj.example.com"]));
@@ -227,8 +227,8 @@ fn the_directory_is_only_asked_when_it_can_be_and_hasnt_been() {
     // A session that may ask, with a website that isn't a URL, or an account's server nobody
     // answers at: the note says which.
     let other = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(other.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(other.path()).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(other.path(), "did:plc:abc", "http://127.0.0.1:9", &scopes);
     let info = crate::atmosphere::status(other.path()).unwrap().unwrap();
     at("not a url");
@@ -273,8 +273,8 @@ fn prop_asking_the_directory_ends_as_the_servers_said(tc: hegel::TestCase) {
         ((token.0, String::new(), token.1.clone()), (website.0, String::new(), website.1.clone()));
 
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", url, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let note = request_index(dir.path(), &info).unwrap();
@@ -310,8 +310,8 @@ fn prop_a_website_that_cant_be_asked_leaves_a_note(tc: hegel::TestCase) {
     let pds =
         PDS.get_or_init(|| crate::atmosphere::tests::serving(|_, _| (200, String::new(), json!({ "token": "a.b.c" }))));
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", pds, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let (website, why) = match tc.draw(gs::integers::<u8>().max_value(2)) {
@@ -337,7 +337,8 @@ fn prop_a_server_that_answers_nothing_or_too_little_leaves_a_note(tc: hegel::Tes
     static PDS: OnceLock<String> = OnceLock::new();
     let pds =
         PDS.get_or_init(|| crate::atmosphere::tests::serving(|_, _| (200, String::new(), json!({ "token": "a.b.c" }))));
-    let dead = format!("http://127.0.0.1:{}", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port());
+    // Port 1 needs root, so no test's server answers there.
+    let dead = "http://127.0.0.1:1".to_string();
     let pds_answers = tc.draw(gs::booleans());
     let body = br#"{"indexed": true}"#;
     let cut = tc.draw(gs::integers::<usize>().max_value(body.len() - 1));
@@ -346,8 +347,8 @@ fn prop_a_server_that_answers_nothing_or_too_little_leaves_a_note(tc: hegel::Tes
     let (website, _) = server(vec![cut_short.into_bytes()]);
     at(&website);
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", if pds_answers { pds } else { &dead }, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let note = request_index(dir.path(), &info).unwrap().unwrap();

@@ -1,14 +1,14 @@
 {
   "type": "object",
-  "description": "A copy the store made, and how it stands now.",
+  "description": "A copy the vault made, and how it stands now.",
   "properties": {
     "path": {
       "type": "string"
     },
-    "store": {
+    "vault": {
       "type": "string",
       "format": "uuid",
-      "description": "The store copied: its id, and where it was."
+      "description": "The vault copied: its id, and where it was."
     },
     "from": {
       "type": "string"
@@ -32,7 +32,7 @@
         "null"
       ],
       "format": "date-time",
-      "description": "When a copy last finished with every snapshot: the copy holds the store as it was then."
+      "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
     },
     "snapshots": {
       "type": "integer",
@@ -64,7 +64,7 @@
           "type": "null"
         }
       ],
-      "description": "A hash of what the copy held besides stored files (snapshots, libraries, labels, the\nstore's other records) when the latest copy finished: one that changed since was written\nto."
+      "description": "A hash of what the copy held besides stored files (snapshots, exports, labels, the\nvault's other records) when the latest copy finished: one that changed since was written\nto."
     },
     "available": {
       "type": "boolean",
@@ -75,12 +75,12 @@
         "boolean",
         "null"
       ],
-      "description": "Whether it holds every library's latest snapshot, when available."
+      "description": "Whether it holds every export's latest snapshot, when available."
     }
   },
   "required": [
     "path",
-    "store",
+    "vault",
     "from",
     "started",
     "finished",

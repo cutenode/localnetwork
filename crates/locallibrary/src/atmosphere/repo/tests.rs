@@ -53,8 +53,8 @@ fn a_refused_write_says_how_to_go_on() {
     let answering = next.clone();
     let pds = crate::atmosphere::tests::serving(move |_, _| answering.lock().unwrap().clone());
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", &pds, &scopes);
     let record = crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), chrono::Utc::now());
     let write = |status: u16, headers: &str, body: Value| {
@@ -77,7 +77,7 @@ fn a_refused_write_says_how_to_go_on() {
     assert!(err.to_string().contains("answered in a way locallibrary can't read"), "{err}");
 
     let gone = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(gone.path()).unwrap();
+    crate::vault::Vault::open_or_init(gone.path()).unwrap();
     crate::atmosphere::tests::save_session(gone.path(), "did:plc:abc", "http://127.0.0.1:9", &scopes);
     let err = put_record(gone.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err();
     assert!(err.to_string().starts_with("couldn't reach 127.0.0.1:9"), "{err}");
@@ -215,7 +215,7 @@ fn prop_an_explained_refusal_says_how_to_go_on(tc: hegel::TestCase) {
 #[hegel::explicit_test_case(collection = lexicon::PROFILE, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:other"), unreachable = false, rkey = "self")]
 #[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:abc"), unreachable = true, rkey = "self")]
 #[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:abc"), unreachable = true, rkey = "a b")]
-#[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" "), signed_in = Some("did:plc:abc"), unreachable = false, rkey = "self")]
+#[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" "), signed_in = Some("did:plc:abc"), unreachable = false, rkey = "self")]
 fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     static SERVER: OnceLock<Shared> = OnceLock::new();
     let (pds, next, got) = shared(&SERVER);
@@ -228,7 +228,9 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
         lexicon::PROFILE => {
             json!({ "$type": collection, "generatedAt": "2026-10-04T09:30:00.000Z", "precision": "exact", "basis": "plays" })
         }
-        lexicon::RECORDING => crate::publish::recording::record(blob(), 3600, chrono::Utc::now()),
+        lexicon::RECORDING => {
+            json!({ "$type": collection, "audioBlob": blob(), "duration": 3600, "createdAt": "2026-10-04T09:30:00.000Z" })
+        }
         lexicon::PICKS => json!({ "$type": collection, "tracks": [], "updatedAt": "2026-10-04T09:30:00.000Z" }),
         lexicon::LOCK => json!({
             "$type": collection,
@@ -252,7 +254,7 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     if !fits {
         record["mood"] = "dark".into();
     }
-    let all = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let all = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     let one = |c: &str| format!("atproto repo:{c}?action=create&action=update");
     let scopes: String = tc.draw(gs::sampled_from(vec![
         "atproto".to_string(),
@@ -268,14 +270,14 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     let rkey = tc.draw(gs::sampled_from(vec!["self", "self", "a b", ".."]));
     let dir = tempfile::tempdir().unwrap();
     if let Some(did) = signed_in {
-        crate::store::Store::open_or_init(dir.path()).unwrap();
+        crate::vault::Vault::open_or_init(dir.path()).unwrap();
         let server = if unreachable { "http://127.0.0.1:9" } else { pds.as_str() };
         crate::atmosphere::tests::save_session(dir.path(), did, server, &scopes);
     }
 
     let before = got.load(Ordering::SeqCst);
     let err = put_record(dir.path(), "did:plc:abc", collection, rkey, &record, None).unwrap_err();
-    // A bare `repo:<nsid>` allows every action, as the granted publishing scopes have it for sets
+    // A bare `repo:<nsid>` allows every action, as the publishing scopes given have it for sets
     // and recordings.
     let repo = format!("repo:{collection}");
     let may_write = scopes
@@ -354,12 +356,12 @@ fn prop_a_refused_write_says_how_to_go_on_whatever_the_server_says(tc: hegel::Te
     }
     *next.lock().unwrap() = (status, header.to_string(), Value::Object(body));
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     crate::atmosphere::tests::save_session(
         dir.path(),
         "did:plc:abc",
         pds,
-        &crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" "),
+        &crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" "),
     );
     let record = crate::publish::settings_record(&[("sync".into(), "on".into())].into(), chrono::Utc::now());
     let err = put_record(dir.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err();
@@ -426,10 +428,10 @@ fn prop_what_isnt_a_handle_or_did_isnt_looked_up(tc: hegel::TestCase) {
     assert!(!text.chars().any(char::is_control), "{text:?}");
 }
 
-/// Signed in to `did:plc:abc` at `pds` in a store at `root`, granted what publishing asks for.
+/// Signed in to `did:plc:abc` at `pds` in a vault at `root`, given what publishing asks for.
 fn publishing_at(root: &Path, pds: &str) {
-    crate::store::Store::open_or_init(root).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    crate::vault::Vault::open_or_init(root).unwrap();
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(root, "did:plc:abc", pds, &scopes);
 }
 
@@ -646,7 +648,7 @@ fn prop_a_session_that_cant_be_restored_writes_nothing(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     publishing_at(root, &format!("http://{}", listener.local_addr().unwrap()));
-    let mut file = crate::atmosphere::store::AccountFile::load(root).unwrap();
+    let mut file = crate::atmosphere::session_store::AccountFile::load(root).unwrap();
     file.account.as_mut().unwrap().redirect_uri = "not a url".into();
     file.save(root).unwrap();
     let recording = root.join("set.m4a");

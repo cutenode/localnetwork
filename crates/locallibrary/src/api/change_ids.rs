@@ -7,13 +7,13 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::{known_drives, resolve_drive};
-use crate::artwork::{self, EmbedBackup};
-use crate::backup::{self, BackupInfo};
+use crate::artwork::{self, EmbedUndoCopy};
 use crate::device::Device;
 use crate::error::Reason;
 use crate::local_time;
 use crate::prefix::by_prefix;
-use crate::store::Store;
+use crate::undo_copy::{self, UndoCopyInfo};
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// A kept change an id's prefix matched.
@@ -29,11 +29,11 @@ pub struct ChangeMatch {
 }
 
 impl ChangeMatch {
-    fn drive(b: BackupInfo) -> ChangeMatch {
+    fn drive(b: UndoCopyInfo) -> ChangeMatch {
         ChangeMatch { id: b.id, created: b.created, what: b.reason, art: false }
     }
 
-    fn art(e: &EmbedBackup) -> ChangeMatch {
+    fn art(e: &EmbedUndoCopy) -> ChangeMatch {
         ChangeMatch { id: e.id.clone(), created: e.created, what: "art embedded".into(), art: true }
     }
 }
@@ -55,16 +55,16 @@ fn one(kept: Vec<ChangeMatch>, given: &str) -> Result<Option<ChangeMatch>> {
 }
 
 fn on_drives(devices: &[Device]) -> Vec<ChangeMatch> {
-    devices.iter().flat_map(|d| backup::list(d).unwrap_or_default()).map(ChangeMatch::drive).collect()
+    devices.iter().flat_map(|d| undo_copy::list(d).unwrap_or_default()).map(ChangeMatch::drive).collect()
 }
 
 /// The change on `device` that `given` names (see [`one`]).
-pub(crate) fn change_on(device: &Device, given: &str) -> Result<Option<BackupInfo>> {
-    let backups = backup::list(device)?;
-    let Some(id) = one(backups.iter().cloned().map(ChangeMatch::drive).collect(), given)?.map(|c| c.id) else {
+pub(crate) fn change_on(device: &Device, given: &str) -> Result<Option<UndoCopyInfo>> {
+    let undo_copies = undo_copy::list(device)?;
+    let Some(id) = one(undo_copies.iter().cloned().map(ChangeMatch::drive).collect(), given)?.map(|c| c.id) else {
         return Ok(None);
     };
-    Ok(backups.into_iter().find(|b| b.id == id))
+    Ok(undo_copies.into_iter().find(|b| b.id == id))
 }
 
 /// The id of the drive change `given` names on the drive `spec` (else every mounted drive), or
@@ -78,14 +78,14 @@ pub(crate) fn drive_change_id(spec: Option<&str>, given: &str) -> Result<String>
 }
 
 /// The id of the embed `given` names, or `given` itself when none starts with it.
-pub(crate) fn embed_id(store: &Store, given: &str) -> Result<String> {
-    let kept = artwork::readable_embeds(store).0.iter().map(ChangeMatch::art).collect();
+pub(crate) fn embed_id(vault: &Vault, given: &str) -> Result<String> {
+    let kept = artwork::readable_embeds(vault).0.iter().map(ChangeMatch::art).collect();
     Ok(one(kept, given)?.map_or_else(|| given.to_string(), |c| c.id))
 }
 
 /// The change `undo ID` takes back for `given`, among the mounted drives' changes and `embeds`
 /// (art embedded on this computer). `None`: no id starts with `given`, so it names a drive.
-pub fn change_named(embeds: &[EmbedBackup], given: &str) -> Result<Option<ChangeMatch>> {
+pub fn change_named(embeds: &[EmbedUndoCopy], given: &str) -> Result<Option<ChangeMatch>> {
     let mut kept = on_drives(&known_drives(false));
     kept.extend(embeds.iter().map(ChangeMatch::art));
     one(kept, given)

@@ -94,7 +94,7 @@ pub(crate) fn plan(host: &Host, settings: &Settings) -> Result<CommandPlan, RpcE
     }
     if !strip {
         let why = "the backup holds your rekordbox and Dropbox sign-in tokens, as rekordbox's own does: keep it \
-private, or set credentials to strip";
+private, or turn capabilities.collection:sign-in off to strip them";
         warnings.push(why.into());
     }
     let live = tracks.tracks.iter().filter(|t| !t.deleted).count();
@@ -170,7 +170,7 @@ pub(crate) fn make(
         warn.warn("running", "rekordbox is running: what it changes from now on isn't in the backup");
     }
     let copy = scratch.join("master.db");
-    // A service's scratch folder outlives one backup, and a copy is a new file.
+    // A copy left in the scratch folder by a run cut short isn't reused: a copy is a new file.
     let _ = std::fs::remove_file(&copy);
     let made = make_from(host, settings, music, &lib, &copy, ctx, &mut warn);
     let _ = std::fs::remove_file(&copy);

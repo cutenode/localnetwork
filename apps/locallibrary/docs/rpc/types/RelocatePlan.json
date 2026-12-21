@@ -51,7 +51,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Space needed for that, the backup and the new databases."
+      "description": "Space needed for that, the undo copy and the new databases."
     },
     "free_space": {
       "type": [

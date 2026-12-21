@@ -343,6 +343,14 @@ impl App {
                 }
             }
             Act::Pads => deck::toggle_pads(self),
+            Act::GridEdit => crate::tui::grid_edit::toggle(self),
+            Act::GridNudge(ms) => {
+                crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Nudge(i32::from(ms)))
+            }
+            Act::GridBar(by) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Bar(i32::from(by))),
+            Act::GridBarHere => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::BarHere),
+            Act::GridTempo(up) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Tempo(up)),
+            Act::GridRevert => crate::tui::grid_edit::revert(self),
             Act::HotCue => {
                 if let Some(pad) = key.as_ref().and_then(keymap::pad_of) {
                     deck::pad(self, pad);
@@ -481,21 +489,21 @@ impl App {
                 self.fetch_form(kind, self.action_drive(), target.as_ref());
             }
             Act::Details => self.toggle_details(),
-            Act::CratePanel => self.toggle_queue_panel(),
+            Act::QueuePanel => self.toggle_queue_panel(),
             Act::Mark => self.toggle_mark(),
             Act::MarkAll => self.mark_all(),
-            Act::CrateAdd => self.queue_picked(false),
+            Act::QueueAdd => self.queue_picked(false),
             Act::Actions => self.open_menu(None),
             Act::MixForget => mix::forget(self),
             Act::Remove => match self.focus {
-                Focus::Crate => self.remove_from_crate(),
+                Focus::Queue => self.remove_from_queue(),
                 Focus::Tracks => self.quick(Action::RemoveFromList),
                 Focus::Playlists => self.quick(Action::Delete),
                 Focus::Drives | Focus::Details => {}
             },
-            Act::CrateMove(dir) => self.shift_crate(dir as isize),
-            Act::CrateSave => self.quick(Action::SaveCrate),
-            Act::CrateClear => self.quick(Action::ClearCrate),
+            Act::QueueMove(dir) => self.shift_queue(dir as isize),
+            Act::QueueSave => self.quick(Action::SaveQueue),
+            Act::QueueClear => self.quick(Action::ClearQueue),
             Act::Undo => self.undo(),
             Act::WriteCollection => self.write_collection(),
             Act::DriveActions => self.drive_menu(),
@@ -542,7 +550,8 @@ impl App {
     }
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
-    /// first; then staying when asked to quit after a write, going back a level in the sidebar
+    /// first; then staying when asked to quit after a write, saving the beat grid being edited
+    /// (as `g` does), going back a level in the sidebar
     /// (from the track list too, landing in the sidebar), leaving player mode, leaving the pads,
     /// asking to stop the job under way, hiding errors, clearing the search, closing the pane with focus, and (pressed twice) the marks. The
     /// sidebar comes before player mode so esc steps back through Browse over the deck, and
@@ -560,6 +569,9 @@ impl App {
         } else if self.quit_after_write {
             self.quit_after_write = false;
             self.toast("staying: not quitting after the write", Level::Info);
+        } else if self.grid_edit.is_some() {
+            // Editing the beat grid: esc saves it, as g does.
+            crate::tui::grid_edit::finish(self);
         } else if self.view == View::Library
             && (self.focus == Focus::Playlists || self.tracks_go_back())
             && !self.deck.pads
@@ -595,7 +607,7 @@ impl App {
             self.refresh_visible();
         } else if self.view == View::Library && self.focus == Focus::Details {
             self.toggle_details();
-        } else if self.view == View::Library && self.focus == Focus::Crate {
+        } else if self.view == View::Library && self.focus == Focus::Queue {
             self.toggle_queue_panel();
         } else if self.view == View::Drives && matches!(self.drive_pane, DrivePane::Snapshots | DrivePane::History) {
             self.show_drive_pane(DrivePane::List);
@@ -647,14 +659,14 @@ impl App {
         } else if self.view != View::Library {
             self.set_view(View::Library);
         }
-        self.show_crate = away || !self.show_crate;
+        self.show_queue = away || !self.show_queue;
         if away {
-            self.focus = Focus::Crate;
-        } else if !self.show_crate && self.focus == Focus::Crate {
+            self.focus = Focus::Queue;
+        } else if !self.show_queue && self.focus == Focus::Queue {
             self.focus = Focus::Tracks;
         }
-        if self.crate_state.selected().is_none() {
-            self.select_crate_start();
+        if self.queue_state.selected().is_none() {
+            self.select_queue_start();
         }
     }
 
@@ -678,8 +690,8 @@ impl App {
     /// Tab: drives, playlists, tracks, then the side panels that are open, as they're numbered.
     fn cycle_focus(&mut self, back: bool) {
         let mut order = vec![Focus::Drives, Focus::Playlists, Focus::Tracks];
-        if self.show_crate {
-            order.push(Focus::Crate);
+        if self.show_queue {
+            order.push(Focus::Queue);
         }
         if self.show_details {
             order.push(Focus::Details);
@@ -771,10 +783,10 @@ impl App {
             }
             (View::Library, Focus::Playlists) => self.open_playlist(),
             (View::Library, Focus::Details) => self.play_match(),
-            (View::Library, Focus::Crate) if self.crate_state.selected().is_some() && self.crate_pick().is_none() => {
+            (View::Library, Focus::Queue) if self.queue_state.selected().is_some() && self.queue_pick().is_none() => {
                 self.toggle_played()
             }
-            (View::Library, Focus::Crate) => self.play_pick(),
+            (View::Library, Focus::Queue) => self.play_pick(),
             (View::Prepare, _) => crate::tui::prepare::run(self),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.restore_from_selected_snapshot(),
             (View::Drives, _) if self.drive_pane == DrivePane::History => self.open_played(),
@@ -878,7 +890,7 @@ impl App {
             (View::Library, Focus::Details) => {
                 self.details.as_ref().filter(|_| self.details_current()).map_or(0, |d| d.matches.items.len())
             }
-            (View::Library, Focus::Crate) => self.crate_rows().len(),
+            (View::Library, Focus::Queue) => self.queue_rows().len(),
             (View::Prepare, _) => crate::tui::prepare::len(),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.history_rows(),
             (View::Drives, _) if self.drive_pane == DrivePane::History => self.played_lists().len(),
@@ -904,7 +916,7 @@ impl App {
             (View::Library, Focus::Tracks) => self.track_state.selected_mut(),
             (View::Library, Focus::Playlists) => self.playlist_state.selected_mut(),
             (View::Library, Focus::Details) => self.details_state.selected_mut(),
-            (View::Library, Focus::Crate) => self.crate_state.selected_mut(),
+            (View::Library, Focus::Queue) => self.queue_state.selected_mut(),
             (View::Prepare, _) => self.prepare.selected_mut(),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.history_state.selected_mut(),
             (View::Drives, _) if self.drive_pane == DrivePane::History => self.played.selected_mut(),

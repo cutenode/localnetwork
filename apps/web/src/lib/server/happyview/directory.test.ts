@@ -368,6 +368,7 @@ describe('set record script', () => {
 			},
 			// These are read through getRecords, never from a setView, so setViews leave them out.
 			sources: [{ kind: 'history' }],
+			playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' }
 		});
 
@@ -429,6 +430,7 @@ describe('set record script', () => {
 		const set = await publishSet(hv, 'did:plc:dj', {
 			tracks,
 			playedWith: [{ name: 'Two Rooms' }],
+			playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 			links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 			event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
@@ -443,6 +445,7 @@ describe('set record script', () => {
 			value: expect.objectContaining({
 				tracks,
 				playedWith: [{ name: 'Two Rooms' }],
+				playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 				links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 				recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 				event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
@@ -541,7 +544,7 @@ describe('set record script', () => {
 		// 40 distinct acts a line: the set's work runs out after its 133rd track.
 		const tracks = Array.from({ length: 150 }, (_, i) => ({
 			trackName: `Track ${i}`,
-			artist: Array.from({ length: 40 }, (_, j) => `Act ${i}-${j}`).join(', ')
+			artist: Array.from({ length: 40 }, (_act, j) => `Act ${i}-${j}`).join(', ')
 		}));
 
 		const set = await publishSet(hv, 'did:plc:dj', { tracks });
@@ -1168,7 +1171,7 @@ describe('getCharts', () => {
 		for (const [i, dj] of ['a', 'b', 'c', 'd'].entries()) {
 			await publishSet(hv, `did:plc:${dj}`, {
 				tracks: [
-					together[i]!,
+					together[i],
 					{ trackName: 'Duo', artist: 'Chase & Status' },
 					{ trackName: 'Guest', artist: 'Status x Madeon' }
 				]
@@ -1706,9 +1709,9 @@ describe('searchPerformers', () => {
 		await listDj(hv, 'did:plc:smile', '😀');
 		await listDj(hv, 'did:plc:wide', 'Ａ');
 
-		const { performers } = await search(hv, { sort: 'name' });
+		const { performers: listed } = await search(hv, { sort: 'name' });
 
-		expect(performers.map((found) => [nameOf(found), found.profile.uri])).toEqual([
+		expect(listed.map((found) => [nameOf(found), found.profile.uri])).toEqual([
 			['alpha', profileOf('did:plc:alpha')],
 			['Beta', profileOf('did:plc:beta')],
 			['NOVA', profileOf('did:plc:caps')],
@@ -1831,11 +1834,11 @@ describe('searchPerformers', () => {
 describe('city points', () => {
 	const BRANDENBURG = { locality: 'Potsdam', region: 'Brandenburg', country: 'DE' };
 
-	/** Delivers `did`'s point for the city at `place`, at Potsdam's coordinates unless `geo` says otherwise. */
-	const cityPoint = (hv: FakeHappyView, did: string, rkey: string, place: JsonObject, geo?: JsonObject) =>
+	/** Delivers `did`'s point for the city at `place`, at Potsdam's coordinates unless `point` says otherwise. */
+	const cityPoint = (hv: FakeHappyView, did: string, rkey: string, place: JsonObject, point?: JsonObject) =>
 		ingest(hv, did, COLLECTION.city, rkey, {
 			address: place,
-			geo: geo ?? { latitude: '52.3906', longitude: '13.0645' },
+			geo: point ?? { latitude: '52.3906', longitude: '13.0645' },
 			source: 'geonames',
 			createdAt: '2026-01-01T00:00:00.000Z'
 		});

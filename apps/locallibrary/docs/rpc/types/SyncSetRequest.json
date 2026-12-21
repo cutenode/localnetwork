@@ -2,12 +2,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The library whose group to sync [default: the only group with two or more drives mounted;\nwith several, refused as `choose_library`, listing them].",
+      "description": "The export whose group to sync [default: the only group with two or more drives mounted;\nwith several, refused as `choose_export`, listing them].",
       "default": null
     },
     "allow_low_confidence": {
@@ -32,5 +32,5 @@
       "default": false
     }
   },
-  "description": "Sync a drive group: every mounted member of a library's group (not archive or retired drives)\nfrom the newest of them, which should be the primary."
+  "description": "Sync a drive group: every mounted member of an export's group (not archive or retired drives)\nfrom the newest of them, which should be the primary."
 }

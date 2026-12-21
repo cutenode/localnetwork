@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "exports": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "object_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "drives": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "exports",
+    "snapshots",
+    "objects",
+    "object_bytes",
+    "drives"
+  ]
+}

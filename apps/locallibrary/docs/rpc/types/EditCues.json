@@ -16,7 +16,7 @@
           "type": "null"
         }
       ],
-      "description": "Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own\n`master.db`). It's written only while rekordbox and its agent are closed, over a fresh\nbackup in the store; an edit made while either runs waits in the store until both have quit."
+      "description": "Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own\n`master.db`). It's written only while rekordbox and its agent are closed, over a fresh\nbackup in the vault; an edit made while either runs waits in the vault until both have quit."
     },
     "ids": {
       "type": "array",

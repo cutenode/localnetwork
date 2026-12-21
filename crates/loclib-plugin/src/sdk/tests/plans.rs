@@ -135,7 +135,7 @@ fn a_plans_answer_is_a_question_or_the_plan() {
 #[test]
 fn commands_say_whether_they_plan_first_run_long_and_are_the_collections() {
     let m = Manifest::parse(&with_keep()).unwrap();
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     let keep = m.contributes.commands.iter().find(|c| c.name == "keep").unwrap();
     assert_eq!((keep.plan, keep.long_running, keep.offered.as_slice()), (true, true, &[Where::Collection][..]));
     let echo = &m.contributes.commands[0];
@@ -143,7 +143,7 @@ fn commands_say_whether_they_plan_first_run_long_and_are_the_collections() {
     let written = serde_json::to_value(echo).unwrap();
     assert_eq!((written.get("plan"), written.get("long_running")), (None, None));
     let collection = echo_changed(|m| m["contributes"]["operations"][0]["where"] = json!(["collection"]));
-    let e = Manifest::parse(&collection).unwrap().validate(false).unwrap_err();
+    let e = Manifest::parse(&collection).unwrap().validate().unwrap_err();
     assert_eq!(
         e.to_string(),
         "contributes.operations[0].where: an operation edits a drive, so it isn't the collection's"
@@ -156,8 +156,8 @@ fn a_context_has_the_plugins_folder_when_the_host_gives_one() {
     let none: Context = serde_json::from_value(json!({ "drive": "USB" })).unwrap();
     assert_eq!(none.data_dir, None);
     assert_eq!(serde_json::to_value(&none).unwrap().get("data_dir"), None);
-    let given: Context = serde_json::from_value(json!({ "data_dir": "/store/plugins/echo/data" })).unwrap();
-    assert_eq!(given.data_dir, Some(PathBuf::from("/store/plugins/echo/data")));
+    let given: Context = serde_json::from_value(json!({ "data_dir": "/vault/plugins/echo/data" })).unwrap();
+    assert_eq!(given.data_dir, Some(PathBuf::from("/vault/plugins/echo/data")));
 }
 
 /// `host/notify` suggesting one of the command's own, as the action `command`.

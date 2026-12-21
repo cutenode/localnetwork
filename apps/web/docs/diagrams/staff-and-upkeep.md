@@ -214,13 +214,23 @@ flowchart TD
   Meta -- "a profile's picture" --> Avatar["/media/[did]/[cid]"]
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
-  Card -- "a DJ's, their mix's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
+  Meta -- "a tool with a clip" --> Clip["og:video: its MP4 from src/lib/tools/clips/,<br/>the site's card as poster"]
+  Meta -- "its card's loop made,<br/>pauseOgClips off" --> Video["og:video: the card's loop"]
+  Video --> Clip
+  Card -- "a DJ's, their mix's, set's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
-  Cached -- "no" --> Draw["Drawn from a Svelte card, then kept,<br/>or 503 when too many are waiting"]
+  Cached -- "no" --> Draw["Drawn from a Svelte card at 2400×1260<br/>(1200×630 when too heavy), then kept,<br/>or 503 when too many are waiting"]
+  Draw -- "a picture, tracklist, next gig or the<br/>site's DJ count doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
+  Partial --> Png
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png
   Draw --> Png
+  Draw -- "the site's card or a performer's, set's,<br/>artist's, venue's, party's or press kit's,<br/>nothing missing,<br/>pauseOgClips off" --> Loop["Its loop made in the background: its words<br/>over its backdrop going round, then ffmpeg"]
+  Loop --> Clip
+  Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
+  Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
+  Clip -- "whole or a range" --> Mp4["Served, kept a year"]
 ```
 
-Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
+Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/lib/server/og/loops.ts`](../../src/lib/server/og/loops.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)

@@ -1,8 +1,5 @@
 # Atmosphere account
 
-Signing in and publishing are alpha: so far they've only been tested against a mock server, so
-expect rough edges and changes.
-
 ```bash
 locallibrary account login dj.example.com    # sign in in the browser
 locallibrary account                         # who's signed in, and until when (then the accounts plugins use)
@@ -23,8 +20,9 @@ to publish the keys you set in it ([Your own keys](player.md#your-own-keys)), an
 locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
 time, by signing in again: permission to create, replace and delete the eight record types it
 publishes (`sets delete` takes a set and its recording off the account), to upload audio
-files (a set's recording), and to ask Local Network's directory to read them again, and nothing
-else in the account. `account login
+files (a set's recording), to ask Local Network's directory to read them again, and to keep your
+[personal space](#personal-space) and share sets with your managers before you publish them, and
+nothing else in the account. `account login
 --publish` asks for it up front. [Reporting a bug](#reporting-a-bug) asks
 the same way, the first time, for permission to post bug reports and nothing else. A plugin that
 writes records needs permission for each type it writes, which `account login --scope
@@ -36,15 +34,15 @@ writes records needs permission for each type it writes, which `account login --
 - **Publishing's permission is a permission set**, the Lexicon
   [`computer.localnetwork.locallibraryPublishing`](../../../lexicons/computer/localnetwork/locallibraryPublishing.json):
   sign-in asks for `include:computer.localnetwork.locallibraryPublishing`, the server shows the
-  set's title and description when you approve, and the session is granted what the set lists in
+  set's title and description when you approve, and the session is given what the set lists in
   its place (`repo:computer.localnetwork.locallibrary.settings`,
   `repo:computer.localnetwork.locallibrary.keybinds`, `repo:computer.localnetwork.locallibrary.lock`,
   `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
   `repo:computer.localnetwork.dj.picks` and `repo:computer.localnetwork.dj.playlist` for creating,
-  replacing and deleting them, and
-  `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for that one method of Local
-  Network's website; see [Where records are read](#where-records-are-read)). A permission set
-  can't grant uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
+  replacing and deleting them, your [personal space](#personal-space) and set drafts in your
+  project's backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
+  that one method of Local Network's website; see [Where records are read](#where-records-are-read)). A permission set
+  can't allow uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
   other kind. Servers
   look the set up when you sign in and every time the session is refreshed, so it has to be
   published first (`pnpm -C apps/web lexicons:publish`, with the `_lexicon.localnetwork.computer`
@@ -54,14 +52,14 @@ writes records needs permission for each type it writes, which `account login --
   what would be published). When DNS can't be asked, signing in goes ahead, and a server's
   `invalid_scope` refusal for the set is explained the same way. `LOCALLIBRARY_PERMISSION_SET=published`
   (or `unpublished`) answers in place of DNS. It's named directly
-  under `computer.localnetwork` because a set can only grant records under its own name's parent.
+  under `computer.localnetwork` because a set can only allow records under its own name's parent.
 - **The browser comes back to locallibrary** on a one-off `127.0.0.1` port, and only the address
   that carries this sign-in's `state` counts. When the browser runs on another computer (over
   SSH), `--paste` takes the address it ends up on instead; `--no-browser` only prints the link.
   Only `https://` sign-in pages are opened.
 - **The session is kept in the system keychain** (macOS Keychain, Windows Credential Manager, the
-  Secret Service on Linux), one item per store folder and account: the key every token is tied to
-  and the refresh token. The rest is in `atmosphere.json` in the store folder. Without a keychain,
+  Secret Service on Linux), one item per vault folder and account: the key every token is tied to
+  and the refresh token. The rest is in `atmosphere.json` in the vault folder. Without a keychain,
   `--session-file` (or `LOCALLIBRARY_SESSION_STORE=file`, which the player and the sidecar go by)
   keeps it all in files only you can read. Signing out revokes both tokens at the server and removes
   them here; if the keychain doesn't answer, it says what's left and the next `account logout` tries
@@ -95,7 +93,7 @@ checks on the server's answer, refresh and revocation) is the
 locallibrary settings publish                 # your My Settings
 locallibrary profile publish --dry-run        # your DJ profile: look first
 locallibrary sets publish last --hide 3,7     # your latest set, without naming tracks 3 and 7
-locallibrary sets publish last --upload       # and its recording, uploaded to your account
+locallibrary sets publish last --to atmosphere:recording   # and its recording, in your account
 locallibrary sets publish last --no-lookup    # without looking up MusicBrainz IDs first
 ```
 
@@ -109,17 +107,17 @@ it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to 
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
 
-Publishing, and importing published settings and keys, wait on the `atmospherePublishing`
-[feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
-Taking down what you published never waits on it. Uploading a recording also needs
-`atmosphereRecordingUploads`.
+Publishing, importing published settings and keys, teal.fm plays, the records a plugin writes and
+the plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
+while it's off for you, they say publishing isn't available yet. Taking down what you published
+never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
 | `settings publish` | `computer.localnetwork.locallibrary.settings`, key `self` | the settings profile's base values |
 | the player, signed in, after a key changes | `computer.localnetwork.locallibrary.keybinds`, key `self` | the keys you set in the player that differ from its own, by action id, and who you imported them from |
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
-| `sets publish <set> --upload` | `computer.localnetwork.dj.recording`, keyed by the set's id, then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
+| `sets publish <set> --to atmosphere:recording` | `computer.localnetwork.dj.recording`, keyed by the set's id (the atmosphere plugin writes it, once you confirm it), then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
 | `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
@@ -162,7 +160,7 @@ by in every set and in teal.fm plays, so a reader can group them: its recording'
 else its ISRC, else its artists, title and mix name, normalized. Its MusicBrainz IDs go out (as
 `mbid:<uuid>`, the way teal.fm writes them) when the set has them. rekordbox keeps no MusicBrainz
 IDs, so they're read from the files on the mounted drives when a set is made or
-edited (as MusicBrainz Picard tags files), or from the store's copy of a file no mounted drive
+edited (as MusicBrainz Picard tags files), or from the vault's copy of a file no mounted drive
 holds (its tags only), else from what a plugin's analyzer worked out for the
 `recording`, `release` and `artists` [roles](plugins.md#roles): the musicbrainz plugin's unless
 you choose another, which looks a track up on MusicBrainz by its ISRC. Before publishing, `sets
@@ -189,8 +187,8 @@ ones. The plan says when a record is bigger than that.
 With teal.fm plays on, a track you listen to while preparing goes to your account as a teal.fm play
 (`fm.teal.feed.play`) once you've heard half of it (all of a track under two minutes, four minutes
 at most). Only an identified track goes: one with an ISRC or a recording MusicBrainz ID, a title
-and an artist, that your profile doesn't hide. What it hides is kept in the store, so while that
-can't be read, or there's no store yet, none goes. A listen is written once, keyed by when it
+and an artist, that your profile doesn't hide. What it hides is kept in the vault, so while that
+can't be read, or there's no vault yet, none goes. A listen is written once, keyed by when it
 started, and nothing is backfilled. Plays are off until you turn them on (`account.teal.set` in the
 [sidecar](sidecar.md)), which asks to sign in again for permission to write them.
 
@@ -201,11 +199,76 @@ definitions they use in `dj/defs.json`). The address Lexicon they use is [Lexico
 where Lexicon Community publishes it and kept on this computer for a week. Each record is checked against its Lexicon before it's written. Everything published is public
 and copied around the network: deleting a record later doesn't delete the copies.
 
+## Personal space
+
+```bash
+locallibrary personal-space                  # what it keeps, and when it last synced
+locallibrary personal-space on               # keep all of it there
+locallibrary personal-space off settings     # keep settings on this computer only
+locallibrary personal-space sync             # bring this computer and the space up to date
+locallibrary personal-space sync --keep here # where both changed, keep this computer's
+locallibrary sets share last --project <at-uri>   # show your newest set to your project's managers
+```
+
+Your personal space is a private space on your Atmosphere account where locallibrary keeps what
+follows you between computers. Only you and the Local Network apps you sign in to can read it, and
+nothing in it is published. It's off until you turn it on, and only there for accounts the
+`atmospherePersonalSpace` [feature flag](#feature-flags) is on for. Publishing's permission set
+allows it, so a session signed in before that asks you to sign in again
+(`account login --publish`).
+
+It keeps five kinds of data, and `personal-space off <kind>` keeps one on this computer only:
+
+| Kind | Record | Holds |
+| --- | --- | --- |
+| `sets` | `computer.localnetwork.locallibrary.draft`, keyed by the set's id | each set as you keep it, published or not, notes and all, with each track's path on its drive, but not where its recording is on this computer |
+| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and export names, which only mean something to a vault copied from this one: each applies where the same snapshot or export is there, and is skipped otherwise) |
+| `history` | `computer.localnetwork.locallibrary.history`, keyed by its fingerprint | each History the vault keeps (rekordbox deletes them from drives), and each play log you imported: its name, when it was recorded, whether you said it wasn't a set, and each play's track by its identity key with when it started, never a file's path. A History this vault no longer has stays in the space. Dismissing a session goes with it, so a computer that keeps `sets` but not `history` doesn't hear of sessions dismissed elsewhere |
+| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and an export's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit; one limited to some exports names them by id, so on a computer whose vault didn't come from this one it applies to no drive until you edit it there), and each export's playlists as its latest snapshot holds them, each track by its identity key: a copy kept in the space, which a sync never writes to a drive. The player's queue isn't kept yet |
+| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, colour, comment and My Tags, by its identity key, as each export's latest snapshot holds them, spread over 64 records an export (more for a big one, so each fits a request to your data server) so one track's change rewrites one. A copy, like playlists: a sync never writes it to a drive |
+
+A track's identity key is the one a set it's in is published with: its MusicBrainz recording ID
+(from its file's tags or the analyzer you chose, as for a set), else its ISRC, else its artists,
+title and mix name. A set kept here holds each track's path in its export (`/Contents/...`), which
+only you and the Local Network apps you sign in to read; a published set never does.
+
+My Settings themselves stay a public record (`settings publish`), and so do the player's keys.
+Sign-in tokens and keys never go, the analyzers you chose for each role don't go yet, and neither
+does what's this computer's of a plugin: a folder or a file you gave it, its schedules and
+services, the capabilities you agreed to here and its keys in the player.
+A record that has any of those sets none of them here. A setting this computer can't tell about
+(text of a plugin it doesn't have, which could be a folder) waits until the plugin is here.
+`settings export` writes the rest to a file too, for a computer without an account, and `settings
+import` leaves this computer's as they are, and takes only the switches and numbers of a plugin
+that isn't here.
+
+A sync compares each record here and in the space with the copy both had at the last sync. What
+changed on one side goes to the other, and when both changed different parts of a record, both
+changes stay. When both changed the same part differently, the sync lists it, leaves both as
+they are and exits with status 1, until `--keep here` or `--keep personal-space` says which to
+keep. Nothing syncs by itself: run `personal-space sync` on each computer.
+Overrides for a drive this computer hasn't seen wait for it, and go to the drive at the first sync
+after it's plugged in. If your account's server doesn't support spaces yet, the sync says so and
+everything stays on this computer. A library whose latest snapshot can't be read now (a file
+missing from the vault) keeps the space's copy of its playlists and prep, the sync says why, and
+the next one tries again. Signing in with another account starts afresh with its space.
+
+The space is one per account, of the type `computer.localnetwork.space.personal`, under your own
+DID, on your account's data server. It's the personal space Local Network's apps share, and
+locallibrary keeps its records there in collections of its own.
+
+`sets share <set> --project <at-uri>` shows a set to your project's managers before you publish
+it: a copy of the record publishing would write, with your notes, as a
+`computer.localnetwork.dj.setDraft` in your repository in the project's backstage, a space Local
+Network keeps for each project that only its managers read. Sharing it again replaces the copy,
+and `--stop` takes it out. It waits on `atmospherePersonalSpace` too.
+
 ## Where records are read
 
 Everything locallibrary reads from the network comes from Local Network's directory, the
 [HappyView](https://happyview.localnetwork.computer) AppView the website uses, never from an
-account's data server or Bluesky's: what's published in a record's place before a publish, My
+account's data server or Bluesky's, except your [personal space](#personal-space), which only your
+data server has: what's published in a record's place before a publish, My
 Settings for `settings import --from-handle` and `--from-account`, the keys the player loads after
 signing in and imports, and the space bug reports go to. Writes still go to your account's data server, which is otherwise only asked to sign you in
 (found from your handle or DID), to check the session, and for the tokens that have the website
@@ -240,7 +303,7 @@ every account has it, and a kill switch has it whenever every account does, ever
 flag staff turned off is off for everyone.
 
 Only a command that depends on a flag asks, and nothing else goes to the network because of them.
-The website's answer is kept in `flags.json` in the store folder for an hour, or until the next
+The website's answer is kept in `flags.json` in the vault folder for an hour, or until the next
 check after you sign in, which asks again as your account. Between attempts it waits 15 minutes,
 and offline the last answer holds for two weeks. After that, or with no answer at all, every flag
 is off. Signing out removes the file.

@@ -1,5 +1,5 @@
 //! teal.fm plays of the tracks a DJ listens to while preparing: off until they turn it on
-//! (`teal_plays` in [`super::store::AccountFile`]), and then one `fm.teal.feed.play` record per
+//! (`teal_plays` in [`super::session_store::AccountFile`]), and then one `fm.teal.feed.play` record per
 //! listen past teal's threshold, in their own repository.
 //!
 //! The record key is a TID made from when the track started, written only where there's nothing
@@ -21,7 +21,7 @@ use crate::error::Reason;
 use crate::model::{artist_credits, isrc};
 use crate::profile::ProfilePrefs;
 use crate::sets::SetEntry;
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// teal's play record type, kept here alone: teal has renamed its namespace before.
 pub const PLAY: &str = "fm.teal.feed.play";
@@ -85,14 +85,17 @@ pub fn play_key(started: DateTime<Utc>) -> String {
 /// Write the play of `e`, started at `started` and listened to for `listened` seconds, to the
 /// signed-in account, when plays are on and it counts. `Ok(None)`: nothing written, because
 /// they're off, it doesn't count, the profile hides it or it can't be a play, or it's there already.
-/// An error, and nothing written, when what the profile hides can't be read.
+/// An error, and nothing written, when what the profile hides can't be read. A play is published
+/// like locallibrary's own records, so it's refused while publishing isn't
+/// [`crate::publish::available`].
 pub fn listened(root: &Path, e: &SetEntry, started: DateTime<Utc>, listened: u32) -> Result<Option<Written>> {
-    let file = super::store::AccountFile::load(root)?;
+    let file = super::session_store::AccountFile::load(root)?;
     let Some(account) = file.account.filter(|_| file.teal_plays) else { return Ok(None) };
     let Some(record) = play_record(e, started).filter(|_| counts(e.duration_secs, listened)) else { return Ok(None) };
-    if !e.may_name(&ProfilePrefs::load(&Store::open(root)?)?) {
+    if !e.may_name(&ProfilePrefs::load(&Vault::open(root)?)?) {
         return Ok(None);
     }
+    crate::publish::available(root)?;
     match repo::put_checked(root, &account.info.did, PLAY, &play_key(started), &record, None) {
         Ok(written) => Ok(Some(written)),
         // There's a play with its key: this listen, written before.
@@ -104,7 +107,7 @@ pub fn listened(root: &Path, e: &SetEntry, started: DateTime<Utc>, listened: u32
 /// Turn teal plays on or off for the signed-in account. On, the scope to write them is what the
 /// session may still lack: sign in again with it ([`PLAY_SCOPE`]) before any is written.
 pub fn set_plays(root: &Path, on: bool) -> Result<Option<String>> {
-    let mut file = super::store::AccountFile::load(root)?;
+    let mut file = super::session_store::AccountFile::load(root)?;
     let info = file.account.as_ref().map(|a| a.info.clone()).ok_or_else(super::not_signed_in)?;
     file.teal_plays = on;
     file.save(root)?;

@@ -34,11 +34,11 @@ pub enum EventName {
     /// A drive's databases or its locallibrary state changed (`payload.changed` says which).
     #[serde(rename = "drive.changed")]
     DriveChanged,
-    /// A drive was saved into the store as a new snapshot (`payload.history_lists`: the
-    /// history lists the store lacked).
+    /// A drive was saved into the vault as a new snapshot (`payload.history_lists`: the
+    /// history lists the vault lacked).
     #[serde(rename = "drive.pulled")]
     DrivePulled,
-    /// A drive back from a set was saved beside its library's newest snapshot.
+    /// A drive back from a set was saved beside its export's newest snapshot.
     #[serde(rename = "set.returned")]
     SetReturned,
     /// A request to the sidecar finished (`payload.method`, `payload.ok`).
@@ -47,11 +47,21 @@ pub enum EventName {
     /// A plan was applied (`payload.operation`, `payload.summary`).
     #[serde(rename = "plan.applied")]
     PlanApplied,
+    /// rekordbox's library on this computer changed: its `master.db` was written.
+    #[serde(rename = "collection.changed")]
+    CollectionChanged,
+    /// rekordbox started on this computer.
+    #[serde(rename = "rekordbox.started")]
+    RekordboxStarted,
+    /// rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time
+    /// for a collection backup.
+    #[serde(rename = "rekordbox.quit")]
+    RekordboxQuit,
 }
 
 impl EventName {
     /// Every event.
-    pub const ALL: [EventName; 7] = [
+    pub const ALL: [EventName; 10] = [
         EventName::DriveMounted,
         EventName::DriveUnmounted,
         EventName::DriveChanged,
@@ -59,6 +69,9 @@ impl EventName {
         EventName::SetReturned,
         EventName::JobFinished,
         EventName::PlanApplied,
+        EventName::CollectionChanged,
+        EventName::RekordboxStarted,
+        EventName::RekordboxQuit,
     ];
 
     /// As a manifest names it (`drive.mounted`).
@@ -71,10 +84,13 @@ impl EventName {
             EventName::SetReturned => "set.returned",
             EventName::JobFinished => "job.finished",
             EventName::PlanApplied => "plan.applied",
+            EventName::CollectionChanged => "collection.changed",
+            EventName::RekordboxStarted => "rekordbox.started",
+            EventName::RekordboxQuit => "rekordbox.quit",
         }
     }
 
-    /// What a plugin must be granted to be told of it.
+    /// The capability a plugin needs to be told of it.
     pub fn capability(self) -> Capability {
         match self {
             EventName::DriveMounted
@@ -84,6 +100,9 @@ impl EventName {
             | EventName::SetReturned => Capability::EventsDrives,
             EventName::JobFinished => Capability::EventsJobs,
             EventName::PlanApplied => Capability::EventsPlans,
+            EventName::CollectionChanged | EventName::RekordboxStarted | EventName::RekordboxQuit => {
+                Capability::EventsCollection
+            }
         }
     }
 }
@@ -99,7 +118,7 @@ pub struct EventNotify {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drive: Option<String>,
     /// What the host says of it, as the sidecar's `event` notification does, without where
-    /// anything is on the computer: paths are said from their drive, `<store>` or `~`.
+    /// anything is on the computer: paths are said from their drive, `<vault>` or `~`.
     #[serde(default)]
     pub payload: Value,
 }
@@ -229,10 +248,10 @@ pub enum HostAction {
     /// first (`"plan": true`) is planned and confirmed as any.
     #[serde(rename = "command")]
     Command(CommandAction),
-    /// Save a drive in the store as a snapshot (`locallibrary pull`).
+    /// Save a drive in the vault as a snapshot (`locallibrary pull`).
     #[serde(rename = "pull")]
     Pull(DriveAction),
-    /// Sync a drive's library's drives plugged in from the newest of them (`locallibrary sync`).
+    /// Sync a drive's export's drives plugged in from the newest of them (`locallibrary sync`).
     #[serde(rename = "sync")]
     Sync(DriveAction),
 }
@@ -260,7 +279,7 @@ pub struct FetchAction {
     pub provider: Option<String>,
 }
 
-/// `export`'s params: what its exporter writes out (a drive's library, a set or a mix, as
+/// `export`'s params: what its exporter writes out (a drive's export, a set or a mix, as
 /// `export/write`'s source names them) and its options. Where to is the user's to pick.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -306,7 +325,7 @@ pub struct CommandAction {
 }
 
 impl ExportAction {
-    /// What it writes out: the set it names, the mix it names, else the drive's library. None when
+    /// What it writes out: the set it names, the mix it names, else the drive's export. None when
     /// it names both a set and a mix.
     pub fn from(&self) -> Option<ExportFrom> {
         match (&self.set, &self.mix) {
@@ -413,7 +432,7 @@ pub struct Listener {
     pub on: Vec<EventName>,
 }
 
-/// `contributes.events`: each names an event, none twice, each granted.
+/// `contributes.events`: each names an event, none twice, each one its capabilities allow.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let at = "contributes.events";
     let mut seen = FxHashSet::default();

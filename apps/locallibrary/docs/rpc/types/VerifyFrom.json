@@ -4,7 +4,7 @@
   "properties": {
     "destination": {
       "type": "string",
-      "description": "Whose good copies the files the store and the drives lack are offered from."
+      "description": "Whose good copies the files the vault and the drives lack are offered from."
     },
     "drive": {
       "type": "string"

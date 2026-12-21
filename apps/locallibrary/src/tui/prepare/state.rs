@@ -1,5 +1,5 @@
 //! Where each step stands, from what the player has read already: the drives' status (as the
-//! Drives view shows it), the store's latest snapshot, and the last check this run. Each says it
+//! Drives view shows it), the vault's latest snapshot, and the last check this run. Each says it
 //! in words with a mark, never by colour alone, and says nothing it doesn't know yet.
 
 use std::path::Path;
@@ -35,7 +35,7 @@ pub fn pack(_: &App, _: &Path) -> Vec<Span<'static>> {
     vec![Span::styled("optional", faint())]
 }
 
-/// How the drive stands against the store, and when its latest snapshot was made.
+/// How the drive stands against the vault, and when its latest snapshot was made.
 pub fn save(app: &App, root: &Path) -> Vec<Span<'static>> {
     if let Some(unread) = unread(app) {
         return unread;
@@ -65,8 +65,8 @@ pub fn sync(app: &App, root: &Path) -> Vec<Span<'static>> {
     if app.tonight(root).iter().filter(|t| t.lane == Lane::Clone).count() < 2 {
         return vec![Span::styled(format!("only {} plugged in", app.drive_label(root)), faint())];
     }
-    let id = app.drives.iter().find(|d| d.root == root).and_then(|d| app.library_id(d));
-    let library = app.fleet_libraries.iter().find(|l| Some(l.id) == id);
+    let id = app.drives.iter().find(|d| d.root == root).and_then(|d| app.export_id(d));
+    let library = app.fleet_exports.iter().find(|l| Some(l.id) == id);
     match library.and_then(|l| l.identical) {
         Some(true) => marked(icons::CHECK.get(), "identical", theme::current().good),
         Some(false) => marked(icons::WARNING.get(), "not identical", theme::current().warning),
@@ -115,7 +115,7 @@ pub fn eject(app: &App, root: &Path) -> Vec<Span<'static>> {
 
 /// The drive the last change this run was made to, which `u` takes back.
 pub fn undo(app: &App, _: &Path) -> Vec<Span<'static>> {
-    let Some(changed) = &app.last_backup else { return Vec::new() };
+    let Some(changed) = &app.last_undo_copy else { return Vec::new() };
     vec![Span::styled(format!("on {}", app.drive_label(&changed.root)), dim())]
 }
 

@@ -81,3 +81,7 @@ export const VENUE_PLACE_FIELDS = [
 ] as const;
 
 export type VenuePlaceField = (typeof VENUE_PLACE_FIELDS)[number]['name'];
+
+/** A venue's address as its page and card write it: its street, then city, region and country, as much as is known. */
+export const addressLabel = (address: { street?: string; locality?: string; region?: string; country?: string }) =>
+	[address.street, address.locality, address.region, address.country].filter(Boolean).join(', ');

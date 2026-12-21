@@ -10,6 +10,8 @@ use clap::builder::PossibleValuesParser;
 use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
+#[cfg(feature = "account")]
+use locallibrary::personal_space::share::{self, Shared};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::edit::looks_like_handle;
 use locallibrary::sets::query::Appearance;
@@ -83,7 +85,7 @@ enum SetsCommand {
         #[arg(long, short)]
         output: Option<PathBuf>,
         /// For m3u8: the drive the tracks are on [default: the only mounted rekordbox drive, or the
-        /// newest drive of the one library plugged in]; for a plugin's format, one to give it
+        /// newest drive of the one export plugged in]; for a plugin's format, one to give it
         #[arg(long)]
         drive: Option<String>,
         /// Replace the file if it's there already
@@ -115,8 +117,9 @@ enum SetsCommand {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Publish a set: with its recording at a plugin's set destination (--to), or on your
-    /// Atmosphere account, its recording too with --upload, where anyone can read it
+    /// Publish a set: with its recording at a plugin's set destination (--to, your own Atmosphere
+    /// account's with atmosphere:recording), or on your Atmosphere account, where anyone can read
+    /// it
     Publish {
         #[arg(value_name = "SET")]
         set: String,
@@ -132,16 +135,6 @@ enum SetsCommand {
         /// Show what would be published without publishing (or looking anything up)
         #[arg(long)]
         dry_run: bool,
-        /// Upload its recording to your Atmosphere account first, and point its record at it
-        /// (encoded as AAC by ffmpeg when browsers can't play it or it's too big)
-        #[cfg(feature = "account")]
-        #[arg(long, conflicts_with = "to")]
-        upload: bool,
-        /// The most your account's data server takes, in MiB, when that's less than 300 (the
-        /// recording is encoded to fit)
-        #[cfg(feature = "account")]
-        #[arg(long, value_name = "MIB", requires = "upload", value_parser = clap::value_parser!(u64).range(1..))]
-        max_mib: Option<u64>,
         /// Don't look up MusicBrainz IDs for the tracks that have none
         #[cfg(feature = "account")]
         #[arg(long)]
@@ -150,7 +143,29 @@ enum SetsCommand {
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
+    /// Share a set with your project's managers before you publish it: a copy in your project's
+    /// backstage, which only its managers read
+    #[cfg(feature = "account")]
+    #[command(after_long_help = SHARE_HELP)]
+    Share {
+        /// The set: its id, title or day, or `last`
+        #[arg(value_name = "SET")]
+        set: String,
+        /// Your project, as its at:// URI
+        #[arg(long, value_name = "AT_URI")]
+        project: String,
+        /// Take it back out of the backstage
+        #[arg(long)]
+        stop: bool,
+    },
 }
+
+#[cfg(feature = "account")]
+const SHARE_HELP: &str = "Examples:
+  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/...
+  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/... --stop
+
+Sharing it again replaces the copy. Your notes go with it; where its recording is stays here.";
 
 const NEW_HELP: &str = "Examples:
   locallibrary sets suggest                                  which sessions look like a set
@@ -268,14 +283,14 @@ impl FieldArgs {
 #[derive(Args)]
 struct SourceArgs {
     /// A recording of the set (WAV, AIFF, MP3, M4A, FLAC, or an Audacity project): its tracks are
-    /// identified against --drive's library
+    /// identified against --drive's export
     #[arg(long, value_name = "FILE", conflicts_with = "report")]
     recording: Option<PathBuf>,
-    /// Or a recording's report kept in the store (`--recording` keeps one)
+    /// Or a recording's report kept in the vault (`--recording` keeps one)
     #[arg(long, value_name = "ID")]
     report: Option<String>,
     /// The drive whose library a recording is matched against and inserted tracks are looked up
-    /// in [default: the only mounted rekordbox drive, or the newest drive of the one library
+    /// in [default: the only mounted rekordbox drive, or the newest drive of the one export
     /// plugged in]
     #[arg(long)]
     drive: Option<String>,
@@ -416,16 +431,16 @@ fn format_of(path: &Path) -> Option<SetFormat> {
     }
 }
 
-pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let store = || crate::open_store(store_path);
+pub fn run(args: SetsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let vault = || crate::open_vault(vault_path);
     match args.command.unwrap_or(SetsCommand::List(args.list)) {
         SetsCommand::List(a) => {
             let req = api::SetsQuery { venue: a.venue, kind: a.kind, since: a.since, until: a.until };
-            let sets = api::sets_list(crate::diff_cmd::existing_store(store_path)?.as_ref(), &req)?;
+            let sets = api::sets_list(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), &req)?;
             out.emit_paged(&sets, |l| list(l));
         }
         SetsCommand::Show { set, venue } => {
-            let s = api::set_get(&crate::diff_cmd::store_to_read(store_path)?, &api::SetRef { set, venue })?;
+            let s = api::set_get(&crate::diff_cmd::vault_to_read(vault_path)?, &api::SetRef { set, venue })?;
             out.emit_paged(&s, show);
         }
         SetsCommand::New(a) => {
@@ -436,7 +451,7 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
                 report: a.source.report,
                 drive: a.source.drive,
             };
-            let change = api::set_new(&store()?, &req, ctx)?;
+            let change = api::set_new(&vault()?, &req, ctx)?;
             return Ok(out.done(&change, |c| changed("declared", c)));
         }
         SetsCommand::Edit(a) => {
@@ -453,15 +468,15 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
                 unnamed: all(a.unnamed),
                 named: all(a.named),
             };
-            let change = api::set_edit(&store()?, &req, ctx)?;
+            let change = api::set_edit(&vault()?, &req, ctx)?;
             return Ok(out.done(&change, |c| changed("changed", c)));
         }
         SetsCommand::Delete { set } => {
-            let store = crate::diff_cmd::store_to_read(store_path)?;
-            let s = api::set_get(&store, &api::SetRef { set: Some(set), venue: None })?;
+            let vault = crate::diff_cmd::vault_to_read(vault_path)?;
+            let s = api::set_get(&vault, &api::SetRef { set: Some(set), venue: None })?;
             let what = format!("delete the set {} (its sessions and recording stay)", describe(&s));
             #[cfg(feature = "account")]
-            let what = match api::set_published_uris(store.root(), &s.id).as_deref() {
+            let what = match api::set_published_uris(vault.root(), &s.id).as_deref() {
                 Ok([]) => what,
                 Ok([uri]) => format!("{what}, and its record on your Atmosphere account ({uri})"),
                 Ok(uris) => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
@@ -471,14 +486,14 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             return out.one_step(
                 &what,
                 "Delete it?",
-                || Ok(api::set_delete(&store, &id)?),
+                || Ok(api::set_delete(&vault, &id)?),
                 |s| ok(format!("deleted {}", describe(s))),
             );
         }
         SetsCommand::Suggest { dismiss, undismiss, .. } if !dismiss.is_empty() || !undismiss.is_empty() => {
             let undo = dismiss.is_empty();
             let req = api::DismissSessions { sessions: if undo { undismiss } else { dismiss }, undo };
-            let ids = api::sessions_dismiss(&store()?, &req, ctx)?;
+            let ids = api::sessions_dismiss(&vault()?, &req, ctx)?;
             return Ok(out.done(&ids, |ids| {
                 let short: Vec<&str> = ids.iter().map(|id| &id[..id.len().min(8)]).collect();
                 match undo {
@@ -488,8 +503,8 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             }));
         }
         SetsCommand::Suggest { drive, .. } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let s = api::sets_suggest(store.as_ref(), &api::SuggestSets { drive }, ctx)?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let s = api::sets_suggest(vault.as_ref(), &api::SuggestSets { drive }, ctx)?;
             out.emit_paged(&s, suggestions);
         }
         SetsCommand::Export { set, format: Some(format), output, drive, replace, dry_run, options }
@@ -498,8 +513,8 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             let output = output.ok_or_else(|| usage("a plugin's format writes a file: say where with -o"))?;
             let source = ExportSource { drive: drive.unwrap_or_default(), set: Some(set), ..ExportSource::default() };
             let written = crate::export_cmd::Written { output: &output, options: &options, dry_run, replace };
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            return crate::export_cmd::plugin_export(&format, source, written, store.as_ref(), out, ctx);
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            return crate::export_cmd::plugin_export(&format, source, written, vault.as_ref(), out, ctx);
         }
         SetsCommand::Export { dry_run: true, .. } => bail!("--dry-run is for plugins' formats"),
         SetsCommand::Export { options, .. } if !options.is_empty() => bail!("--option is for plugins' formats"),
@@ -507,7 +522,7 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             let format = format.map(|f| FormatArg::from_str(&f, true).expect("one of locallibrary's").into());
             let format = format.or_else(|| output.as_deref().and_then(format_of));
             let req = api::SetExport { set, format: format.unwrap_or(SetFormat::Text), drive, output, replace };
-            let r = api::set_export(&crate::diff_cmd::store_to_read(store_path)?, &req)?;
+            let r = api::set_export(&crate::diff_cmd::vault_to_read(vault_path)?, &req)?;
             let Some(path) = &r.path else {
                 out.emit(&r, |r| {
                     print!("{}", r.text.as_deref().unwrap_or_default());
@@ -526,13 +541,13 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
         }
         SetsCommand::Played { query } => {
             let req = api::TrackPlaysQuery { track: query.clone() };
-            let found = api::track_plays(crate::diff_cmd::existing_store(store_path)?.as_ref(), &req)?;
+            let found = api::track_plays(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), &req)?;
             out.emit_paged(&found, |a| played(&query, a));
         }
         SetsCommand::Playlist { set, drive, name, dry_run } => {
-            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "make the playlist on")?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "make the playlist on")?;
             let req = api::SetPlaylist { set, drive: drive.clone(), name };
-            let plan = api::set_playlist_plan(&crate::diff_cmd::store_to_read(store_path)?, &req, ctx)?;
+            let plan = api::set_playlist_plan(&crate::diff_cmd::vault_to_read(vault_path)?, &req, ctx)?;
             return crate::edit_cmd::confirm_and_apply(&drive, plan, dry_run, out, ctx);
         }
         SetsCommand::Publish {
@@ -541,36 +556,38 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             dry_run,
             hide,
             #[cfg(feature = "account")]
-            upload,
-            #[cfg(feature = "account")]
-            max_mib,
-            #[cfg(feature = "account")]
             no_lookup,
             #[cfg(feature = "account")]
             browser,
         } => {
             if let Some(spec) = to {
-                let (store, hide) = (store()?, all(hide));
+                let (vault, hide) = (vault()?, all(hide));
                 #[cfg(feature = "account")]
-                let then = then(&store, store_path, &hide, !no_lookup, browser, out, ctx)?;
+                let then = then(&vault, vault_path, &hide, !no_lookup, browser, out, ctx)?;
                 #[cfg(not(feature = "account"))]
                 let then = None;
-                return publish_to(&store, &spec, &set, &hide, dry_run, then, out, ctx);
+                return publish_to(&vault, &spec, &set, &hide, dry_run, then, out, ctx);
             }
             #[cfg(feature = "account")]
             {
                 let req = api::SetPublishRequest { set, hide: all(hide) };
-                if upload {
-                    let max_bytes = max_mib.map(|m| m.saturating_mul(1024 * 1024));
-                    return crate::publish_cmd::set_upload(
-                        store_path, &req, max_bytes, dry_run, !no_lookup, browser, out, ctx,
-                    );
-                }
-                return Ok(crate::publish_cmd::set_publish(store_path, &req, dry_run, !no_lookup, browser, out, ctx)?
+                return Ok(crate::publish_cmd::set_publish(vault_path, &req, dry_run, !no_lookup, browser, out, ctx)?
                     .print(out));
             }
             #[cfg(not(feature = "account"))]
             unreachable!("clap requires --to without the Atmosphere account");
+        }
+        #[cfg(feature = "account")]
+        SetsCommand::Share { set, project, stop } => {
+            let vault = vault()?;
+            let shared = match stop {
+                true => share::unshare(&vault, &set, &project)?,
+                false => share::share(&vault, &set, &project)?,
+            };
+            out.emit(&shared, |s: &Shared| match s.removed {
+                true => ok(format!("Set {} is no longer shared with your managers", s.set)),
+                false => ok(format!("Shared set {} with your managers", s.set)),
+            });
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -592,19 +609,19 @@ type PublishRecord<'a> = Box<dyn FnOnce(&str, &mut serde_json::Value) -> Outcome
 /// status 5) without undoing that.
 #[cfg(feature = "account")]
 fn then<'a>(
-    store: &locallibrary::Store,
-    store_path: &'a Option<PathBuf>,
+    vault: &locallibrary::Vault,
+    vault_path: &'a Option<PathBuf>,
     hide: &'a [usize],
     lookup: bool,
     browser: crate::browser::BrowserArgs,
     out: Output,
     ctx: &'a Ctx<'_>,
 ) -> Result<Option<Then<'a>>> {
-    let Some(account) = locallibrary::atmosphere::status(store.root())? else { return Ok(None) };
+    let Some(account) = locallibrary::atmosphere::status(vault.root())? else { return Ok(None) };
     let publish = move |set: &str, done: &mut serde_json::Value| {
         let later = format!("`locallibrary sets publish {set}` publishes its record later");
         let req = api::SetPublishRequest { set: set.to_string(), hide: hide.to_vec() };
-        match crate::publish_cmd::set_publish(store_path, &req, false, lookup, browser, out, ctx) {
+        match crate::publish_cmd::set_publish(vault_path, &req, false, lookup, browser, out, ctx) {
             Ok(record) => {
                 if !out.json && record.outcome == Outcome::Declined {
                     crate::output::hint(later);
@@ -631,7 +648,7 @@ fn then<'a>(
 /// what the plugin answered (see [`Then`]).
 #[allow(clippy::too_many_arguments)]
 fn publish_to(
-    store: &locallibrary::Store,
+    vault: &locallibrary::Vault,
     spec: &str,
     set: &str,
     hide: &[usize],
@@ -640,8 +657,8 @@ fn publish_to(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    crate::account_cmd::access::ask(spec, store, out, ctx)?;
-    let plan = crate::plugins::host()?.publish_plan(spec, set, hide, store, ctx)?;
+    crate::account_cmd::access::ask(spec, vault, out, ctx)?;
+    let plan = crate::plugins::host()?.publish_plan(spec, set, hide, vault, ctx)?;
     if !out.json {
         crate::output::summary(&plan.summary, &plan.warnings);
         if let Some(then) = &then {
@@ -651,7 +668,7 @@ fn publish_to(
     if let Some(o) = out.decide(dry_run, "Publish it?") {
         return Ok(out.not_applied(&plan, o));
     }
-    let r = plan.apply(Some(store), ctx)?;
+    let r = plan.apply(Some(vault), ctx)?;
     if !out.json {
         match (&r.url, &r.name) {
             (Some(url), Some(name)) => ok(format!("published at {name}: {url}")),

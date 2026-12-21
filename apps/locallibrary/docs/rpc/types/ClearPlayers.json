@@ -2,12 +2,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The library (name or id) whose models to forget; without one, the default.",
+      "description": "The export (name or id) whose models to forget; without one, the default.",
       "default": null
     },
     "overwrite_archive": {

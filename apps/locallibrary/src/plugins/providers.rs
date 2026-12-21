@@ -12,8 +12,8 @@ pub struct Providers {
     /// In the order the plugins are.
     pub providers: Vec<ListedProvider>,
     /// A candidate alone scoring this or more (0 to 1) is picked for the user: the
-    /// `providers.auto_pick` setting.
-    pub auto_pick: f64,
+    /// `providers.auto_pick` setting. None (the default): every candidate waits to be picked.
+    pub auto_pick: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -25,13 +25,13 @@ pub struct ListedProvider {
 }
 
 impl Providers {
-    pub fn of(plugins: &Plugins, store: Option<&locallibrary::Store>) -> Providers {
+    pub fn of(plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Providers {
         let providers = plugins.providers(None).into_iter().map(|(plugin, p)| ListedProvider {
             plugin: plugin.into(),
             name: p.name.clone(),
             title: p.title.clone(),
             kind: p.kind,
         });
-        Providers { providers: providers.collect(), auto_pick: locallibrary::plugin::auto_pick(store) }
+        Providers { providers: providers.collect(), auto_pick: locallibrary::plugin::auto_pick(vault) }
     }
 }

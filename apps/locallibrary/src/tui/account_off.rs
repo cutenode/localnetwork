@@ -16,7 +16,7 @@ const NONE: &str = "this locallibrary was built without the Atmosphere account";
 pub struct Account {}
 
 impl Account {
-    pub fn load(&mut self, _store_root: &Path) {}
+    pub fn load(&mut self, _vault_root: &Path) {}
 
     pub fn signed_in(&self) -> bool {
         false

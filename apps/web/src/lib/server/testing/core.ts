@@ -1,3 +1,4 @@
+import { XRPCError } from '@atproto/api';
 import { type AccountStatus, AccountStatuses } from '../atproto/account-status';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri, rootSpaces } from '../atproto/spaces';
@@ -37,6 +38,7 @@ import { PerformerTeams } from '../services/performer-teams';
 import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
+import { ThemeService } from '../services/themes';
 import { RsvpService } from '../services/rsvps';
 import { RequestService } from '../services/requests';
 import { SetService } from '../services/sets';
@@ -49,6 +51,7 @@ import { StaffService } from '../services/staff';
 import { SupportService } from '../services/supports';
 import { TracklistService } from '../services/tracklists';
 import { VerificationService } from '../services/verifications';
+import { SpaceUnavailableError } from '../sync/space-reader';
 import type { SpaceKind } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -111,6 +114,18 @@ export async function createTestServices(
 		freshMs: 0
 	});
 
+	/**
+	 * The root reads a space only once it's a member, as the space host checks its credential, and only while its host
+	 * is up.
+	 */
+	const assertRootReads = (space: string) => {
+		const member = parseSpaceUri(space)?.authority === ROOT || net.spaces.get(space)?.members.get(ROOT)?.read;
+
+		if (!member) throw new Error(`the root is not a member of ${space}`);
+
+		if (net.spacesDown.has(space)) throw new SpaceUnavailableError(space, new XRPCError(502, 'UpstreamFailure'));
+	};
+
 	const core: Core = {
 		db,
 		logger: silentLogger,
@@ -131,14 +146,21 @@ export async function createTestServices(
 
 			return blob;
 		},
-		// The root reads a space only once it's a member, as the space host checks its credential.
-		readSpaceRecord: async ({ space, repo, collection, rkey }) => {
-			const found = net.spaces.get(space);
-			const member = parseSpaceUri(space)?.authority === ROOT || found?.members.get(ROOT)?.read;
+		spaceReader: {
+			list: async ({ space, collection }) => {
+				assertRootReads(space);
 
-			if (!member) throw new Error(`the root is not a member of ${space}`);
+				return net.spaceRecords
+					.entries()
+					.filter(([key]) => key.startsWith(`${space}|`) && key.split('|')[2] === collection)
+					.map(([key, record]) => ({ ...record, repo: key.split('|')[1] }))
+					.toArray();
+			},
+			get: async ({ space, repo, collection, rkey }) => {
+				assertRootReads(space);
 
-			return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+				return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+			}
 		},
 		fetchBlob: async (_did, cid) => {
 			const blob = net.blobs.get(cid);
@@ -159,6 +181,7 @@ export async function createTestServices(
 	const indexedRepo = new IndexedRepo(directory, silentLogger, 0);
 
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
+	const themes = new ThemeService(core, indexedRepo);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const performers = new PerformerSearch(core, directory, profiles);
@@ -233,6 +256,7 @@ export async function createTestServices(
 		parties,
 		profiles,
 		points,
+		indexedRepo,
 		PUBLIC_URL
 	);
 
@@ -328,6 +352,7 @@ export async function createTestServices(
 		handles,
 		indexedRepo,
 		profiles,
+		themes,
 		djListings,
 		performers,
 		performerRegistry,

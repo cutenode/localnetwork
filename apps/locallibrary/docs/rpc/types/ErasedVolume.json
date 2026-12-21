@@ -20,11 +20,11 @@
           "type": "null"
         }
       ],
-      "description": "Its role in the store. An archive or retired drive is only erased when writing to one is\nallowed (see [`crate::fleet::check_target`])."
+      "description": "Its role in the vault. An archive or retired drive is only erased when writing to one is\nallowed (see [`crate::fleet::check_target`])."
     },
     "retired": {
       "type": "boolean",
-      "description": "Retired in the store."
+      "description": "Retired in the vault."
     },
     "tracks": {
       "type": [
@@ -35,12 +35,12 @@
       "minimum": 0,
       "description": "Tracks in the rekordbox library on it, if any."
     },
-    "in_store": {
+    "in_vault": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Whether that library's current state is in the store (`None`: no library, or no store)."
+      "description": "Whether that library's current state is in the vault (`None`: no library, or no vault)."
     }
   },
   "required": [
@@ -49,7 +49,7 @@
     "role",
     "retired",
     "tracks",
-    "in_store"
+    "in_vault"
   ],
   "description": "A volume that formatting destroys."
 }

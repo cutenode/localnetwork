@@ -36,7 +36,7 @@
           "type": "null"
         }
       ],
-      "description": "The drives diverged, but the target's changes are all player-made (it came back from a\nset): it is saved in the store before being overwritten (see [`crate::after_set`])."
+      "description": "The drives diverged, but the target's changes are all player-made (it came back from a\nset): it is saved in the vault before being overwritten (see [`crate::after_set`])."
     }
   },
   "required": [

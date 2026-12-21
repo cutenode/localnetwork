@@ -1,6 +1,6 @@
 [package]
 name = "locallibrary-core"
-description = "Store, sync, compare, merge and configure rekordbox USB library exports"
+description = "Snapshot, sync, compare, merge and configure rekordbox USB library exports"
 # Not on crates.io: its build reads the repository's flags/catalog/ (build.rs) and it takes the
 # repository's lexicons/ in with include_str!, neither of which a package carries, and it has the
 # test plugin below as a binary. The loclib-* crates (loclib-pdb among them) are its parts that can be.
@@ -43,7 +43,7 @@ account = [
     "dep:serde_ipld_dagcbor",
     "dep:unicode-segmentation",
 ]
-# Fetching snapshots from another computer's store (`store serve`, `store fetch`): iroh's
+# Fetching snapshots from another computer's vault (`vault serve`, `vault fetch`): iroh's
 # encrypted QUIC connections, which reach the other computer through n0's relays when they can't
 # connect directly, or stay on the local network.
 peers = ["dep:iroh", "dep:iroh-tickets"]
@@ -64,7 +64,7 @@ jacquard-identity = { workspace = true, optional = true }
 jacquard-oauth = { workspace = true, optional = true }
 # The keychain, for the account's session and plugins' secrets.
 keyring.workspace = true
-# The keychain entries themselves, from whichever store is the default: the system's, which
+# The keychain entries themselves, from whichever vault is the default: the system's, which
 # `keyring` sets, or the tests' in-memory one.
 keyring-core = { version = "1" }
 # `stream`: files plugins' `net/fetch` and set uploads send, read as they're sent; `multipart`: the
@@ -122,6 +122,7 @@ loclib-drive-speed = { workspace = true, features = ["schemars"] }
 loclib-format = { workspace = true, features = ["schemars"] }
 loclib-disk.workspace = true
 loclib-rekordbox-db = { workspace = true, features = ["files", "schemars"] }
+serde_path_to_error.workspace = true
 
 [dev-dependencies]
 hegeltest = { workspace = true, features = ["chrono"] }
@@ -131,7 +132,7 @@ binrw = "0.14"
 quick-xml = { version = "0.42", features = ["serialize"] }
 loclib-model = { workspace = true, features = ["test-util"] }
 jsonschema.workspace = true
-# The interop plugin's rekordbox XML writer, which tests read fixture drives' libraries through.
+# The interop plugin's rekordbox XML writer, which tests read fixture drives' exports through.
 loclib-interop.workspace = true
 # The demos plugin, served in the tests that apply its plans to drives (`props_demos`).
 locallibrary-plugin-demos = { path = "../../plugins/demos" }

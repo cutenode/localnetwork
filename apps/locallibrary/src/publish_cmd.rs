@@ -13,13 +13,12 @@ use std::sync::OnceLock;
 
 use anyhow::{Result, bail};
 use console::style;
-use locallibrary::Store;
-use locallibrary::api::{self, PlannedPublish, PlannedUpload, PublishPlan};
+use locallibrary::Vault;
+use locallibrary::api::{self, PlannedPublish, PublishPlan};
 use locallibrary::atmosphere::{AccountInfo, publishing};
 use locallibrary::local_time;
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::publish::recording::Encoding;
 use locallibrary::settings;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -27,8 +26,8 @@ use serde_json::{Value, json};
 use crate::browser::BrowserArgs;
 use crate::output::{Outcome, Output, dim, envelope, heading, ok, plural, print_json, warn};
 
-fn root(store: &Option<PathBuf>) -> PathBuf {
-    store.clone().unwrap_or_else(Store::default_root)
+fn root(vault: &Option<PathBuf>) -> PathBuf {
+    vault.clone().unwrap_or_else(Vault::default_root)
 }
 
 /// How a publish command runs.
@@ -116,7 +115,7 @@ fn publish_flow(
             render_plan(&p, what, &show);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
         }
         if p.noop {
             return Ok(unchanged(out, &p, what));
@@ -144,9 +143,10 @@ fn not_open() -> Option<&'static str> {
 
 /// What allowing publishing lets locallibrary do, before the DJ is asked to.
 const ASKS: &str = "Publishing needs your permission for locallibrary to write and delete your My Settings, player \
-                    keys, profile, sets, recordings, Picks, shared playlists and locks of your libraries in your \
-                    account, to upload recordings, and to ask Local Network's directory to read your account again, \
-                    and nothing else. That means signing in again.";
+                    keys, profile, sets, recordings, Picks, shared playlists and locks of your exports in your \
+                    account, to upload recordings, to ask Local Network's directory to read your account again, and \
+                    to keep your personal space and share sets with your managers before you publish them, and \
+                    nothing else. That means signing in again.";
 
 /// Sign `account` in again allowing publishing, once the DJ says so: the account the browser
 /// approved, or the outcome when they don't.
@@ -307,13 +307,13 @@ fn render_settings(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary settings publish`.
 pub fn settings_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let done = publish_flow(
         Run { root: &root, dry_run, browser, out, ctx },
         "your My Settings",
@@ -426,14 +426,14 @@ fn render_profile(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary profile publish`.
 pub fn profile_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::ProfileRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let done = publish_flow(
         Run { root: &root, dry_run, browser, out, ctx },
         "your profile",
@@ -461,14 +461,14 @@ fn render_list(record: &Value, current: Option<&Value>) {
 
 /// `locallibrary playlist publish DRIVE PLAYLIST [--picks]`.
 pub fn playlist_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::PlaylistPublishRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let what = if req.picks { "your Picks" } else { "this playlist" };
     let run = Run { root: &root, dry_run, browser, out, ctx };
     let done = publish_flow(run, what, || api::playlist_publish_plan(&root, req), render_list)?;
@@ -536,7 +536,7 @@ fn unpublish_flow(
             render_unpublish(&p, what, &show);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow taking it down (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow taking it down (it wasn't allowed when you signed in)", signed_in.name());
         }
     }
     if let Some(o) = out.decide(false, "Take it down?") {
@@ -555,14 +555,14 @@ fn unpublish_flow(
 /// `locallibrary playlist unpublish DRIVE PLAYLIST`, `playlist unpublish AT_URI` or `playlist
 /// unpublish --picks`.
 pub fn playlist_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::PlaylistUnpublishRequest,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let what = if req.picks { "your Picks" } else { "this playlist" };
     let run = Run { root: &root, dry_run, browser, out, ctx };
     unpublish_flow(run, what, || api::playlist_unpublish_plan(&root, req), render_list)
@@ -570,25 +570,25 @@ pub fn playlist_unpublish(
 
 /// `locallibrary profile unpublish`.
 pub fn profile_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Profile, render_profile)
 }
 
 /// `locallibrary settings unpublish`.
 pub fn settings_unpublish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Settings, render_settings)
 }
 
@@ -688,7 +688,7 @@ fn render_set(record: &Value, current: Option<&Value>) {
 /// or a terminal), or no account is signed in (which the plan says first). What the lookup did is
 /// among the plan's notes.
 pub fn set_publish(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::SetPublishRequest,
     dry_run: bool,
     lookup: bool,
@@ -696,7 +696,7 @@ pub fn set_publish(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<Done> {
-    let root = root(store);
+    let root = root(vault);
     let confirmable = out.yes || (!out.json && std::io::stdin().is_terminal());
     let notes = match lookup && !dry_run && confirmable && locallibrary::atmosphere::status(&root)?.is_some() {
         true => lookup_notes(&crate::plugins::roles::set_lookup(&root, req, ctx)?),
@@ -722,136 +722,15 @@ fn lookup_notes(looked: &api::SetLookup) -> Vec<String> {
     found.into_iter().chain(unmounted).collect()
 }
 
-fn render_upload(p: &PlannedUpload) {
-    match &p.account {
-        Some(a) => heading(&format!("Upload this set's recording as {}", a.name())),
-        None => heading("This set's recording, as it would be uploaded"),
-    }
-    if let Some(uri) = &p.uri {
-        let state = match p.current.as_ref().and_then(|c| date(&c.value, "createdAt")) {
-            None if p.current.is_none() => "not uploaded yet".to_string(),
-            None => "replaces the recording there".to_string(),
-            Some(d) => format!("replaces the recording you uploaded {d}"),
-        };
-        say!("  {}", dim(format!("{uri} · {state}")));
-    } else {
-        crate::output::hint_at("  ", "not signed in: `locallibrary account login <handle> --publish` signs in");
-    }
-    let a = &p.audio;
-    say!(
-        "  {:<9} {} {}",
-        "Recording",
-        a.path.display(),
-        dim(format!(
-            "· {} · {} · {}",
-            a.format,
-            crate::output::bytes(a.bytes),
-            crate::output::clock(a.duration_secs as f64)
-        ))
-    );
-    let how = match p.encoding {
-        Encoding::AsIs => "as it is".to_string(),
-        Encoding::Aac { kbps, bytes } => {
-            format!("as AAC at {kbps} kbit/s in an M4A file, about {} (ffmpeg encodes it)", crate::output::bytes(bytes))
-        }
-    };
-    say!("  {:<9} {how}", "Goes up");
-    if !p.chapters.is_empty() {
-        say!("  {:<9} {}", "Chapters", crate::output::plural(p.chapters.len(), "track"));
-    }
-    for note in &p.notes {
-        say!("  {}", dim(note));
-    }
-    if p.missing_scope.is_some() {
-        warn(not_open().unwrap_or(
-            "this session can't upload yet: it was signed in without permission to (uploading signs in again)",
-        ));
-    }
-    say!("  {}", dim("then this set's record, pointing at it"));
-    say!("{}", dim("Anyone can read what you publish, and copies stay on the network even after it's deleted."));
-}
-
-/// `locallibrary sets publish SET --upload`: the set's recording uploaded to the account (encoded
-/// first when it has to be) and published as a recording record, then the set's record pointing at
-/// it, published as `sets publish SET` publishes it. One question covers both. A set record that
-/// fails to publish says so (exit status 5), with the recording up.
-#[allow(clippy::too_many_arguments)]
-pub fn set_upload(
-    store: &Option<PathBuf>,
-    req: &api::SetPublishRequest,
-    max_bytes: Option<u64>,
-    dry_run: bool,
-    lookup: bool,
-    browser: BrowserArgs,
-    out: Output,
-    ctx: &Ctx<'_>,
-) -> Result<ExitCode> {
-    let root = root(store);
-    let upload = api::SetUploadRequest { set: req.set.clone(), max_bytes, hide: req.hide.clone() };
-    let mut p = api::set_upload_plan(&root, &upload)?;
-    if !out.json {
-        render_upload(&p);
-    }
-    if dry_run || (out.json && !out.yes) {
-        return Ok(out.not_applied(&p, if dry_run { Outcome::DryRun } else { Outcome::NotConfirmed }));
-    }
-    let Some(account) = p.account.clone() else {
-        bail!("not signed in to an Atmosphere account: `locallibrary account login <handle> --publish` signs in");
-    };
-    if p.missing_scope.is_some() {
-        let signed_in = match sign_in_to_publish(Run { root: &root, dry_run, browser, out, ctx }, &account)? {
-            Ok(signed_in) => signed_in,
-            Err(o) => return Ok(out.not_applied(&p, o)),
-        };
-        p = api::set_upload_plan(&root, &upload)?;
-        if !out.json {
-            render_upload(&p);
-        }
-        if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
-        }
-    }
-    // The upload's heading named the account: the question, on stderr, doesn't.
-    if let Some(o) = out.decide(false, "Upload the recording and publish this set? Anyone can read them") {
-        return Ok(out.not_applied(&p, o));
-    }
-    let uploaded = p.apply(None, ctx)?;
-    if !out.json {
-        ok("uploaded the recording");
-        say!("  {}", dim(&uploaded.uri));
-    }
-    let mut done = envelope(&p, &uploaded, true, Outcome::Applied);
-    // Already asked about: the set's record goes out without asking again.
-    let outcome = match set_publish(store, req, false, lookup, browser, Output { yes: true, ..out }, ctx) {
-        Ok(record) => {
-            done["record"] = record.envelope;
-            Outcome::Applied
-        }
-        Err(e) => {
-            let e = format!("{e:#}");
-            if !out.json {
-                warn(format!("the set's record wasn't published: {e}"));
-                crate::output::hint(format!("`locallibrary sets publish {}` publishes it later", p.set));
-            }
-            done["record"] = json!({ "error": { "message": e }, "outcome": "error" });
-            Outcome::Partial
-        }
-    };
-    if out.json {
-        print_json(done);
-    }
-    Ok(outcome.exit())
-}
-
 /// `locallibrary settings import --from-handle HANDLE` / `--from-account`.
 pub fn settings_import(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: &api::ImportPublishedSettings,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let root = root(store);
+    let root = root(vault);
     let plan = api::settings_import_published_plan(&root, req)?;
     if !out.json {
         let when = date(&json!({ "t": plan.published.updated_at }), "t");

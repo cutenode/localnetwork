@@ -10,7 +10,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive whose tracks to analyse."
+      "description": "The export or drive whose tracks to analyse."
     },
     "tracks": {
       "type": [

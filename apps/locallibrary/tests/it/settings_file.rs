@@ -1,6 +1,7 @@
 //! `settings export` and `settings import FILE`, run as a person runs them: everything set here
 //! goes to a file, and another computer adds it to its own (taking the file's values with
-//! `--replace`), a plugin's settings and the player's keys included.
+//! `--replace`), a plugin's own settings and the player's keys included, and a setting its plugin
+//! doesn't declare left out.
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -12,17 +13,18 @@ use crate::support::{Env, path};
 fn settings_go_to_a_file_and_come_back_elsewhere() {
     let (here, there) = (Env::new(), Env::new());
     here.json(&["--yes", "settings", "set", "quantize=off", "jog_mode=cdj"]);
-    let plugin = here.store.join("plugins/sound");
+    let plugin = here.vault.join("plugins/archive");
     std::fs::create_dir_all(&plugin).unwrap();
-    std::fs::write(plugin.join("settings.json"), json!({ "language": "a" }).to_string()).unwrap();
+    std::fs::write(plugin.join("settings.json"), json!({ "creator": "DJ Neon", "keys.upload": "a" }).to_string())
+        .unwrap();
     let keys = json!({ "keys": { "playback.next": ["]"] } });
-    std::fs::write(here.store.join("keybinds.json"), keys.to_string()).unwrap();
+    std::fs::write(here.vault.join("keybinds.json"), keys.to_string()).unwrap();
 
     let file = here.outside("settings.json");
     let said = here.ok(&["settings", "export", path(&file)]);
     assert!(said.contains(&format!("wrote {}", path(&file))), "{said}");
     let written: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(written["plugins"]["sound"]["language"], "a", "{written}");
+    assert_eq!(written["plugins"]["archive"], json!({ "creator": "DJ Neon" }), "{written}");
     assert_eq!(written["keybinds"], keys, "{written}");
     assert_eq!(serde_json::from_str::<Value>(&here.ok(&["settings", "export"])).unwrap(), written);
     let err = here.fails(1, &["settings", "export", path(&file)]);
@@ -32,14 +34,14 @@ fn settings_go_to_a_file_and_come_back_elsewhere() {
     there.json(&["--yes", "settings", "set", "quantize=on"]);
     let shown = there.ok(&["settings", "import", path(&file), "--dry-run"]);
     assert!(shown.contains("+ my_settings.base.jog_mode = cdj"), "{shown}");
-    assert!(shown.contains("+ plugins.sound.language = a"), "{shown}");
+    assert!(shown.contains("+ plugins.archive.creator = DJ Neon") && !shown.contains("keys.upload"), "{shown}");
     assert!(shown.contains("= my_settings.base.quantize: on (the file has off)"), "{shown}");
-    assert!(!there.store.join("plugins").exists(), "a dry run writes nothing");
+    assert!(!there.vault.join("plugins").exists(), "a dry run writes nothing");
 
     let v = there.json(&["--yes", "settings", "import", path(&file)]);
     assert_eq!(v["applied"], true, "{v}");
     assert_eq!(v["report"]["my_settings"]["base"], json!({ "jog_mode": "cdj", "quantize": "on" }), "{v}");
-    assert_eq!(v["report"]["plugins"]["sound"]["language"], "a", "{v}");
+    assert_eq!(v["report"]["plugins"]["archive"], json!({ "creator": "DJ Neon" }), "{v}");
     assert_eq!(v["report"]["keybinds"], keys, "{v}");
     let v = there.json(&["settings", "import", path(&file)]);
     assert_eq!(v["outcome"], "nothing_to_do", "{v}");
@@ -47,16 +49,16 @@ fn settings_go_to_a_file_and_come_back_elsewhere() {
     assert_eq!(v["report"]["my_settings"]["base"]["quantize"], "off", "{v}");
 }
 
-/// With no store yet, the export has every section empty, the keys too, and makes no store.
+/// With no vault yet, the export has every section empty, the keys too, and makes no vault.
 #[test]
-fn with_no_store_the_export_is_empty() {
+fn with_no_vault_the_export_is_empty() {
     let env = Env::new();
     let v: Value = serde_json::from_str(&env.ok(&["settings", "export"])).unwrap();
     assert_eq!(v["version"], 1, "{v}");
     assert_eq!(v["keybinds"], json!({}), "{v}");
     let mut sections = v.as_object().unwrap().iter().filter(|(name, _)| *name != "version");
     assert!(sections.all(|(_, section)| *section == json!({})), "{v}");
-    assert!(!env.store.exists(), "a read makes no store");
+    assert!(!env.vault.exists(), "a read makes no vault");
 }
 
 /// Settings this property sets, with the values each takes.
@@ -119,9 +121,9 @@ fn prop_a_settings_file_imports_as_its_plan_shows(tc: TestCase) {
         n => {
             let imported = format!("✓ imported {n} setting{} from ", if n == 1 { "" } else { "s" });
             assert!(applied.contains(&imported), "{applied}");
-            // The store keeps them, but they're no snapshot.
+            // The vault keeps them, but they're no snapshot.
             let log = there.ok(&["export", "log"]);
-            assert!(log.starts_with("The store is empty."), "{log}");
+            assert!(log.starts_with("The vault is empty."), "{log}");
         }
     }
     let exported: Value = serde_json::from_str(&there.ok(&["settings", "export"])).unwrap();

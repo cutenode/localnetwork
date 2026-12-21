@@ -89,7 +89,7 @@
         "string",
         "null"
       ],
-      "description": "The id the report is kept under in the store's reports (`mix.reports.get`), when saved."
+      "description": "The id the report is kept under in the vault's reports (`mix.reports.get`), when saved."
     }
   },
   "description": "A mix's report with what a front end needs to show it and follow along."

@@ -40,7 +40,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AccountInfo, KEYBINDS_SCOPE, REPORT_SCOPE, block_on, kept_scopes, lexicon, may_create, may_delete, may_upload,
-    missing_scope, net, not_signed_in, resolver, restore, status, store,
+    missing_scope, net, not_signed_in, resolver, restore, session_store, status,
 };
 use crate::error::{Action, IoContext, Reason};
 use crate::export::one_line;
@@ -73,11 +73,22 @@ fn what(collection: &str) -> &'static str {
     }
 }
 
+/// What a write of `collection` does, for messages: `publish sets`, or for a record that's never
+/// published, `keep records in your personal space` or `share sets with your managers`.
+fn doing(collection: &str) -> String {
+    match collection {
+        lexicon::SET_DRAFT => "share sets with your managers".into(),
+        c if lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&c) => "keep records in your personal space".into(),
+        c => format!("publish {}", what(c)),
+    }
+}
+
 /// Signing `info`'s account in again, allowing what writing `collection` needs: publishing, or
 /// publishing the player's keys, filing bug reports or writing another record type (a plugin's),
-/// keeping what the session may do now.
+/// keeping what the session may do now. Publishing's permission set grants the personal space and
+/// sharing sets in a backstage too.
 pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
-    if collection != lexicon::KEYBINDS && lexicon::COLLECTIONS.contains(&collection) {
+    if asks_publishing(collection) {
         return Action::call("account.login.begin", json!({ "publish": true }), "Sign in again, allowing publishing");
     }
     let (scope, allowing) = match collection {
@@ -92,13 +103,20 @@ pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
     Action::call("account.login.begin", json!({ "scopes": scopes }), format!("Sign in again, allowing {allowing}"))
 }
 
+/// Whether allowing a session to write `collection` takes publishing: Local Network's record types
+/// but the player's keys, the personal space's, and a set shared in a backstage.
+pub(crate) fn asks_publishing(collection: &str) -> bool {
+    let publishes = lexicon::COLLECTIONS.contains(&collection) && collection != lexicon::KEYBINDS;
+    publishes || lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&collection) || collection == lexicon::SET_DRAFT
+}
+
 /// The error for a session that may not write `collection`.
 pub fn scope_error(info: &AccountInfo, collection: &str) -> Error {
     let again = sign_in_again(info, collection);
     Error::Account(format!(
-        "{}'s session doesn't allow locallibrary to publish {}; {}",
+        "{}'s session doesn't allow locallibrary to {}; {}",
         info.name(),
-        what(collection),
+        doing(collection),
         again.label.to_lowercase()
     ))
     .because(Reason::MissingScope)
@@ -229,15 +247,15 @@ pub fn delete_record(root: &Path, did: &str, collection: &str, rkey: &str) -> Re
 
 /// Before a write of `collection`: the account signed in is `did` and its session `may` write it.
 /// Holds the lock on the session until the write is done.
-fn writer(
+pub(super) fn writer(
     root: &Path,
     did: &str,
     collection: &str,
     may: impl Fn(&AccountInfo) -> bool,
-) -> Result<(store::AccountLock, AccountInfo)> {
+) -> Result<(session_store::AccountLock, AccountInfo)> {
     // Nothing to write with: don't create the folder for a lock.
     status(root)?.ok_or_else(not_signed_in)?;
-    let lock = store::lock(root)?;
+    let lock = session_store::lock(root)?;
     let info = status(root)?.ok_or_else(not_signed_in)?;
     if info.did != did {
         return Err(Error::conflict(
@@ -252,7 +270,12 @@ fn writer(
 }
 
 /// A write's answer that isn't the record written, nor an error of the method's own.
-fn answer_error<E: std::error::Error>(info: &AccountInfo, collection: &str, status: u16, e: XrpcError<E>) -> Error {
+pub(super) fn answer_error<E: std::error::Error>(
+    info: &AccountInfo,
+    collection: &str,
+    status: u16,
+    e: XrpcError<E>,
+) -> Error {
     match e {
         XrpcError::Generic(g) => refusal(info, collection, status, &g.error, g.message.as_deref().unwrap_or_default()),
         XrpcError::Auth(_) => session_refused(info, collection),
@@ -261,7 +284,7 @@ fn answer_error<E: std::error::Error>(info: &AccountInfo, collection: &str, stat
 }
 
 /// An error the server explained: `error` and `message` from its answer.
-fn refusal(info: &AccountInfo, collection: &str, status: u16, error: &str, message: &str) -> Error {
+pub(super) fn refusal(info: &AccountInfo, collection: &str, status: u16, error: &str, message: &str) -> Error {
     if error.to_ascii_lowercase().contains("scope") || message.to_ascii_lowercase().contains("scope") {
         return scope_error(info, collection);
     }
@@ -269,10 +292,10 @@ fn refusal(info: &AccountInfo, collection: &str, status: u16, error: &str, messa
         return session_refused(info, collection);
     }
     let why = if message.is_empty() { error.to_string() } else { format!("{error}: {message}") };
-    Error::Account(format!("{} refused to publish {} ({})", host(&info.pds), what(collection), one_line(&why)))
+    Error::Account(format!("{} refused to {} ({})", host(&info.pds), doing(collection), one_line(&why)))
 }
 
-fn client_error(info: &AccountInfo, collection: &str, e: ClientError) -> Error {
+pub(super) fn client_error(info: &AccountInfo, collection: &str, e: ClientError) -> Error {
     match e.kind() {
         ClientErrorKind::Transport => Error::Account(one_line(&format!("couldn't reach {} ({e})", host(&info.pds)))),
         ClientErrorKind::Auth(AuthError::Other(header))
@@ -374,8 +397,8 @@ pub fn upload_blob(root: &Path, did: &str, path: &Path, mime: &str, ctx: &Ctx<'_
 fn too_big(info: &AccountInfo, size: u64) -> Error {
     Error::Account(format!(
         "{} refused the recording: {} is more than it takes. A data server takes 5 MiB unless whoever runs \
-         it allows more (PDS_BLOB_UPLOAD_LIMIT; the official installer allows 300 MiB); `--max-mib` makes the \
-         recording smaller",
+         it allows more (PDS_BLOB_UPLOAD_LIMIT; the official installer allows 300 MiB); the atmosphere \
+         plugin's max_mib setting makes the recording smaller",
         host(&info.pds),
         crate::op::bytes(size)
     ))

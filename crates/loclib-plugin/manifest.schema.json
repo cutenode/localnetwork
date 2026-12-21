@@ -28,6 +28,20 @@
       "description": "The protocol versions it speaks, as a semver requirement (`^0.3`).",
       "type": "string"
     },
+    "flag": {
+      "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kill_switch": {
+      "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "capabilities": {
       "description": "What it may call back for, each with why (see [`Capability`]).",
       "$ref": "#/$defs/Capabilities",
@@ -55,6 +69,7 @@
         "exporters": [],
         "importers": [],
         "providers": [],
+        "schedules": [],
         "services": [],
         "sources": [],
         "themes": [],
@@ -116,16 +131,17 @@
             "artwork:read",
             "drive:info",
             "health:read",
-            "store:read",
+            "vault:read",
             "settings:read",
             "plays:read",
             "sets:read",
             "account:status",
             "collection:read",
             "collection:files",
+            "collection:sign-in",
             "library:plan",
             "library:delete",
-            "library:delete-unbacked",
+            "library:delete-without-undo-copy",
             "tags:plan",
             "cues:plan",
             "artwork:plan",
@@ -133,11 +149,15 @@
             "events:drives",
             "events:jobs",
             "events:plans",
+            "events:collection",
             "fs:read"
           ]
         },
         {
           "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$"
+        },
+        {
+          "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$"
         },
         {
           "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$"
@@ -219,7 +239,7 @@
           "default": []
         },
         "destinations": {
-          "description": "Where it keeps things for the user somewhere else: copies of the store (`store`), or sets\nit publishes (`set`).",
+          "description": "Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets\nit publishes (`set`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Destination"
@@ -267,7 +287,7 @@
           "default": []
         },
         "exporters": {
-          "description": "The formats of other programs it writes a drive's library, a set or a mix in, on this\ncomputer (`export/write`).",
+          "description": "The formats of other programs it writes a drive's export, a set or a mix in, on this\ncomputer (`export/write`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Exporter"
@@ -290,6 +310,14 @@
           },
           "default": []
         },
+        "schedules": {
+          "description": "Its commands this computer's scheduler runs every few hours, once the user turns each on.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Schedule"
+          },
+          "default": []
+        },
         "services": {
           "description": "What it keeps running while a host is open (`service/start`), once the user turns it on.",
           "type": "array",
@@ -299,7 +327,7 @@
           "default": []
         },
         "sources": {
-          "description": "The libraries it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
+          "description": "The exports it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/LibrarySource"
@@ -355,7 +383,7 @@
           ]
         },
         "token_exchange": {
-          "description": "Local Network's token exchange for its service, in `token_url`'s place: only in an\naccount plugin locallibrary ships, since it signs people in as Local Network.",
+          "description": "Local Network's token exchange for its service, in `token_url`'s place. It signs people in as\nLocal Network, so only plugins locallibrary ships may name it until plugins install from a\nreviewed registry, and its server signs in only the account types it lists.",
           "type": [
             "string",
             "null"
@@ -682,7 +710,7 @@
       ]
     },
     "Destination": {
-      "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`).",
+      "description": "`contributes.destinations`: somewhere the user copies their vault to (`vault`), or\npublishes sets at (`set`).",
       "type": "object",
       "properties": {
         "name": {
@@ -694,7 +722,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "What it keeps: `store` or `set`.",
+          "description": "What it keeps: `vault` or `set`.",
           "$ref": "#/$defs/DestinationKind"
         }
       },
@@ -708,9 +736,9 @@
       "description": "What a destination keeps.",
       "oneOf": [
         {
-          "description": "Copies of the store: `blobs/*` and `manifest/*`.",
+          "description": "Copies of the vault: `blobs/*` and `manifest/*`.",
           "type": "string",
-          "const": "store"
+          "const": "vault"
         },
         {
           "description": "Sets, published: `set/publish`.",
@@ -754,12 +782,12 @@
           "const": "drive.changed"
         },
         {
-          "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked).",
+          "description": "A drive was saved into the vault as a new snapshot (`payload.history_lists`: the\nhistory lists the vault lacked).",
           "type": "string",
           "const": "drive.pulled"
         },
         {
-          "description": "A drive back from a set was saved beside its library's newest snapshot.",
+          "description": "A drive back from a set was saved beside its export's newest snapshot.",
           "type": "string",
           "const": "set.returned"
         },
@@ -772,6 +800,21 @@
           "description": "A plan was applied (`payload.operation`, `payload.summary`).",
           "type": "string",
           "const": "plan.applied"
+        },
+        {
+          "description": "rekordbox's library on this computer changed: its `master.db` was written.",
+          "type": "string",
+          "const": "collection.changed"
+        },
+        {
+          "description": "rekordbox started on this computer.",
+          "type": "string",
+          "const": "rekordbox.started"
+        },
+        {
+          "description": "rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time\nfor a collection backup.",
+          "type": "string",
+          "const": "rekordbox.quit"
         }
       ]
     },
@@ -806,7 +849,7 @@
           "description": "A JSON Schema for its params (an object)."
         },
         "cli": {
-          "description": "Its own place on the command line, rather than `locallibrary <plugin> <name>`: a\ntop-level command (`import`), or one in a group of the host's (`playlist import`).\nBuilt-in plugins only.",
+          "description": "Its own place on the command line, rather than `locallibrary <plugin> <name>`: a\ntop-level command (`clean`), or one in a group of the host's (`playlist import`). One\nstarting with `export` or `import` is refused: those are a noun's.",
           "type": [
             "string",
             "null"
@@ -1081,7 +1124,7 @@
           "description": "A JSON Schema for its options (an object)."
         },
         "source": {
-          "description": "What it writes out [default: a drive's library]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way.",
+          "description": "What it writes out [default: a drive's export]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way.",
           "$ref": "#/$defs/ExportSources"
         }
       },
@@ -1110,7 +1153,7 @@
       "description": "What an exporter writes out.",
       "oneOf": [
         {
-          "description": "A drive's library.",
+          "description": "A drive's export.",
           "type": "string",
           "const": "drive"
         },
@@ -1225,6 +1268,36 @@
         }
       ]
     },
+    "Schedule": {
+      "description": "`contributes.schedules`: a command of the plugin's own, run every `every_hours`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What it's called among the plugin's schedules: its switch is the setting\n`schedules.<name>`.",
+          "type": "string"
+        },
+        "title": {
+          "description": "What the user reads beside that switch.",
+          "type": "string"
+        },
+        "command": {
+          "description": "One of its commands, about the collection alone (no drive is named), not planned first\n(nobody is there to confirm a plan) and requiring no params (none are given).",
+          "type": "string"
+        },
+        "every_hours": {
+          "description": "Hours between runs, 1 to 24.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "command",
+        "every_hours"
+      ]
+    },
     "Service": {
       "description": "Started with `service/start` by a host that stays open (the player, the sidecar, the `watch`\nagent), once the user has turned it on (its plugin's setting `services.<name>`), never by a\ncommand run once.",
       "type": "object",
@@ -1244,7 +1317,7 @@
       ]
     },
     "LibrarySource": {
-      "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user grants it, which takes `fs:read`.",
+      "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user chooses for it, which takes `fs:read`.",
       "type": "object",
       "properties": {
         "name": {
@@ -1350,7 +1423,7 @@
           "const": "file"
         },
         {
-          "description": "A folder on the computer, by its path.",
+          "description": "A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is\nthe user's to choose.",
           "type": "string",
           "const": "directory"
         },

@@ -12,7 +12,7 @@ use super::*;
 #[test]
 fn tagging_needs_a_drive_and_a_track() {
     let (mut app, _dir) = app_with(library());
-    let (mut no_drive, _store) = blank(View::Library);
+    let (mut no_drive, _vault) = blank(View::Library);
     no_drive.perform(Act::Tag, None);
     assert_eq!(last_message(&no_drive), "open a drive first");
     press(&mut app, "/nothing like this\n");
@@ -65,7 +65,7 @@ fn takes_a_tag_off_and_offers_it_for_another_track() {
 /// The rules panel: how to make one when there are none; each rule's filter, sort, limit and
 /// drives when there are.
 #[test]
-fn lists_the_rules_in_the_store() {
+fn lists_the_rules_in_the_vault() {
     let (mut app, dir) = app_with(library());
     let rules = |app: &mut App| {
         app.perform(Act::SmartList, None);
@@ -77,12 +77,12 @@ fn lists_the_rules_in_the_store() {
     };
     app.perform(Act::SmartList, None);
     wait(&mut app, |a| a.job.is_none());
-    assert!(last_message(&app).contains("a store: pull a drive to make one"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("a vault: pull a drive to make one"), "{}", last_message(&app));
 
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     assert_eq!(rules(&mut app)[0], "No rules yet.");
     press(&mut app, "\u{1b}");
-    let mut all = store.smart_playlists().unwrap();
+    let mut all = vault.smart_playlists().unwrap();
     let rule = SmartPlaylist {
         path: "Smart/Peak".into(),
         filter: "bpm:>=128".into(),
@@ -91,16 +91,16 @@ fn lists_the_rules_in_the_store() {
         drives: vec![uuid::Uuid::new_v4()],
     };
     all.set(rule, &Default::default()).unwrap();
-    store.save_smart_playlists(&all).unwrap();
+    vault.save_smart_playlists(&all).unwrap();
     let lines = rules(&mut app);
-    assert_eq!(lines[..2], ["Smart/Peak", "bpm:>=128  ·  sorted by -bpm  ·  at most 20  ·  some libraries only"]);
+    assert_eq!(lines[..2], ["Smart/Peak", "bpm:>=128  ·  sorted by -bpm  ·  at most 20  ·  some exports only"]);
 }
 
 /// Filling the rules needs a drive; a rule needs a search that reads as a filter.
 #[test]
 fn smart_playlists_need_a_drive_and_a_filter() {
     let (mut app, _dir) = app_with(library());
-    let (mut no_drive, _store) = blank(View::Library);
+    let (mut no_drive, _vault) = blank(View::Library);
     no_drive.perform(Act::SmartApply, None);
     assert_eq!(last_message(&no_drive), "open a drive first");
     press(&mut app, "/bpm:>\n");
@@ -111,8 +111,8 @@ fn smart_playlists_need_a_drive_and_a_filter() {
 
 /// The My Tag and rule commands say what they need, or go on: a tag needs a drive that's there
 /// and a track to give it; a rule needs a search that's a filter, and its playlist's place asked,
-/// starting from the search; the rules in the store are listed with what each keeps (its sort,
-/// how many at most, which drives), or said to be none, or that there's no store; filling them
+/// starting from the search; the rules in the vault are listed with what each keeps (its sort,
+/// how many at most, which drives), or said to be none, or that there's no vault; filling them
 /// needs a drive.
 #[hegel::test(test_cases = 40)]
 fn prop_the_tag_and_rule_commands_say_what_they_need(tc: hegel::TestCase) {
@@ -131,12 +131,12 @@ fn prop_the_tag_and_rule_commands_say_what_they_need(tc: hegel::TestCase) {
         app.query = query.into();
         app.refresh_visible();
     }
-    let store = tempfile::tempdir().unwrap();
-    app.store_root = store.path().join("store");
+    let vault = tempfile::tempdir().unwrap();
+    app.vault_root = vault.path().join("vault");
     let rules: Vec<SetSmartPlaylist> = match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => Vec::new(),
         n => {
-            let s = Store::open_or_init(&app.store_root).unwrap();
+            let s = Vault::open_or_init(&app.vault_root).unwrap();
             let rules: Vec<SetSmartPlaylist> = (0..n)
                 .map(|i| SetSmartPlaylist {
                     path: format!("Smart/Rule {i}"),
@@ -152,15 +152,15 @@ fn prop_the_tag_and_rule_commands_say_what_they_need(tc: hegel::TestCase) {
             rules
         }
     };
-    // A store with no rules in it, or none at all.
+    // A vault with no rules in it, or none at all.
     if rules.is_empty() && tc.draw(gs::booleans()) {
-        Store::open_or_init(&app.store_root).unwrap();
+        Vault::open_or_init(&app.vault_root).unwrap();
     }
-    let had_store = app.store_root.join("store.json").is_file();
+    let had_vault = app.vault_root.join("vault.json").is_file();
     for act in [Act::Tag, Act::SmartNew, Act::SmartList, Act::SmartApply] {
         wait(&mut app, |a| a.job.is_none());
         (app.modal, app.toast) = (None, None);
-        says_what_it_needs(&mut app, act, (drive, stale, query, had_store), &rules);
+        says_what_it_needs(&mut app, act, (drive, stale, query, had_vault), &rules);
     }
 }
 
@@ -168,7 +168,7 @@ fn prop_the_tag_and_rule_commands_say_what_they_need(tc: hegel::TestCase) {
 fn says_what_it_needs(
     app: &mut App,
     act: Act,
-    (drive, stale, query, had_store): (bool, bool, &str, bool),
+    (drive, stale, query, had_vault): (bool, bool, &str, bool),
     rules: &[SetSmartPlaylist],
 ) {
     app.perform(act, None);
@@ -198,8 +198,8 @@ fn says_what_it_needs(
         Act::SmartList => {
             assert_eq!(job.as_deref(), Some("Reading the rules"));
             wait(app, |a| a.job.is_none());
-            if !had_store {
-                assert!(last_message(app).contains("a store: pull a drive to make one"), "{}", last_message(app));
+            if !had_vault {
+                assert!(last_message(app).contains("a vault: pull a drive to make one"), "{}", last_message(app));
                 return;
             }
             let Some(Modal::Report(r)) = &app.modal else { panic!("no report: {}", last_message(app)) };

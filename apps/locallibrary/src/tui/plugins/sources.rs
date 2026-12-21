@@ -1,9 +1,9 @@
 //! Library sources in the player: a drive built from a plugin's library source, planned (what it
-//! reads in the folders granted, what's copied and removed) and confirmed before it's written.
+//! reads in the folders chosen, what's copied and removed) and confirmed before it's written.
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::collection_export::CollectionExportOptions;
 use locallibrary::plugin::SourceExport;
 use loclib_plugin::Manifest;
@@ -16,7 +16,7 @@ use crate::tui::form::{For, Form};
 use crate::tui::keymap::Act;
 use crate::tui::palette::Item;
 
-/// The form's own fields, beside the source's options: the folders granted, and whether to
+/// The form's own fields, beside the source's options: the folders chosen, and whether to
 /// replace a library the drive holds.
 const READ_FROM: &str = "read_from";
 const REPLACE: &str = "replace";
@@ -70,15 +70,15 @@ impl App {
         let Ok(plugins) = crate::plugins::host() else { return };
         let mut options = given;
         let mut take = |key: &str| options.as_object_mut().and_then(|o| o.remove(key));
-        let grants = take(READ_FROM).and_then(|v| serde_json::from_value::<Vec<PathBuf>>(v).ok()).unwrap_or_default();
+        let folders = take(READ_FROM).and_then(|v| serde_json::from_value::<Vec<PathBuf>>(v).ok()).unwrap_or_default();
         let replace = take(REPLACE) == Some(Value::Bool(true));
         let export = CollectionExportOptions { replace, ..CollectionExportOptions::default() };
         let drive = root.display().to_string();
-        let req = SourceExport { plugin: plugin.into(), source: source.into(), options, grants, drive, export };
-        let store_root = self.store_root.clone();
+        let req = SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export };
+        let vault_root = self.vault_root.clone();
         self.plan(root, move |ctx| {
-            let store = Store::open(&store_root).ok();
-            Ok(Box::new(plugins.plan_source_export(&req, store.as_ref(), ctx)?))
+            let vault = Vault::open(&vault_root).ok();
+            Ok(Box::new(plugins.plan_source_export(&req, vault.as_ref(), ctx)?))
         });
     }
 }

@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::{Args, Subcommand};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, AccountInfo, AccountStatus, Client, Storage};
 use locallibrary::atmosphere;
 use locallibrary::local_time;
@@ -73,7 +73,8 @@ pub(super) struct LoginArgs {
     #[arg(long)]
     session_file: bool,
     /// Also allow publishing and taking down your My Settings, profile, sets, recordings, Picks, shared
-    /// playlists and locks, and nothing else; publishing asks for this when it's needed
+    /// playlists and locks, keeping your personal space and sharing sets with
+    /// your managers, and nothing else; publishing asks for this when it's needed
     #[arg(long)]
     publish: bool,
     /// Also allow this scope (repeatable), as AT Protocol permissions write one: repo:NSID lets a
@@ -84,12 +85,12 @@ pub(super) struct LoginArgs {
     browser: BrowserArgs,
 }
 
-fn root(store: &Option<PathBuf>) -> PathBuf {
-    store.clone().unwrap_or_else(Store::default_root)
+fn root(vault: &Option<PathBuf>) -> PathBuf {
+    vault.clone().unwrap_or_else(Vault::default_root)
 }
 
-pub(super) fn run(command: AccountCommand, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let root = root(store);
+pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let root = root(vault);
     match command {
         AccountCommand::Status { check: false } => {
             let s = api::account_status(&root)?;
@@ -191,6 +192,10 @@ pub fn sign_in(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<AccountInfo> {
+    #[cfg(debug_assertions)]
+    if let Some(from) = std::env::var_os(TEST_SIGN_IN) {
+        return test_sign_in(root, std::path::Path::new(&from));
+    }
     let interactive = !out.json && std::io::stdin().is_terminal();
     let start = api::account_login_begin(root, req)?;
     if let Some(note) = &start.note {
@@ -225,6 +230,21 @@ pub fn sign_in(
         let finish = api::AccountLoginFinish { id: start.id, timeout_secs: Some(browser.wait().as_secs()) };
         Ok(api::account_login_finish(&finish, ctx)?)
     }
+}
+
+/// Set by the CLI's tests: signing in takes the account signed in to the vault this names, as if
+/// the browser had approved it, since a real sign-in needs a public authorization server. Only in
+/// builds with debug assertions.
+#[cfg(debug_assertions)]
+const TEST_SIGN_IN: &str = "LOCALLIBRARY_TEST_SIGN_IN";
+
+/// [`TEST_SIGN_IN`]'s sign-in: the account files of the vault at `from`, copied into `root`.
+#[cfg(debug_assertions)]
+fn test_sign_in(root: &std::path::Path, from: &std::path::Path) -> Result<AccountInfo> {
+    for file in [atmosphere::session_store::ACCOUNT_FILE, atmosphere::session_store::SECRETS_FILE] {
+        std::fs::copy(from.join(file), root.join(file))?;
+    }
+    Ok(atmosphere::status(root)?.expect("the vault named has an account signed in"))
 }
 
 /// Signing `account` in again, asking for the scopes `more` too and keeping what its session may

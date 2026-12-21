@@ -151,18 +151,18 @@ month.
 The library's integration tests are one test binary, `crates/locallibrary/tests/it/` (a module
 for each area: `edit`, `sync`, `props_pdb`..., with an area's submodules in a folder of its name,
 like `edit/refusals.rs`, and the helpers they share in `tests/common/`), so the library is linked
-once and every test runs at once. Tests that need the mounted volumes, or the store drive
+once and every test runs at once. Tests that need the mounted volumes, or the vault drive
 lookups consult, name them for their own thread (`locallibrary::testing::volumes_on_this_thread`
-and `store_root_on_this_thread`), not with `$LOCALLIBRARY_VOLUMES` or `api::set_store_root`,
+and `vault_root_on_this_thread`), not with `$LOCALLIBRARY_VOLUMES` or `api::set_vault_root`,
 which hold for the process. The CLI's are one binary too, `tests/it/`,
-running the `locallibrary` cargo built for them with a store of their own and
+running the `locallibrary` cargo built for them with a vault of their own and
 `LOCALLIBRARY_VOLUMES` set, so they never see the machine's drives. What they share is in
-`support.rs`: the demo drives, and `Env`, a store and folder of drives for one test that runs
+`support.rs`: the demo drives, and `Env`, a vault and folder of drives for one test that runs
 commands in them.
 
 `LOCALLIBRARY_VOLUMES` (a path list, like `PATH`) is a test switch, set together with
-`LOCALLIBRARY_STORE`: drives are looked for only in the folders it names (set empty, nowhere),
-never among the machine's mount points or where the store last saw them outside those folders,
+`LOCALLIBRARY_VAULT`: drives are looked for only in the folders it names (set empty, nowhere),
+never among the machine's mount points or where the vault last saw them outside those folders,
 and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refuse to run. Every
 command warns when it's set. Tests sharing a process name their folders for their own thread
 (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
@@ -286,7 +286,7 @@ cargo bench -p loclib-mixid --bench mixid -- matcher/find   # one group
 
 Crates with work that grows with a library or a recording have
 [criterion](https://bheisler.github.io/criterion.rs/book/) benchmarks in their `benches/`:
-`locallibrary` (reading, querying, comparing, profiling, scanning, writing and converting libraries
+`locallibrary` (reading, querying, comparing, profiling, scanning, writing and converting exports
 of 5k to 20k made-up tracks), `loclib-mixid` (fingerprinting, resampling, indexing and finding
 tracks in a mix), `loclib-model`, `loclib-tracklist` and `loclib-interop` (over
 `loclib_model::test_util::library`), `loclib-waveform` (a frame of each widget),
@@ -315,7 +315,7 @@ The `props_*` modules in every crate's tests, and many of the unit tests beside 
 every input, Hegel generates hundreds of inputs and, when one fails, shrinks it to the smallest
 example. They run with `cargo test` like any other test. The bigger ones are model tests: random
 sequences of edits to `export.pdb`, `exportExt.pdb`, OneLibrary cue rows, analysis files, whole
-drives (plan, apply, undo) and the store, checked after every step against an in-memory model and,
+drives (plan, apply, undo) and the vault, checked after every step against an in-memory model and,
 where it can, rekordcrate's independent parser. `props_sync` does the same for sync, push, pack
 and merge, with the DJ's own files around the library and runs cancelled, or cut off as by a pulled
 plug, at any progress checkpoint. The CLI's own, in `apps/locallibrary/tests/it/props_cli.rs` and
@@ -324,7 +324,7 @@ output contract, commands without `--yes` against the files they mustn't touch, 
 model, and the sidecar against the contract in `docs/rpc/`. `props_cli_human.rs` and
 `props_cli_changes.rs` check that each command's text says what its `--json` says, on drawn drives
 and stores; `props_cli_asked.rs` answers `setup`'s questions in a terminal and stops `watch` and
-`store serve` with Ctrl-C.
+`vault serve` with Ctrl-C.
 
 ```bash
 cargo test -p locallibrary-core --test it props_pdb::          # one module
@@ -393,10 +393,13 @@ What reaches new code is kept in `fuzz/corpus/<target>/` and a crash's input in
 
 Each target starts with the paths of what it fuzzes, a `// paths: <glob>` line each (globs from the
 repository root, as `ci.yml`'s filters have them): the target itself, its seeds and dictionary, and
-the code it reaches, down to the modules where it goes through `crates/locallibrary`. Where a path is
-a big file it runs one function of, `// coverage: <glob>` lines under them name the files its coverage
-is measured over instead. Tests, props and Markdown under them never count. `pnpm test:tools` fails a
-target without paths, a glob that matches no file, and a measured file its paths leave out.
+the code it reaches, down to the modules where it goes through `crates/locallibrary`. Its `// coverage:
+<glob>` lines name the files its coverage is measured over: the code it can reach, without the
+callers and shared models its paths name only so a change to them runs it. Tests, props and Markdown
+under them never count. Its `// floor: lines <percent> regions <percent>` line is the least of that
+its corpus may cover, set about a point under what it reaches, since the weekly corpus moves. Raise
+it when new seeds reach more. `pnpm test:tools` fails a target without paths, coverage lines or a
+floor, a glob that matches no file, and a measured file its paths leave out.
 
 CI runs targets through their `fuzz-<target>` aliases, several at once (`.github/actions/fuzz`), so
 a new target needs its alias and its paths and nothing in the workflows. The scheduled workflow
@@ -412,7 +415,8 @@ fuzz actions, `locallibrary-ci.yml` or `tools/fuzz/` picks every target): each f
 of the corpus without fuzzing (`cargo +nightly fuzz coverage <target> <folders>`, the folders its
 alias names) for its coverage of the code its header names. The weekly run replays every target the
 same way and keeps the numbers, and the pull request's comment compares with them; so does the
-next weekly run, whose summary and issue warn of a drop. A drop never fails a run. The HTML reports
+next weekly run, whose summary and issue warn of a drop. A drop only warns, but a target below its
+floor fails the run, once there are weekly numbers to compare with. The HTML reports
 are in the `fuzz-coverage-html` artifact (weekly) and `fuzz-coverage-report` (pull requests).
 
 The SQLite seeds are made from files in the repository, with the `sqlite3` CLI (OneLibrary's
@@ -443,7 +447,7 @@ node report.mjs             # needs Chrome: npx -y playwright@1.63.0 install --o
 ```
 
 `tui.mjs` runs the TUI on a throwaway copy of a fixture drive with `LOCALLIBRARY_VOLUMES` pointing
-at the folder that holds only that copy, an empty store, `open` stubbed out and a home and
+at the folder that holds only that copy, an empty vault, `open` stubbed out and a home and
 working folder of its own, so files it writes stay in the run's folder; it lets the run write
 edits to that copy and checks afterwards that the drive still reads. `report.mjs` writes
 synthetic audio for a fixture drive's tracks, records a "set" from four of them
@@ -576,9 +580,9 @@ name.
   - `APPLE_API_ISSUER`: the issuer ID shown above the keys list.
 - Windows signing, through Azure Artifact Signing: the account, endpoint and certificate profile
   named under `[dist.azure-windows-sign]` in `dist-workspace.toml`, with a Public Trust profile.
-  dist signs `locallibrary.exe` as it builds it and the PowerShell installer in the
-  `sign-artifacts` job, signed in to Azure through GitHub's OIDC token, so these name an
-  identity and aren't passwords:
+  dist signs `locallibrary.exe` as it builds it, in the `build-windows-artifacts` job, and the
+  PowerShell installer in the `sign-artifacts` job. Those two jobs sign in to Azure through
+  GitHub's OIDC token, and no other job gets one, so these name an identity and aren't passwords:
   - `AZURE_CLIENT_ID`: the app registration whose federated credential trusts the `release`
     environment, with the Artifact Signing Certificate Profile Signer role on the account;
   - `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`: where the account is.

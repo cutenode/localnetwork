@@ -4,6 +4,11 @@
 // paths: crates/loclib-rekordbox-db/src/**
 // paths: crates/loclib-sqlcipher/src/**
 // paths: crates/loclib-model/src/{analysis,model,paths}.rs
+// coverage: crates/loclib-rekordbox-db/src/onelibrary/{mod,cipher}.rs
+// coverage: crates/loclib-rekordbox-db/src/onelibrary/cipher/**
+// coverage: crates/loclib-sqlcipher/src/**
+// coverage: crates/loclib-rekordbox-db/src/{scratch,error}.rs
+// floor: lines 37 regions 34
 //! OneLibrary's `exportLibrary.db` and its WAL: the SQLCipher codec, WAL replay, the content hash,
 //! and `OneLibrary` with the library read from what decrypts.
 //!

@@ -93,7 +93,7 @@ fn a_report_is_posted_from_the_account_to_the_spaces_current_version() {
     crate::testing::directory_on_this_thread(Some(pds.url.clone()));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     let did = "did:plc:abc";
     save_session(root, did, &pds.url, &format!("atproto {REPORT_SCOPE}"));
     let account = status(root).unwrap().unwrap();
@@ -133,7 +133,7 @@ fn a_report_is_posted_from_the_account_to_the_spaces_current_version() {
 fn a_session_without_the_report_scope_is_stopped_before_the_server() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     // Allowed to publish, not to report. Its server refuses connections: nothing may reach it.
     let publishing = crate::atmosphere::PUBLISH_SCOPES.join(" ");
     save_session(root, "did:plc:abc", "http://127.0.0.1:9", &format!("atproto {publishing}"));
@@ -147,7 +147,7 @@ fn a_session_without_the_report_scope_is_stopped_before_the_server() {
 
 #[test]
 fn signing_in_again_to_report_keeps_publishing() {
-    let publishing = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes());
+    let publishing = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes());
     let info = signed_in_with(&publishing.iter().map(String::as_str).collect::<Vec<_>>());
     let action = &repo::scope_error(&info, lexicon::DISCUSSION).detail().actions[0];
     let asked: Vec<&str> = action.params["scopes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
@@ -238,7 +238,7 @@ fn prop_a_report_is_posted_to_the_space_or_says_why_not(tc: TestCase) {
     crate::testing::directory_on_this_thread(Some(pds.url.clone()));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     let did = "did:plc:abc";
     save_session(root, did, &pds.url, &format!("atproto {REPORT_SCOPE}"));
     let account = status(root).unwrap().unwrap();
@@ -285,7 +285,7 @@ fn prop_a_report_whose_space_cant_be_looked_up_isnt_posted(tc: TestCase) {
     crate::testing::directory_on_this_thread(Some(format!("http://127.0.0.1:{port}")));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     save_session(root, "did:plc:abc", &pds, &format!("atproto {REPORT_SCOPE}"));
     let account = status(root).unwrap().unwrap();
     let space = Space::parse("at://did:plc:owner/app.userinput.space/3lspace").unwrap();
