@@ -19,6 +19,13 @@
 						"maxLength": 3,
 						"items": { "type": "string", "format": "language" }
 					},
+					"alias": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 640,
+						"maxGraphemes": 64,
+						"description": "The name a DJ plays under when it isn't their own, which their pages and listings show in place of basics.name. Only counts while the performer section is on."
+					},
 					"takesInquiries": {
 						"type": "boolean",
 						"description": "Whether promoters can send this DJ booking inquiries on Local Network. Off unless true, and only counts while the performer section is on."

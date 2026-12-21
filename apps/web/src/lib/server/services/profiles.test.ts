@@ -124,6 +124,22 @@ describe('ProfileService.save and blueskyPrefill', () => {
 		expect((await t.profiles.get(DJ))?.record.takesInquiries).toBeUndefined();
 	});
 
+	it('keeps the alias only while the performer section is on', async () => {
+		const viewer = await t.viewer(DJ);
+		await t.profiles.save(viewer, {
+			basics: { name: 'Neon' },
+			performer: {},
+			alias: 'Nightshift',
+			avatar: 'keep',
+			swap: null
+		});
+		const aliased = (await t.profiles.get(DJ))!;
+		expect(aliased.record.alias).toBe('Nightshift');
+
+		await t.profiles.save(viewer, { basics: { name: 'Neon' }, alias: 'Nightshift', avatar: 'keep', swap: aliased.cid });
+		expect((await t.profiles.get(DJ))?.record.alias).toBeUndefined();
+	});
+
 	it('keeps the picture, drops a section turned off, and never saves over a change made since the form opened', async () => {
 		const viewer = await t.viewer(DJ);
 		await t.profiles.save(viewer, {

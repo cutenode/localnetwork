@@ -190,6 +190,8 @@ export type ProfileRecord = LexiconRead<
 		basics: BasicsSection;
 		performer?: PerformerSection;
 		promoter?: PromoterSection;
+		/** The name the DJ plays under when it isn't their own (stageName). */
+		alias?: string;
 		/** Whether the DJ takes booking inquiries here, which they turn on themself. */
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
@@ -416,6 +418,7 @@ export type ProfileFormValues = {
 	travelNotes?: string;
 	/** The profile form's "Take inquiries" box. */
 	takesInquiries?: boolean;
+	alias?: string;
 	formats?: string[];
 	setTypes?: string[];
 	setMin?: number | string;

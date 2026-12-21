@@ -1,5 +1,5 @@
 import { type Capability, capabilitiesIn } from '#lib/capabilities.ts';
-import { accountLabel, profileHref } from '#lib/format.ts';
+import { accountLabel, profileHref, stageName } from '#lib/format.ts';
 import { parsePerformerUri, performerUri } from '#lib/server/performer-uri.ts';
 import { SPACE_TYPE } from '#lib/nsid.ts';
 import type { PerformerTeam, Viewer } from '#lib/types.ts';
@@ -52,7 +52,7 @@ export class PerformerTeams {
 			ref: { kind: 'dj', did },
 			uri: performerUri(this.core.rootDid, { kind: 'dj', did }),
 			kind: 'dj',
-			name: profile?.record.basics.name ?? accountLabel(account),
+			name: profile ? stageName(profile.record) : accountLabel(account),
 			href: profileHref(account),
 			avatarUrl: profile?.avatarUrl ?? null,
 			key: own?.skey ?? null,
