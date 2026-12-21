@@ -26,8 +26,8 @@ pub struct KeybindsFetched {
 /// What [`keybinds_after_sign_in`] found, and did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AfterSignIn {
-    /// The account has none published. `published_here`: there were keys set here, so they're
-    /// published now (only while publishing is [`publish::available`]).
+    /// The account has none published. `published_here`: there were keys set here, not taken
+    /// down ([`keybinds::kept_off`]), so they're published now.
     NonePublished { published_here: bool },
     /// No keys are set here, so the account's are: written to `keybinds.json`.
     Loaded(Keybinds),
@@ -35,14 +35,21 @@ pub enum AfterSignIn {
     Same,
     /// Keys are set here and the account's differ: which to keep is the user's to choose.
     Differs(KeybindsFetched),
+    /// Publishing isn't [`publish::available`] yet, so nothing was read or written.
+    Unavailable,
 }
 
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
-/// changes what's published, and only over the version Local Network's directory has).
+/// changes what's published, and only over the version Local Network's directory has). Refused
+/// while publishing isn't [`publish::available`], before the plan reads the directory. Keys taken
+/// down ([`keybinds::kept_off`]) aren't kept off any longer once this publishes them.
 pub fn keybinds_publish(vault_root: &Path) -> Result<Published> {
+    publish::available(vault_root)?;
     let record = keybinds::load(vault_root)?.to_record(loclib_model::timestamp::now());
     let plan = publish::plan(vault_root, lexicon::KEYBINDS, "self", record)?;
-    publish::apply(vault_root, &plan)
+    let published = publish::apply(vault_root, &plan)?;
+    keybinds::keep_off(vault_root, false)?;
+    Ok(published)
 }
 
 /// The keybinds record of the account at `did`, as Local Network's directory has it.
@@ -53,8 +60,9 @@ fn published(did: &str) -> Result<Option<(Fetched, Keybinds, Vec<String>)>> {
 }
 
 /// The keys `handle_or_did` published, read through Local Network's directory, never their data
-/// server.
-pub fn keybinds_fetch(handle_or_did: &str) -> Result<KeybindsFetched> {
+/// server. Refused while publishing isn't [`publish::available`] at `vault_root`.
+pub fn keybinds_fetch(vault_root: &Path, handle_or_did: &str) -> Result<KeybindsFetched> {
+    publish::available(vault_root)?;
     let from = repo::resolve(handle_or_did)?;
     let Some((fetched, theirs, skipped)) = published(&from.did)? else {
         return Err(Error::NotFound(format!(
@@ -66,15 +74,19 @@ pub fn keybinds_fetch(handle_or_did: &str) -> Result<KeybindsFetched> {
 }
 
 /// Right after signing in: have the directory read the account's earlier records, then compare
-/// the account's published keys with the ones set here (see [`AfterSignIn`]).
+/// the account's published keys with the ones set here (see [`AfterSignIn`]). While publishing
+/// isn't available, it does neither.
 pub fn keybinds_after_sign_in(vault_root: &Path) -> Result<AfterSignIn> {
     let info = atmosphere::status(vault_root)?.ok_or_else(atmosphere::not_signed_in)?;
+    if publish::available(vault_root).is_err() {
+        return Ok(AfterSignIn::Unavailable);
+    }
     // Without it the directory may not have keys published before it kept them; a publish then
     // can't land over them, since it names the version it replaces.
     directory::request_index(vault_root, &info)?;
     let here = keybinds::load(vault_root)?;
     let Some((fetched, theirs, skipped)) = published(&info.did)? else {
-        let published_here = !here.keys.is_empty() && publish::available(vault_root).is_ok();
+        let published_here = !here.keys.is_empty() && !keybinds::kept_off(vault_root);
         if published_here {
             keybinds_publish(vault_root)?;
         }

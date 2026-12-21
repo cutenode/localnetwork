@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "common": {
+      "$ref": "#/$defs/SnapshotInfo",
+      "description": "The last state both held."
+    },
+    "back_from_set": {
+      "$ref": "#/$defs/DriveChanges",
+      "description": "The drive whose changes are all player-made: it is overwritten, after being saved."
+    },
+    "newer": {
+      "$ref": "#/$defs/DriveChanges",
+      "description": "The other drive (a new export, an edit...)."
+    },
+    "left_is_back_from_set": {
+      "type": "boolean",
+      "description": "Whether `left` (as given) is the drive back from the set."
+    }
+  },
+  "required": [
+    "common",
+    "back_from_set",
+    "newer",
+    "left_is_back_from_set"
+  ],
+  "description": "Which way a sync between two diverged drives can go."
+}

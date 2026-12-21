@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/Hash"
+    },
+    "short_id": {
+      "type": "string"
+    },
+    "export_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "parents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Hash"
+      }
+    },
+    "created": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotSource"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fingerprint": {
+      "$ref": "#/$defs/Hash"
+    },
+    "summary": {
+      "$ref": "#/$defs/LibrarySummary"
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Its labels (see [`Vault::add_label`]). Empty from [`Snapshot::info`]; the vault's\nlistings fill them in."
+    },
+    "beside": {
+      "type": "boolean",
+      "description": "Off the line back from the export's latest: saved beside it (a drive back from a set, see\n[`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]\nfills it in."
+    }
+  },
+  "required": [
+    "id",
+    "short_id",
+    "export_id",
+    "parents",
+    "created",
+    "message",
+    "source",
+    "fingerprint",
+    "summary",
+    "files",
+    "bytes"
+  ],
+  "description": "Snapshot without its file list, for listings."
+}

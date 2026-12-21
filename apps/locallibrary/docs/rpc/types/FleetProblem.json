@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "kind": {
+      "type": "string",
+      "description": "`damaged_files`, `unreadable_files`, `missing_files`, `repair_failed`, `fs_errors`."
+    },
+    "detail": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "at",
+    "kind",
+    "detail"
+  ]
+}

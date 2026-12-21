@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "added_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only the newer export has."
+    },
+    "removed_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only the older export has."
+    },
+    "changed_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackChange"
+      },
+      "description": "Tracks both have, whose details differ."
+    },
+    "added_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths of the playlists and folders only the newer export has (folders end in `/`)."
+    },
+    "removed_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths of the playlists and folders only the older export has (folders end in `/`)."
+    },
+    "changed_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists whose contents or order differ."
+    }
+  },
+  "required": [
+    "added_tracks",
+    "removed_tracks",
+    "changed_tracks",
+    "added_playlists",
+    "removed_playlists",
+    "changed_playlists"
+  ],
+  "description": "Differences between two exports *of the same library*. Tracks are matched by file path,\nwhich rekordbox keeps stable across exports; playlists by their place in the folder tree."
+}

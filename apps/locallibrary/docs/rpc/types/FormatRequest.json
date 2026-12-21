@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "A mounted drive (path, or an adopted drive's name or id) or a disk (`disk4`, `/dev/sdb`,\n`PhysicalDrive2`)."
+    },
+    "filesystem": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Filesystem"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Default: FAT32, which every player reads.",
+      "default": null
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Volume label. Default: the drive's locallibrary name, else its current label.",
+      "default": null
+    },
+    "cluster_size": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Bytes per cluster. Default: [`Filesystem::default_cluster_size`].",
+      "default": null
+    },
+    "check_capacity": {
+      "type": "boolean",
+      "description": "Test the disk's real capacity first (see [`capacity`]), and stop if it is fake.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "generator": {
+      "$ref": "#/$defs/Generator"
+    },
+    "analysedAt": {
+      "$ref": "#/$defs/Timestamp",
+      "description": "When it was analysed: written as a timestamp (loclib_model::timestamp)."
+    },
+    "mix": {
+      "$ref": "#/$defs/ExportedMix"
+    },
+    "tempoRange": {
+      "type": "number",
+      "format": "double",
+      "description": "Playback speeds searched, as a fraction either way (0.16 is ±16%)."
+    },
+    "coverage": {
+      "type": "number",
+      "format": "double",
+      "description": "Fraction of the mix where a track was identified, 0-1."
+    },
+    "waveform": {
+      "$ref": "#/$defs/ExportWaveform"
+    },
+    "plays": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportPlay"
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportTransition"
+      }
+    },
+    "unidentified": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportSpan"
+      },
+      "description": "Stretches where no track was identified."
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "generator",
+    "analysedAt",
+    "mix",
+    "tempoRange",
+    "coverage",
+    "waveform",
+    "plays",
+    "transitions",
+    "unidentified"
+  ]
+}

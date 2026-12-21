@@ -52,9 +52,14 @@
 
 	$effect(() => {
 		let live = true;
-		void Promise.all(groups.map((group) => group.items)).then((items) => {
+		// Read here, outside the async part, so the effect tracks `groups`.
+		const pending = Promise.all(groups.map((group) => group.items));
+
+		void (async () => {
+			const items = await pending;
+
 			if (live) arrived = items.flat();
-		});
+		})();
 
 		return () => (live = false);
 	});
@@ -155,7 +160,8 @@ keep their desktop layout: the frame widens by the sidebar and its gap. -->
 	</nav>
 	<!-- A click lands on the dialog itself only outside the panel, on the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<dialog bind:this={sheet} aria-label="{label} menu" onclose={() => (open = false)} onclick={(event) => event.target === sheet && (open = false)} class="mt-auto max-h-[85dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-xl border-0 border-t border-line-strong bg-card p-0 text-fg starting:translate-y-6 transition-transform duration-200 ease-out motion-reduce:transition-none backdrop:bg-bg/80 lg:hidden">
+	<!-- Escape closes the sheet itself, which hands focus back to the Menu button before `close` fires: dropping `open` on `cancel` has the button say it is collapsed by then. -->
+	<dialog bind:this={sheet} aria-label="{label} menu" oncancel={() => (open = false)} onclose={() => (open = false)} onclick={(event) => event.target === sheet && (open = false)} class="mt-auto max-h-[85dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-xl border-0 border-t border-line-strong bg-card p-0 text-fg starting:translate-y-6 transition-transform duration-200 ease-out motion-reduce:transition-none backdrop:bg-bg/80 lg:hidden">
 		<div class="flex flex-col gap-5 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 			<div class="flex justify-end">
 				<button type="button" aria-label="Close menu" onclick={() => (open = false)} class="btn-icon"><X class="size-5" aria-hidden="true" /></button>

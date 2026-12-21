@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "created": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "updated": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Its snapshots, back from the latest through first parents."
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The latest snapshot."
+    },
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Drives linked to it, by name."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "created",
+    "updated",
+    "snapshots",
+    "head",
+    "drives"
+  ],
+  "description": "An export in the vault, for listings."
+}

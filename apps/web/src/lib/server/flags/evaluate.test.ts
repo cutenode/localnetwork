@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import vectors from '../../../../../../flags/vectors.json' with { type: 'json' };
 import { bucket, isOn } from './evaluate';
@@ -14,19 +14,19 @@ describe('the rule locallibrary shares', () => {
 		// A case without `enabled` is a flag whose record doesn't say, which is on.
 		// One without `signedOut` is a flag signed-out visitors don't have.
 		const {
-			key,
-			did,
+			key: flag,
+			did: viewer,
 			enabled = true,
 			signedOut = false,
 			everyone,
 			targeted,
-			percentage,
+			percentage: share,
 			bucket: expected,
 			on
 		} = vector;
 
-		expect(did === null ? null : bucket(key, did)).toBe(expected);
-		expect(isOn({ enabled, signedOut, everyone, targeted, percentage }, key, did)).toBe(on);
+		expect(viewer === null ? null : bucket(flag, viewer)).toBe(expected);
+		expect(isOn({ enabled, signedOut, everyone, targeted, percentage: share }, flag, viewer)).toBe(on);
 	});
 });
 

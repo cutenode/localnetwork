@@ -1,0 +1,21 @@
+{
+  "name": "pack.apply",
+  "kind": "apply",
+  "pair": "pack.plan",
+  "operation": "pack",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PackRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/PackReport"
+  }
+}

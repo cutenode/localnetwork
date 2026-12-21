@@ -150,6 +150,9 @@ fn keys_change_the_view_and_save_choices() {
     for _ in 0..4 {
         key(&mut app, KeyCode::Esc);
     }
+    assert!(!app.quit, "esc never quits");
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
     assert!(app.quit);
 }
 
@@ -227,7 +230,11 @@ fn signing_in_takes_a_handle_and_signing_out_asks_first() {
     let soon = loclib_model::timestamp::now() + chrono::Duration::hours(30);
     app.profile.account.info.as_mut().unwrap().sign_in_again_by = soon;
     let screen = render(&mut app.profile, 140, 30);
-    assert!(screen.contains("sign in again by") && screen.contains("(1 days)"), "{screen}");
+    assert!(screen.contains("session ends") && screen.contains("(1 day)"), "{screen}");
+    // Then the key signs in again rather than out.
+    assert_eq!(app.profile.account.action(), "sign in again as @dj.example.com");
+    app.profile.account.info.as_mut().unwrap().sign_in_again_by =
+        loclib_model::timestamp::now() + chrono::Duration::days(30);
     app.perform(Act::ProfileAccount, None);
     assert!(matches!(&app.modal, Some(Modal::Ask(q, _)) if q == "Sign out of @dj.example.com?"));
     press(&mut app, "y");

@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks."
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Playlists, not counting folders."
+    },
+    "folders": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Folders."
+    },
+    "artists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Different artist tags, compared exactly: `A feat. B` is one of its own, and a blank one\ncounts too."
+    },
+    "audio_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The audio files' sizes added up, in bytes."
+    },
+    "total_duration_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The tracks' lengths added up, in seconds."
+    },
+    "tracks_without_artwork": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks without artwork."
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists",
+    "folders",
+    "artists",
+    "audio_bytes",
+    "total_duration_secs",
+    "tracks_without_artwork"
+  ],
+  "description": "What a library holds, counted: [`Library::summary`]."
+}

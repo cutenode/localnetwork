@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "export": {
+      "type": "string",
+      "description": "The export it's saved into."
+    },
+    "new_export": {
+      "type": "boolean",
+      "description": "The vault has no such export yet (or no vault at all): pulling starts it."
+    },
+    "relation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The export's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the vault lacks, `identical` that it's saved already. `None` when the\nexport has no snapshot yet."
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The export's latest snapshot."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "export",
+    "new_export",
+    "relation",
+    "head"
+  ],
+  "description": "What saving a drive in the vault (`pull`) would do."
+}

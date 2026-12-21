@@ -1,0 +1,86 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "export_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "default": null
+    },
+    "last_mount": {
+      "type": "string"
+    },
+    "last_seen": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "last_fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the drive is for (see [`crate::fleet`])."
+    },
+    "hardware": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hardware"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The disk it was last seen on: hints for spotting copies and drives erased elsewhere."
+    },
+    "capacity": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of its volume when last seen."
+    },
+    "log": {
+      "$ref": "#/$defs/DriveLog",
+      "default": {
+        "bytes_written": 0,
+        "writes": 0,
+        "clean_ejects": 0
+      }
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "export_id",
+    "last_mount",
+    "last_seen",
+    "last_fingerprint",
+    "log"
+  ]
+}

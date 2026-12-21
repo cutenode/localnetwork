@@ -98,6 +98,63 @@ pub fn halved_grid(beats: &[Beat]) -> Vec<Beat> {
     numbered(kept, start)
 }
 
+/// `beats` moved `ms` later (earlier when negative), each at its tempo: a nudge of the whole grid,
+/// as rekordbox's grid edit makes. Beats that would come before the track's start are dropped, and
+/// where the first beat moves a beat's length or more past the start, beats are added before it at
+/// its tempo, numbered back through its bar, so the grid still begins within a beat of the start.
+/// Phrases count beats, so a grid written this way has its phrases moved to the beats nearest their
+/// times (see `analysis_edit`). Checked when written ([`checked_grid`]).
+pub fn shifted_grid(beats: &[Beat], ms: i32) -> Vec<Beat> {
+    let moved = beats.iter().filter_map(|b| {
+        let t = i64::from(b.time_ms) + i64::from(ms);
+        u32::try_from(t).ok().map(|time_ms| Beat { time_ms, ..*b })
+    });
+    let mut out: Vec<Beat> = moved.collect();
+    let Some(first) = out.first().copied() else { return out };
+    let period = beat_ms(first.bpm);
+    if period.is_nan() || period < 1.0 {
+        return out;
+    }
+    let mut before = Vec::new();
+    let mut number = first.beat_number.clamp(1, 4);
+    let mut k = 1.0;
+    loop {
+        let t = (f64::from(first.time_ms) - k * period).round();
+        if t < 0.0 {
+            break;
+        }
+        number = (number + 2) % 4 + 1;
+        before.push(Beat { beat_number: number, bpm: first.bpm, time_ms: t as u32 });
+        k += 1.0;
+    }
+    before.reverse();
+    before.append(&mut out);
+    before
+}
+
+/// `beats` with bar 1 moved `by` beats later (earlier when negative): every beat stays where it
+/// is, and its number in its bar goes down by `by`, round the bar.
+pub fn downbeat_moved(beats: &[Beat], by: i32) -> Vec<Beat> {
+    let turn = |n: u16| ((i32::from(n.clamp(1, 4)) - 1 - by).rem_euclid(4) + 1) as u16;
+    beats.iter().map(|b| Beat { beat_number: turn(b.beat_number), ..*b }).collect()
+}
+
+/// `beats` moved so the beat nearest `time_ms` falls on it ([`shifted_grid`]), and numbered so
+/// that beat is the first of its bar ([`downbeat_moved`]): rekordbox's "set bar 1 here".
+pub fn bar_one_at(beats: &[Beat], time_ms: u32) -> Vec<Beat> {
+    let nearest = |g: &[Beat]| g.iter().copied().min_by_key(|b| b.time_ms.abs_diff(time_ms));
+    let Some(near) = nearest(beats) else { return Vec::new() };
+    let delta = (i64::from(time_ms) - i64::from(near.time_ms)).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+    let moved = shifted_grid(beats, delta as i32);
+    let Some(on) = nearest(&moved) else { return moved };
+    downbeat_moved(&moved, i32::from(on.beat_number.clamp(1, 4)) - 1)
+}
+
+/// A beat's length in milliseconds at `bpm`.
+fn beat_ms(bpm: f64) -> f64 {
+    60_000.0 / bpm
+}
+
 /// `beats` numbered 1-4 through their bars, the first `start` beats (0-3) into its bar.
 fn numbered(mut beats: Vec<Beat>, start: u16) -> Vec<Beat> {
     for (i, b) in beats.iter_mut().enumerate() {

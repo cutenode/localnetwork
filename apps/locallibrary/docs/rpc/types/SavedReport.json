@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Names it in `mix.reports.get` and `mix.reports.html`: its files' name, the title's slug\nand a hash of the recording's path (see [`id`])."
+    },
+    "title": {
+      "type": "string",
+      "description": "The mix's title (from its file name when only the HTML page is there)."
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mix": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The recording it was made from."
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive whose library it was matched against."
+    },
+    "duration_secs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "tracks": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks found."
+    },
+    "coverage": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Fraction of the mix identified."
+    },
+    "analysed_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "report": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The report as data (`<id>.json`): `mix.reports.get` reads it."
+    },
+    "html": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The interactive page (`<id>.html`)."
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The portable export (`<id>.mix.json`), for Local Network."
+    },
+    "modified": {
+      "$ref": "#/$defs/Timestamp",
+      "description": "When one of its files last changed."
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "artist",
+    "mix",
+    "drive",
+    "duration_secs",
+    "tracks",
+    "coverage",
+    "analysed_at",
+    "report",
+    "html",
+    "export",
+    "modified"
+  ],
+  "description": "A report kept in the vault's `reports` folder."
+}

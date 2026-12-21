@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "created": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "image": {
+      "type": "string",
+      "description": "The image that went in."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EmbeddedFile"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "created",
+    "image",
+    "files"
+  ],
+  "description": "Copies of the audio files one embed rewrote, as they were, kept in the vault\n(`embed-undo-copies/<id>/`) so [`restore_embedded`] can put them back."
+}

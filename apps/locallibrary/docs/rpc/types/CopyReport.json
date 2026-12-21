@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The folder copied to, or `<plugin>:<destination>` for a plugin's destination."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Snapshots the copy holds now."
+    },
+    "snapshots_copied": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "objects_copied": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes_copied": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "objects_present": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Stored files the copy had already."
+    },
+    "objects_repaired": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "With `verify`: files the copy had that had changed, copied again."
+    },
+    "removed_snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "With `mirror`: what was removed from the copy."
+    },
+    "removed_objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Snapshots left out because their files are damaged or missing in the vault."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "Whether the copy now holds every snapshot."
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "path",
+    "snapshots",
+    "snapshots_copied",
+    "objects_copied",
+    "bytes_copied",
+    "objects_present",
+    "objects_repaired",
+    "removed_snapshots",
+    "removed_objects",
+    "problems",
+    "complete",
+    "dry_run"
+  ]
+}

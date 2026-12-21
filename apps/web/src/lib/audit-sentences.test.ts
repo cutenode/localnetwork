@@ -28,11 +28,6 @@ describe('auditSentence', () => {
 		);
 	});
 
-	it('drops revision numbers', () => {
-		expect(said('project.update', 'Edited Neon Tide (revision 4)')).toBe('You edited Neon Tide');
-		expect(said('project.update', 'Updated Neon Tide to revision 4')).toBe('You updated Neon Tide');
-	});
-
 	it('rewords entries written before the words changed', () => {
 		expect(said('record.delete', 'Deleted a submission filed on their behalf')).toBe(
 			'You deleted a review request filed on your behalf'
@@ -69,6 +64,6 @@ describe('auditSentence', () => {
 		expect(
 			AUDIT_ACTIONS.filter((action) => !said(action, 'Did a thing').startsWith('You ')),
 			'only these stand on their own'
-		).toEqual(['epk.view', 'system.bootstrap', 'system.space']);
+		).toEqual(['group.disconnect', 'system.bootstrap', 'system.space']);
 	});
 });

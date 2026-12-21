@@ -374,6 +374,76 @@ fn prop_a_drives_disk_is_formatted_as_planned_through_the_api(tc: hegel::TestCas
     assert_eq!(Device::open(&new).unwrap().id(), d.id());
 }
 
+/// On Linux, a format through the API finds the disk by its identifier and refuses a confirmation
+/// made for another disk before anything runs on it; confirmed, as provisioning's first step, a
+/// format whose erase fails stops provisioning there. The disk's device is a file in `/dev/shm`,
+/// as lsblk names disks under `/dev/`.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[hegel::test(test_cases = 4)]
+fn prop_a_format_through_the_api_erases_only_the_disk_confirmed(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use serde_json::json;
+    let mut fake = FakeTools::new();
+    let (vault, d) = drive_on_a_disk(&mut fake, false);
+    let shm = tempfile::Builder::new().prefix("locallibrary-format").tempdir_in("/dev/shm").unwrap();
+    let (dev, part) = (shm.path().join("sdb").display().to_string(), shm.path().join("sdb1").display().to_string());
+    for f in [&dev, &part] {
+        std::fs::write(f, "").unwrap();
+    }
+    let volume = json!({ "name": "sdb1", "path": part, "type": "part", "size": 63_000_000_000u64, "fstype": "vfat",
+            "fsver": "FAT32", "label": "DNA", "mountpoint": d.root() });
+    let listing = json!({ "blockdevices": [{ "name": "sdb", "path": dev, "type": "disk", "tran": "usb", "pttype": "dos",
+            "model": "Stick", "size": 64_000_000_000u64, "children": [volume] }] });
+    fake.lsblk(None, &listing);
+    fake.lsblk(Some(&dev), &listing);
+    fake.answer("umount", &[&d.root().display().to_string()], "");
+    let sfdisk = ["--wipe", "always", "--wipe-partitions", "always", dev.as_str()];
+    fake.refuse("sfdisk", &sfdisk, "sfdisk: cannot open: Permission denied");
+    let erased = |fake: &FakeTools| fake.calls().iter().any(|c| c.program == "sfdisk");
+    let disk = format::disk_by_id(&dev).unwrap().expect("lsblk lists the disk");
+    let req = FormatRequest { drive: disk.id.clone(), options: FormatOptions::default() };
+    let identity = format_plan(vault.root(), &req, &Ctx::silent()).unwrap().plan.identity;
+
+    if tc.draw(gs::booleans()) {
+        let other =
+            FormatApply { drive: disk.id.clone(), identity: format!("{identity}0"), options: FormatOptions::default() };
+        let applied = format_apply(vault.root(), &other, &Ctx::silent());
+        assert!(matches!(applied, Err(Error::StalePlan(_))), "{applied:?}");
+        assert!(!erased(&fake));
+        return;
+    }
+    // An export to push onto the disk once it is formatted.
+    let export = "Home";
+    let home = crate::format::tests::demo_drive(fake.dir(), export).display().to_string();
+    pull(
+        &vault,
+        &PullRequest { drive: home, export: Some(export.into()), new_export: true, ..Default::default() },
+        &Ctx::silent(),
+    )
+    .unwrap();
+    let req = ProvisionRequest {
+        target: disk.id.clone(),
+        like: None,
+        export: Some(export.into()),
+        name: Some("Spare".into()),
+        format: true,
+        format_options: FormatOptions::default(),
+        role: None,
+        player_name: None,
+        player_colour: None,
+        settings: false,
+        verify: false,
+        eject: false,
+    };
+    let planned = provision_plan(&vault, &req, &Ctx::silent()).unwrap();
+    let identity = planned.plan.format.as_ref().map(|f| f.identity.clone());
+    let report = provision_apply(&vault, &req, identity.as_deref(), &Ctx::silent()).unwrap();
+    let stopped = report.stopped.expect("the erase was refused");
+    assert_eq!(stopped.step, "format", "{stopped:?}");
+    assert!(stopped.message.contains("Permission denied"), "{stopped:?}");
+    assert!(erased(&fake) && report.format.is_none() && report.copy.is_none());
+}
+
 /// The disks offered for formatting are the system's external ones, each with why it can't be
 /// formatted: the one holding the vault can't, saying so.
 #[cfg(target_os = "macos")]

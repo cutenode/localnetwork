@@ -1,6 +1,6 @@
 import { cacheBriefly } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { listImage, pageMeta } from '#lib/server/meta.ts';
 import { chartFilters, recentMonths } from '#lib/supports.ts';
 import type { PageServerLoad } from './$types';
 
@@ -18,7 +18,8 @@ export const load: PageServerLoad = (event) => {
 		meta: pageMeta(locals.app.config.publicUrl, {
 			title: 'Charts',
 			description: 'The tracks and artists Local Network DJs play most.',
-			path: '/charts'
+			path: '/charts',
+			image: listImage('charts')
 		})
 	};
 };

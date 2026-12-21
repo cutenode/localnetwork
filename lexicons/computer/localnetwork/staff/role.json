@@ -13,7 +13,7 @@
 					"subject": { "type": "string", "format": "did" },
 					"role": { "type": "string", "maxLength": 32, "knownValues": ["admin", "moderator"] },
 					"grantedBy": { "type": "string", "format": "did" },
-					"grants": {
+					"permissions": {
 						"type": "array",
 						"maxLength": 8,
 						"description": "Extra powers a moderator holds. Admins have them all.",

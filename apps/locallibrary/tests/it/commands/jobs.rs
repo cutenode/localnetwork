@@ -138,9 +138,9 @@ fn setup_asks_for_the_library_name_and_not_the_drives() {
         ],
     );
     assert!(!err.contains("Name for /"), "{err}");
-    let exports = env.json(&["export", "ls"]);
+    let exports = env.json(&["export", "ls"])["result"].clone();
     assert_eq!(exports[0]["name"], "My export", "{exports}");
-    let drives = env.json(&["drive", "ls", "--known"]);
+    let drives = env.json(&["drive", "ls", "--known"])["result"].clone();
     let names: Vec<_> = drives.as_array().unwrap().iter().map(|d| (&d["name"], &d["role"])).collect();
     assert_eq!(names, [(&json!("BACKUP"), &json!("primary")), (&json!("REKORDBOX"), &json!("backup"))]);
 
@@ -170,7 +170,7 @@ fn setup_without_a_terminal_needs_only_the_library_name() {
     let named: Vec<_> = steps[..2].iter().map(|s| &s["plan"]["name"]).collect();
     assert_eq!(named, [&json!("BACKUP"), &json!("REKORDBOX")], "{v}");
     assert!(v["report"]["notes"].is_array(), "{v}");
-    let drives = env.json(&["drive", "ls", "--known"]);
+    let drives = env.json(&["drive", "ls", "--known"])["result"].clone();
     let names: Vec<_> = drives.as_array().unwrap().iter().map(|d| &d["name"]).collect();
     assert_eq!(names, [&json!("BACKUP"), &json!("REKORDBOX")], "{drives}");
 }

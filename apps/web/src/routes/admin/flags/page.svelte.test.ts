@@ -8,7 +8,7 @@ it('links to the saves in the audit log, newest first', async () => {
 	await render(Page, {
 		params: {},
 		form: null,
-		data: { viewer: ada, pendingRequests: 0, grants: ['flags'], flags: [] }
+		data: { viewer: ada, pendingRequests: 0, permissions: ['flags'], flags: [] }
 	});
 
 	await expect

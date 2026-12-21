@@ -1,0 +1,29 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "none"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "latest",
+      "description": "The newest history list, for the newest recording."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "named": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "named"
+      ],
+      "additionalProperties": false,
+      "description": "This history list (by name), for every recording copied."
+    }
+  ],
+  "description": "Which history list becomes a recording's tracklist."
+}

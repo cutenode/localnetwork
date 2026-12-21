@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mix": {
+      "type": "string",
+      "description": "Audio file or Audacity project (`.aup3`/`.aup4`)."
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "tempo_range": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Playback speeds to search, as a fraction: 0.16 is ±16%.",
+      "default": null
+    },
+    "cover": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The mix's cover, an image file, for its report and export (instead of one embedded in\nthe recording). Checked before identifying.",
+      "default": null
+    },
+    "extras": {
+      "type": "boolean",
+      "description": "Also each play's overview waveform, hot cues and phrases (`extras`), for following\nalong without asking for every track's analysis.",
+      "default": false
+    },
+    "save": {
+      "type": "boolean",
+      "description": "Keep the report in the vault's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "mix"
+  ],
+  "description": "`mix.identify`'s request ([`super::mix_identify_cached`]): the mix, and what to answer with\nits report."
+}

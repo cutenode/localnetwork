@@ -7,7 +7,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use serde_json::{Value, json};
 
-use crate::props_rpc::{at, contract, excluded, params_for, run_batch, violation};
+use crate::props_rpc::{at, contract, excluded, method, params_for, run_batch, violation};
 use crate::support::Env;
 
 /// The methods random calls may make, control methods left out (the server answers those), and
@@ -171,5 +171,43 @@ fn prop_unreadable_vault_files_are_never_written_over(tc: TestCase) {
     answered(&fx, &requests);
     for name in &broken {
         assert_eq!(std::fs::read(fx.vault.join(name)).unwrap(), b"{ not json", "{name} was written over");
+    }
+}
+
+/// The reads of what the vault keeps that answer its empty value when there's no vault, rather
+/// than make one.
+const VAULT_READS: [&str; 10] = [
+    "vault.copies",
+    "export.list",
+    "smart.list",
+    "settings.profile",
+    "settings.export",
+    "players.show",
+    "profile.prefs",
+    "sets.list",
+    "sets.played",
+    "drives.known",
+];
+
+/// With no vault yet, the reads of what it keeps answer what they do once there's an empty one (in
+/// their contract's shapes, never with a panic), refusing the same params, and none of them makes
+/// it. Every run calls each, as only some orders of the other properties' calls get to one before
+/// the vault is there.
+#[hegel::test(test_cases = 3)]
+fn prop_with_no_store_reads_answer_as_an_empty_one_does(tc: TestCase) {
+    let fx = Env::new();
+    let requests: Vec<(&Value, Value)> = VAULT_READS
+        .iter()
+        .map(|name| {
+            let m = method(name).unwrap_or_else(|| panic!("the contract has no {name}"));
+            (m, params_for(&tc, &fx, m).0)
+        })
+        .collect();
+    let without = answered(&fx, &requests);
+    assert!(!fx.vault.exists(), "a read made the vault");
+    locallibrary::Vault::open_or_init(&fx.vault).unwrap();
+    let empty = answered(&fx, &requests);
+    for (((m, params), a), b) in requests.iter().zip(&without).zip(&empty) {
+        assert_eq!(a, b, "{} {params}: no vault, then an empty one", m["name"]);
     }
 }

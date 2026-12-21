@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Row id inside its export."
+    },
+    "name": {
+      "type": "string",
+      "description": "\"Artist - Title\", for display."
+    },
+    "file_path": {
+      "type": "string",
+      "description": "Absolute device path of its audio file."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "file_path"
+  ],
+  "description": "A track a diff names."
+}

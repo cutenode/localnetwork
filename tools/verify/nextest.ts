@@ -32,8 +32,11 @@ export const plan = (command: string, key: string, env: NodeJS.ProcessEnv): Plan
 
 	// `<id> <time> ... *latest` on the newest run's line.
 	const recorded = () =>
-		spawnSync('cargo', ['nextest', 'store', 'list', '--user-config-file', config], { env: recording, encoding: 'utf8' })
-			.stdout;
+		spawnSync('cargo', ['nextest', 'store', 'list', '--user-config-file', config], {
+			env: recording,
+			encoding: 'utf8',
+			maxBuffer: 1 << 28
+		}).stdout;
 
 	mkdirSync(dir, { recursive: true });
 	// A user config of its own, since recording is a user setting.

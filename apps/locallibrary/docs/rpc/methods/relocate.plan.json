@@ -1,0 +1,21 @@
+{
+  "name": "relocate.plan",
+  "kind": "plan",
+  "pair": "relocate.apply",
+  "operation": "relocate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/RelocateRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/RelocatePlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

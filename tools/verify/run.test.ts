@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { copied, path, repo } from './fakes.ts';
+import { path, repo } from './fakes.ts';
 import { verify } from './run.ts';
 import { WINDOWS_CLIPPY } from './tools.ts';
 
@@ -56,9 +56,12 @@ describe('verify', () => {
 	});
 
 	it('skips a step that would skip anyway, and says what that leaves unchecked', () => {
-		// With the files the tool check reads CI's pins from.
-		repo(copied('.github/workflows/locallibrary-ci.yml', 'dist-workspace.toml'));
-		const env = path({ cargo: '', dist: '', rustup: '', sqlcipher: '' });
+		// With the files the tool check reads CI's pins from, and tools at those versions.
+		repo({
+			'.github/workflows/locallibrary-ci.yml': 'tool: cargo-nextest@1.0.0\ntool: cargo-shear@1.0.0\n',
+			'dist-workspace.toml': 'cargo-dist-version = "1.0.0"\n'
+		});
+		const env = path({ cargo: 'cargo 1.0.0', dist: 'dist 1.0.0', rustup: '', sqlcipher: '' });
 		const { lines, ok } = verify('verify:rust', new Map([['verify:rust', [WINDOWS_CLIPPY, 'exit 0']]]), env);
 
 		expect(ok).toBe(true);
@@ -76,7 +79,7 @@ describe('verify', () => {
 });
 
 describe('steps.json', () => {
-	const read = (path: string): object => JSON.parse(readFileSync(join(import.meta.dirname, path), 'utf8'));
+	const read = (file: string): object => JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8'));
 
 	it('has a script in package.json that runs each list', () => {
 		const scripts = Object.keys(read('steps.json'));

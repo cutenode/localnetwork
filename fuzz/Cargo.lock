@@ -2748,6 +2748,7 @@ dependencies = [
  "loclib-mixid",
  "loclib-model",
  "loclib-mysettings",
+ "loclib-pdb",
  "loclib-plugin",
  "loclib-progress",
  "loclib-rekordbox-db",
@@ -2758,7 +2759,6 @@ dependencies = [
  "oauth2",
  "percent-encoding",
  "rayon",
- "rekordbox-pdb",
  "reqwest",
  "rusqlite",
  "rustc-hash",
@@ -2812,10 +2812,10 @@ dependencies = [
  "loclib-interop",
  "loclib-mixid",
  "loclib-mysettings",
+ "loclib-pdb",
  "loclib-progress",
  "loclib-rekordbox-db",
  "loclib-tracklist",
- "rekordbox-pdb",
  "rusqlite",
  "serde_json",
  "tempfile",
@@ -2994,6 +2994,13 @@ dependencies = [
  "schemars",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "loclib-pdb"
+version = "0.1.0"
+dependencies = [
+ "loclib-model",
 ]
 
 [[package]]
@@ -4256,13 +4263,6 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
-
-[[package]]
-name = "rekordbox-pdb"
-version = "0.1.0+locallibrary.1"
-dependencies = [
- "loclib-model",
-]
 
 [[package]]
 name = "reqwest"

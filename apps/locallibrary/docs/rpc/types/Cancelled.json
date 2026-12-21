@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "cancelled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "cancelled"
+  ],
+  "description": "Whether there was something to cancel."
+}

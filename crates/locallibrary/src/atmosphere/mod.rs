@@ -136,10 +136,11 @@ pub const PUBLISH_SCOPES: [&str; 9] = [
     "rpc:computer.localnetwork.directory.requestIndex",
 ];
 
-/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create and
-/// replace that one record type. [`PUBLISH_SET`] grants it too, with deleting; the player asks for
-/// it alone ([`player_scopes`]), since keys are all it publishes.
-pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update";
+/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create,
+/// replace and delete (take down) that one record type, which servers write as the bare
+/// `repo:<nsid>`. [`PUBLISH_SET`] grants it too; the player asks for it alone ([`player_scopes`]),
+/// since keys are all it publishes.
+pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds";
 
 /// What the player's sign-in asks for: [`DEFAULT_SCOPES`] and [`KEYBINDS_SCOPE`], so the keys set
 /// in it follow the account, and nothing else it could change.
@@ -645,13 +646,21 @@ pub fn cancel_login(id: &str) -> bool {
     PENDING.lock().unwrap().remove(id).is_some()
 }
 
+/// What a sign-in link opened in a second browser comes to.
+const ANOTHER_BROWSER: &str = "the sign-in link was opened in another browser first: approve it there, or sign in \
+                               again and open the new link in just one browser";
+
 fn complete(p: &Pending, q: &CallbackQuery) -> Result<AccountInfo> {
     // A refusal counts only from this sign-in's own redirect (RFC 6749 4.1.2.1), as a code does.
     if !q.state.as_deref().is_some_and(|s| p.oauth.registry.store.expects(s)) {
         return Err(other_attempt());
     }
     if let Some(refusal) = q.refusal() {
-        return Err(Error::Account(refusal));
+        // Bluesky's servers refuse a link opened in a second browser as declined "from another
+        // device". The first may be the default browser, having opened it out of sight.
+        let elsewhere = q.error.as_deref() == Some("access_denied")
+            && q.error_description.as_deref().is_some_and(|d| d.contains("another device"));
+        return Err(Error::Account(if elsewhere { ANOTHER_BROWSER.into() } else { refusal }));
     }
     let code =
         q.code.as_deref().ok_or_else(|| Error::Account("the browser came back without a sign-in code".into()))?;

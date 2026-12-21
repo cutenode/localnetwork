@@ -2,6 +2,7 @@
 	import { ExternalLink } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import DjSets from '#lib/components/DjSets.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import { setName, setPlace } from '#lib/dj.ts';
 	import { formatShowDate, profileHref } from '#lib/format.ts';
 	import { webHref } from '#lib/web-url.ts';
@@ -27,6 +28,7 @@
 				{/await}
 			</p>
 		</div>
+		<ShareOnBluesky meta={data.meta} class="self-start" />
 	</div>
 </div>
 
@@ -41,12 +43,8 @@
 				<ul class="flex flex-col gap-1.5 text-small text-muted">
 					{#each mixes as mix, index (index)}
 						<li>
-							{#if mix.report}
-								<a class="link" href="/projects/{mix.project.slug}/mixes/{mix.report}">{mix.title}</a>
-							{:else}
-								<a class="link inline-flex items-center gap-1" href={webHref(mix.url)} rel="noopener noreferrer nofollow" target="_blank">{mix.title}<ExternalLink class="size-3" /></a>
-							{/if}
-							on <a class="link" href="/projects/{mix.project.slug}">{mix.project.name}</a>
+							<a class="link inline-flex items-center gap-1" href={webHref(mix.url)} rel="noopener noreferrer nofollow" target="_blank">{mix.title}<ExternalLink class="size-3" /></a>
+							on <a class="link" href={mix.performer.href}>{mix.performer.name}</a>
 						</li>
 					{/each}
 				</ul>

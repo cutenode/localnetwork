@@ -250,6 +250,30 @@ fn a_set_lists_objects_it_can_grow() {
     validate(SET, &set).unwrap();
 }
 
+/// A b2b with DJs on Local Network names who it was played as by their profiles' at:// URIs.
+#[test]
+fn a_b2b_set_names_who_it_was_played_as_by_profile() {
+    let profile = |did: &str| json!(format!("at://{did}/computer.localnetwork.profile/self"));
+    let b2b = json!({
+        "$type": SET,
+        "date": "2026-10-03",
+        "playedAs": [profile("did:plc:ayla"), profile("did:plc:sam")],
+        "playedWith": [{ "name": "Kit" }],
+        "tracks": [],
+        "createdAt": "2026-10-04T09:30:00.000Z",
+    });
+    validate(SET, &b2b).unwrap();
+    let broken = |f: &dyn Fn(&mut Value)| {
+        let mut v = b2b.clone();
+        f(&mut v);
+        validate(SET, &v).unwrap_err().to_string()
+    };
+    assert!(broken(&|v| v["playedAs"][1] = json!("did:plc:sam")).contains("playedAs[1] isn't an at:// URI"));
+    assert!(broken(&|v| v["playedAs"][0] = json!({ "name": "Ayla" })).contains("playedAs[0] should be text"));
+    assert!(broken(&|v| v["playedAs"] = profile("did:plc:ayla")).contains("playedAs should be a list"));
+    assert!(broken(&|v| v["playedAs"] = json!(vec![profile("did:plc:ayla"); 21])).contains("playedAs has 21 entries"));
+}
+
 /// A ref names a definition in this document (`#name`), another document's (`nsid#name`) or
 /// another document's `main` (`nsid`), and that definition's own refs resolve in its document.
 #[test]
@@ -742,7 +766,7 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
         "link" => blob["ref"]["$link"] = "not a cid".into(),
         _ => {}
     }
-    let record = serde_json::json!({ "$type": RECORDING, "audio": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
+    let record = serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
     let err = validate(RECORDING, &record).err().map(|e| e.to_string());
     let want = if !broken.is_empty() || mime.is_empty() {
         Some("isn't a blob")
@@ -813,6 +837,21 @@ fn a_plugins_record_is_checked_against_its_lexicon_after_locallibrarys() {
     let looped = json!({ "lexicon": 1, "id": "fm.plyr.loop", "defs": defs });
     let e = validate_with(&[looped], "fm.plyr.loop", &json!({ "$type": "fm.plyr.loop" })).unwrap_err().to_string();
     assert!(e.contains("refers to itself in a loop"), "{e}");
+}
+
+/// Any document lexicons/network.json pins is fetched for a ref to it, not only those
+/// locallibrary's own records use: here a color from standard.site's theme.
+#[test]
+fn a_ref_to_any_pinned_network_lexicon_is_checked_there() {
+    let color = json!({ "type": "ref", "ref": "site.standard.theme.color#rgb" });
+    let record = json!({ "type": "object", "properties": { "color": color } });
+    let defs = json!({ "main": { "type": "record", "record": record } });
+    let shipped = [json!({ "lexicon": 1, "id": "fm.plyr.swatch", "defs": defs })];
+    let swatch =
+        |color: Value| validate_with(&shipped, "fm.plyr.swatch", &json!({ "$type": "fm.plyr.swatch", "color": color }));
+    swatch(json!({ "r": 255, "g": 0, "b": 128 })).unwrap();
+    let e = swatch(json!({ "r": 256, "g": 0, "b": 0 })).unwrap_err().to_string();
+    assert!(e.ends_with("color.r is 256, outside what the Lexicon allows"), "{e}");
 }
 
 /// For a plugin's Lexicon whose record is a chain of refs of any length, ending in an object or

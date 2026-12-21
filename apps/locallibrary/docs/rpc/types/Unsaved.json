@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "history_lists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists players recorded that the packed library won't have."
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "The drive changed since it was last written this way (packed from this source, or exported\nfrom the collection): memory cues, TAG LIST playlists or history lists players saved, or\nedits."
+    },
+    "unreadable_onelibrary": {
+      "type": "boolean",
+      "description": "Its OneLibrary database can't be read, so history lists players that read only OneLibrary\nrecorded there can't be told apart: it's kept whole."
+    }
+  },
+  "required": [
+    "history_lists",
+    "changed",
+    "unreadable_onelibrary"
+  ],
+  "description": "What the target holds that packing would replace and that nothing else keeps: it is saved in\nthe vault first, as `sync` saves a drive back from a set before overwriting it."
+}

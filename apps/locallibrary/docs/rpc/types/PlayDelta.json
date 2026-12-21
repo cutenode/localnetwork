@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "before": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "after": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "history_lists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "History lists recorded since that the track appears in."
+    }
+  },
+  "required": [
+    "track",
+    "before",
+    "after",
+    "history_lists"
+  ]
+}

@@ -12,6 +12,12 @@ fn with_no_vault_there_are_no_sets_and_nothing_played() {
     assert_eq!(out, "\"Anything\" isn't in any of your sets\n");
     let out = env.ok(&["sets", "suggest"]);
     assert!(out.contains("no sets to suggest: every session long enough is in a set or was dismissed"), "{out}");
+    // What they'd refuse with a vault, they refuse with none.
+    let err = env.fails(1, &["sets", "list", "--since", "soon"]);
+    assert!(err.contains("\"soon\" isn't a date"), "{err}");
+    let err = env.fails(1, &["sets", "played", " "]);
+    assert!(err.contains("say which track"), "{err}");
+    assert!(!env.vault.exists(), "a read made the vault");
 }
 
 #[test]

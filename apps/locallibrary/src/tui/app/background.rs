@@ -65,6 +65,8 @@ pub enum Msg {
     /// The suggestion marked so (reviewed or dismissed) is no longer kept, or couldn't be
     /// forgotten: what's kept from now on says whether it's still offered.
     Forgotten(u64),
+    /// The plugins finished loading (see `App::start_plugins`).
+    PluginsLoaded,
     /// A plugin asks whether it may use more of an account, waiting for the answer here.
     AskAccess(Box<locallibrary::plugin::AccessQuestion>, Sender<bool>),
     /// A sign-in waits here for the keys it takes, entered in a form.
@@ -227,6 +229,7 @@ impl App {
         }
         self.show_waiting();
         self.next_cue_save();
+        self.grid_edit_left_behind();
         if !self.volumes_in_flight && self.last_volume_poll.elapsed() > Duration::from_secs(1) {
             self.last_volume_poll = Instant::now();
             self.volumes_in_flight = true;
@@ -349,6 +352,10 @@ impl App {
                 // selected drive. Mounted somewhere else since, it's followed there.
                 let last = self.last_undo_copy.take().and_then(|k| Some(DriveKey { root: self.mounted(&k)?, ..k }));
                 self.last_undo_copy = last;
+                // A drive unplugged goes from tonight's marks: plugged in again, it starts as its lane
+                // says.
+                self.tonight_marks.retain(|r, _| self.drives.iter().any(|d| d.root == *r));
+                self.prepare_states.forget();
                 if !added.is_empty() {
                     let names: Vec<String> = added.iter().map(|r| self.drive_label(r)).collect();
                     self.toast(format!("{} plugged in", names.join(", ")), Level::Info);
@@ -490,6 +497,7 @@ impl App {
             Msg::Notice(notice) => self.told(notice),
             Msg::Suggested(kept) => self.kept(kept),
             Msg::Forgotten(marked) => self.forgotten(marked),
+            Msg::PluginsLoaded => self.plugins_loaded(),
             Msg::AskAccess(question, reply) => self.ask_access(&question, reply),
             Msg::EnterKeys(start, reply) => self.enter_keys(&start, reply),
             Msg::TrackInfo(id, info) => {
@@ -499,7 +507,8 @@ impl App {
                     now.phrases = phrase_spans(&info.analysis, now.duration);
                     now.analysis = info.analysis;
                     now.waves = info.waves;
-                    now.from_plugins = info.from_plugins;
+                    now.filled = info.filled;
+                    now.key = now.key.or(info.key);
                     now.art = info.art;
                     now.matches = info.matches;
                     now.playlists = info.playlists;
@@ -528,6 +537,8 @@ impl App {
                     s.mounted
                 });
                 self.status = Some(r);
+                self.prepare_states.forget();
+                self.status_read();
             }
             Msg::History(r) => {
                 self.history = Some(r);

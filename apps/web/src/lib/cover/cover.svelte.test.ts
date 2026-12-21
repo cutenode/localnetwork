@@ -1,8 +1,11 @@
 import { cdp } from 'vitest/browser';
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import Cover from './Cover.svelte';
 import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
+
+beforeEach(loadFonts);
 
 /** `spec` drawn at 300 by 200, as its pixels. */
 function pixels(spec: CoverSpec) {
@@ -27,10 +30,23 @@ const frames = (n: number) =>
 		next(n);
 	});
 
-describe('drawCover', () => {
-	it.each(COVER_STYLES)('draws %s the same twice from the same seed, and differently from another', async (style) => {
-		await document.fonts.ready;
+/**
+ * From here on the cover's animation frames run only when the test steps them, so a test takes the same frames in a
+ * few milliseconds however busy the machine is; real ones slow to a crawl under load (LOC-1566).
+ */
+function stepFrames() {
+	vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 
+	return (n: number) => {
+		for (let left = n; left > 0; left--) vi.advanceTimersToNextFrame();
+	};
+}
+
+describe('drawCover', () => {
+	it.each(COVER_STYLES)('draws %s the same twice from the same seed, and differently from another', (style) => {
 		expect(pixels({ style, seed: 42 })).toEqual(pixels({ style, seed: 42 }));
 		expect(pixels({ style, seed: 42 })).not.toEqual(pixels({ style, seed: 43 }));
 	});
@@ -102,10 +118,11 @@ describe('Cover', () => {
 		await frames(2);
 		const before = read(canvas);
 		const box = canvas.getBoundingClientRect();
+		const step = stepFrames();
 		canvas.dispatchEvent(
 			new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
 		);
-		await frames(20);
+		step(20);
 
 		expect(read(canvas)).toEqual(before);
 	});
@@ -116,10 +133,11 @@ describe('Cover', () => {
 		await frames(2);
 		const before = read(canvas);
 		const box = canvas.getBoundingClientRect();
+		const step = stepFrames();
 		canvas.dispatchEvent(
 			new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
 		);
-		await frames(20);
+		step(20);
 
 		expect(read(canvas)).not.toEqual(before);
 	});
@@ -131,7 +149,7 @@ describe('Cover in motion', () => {
 
 	afterEach(() => reducedMotion('no-preference'));
 
-	/** A spectrum cover, drawn, with what it looks like at rest and a way to point at it. */
+	/** A spectrum cover, drawn, with what it looks like at rest, a way to point at it, and its frames to step. */
 	async function spectrum() {
 		const { container } = await render(Cover, { cover: { style: 'spectrum', seed: 3 }, class: 'w-80' });
 		const canvas = container.querySelector('canvas')!;
@@ -143,42 +161,55 @@ describe('Cover in motion', () => {
 				new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
 			);
 
-		return { canvas, rest: read(canvas), point };
+		return { canvas, rest: read(canvas), point, step: stepFrames() };
 	}
 
 	it('eases back to how it looks at rest once the pointer leaves', async () => {
-		const { canvas, rest, point } = await spectrum();
+		const { canvas, rest, point, step } = await spectrum();
 		point();
-		await frames(20);
+		step(20);
 		expect(read(canvas)).not.toEqual(rest);
 
 		canvas.dispatchEvent(new PointerEvent('pointerleave'));
 		// Each frame closes 12% of the gap, so it's within 1% of rest, and settles there, in under 40.
-		await frames(60);
+		step(60);
 
 		expect(read(canvas)).toEqual(rest);
 	});
 
 	it('stops drawing once it has settled under a pointer that stopped', async () => {
-		const { canvas, point } = await spectrum();
+		const { canvas, point, step } = await spectrum();
 		point();
 		// Each frame closes 12% of the gap to the pointer's lean, so it's within 0.1% of it in under 60.
-		await frames(90);
+		step(90);
 		// A mark of the test's own, which the cover would paint over if it were still drawing.
 		const g = canvas.getContext('2d')!;
 		g.fillStyle = '#00ff00';
 		g.fillRect(0, 0, 4, 4);
 		const marked = read(canvas);
-		await frames(10);
+		step(10);
 
 		expect(read(canvas)).toEqual(marked);
 	});
 
+	it('eases back to rest when the pointer leaves after it has settled', async () => {
+		const { canvas, rest, point, step } = await spectrum();
+		point();
+		// Settled under the pointer, as above, so no frame is pending when it leaves.
+		step(90);
+		expect(read(canvas)).not.toEqual(rest);
+
+		canvas.dispatchEvent(new PointerEvent('pointerleave'));
+		step(60);
+
+		expect(read(canvas)).toEqual(rest);
+	});
+
 	it('holds still under the pointer with reduced motion', async () => {
 		await reducedMotion('reduce');
-		const { canvas, rest, point } = await spectrum();
+		const { canvas, rest, point, step } = await spectrum();
 		point();
-		await frames(20);
+		step(20);
 
 		expect(read(canvas)).toEqual(rest);
 	});

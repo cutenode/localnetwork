@@ -1,0 +1,19 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "low",
+      "description": "The slowest tempo, in BPM.",
+      "type": "number",
+      "format": "double"
+    },
+    {
+      "title": "high",
+      "description": "The fastest tempo, in BPM.",
+      "type": "number",
+      "format": "double"
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

@@ -1,0 +1,230 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "uncertain",
+      "description": "Which of two drives is newer can't be told with confidence: choose a direction."
+    },
+    {
+      "type": "string",
+      "const": "diverged",
+      "description": "Both drives changed since they were last in sync: merge them, or choose a direction (the\nother side's changes are lost)."
+    },
+    {
+      "type": "string",
+      "const": "unrelated",
+      "description": "The drives hold different exports: merge them, or choose a direction to overwrite one."
+    },
+    {
+      "type": "string",
+      "const": "back_from_set",
+      "description": "A drive came back from a set with changes players made: sync it as a pair first, which\nkeeps them in the vault."
+    },
+    {
+      "type": "string",
+      "const": "not_saved",
+      "description": "What would be overwritten (an export state, history lists) isn't saved in the vault:\npull the drive first, or force it."
+    },
+    {
+      "type": "string",
+      "const": "older_than_vault",
+      "description": "The drive holds an older state of the library than the vault: one its latest went\nthrough, or an earlier snapshot's (`fields.snapshot`, when a snapshot holds it). Push to\nupdate it, or force the pull to record it as the newest."
+    },
+    {
+      "type": "string",
+      "const": "diverged_from_vault",
+      "description": "The drive's export has diverged from the vault's: force the pull, pull into another\nlibrary, or merge."
+    },
+    {
+      "type": "string",
+      "const": "retired",
+      "description": "The drive is retired (`fields.drive`): bring it back, or force the write."
+    },
+    {
+      "type": "string",
+      "const": "archive",
+      "description": "The drive is an archive drive, kept as it is: force the write."
+    },
+    {
+      "type": "string",
+      "const": "exists",
+      "description": "Something by that name, or at that path, is there already (`fields.name` or\n`fields.path`)."
+    },
+    {
+      "type": "string",
+      "const": "in_the_way",
+      "description": "Files of the drive's own are where the library would go (`fields.paths`): move them."
+    },
+    {
+      "type": "string",
+      "const": "missing_audio",
+      "description": "An undo copy lists audio that's no longer on the drive (`fields.missing`): force it."
+    },
+    {
+      "type": "string",
+      "const": "changed_since",
+      "description": "The drive changed since the change an undo copy takes back (`fields.changed`), or the undo copy\ndoesn't record what its change left, so that can't be told (`fields.changed` empty):\nputting it back would take that back too. Force it."
+    },
+    {
+      "type": "string",
+      "const": "undo_copies_gone",
+      "description": "Undo copies made since the one to go back to are gone, so what their changes touched can't be\nput back as it was: force it to put back what's kept."
+    },
+    {
+      "type": "string",
+      "const": "has_identity",
+      "description": "The drive already has its own identity: re-identify it to replace it."
+    },
+    {
+      "type": "string",
+      "const": "identity_in_use",
+      "description": "Another mounted drive holds that identity."
+    },
+    {
+      "type": "string",
+      "const": "interrupted",
+      "description": "An interrupted operation must be finished first."
+    },
+    {
+      "type": "string",
+      "const": "different_vault",
+      "description": "The copy holds a different vault."
+    },
+    {
+      "type": "string",
+      "const": "copy_ahead",
+      "description": "The copy has snapshots this vault doesn't, or changed since it was last copied to: force\nit to replace them."
+    },
+    {
+      "type": "string",
+      "const": "label_taken",
+      "description": "The label is on another snapshot: take it off first."
+    },
+    {
+      "type": "string",
+      "const": "snapshot_kept",
+      "description": "The snapshot is an export's latest or labelled, and stays."
+    },
+    {
+      "type": "string",
+      "const": "firmware_problems",
+      "description": "The update file has problems (`fields.problems`): force it."
+    },
+    {
+      "type": "string",
+      "const": "fake_capacity",
+      "description": "The drive is fake: it holds less than it claims."
+    },
+    {
+      "type": "string",
+      "const": "changed",
+      "description": "What it works on changed while it worked: run it again."
+    },
+    {
+      "type": "string",
+      "const": "replay_stopped",
+      "description": "Replaying recorded edits stopped part way: undo takes back what it made."
+    },
+    {
+      "type": "string",
+      "const": "verify_failed",
+      "description": "Files didn't read back correctly."
+    },
+    {
+      "type": "string",
+      "const": "blocked",
+      "description": "A plugin's guard the user made blocking (`fields.check`, `<plugin>.<check>`) found\nsomething about the plan: deal with what it found, or stop the guard blocking."
+    },
+    {
+      "type": "string",
+      "const": "choose_export",
+      "description": "Several exports could be meant: name one (`fields.exports`)."
+    },
+    {
+      "type": "string",
+      "const": "choose_drive",
+      "description": "Several drives could be meant: name one (`fields.drives`)."
+    },
+    {
+      "type": "string",
+      "const": "unknown_export",
+      "description": "No export has that name (`fields.export`): start one, or name another."
+    },
+    {
+      "type": "string",
+      "const": "no_vault",
+      "description": "It needs the vault, and there's none (or it isn't given)."
+    },
+    {
+      "type": "string",
+      "const": "missing_param",
+      "description": "A parameter it needs is missing (`fields.param`)."
+    },
+    {
+      "type": "string",
+      "const": "syntax",
+      "description": "Text it was given can't be read (a filter, a sort order, a plugin given as\nMANIFEST:PROGRAM): fix it and ask again."
+    },
+    {
+      "type": "string",
+      "const": "no_one_library",
+      "description": "The drive has no OneLibrary database (`exportLibrary.db`): convert to add one."
+    },
+    {
+      "type": "string",
+      "const": "no_export",
+      "description": "The drive has no rekordbox export."
+    },
+    {
+      "type": "string",
+      "const": "wrong_key",
+      "description": "rekordbox's collection can't be decrypted with the key it has (`fields.env` names the\nvariable that gives another)."
+    },
+    {
+      "type": "string",
+      "const": "unknown_setting",
+      "description": "No setting has that key."
+    },
+    {
+      "type": "string",
+      "const": "empty_profile",
+      "description": "The settings profile is empty: import or set some first."
+    },
+    {
+      "type": "string",
+      "const": "unavailable",
+      "description": "A feature flag (`fields.flag`) has it turned off for now: nothing to do but wait."
+    },
+    {
+      "type": "string",
+      "const": "needs_admin",
+      "description": "It needs administrator rights: run it again elevated."
+    },
+    {
+      "type": "string",
+      "const": "not_signed_in",
+      "description": "Not signed in to an Atmosphere account, or the account a plugin's access is to is signed\nout or won't stay signed in long enough: sign in."
+    },
+    {
+      "type": "string",
+      "const": "session_ended",
+      "description": "The session ended or was revoked: sign in again."
+    },
+    {
+      "type": "string",
+      "const": "missing_scope",
+      "description": "The session may not publish, or a plugin's access doesn't reach what it asked: sign in\nagain allowing it."
+    },
+    {
+      "type": "string",
+      "const": "no_access",
+      "description": "A plugin has no access to an account of the type it asked for (`fields.type`): sign in to\none for it, or make one its default."
+    },
+    {
+      "type": "string",
+      "const": "no_keychain",
+      "description": "The system keychain isn't available: keep the session in a file instead."
+    }
+  ],
+  "description": "Why an error needs a decision, or what would resolve it: a stable code a front end can switch\non (`data.reason` over RPC), next to the error's [`Error::code`]."
+}

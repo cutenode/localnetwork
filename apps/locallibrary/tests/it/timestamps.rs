@@ -3,7 +3,6 @@
 //! isn't written as a timestamp is found without a run that prints it.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 use loclib_model::timestamp::{self, PATTERN, UNIX_SECONDS_FORMAT};
 use serde_json::{Value, json};
@@ -63,12 +62,11 @@ fn walk(doc: &Value, node: &Value, at: &str, name: &str, seen: &mut HashSet<Stri
 /// What the sidecar answers with: its methods' results, its notifications and its errors.
 #[test]
 fn every_instant_the_sidecar_answers_with_is_a_timestamp() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/rpc/schema.json");
-    let contract: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let contract = crate::props_rpc::contract();
     let methods = contract["methods"].as_array().unwrap().len();
     let mut roots: Vec<String> = (0..methods).map(|i| format!("/methods/{i}/result")).collect();
     roots.extend(["/notifications".into(), "/error".into()]);
-    let found = other_instants(&contract, &roots);
+    let found = other_instants(contract, &roots);
     assert!(found.is_empty(), "instants written another way:\n{}", found.join("\n"));
 }
 

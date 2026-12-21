@@ -51,7 +51,7 @@ pub fn edits() -> impl Iterator<Item = Act> {
 }
 
 /// `act`'s id, which never changes once released (see `ids.txt`). None: it can't be bound (a
-/// fixed key, an act that carries what it's for, a look, or a plugin's list item).
+/// fixed key, an act that carries what it's for, a look, or a list item).
 pub fn id(act: Act) -> Option<Cow<'static, str>> {
     let s = |id: &'static str| Some(Cow::Borrowed(id));
     match act {
@@ -85,6 +85,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Pads => s("deck.pads"),
         Act::HotCue => s("deck.hot-cue"),
         Act::DeleteCues => s("deck.delete-hot-cue"),
+        Act::DeleteHotCue => s("deck.delete-pad"),
         Act::SetHotCue => s("deck.set-hot-cue"),
         Act::BeatJump(-1) => s("deck.beat-back"),
         Act::BeatJump(1) => s("deck.beat-forward"),
@@ -96,6 +97,17 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Loop => s("deck.loop"),
         Act::LoopSize(false) => s("deck.loop-halve"),
         Act::LoopSize(true) => s("deck.loop-double"),
+        Act::GridEdit => s("deck.grid-edit"),
+        Act::GridNudge(-1) => s("deck.grid-earlier"),
+        Act::GridNudge(1) => s("deck.grid-later"),
+        Act::GridNudge(-10) => s("deck.grid-earlier-10"),
+        Act::GridNudge(10) => s("deck.grid-later-10"),
+        Act::GridBar(-1) => s("deck.grid-bar-earlier"),
+        Act::GridBar(1) => s("deck.grid-bar-later"),
+        Act::GridBarHere => s("deck.grid-bar-here"),
+        Act::GridTempo(true) => s("deck.grid-double"),
+        Act::GridTempo(false) => s("deck.grid-halve"),
+        Act::GridRevert => s("deck.grid-revert"),
         Act::Single => s("deck.single"),
         Act::AutoCue => s("deck.auto-cue"),
         Act::Outputs => s("deck.outputs"),
@@ -187,18 +199,23 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Keys => s("keys.open"),
         Act::KeysImport => s("keys.import"),
         Act::KeysReset => s("keys.reset-all"),
+        Act::KeysUnpublish => s("keys.unpublish"),
+        Act::KeysPublish => s("keys.publish"),
         Act::KeysPreset(Preset::Azerty) => s("keys.azerty"),
         Act::Plugin(plugin, name) => Some(Cow::Owned(format!("plugin.{plugin}.{name}"))),
         // Values the keymap never uses.
         Act::Seek(_)
         | Act::Volume(_)
         | Act::BeatJump(_)
+        | Act::GridNudge(_)
+        | Act::GridBar(_)
         | Act::Move(_)
         | Act::Page(_)
         | Act::End(_)
         | Act::QueueMove(_)
         | Act::Change(_) => None,
-        // What carries a value found at runtime, a look, or a plugin's list item.
+        // What carries a value found at runtime, a look, a plugin's list item, or what's listed only
+        // now and then (signing out near a session's end).
         Act::Bands(_)
         | Act::KeyNotation(_)
         | Act::KeyPalette(_)
@@ -211,6 +228,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::Hints(_)
         | Act::HelpHint(_)
         | Act::AccountSignOut(_)
+        | Act::ProfileSignOut
         | Act::Review(_)
         | Act::Dismiss(_)
         | Act::Fix(_)

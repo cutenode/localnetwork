@@ -35,6 +35,7 @@ export function noting(root: RootRepoClient, written: Written[]): RootRepoClient
 		listMembers: (space) => root.listMembers(space),
 		updateSpace: (input) => root.updateSpace(input),
 		getDelegationToken: (space) => root.getDelegationToken(space),
+		getServiceAuth: (aud, lxm) => root.getServiceAuth(aud, lxm),
 		listSpaces: (spaceType) => root.listSpaces(spaceType),
 		// Passed straight on because RootRepoClient has it. Nothing that writes through this client reads with it.
 		// ast-grep-ignore: no-direct-pds-read

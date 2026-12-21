@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The export they're for; `None` for the default (every export without models of its\nown)."
+    },
+    "export_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models remembered now."
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models remembered after (empty: forgotten)."
+    }
+  },
+  "required": [
+    "export",
+    "export_name",
+    "from",
+    "to"
+  ],
+  "description": "What remembering (or forgetting) player models would change."
+}

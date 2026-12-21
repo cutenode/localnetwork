@@ -142,14 +142,14 @@ fn changed_keys_show_everywhere_keys_are_shown() {
 #[test]
 fn a_doubled_file_keeps_the_first_and_says_so() {
     let set = binds(&[
-        ("library.search", &["x"]),
-        ("playback.next", &["x", "]"]),
+        ("library.search", &["v"]),
+        ("playback.next", &["v", "]"]),
         ("playback.stop", &["mod-q"]),
         ("someday.new-thing", &["y"]),
     ]);
     let e = Effective::new(&set, &[]);
-    assert_eq!(e.problems, ["playback.stop: cmd-q quits the terminal", "playback.next: x is search's already"]);
-    assert_eq!(e.keys(Act::Search), [K::Ch('x')]);
+    assert_eq!(e.problems, ["playback.stop: cmd-q quits the terminal", "playback.next: v is search's already"]);
+    assert_eq!(e.keys(Act::Search), [K::Ch('v')]);
     assert_eq!(e.keys(Act::Next), [K::Ch(']')]);
     assert_eq!(e.keys(Act::Stop), Vec::<K>::new(), "kept as it came: none");
     assert!(clashes(&e).is_empty());

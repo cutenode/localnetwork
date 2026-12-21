@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "capacity": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "needed": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The export plus the players' headroom."
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "mounted": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "capacity",
+    "needed",
+    "fits",
+    "mounted"
+  ]
+}

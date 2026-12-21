@@ -21,7 +21,7 @@
 //!   last sync stands in for it here.
 //!
 //! An area only a newer version knows stays in the space as it is, the same way, and so does one
-//! this version can't read ([`known`]: overrides with a My Setting it doesn't know, say).
+//! this version can't read (`known`: overrides with a My Setting it doesn't know, say).
 
 use indexmap::IndexMap;
 

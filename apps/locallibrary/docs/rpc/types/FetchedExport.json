@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its name in this vault."
+    },
+    "was": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its name on the other computer, when that was taken here."
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The other computer's latest snapshot."
+    },
+    "outcome": {
+      "$ref": "#/$defs/ExportOutcome"
+    }
+  },
+  "required": [
+    "name",
+    "id",
+    "head",
+    "outcome"
+  ]
+}

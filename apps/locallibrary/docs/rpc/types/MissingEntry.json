@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "playlist": {
+      "type": "string",
+      "description": "The playlist's path."
+    },
+    "position": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Its position in the source playlist, from 1."
+    },
+    "track": {
+      "type": "string",
+      "description": "`Artist - Title`."
+    },
+    "file": {
+      "type": "string",
+      "description": "The audio file, as the database lists it."
+    }
+  },
+  "required": [
+    "playlist",
+    "position",
+    "track",
+    "file"
+  ],
+  "description": "An entry the source has whose track isn't on the drive any more."
+}

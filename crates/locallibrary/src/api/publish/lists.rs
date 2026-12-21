@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::takedown::planned_unpublish;
 use super::{PlannedPublish, planned};
 use crate::api::{LibraryCache, LibraryRef, Published, TracksQuery, tracks_query_cached};
 use crate::atmosphere::{self, AccountInfo, lexicon};
@@ -32,7 +33,6 @@ pub struct PlaylistPublishRequest {
 /// The playlist `req` names as a record: shared under the key kept for it (see [`lists::playlist_key`]), or as the DJ's Picks.
 /// Tracks the profile hides go out unidentified. Planned signed out, it can only be looked at.
 pub fn playlist_publish_plan(vault_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
-    publish::available(vault_root)?;
     let prefs = Vault::open(vault_root).ok().map(|s| ProfilePrefs::load(&s)).transpose()?.unwrap_or_default();
     let (_, _, lib) = LibraryCache::none().read(&req.library)?;
     let list =
@@ -142,34 +142,7 @@ pub fn playlist_unpublish_plan(vault_root: &Path, req: &PlaylistUnpublishRequest
             (publish::unpublish_plan(vault_root, lexicon::PLAYLIST, &key)?, "this playlist")
         }
     };
-    let mut warnings = Vec::new();
-    let line = match (&plan.account, &plan.uri, &plan.current) {
-        (Some(info), Some(uri), Some(_)) => format!("take down {what}, published as {} ({uri})", info.name()),
-        (Some(info), Some(uri), None) => {
-            let directory = match &plan.unasked {
-                None => "doesn't have".to_string(),
-                Some(why) => format!("couldn't be asked about ({why})"),
-            };
-            format!("take down {what} as {} ({uri}), which Local Network's directory {directory}", info.name())
-        }
-        _ => {
-            warnings.push("not signed in to an Atmosphere account: sign in to take it down".to_string());
-            format!("{what} can't be looked up signed out")
-        }
-    };
-    if plan.missing_scope.is_some() {
-        warnings.push(
-            "this session can't take it down yet: sign in again allowing publishing (`account.login.begin` with \
-             `publish: true`)"
-                .into(),
-        );
-    }
-    let signed_in = plan.account.is_some();
-    Ok(Planned::new("playlist.unpublish", plan, vault_root.to_path_buf())
-        .summary(vec![line])
-        .warnings(warnings)
-        .noop(!signed_in)
-        .destructive(signed_in))
+    Ok(planned_unpublish("playlist.unpublish", what, vault_root, plan))
 }
 
 /// Take down a shared playlist or the Picks (planned and taken down in one go).

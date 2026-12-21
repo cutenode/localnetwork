@@ -193,6 +193,27 @@ export class ProfileService {
 	}
 
 	/**
+	 * Sets the pronouns on `did`'s Bluesky profile, or clears them, keeping the rest of it as it is. An update write, so
+	 * the session needs only SCOPES.bskyProfile, and someone without a Bluesky profile can't get one from here.
+	 */
+	async saveBlueskyPronouns(did: string, pronouns: string | undefined): Promise<void> {
+		await writeOwn(this.core, did, 'Sign in again to change your pronouns', async (client) => {
+			// Their own record, read back to change one field of it.
+			// ast-grep-ignore: no-direct-pds-read
+			const found = await client.getRecord({ collection: BSKY_PROFILE, rkey: 'self' });
+
+			if (!found) throw new UserError('Set up a Bluesky profile to add pronouns', 409);
+			const { pronouns: _, ...rest } = found.value;
+			const record = { ...rest, ...(pronouns && { pronouns }) };
+			await client.applyWrites([{ action: 'update', collection: BSKY_PROFILE, rkey: 'self', record }]);
+		});
+
+		this.core.logger.info('changed the pronouns on a Bluesky profile', { did });
+		// Their pages read the pronouns from the directory, so it reads the change now.
+		await this.repos.reindex(did, BSKY_PROFILE);
+	}
+
+	/**
 	 * Saves `actor`'s profile to their own repo, once the sets its mixes newly link check out and its plyr.fm mixes point
 	 * at their tracks' records (see withRecordings), and waits for the directory to serve it.
 	 */
@@ -239,6 +260,8 @@ export class ProfileService {
 				...(performer && { performer }),
 				...(input.promoter && { promoter: input.promoter }),
 				...(performer && input.takesInquiries && { takesInquiries: true }),
+				// The look their pages use is set from the Look editor, so a profile save keeps it.
+				...(existing?.record.theme && { theme: existing.record.theme }),
 				...editedLangs(
 					sectionsText(input.basics, performer),
 					existing && {

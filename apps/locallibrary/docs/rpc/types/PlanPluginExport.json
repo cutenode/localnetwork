@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "exporter": {
+      "type": "string",
+      "description": "The exporter's format."
+    },
+    "drive": {
+      "type": "string",
+      "description": "The export or drive to export, or (for a set's or a mix's exporter) whose tracks to give\nit.",
+      "default": ""
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only these playlists (and folders), by path; every one when empty.",
+      "default": []
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists to put in, by name.",
+      "default": []
+    },
+    "set": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A set's exporter's set: its id, title or day, or `last` (as `sets.get` takes it).",
+      "default": null
+    },
+    "mix": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A mix's exporter's mix: the id of its report in the vault (`mix.reports.list`).",
+      "default": null
+    },
+    "output": {
+      "type": "string",
+      "description": "The file, or folder, to write (absolute), on this computer: never on a drive or in the\nvault."
+    },
+    "options": {
+      "description": "As the exporter's `options` schema says (`plugins.describe`).",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "exporter",
+    "output"
+  ]
+}

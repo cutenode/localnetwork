@@ -1,0 +1,35 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "agrees",
+      "description": "The two are within 4% of each other."
+    },
+    {
+      "type": "string",
+      "const": "half",
+      "description": "The stored tempo is half the estimate."
+    },
+    {
+      "type": "string",
+      "const": "double",
+      "description": "The stored tempo is double the estimate."
+    },
+    {
+      "type": "string",
+      "const": "two_thirds",
+      "description": "The stored tempo is two thirds of the estimate."
+    },
+    {
+      "type": "string",
+      "const": "three_halves",
+      "description": "The stored tempo is three halves of the estimate."
+    },
+    {
+      "type": "string",
+      "const": "disagrees",
+      "description": "None of the other relations holds."
+    }
+  ],
+  "description": "A stored tempo against an estimate of it."
+}

@@ -12,7 +12,7 @@ pub mod model;
 pub mod paths;
 pub mod reflink;
 #[cfg(any(test, feature = "test-util"))]
-#[doc(hidden)]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 pub mod theme;
 pub mod timestamp;

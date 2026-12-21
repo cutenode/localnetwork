@@ -5,6 +5,7 @@
 // paths: crates/locallibrary/src/vault.rs
 // paths: crates/locallibrary/src/hash.rs
 // coverage: crates/locallibrary/src/catalog/wire.rs
+// floor: lines 92 regions 79
 //! What another computer sends over the vault protocol: the request a serving computer reads, and
 //! the catalog and snapshot manifests a fetching one reads.
 

@@ -32,7 +32,7 @@ function filesIn(folder: string, extension: string): string[] {
  * A query or procedure with no script beside it stays out too: the web app serves it, and HappyView would answer it
  * with an error (`hpy happyview check` warns about each).
  * Space declarations stay out: HappyView reads them as its own older spaces draft, which wants a `name` ours don't have
- * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/lexicon/mod.rs#L98), so a project with
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/src/lexicon/mod.rs#L101), so a project with
  * them doesn't build. Our spaces live on PDSes, and no script reads one.
  */
 function copyLexicons(project: string, rootDid: string): void {
@@ -90,17 +90,21 @@ export function writeProject(project: string, rootDid: string): void {
 	writeTaxonomy(project);
 }
 
-/** The NSIDs of the record lexicons in `project`'s src/lexicons/. */
-export function recordLexicons(project: string): string[] {
+/** The lexicons in `project`'s src/lexicons/. */
+function projectLexiconDocs(project: string): { id: string; defs: { main?: { type: string } } }[] {
 	const lexicons = join(project, 'src/lexicons');
 
-	return filesIn(lexicons, '.json').flatMap((file) => {
-		const doc: { id: string; defs: { main?: { type: string } } } = JSON.parse(
-			readFileSync(join(lexicons, file), 'utf8')
-		);
+	return filesIn(lexicons, '.json').map((file) => JSON.parse(readFileSync(join(lexicons, file), 'utf8')));
+}
 
-		return doc.defs.main?.type === 'record' ? [doc.id] : [];
-	});
+/** The NSIDs of every lexicon in `project`'s src/lexicons/. */
+export function projectLexicons(project: string): string[] {
+	return projectLexiconDocs(project).map(({ id }) => id);
+}
+
+/** The NSIDs of the record lexicons in `project`'s src/lexicons/. */
+export function recordLexicons(project: string): string[] {
+	return projectLexiconDocs(project).flatMap((doc) => (doc.defs.main?.type === 'record' ? [doc.id] : []));
 }
 
 /** A record script's file name: the record lexicon's name, the event it handles, and the language's extension. */

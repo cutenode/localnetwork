@@ -1,10 +1,7 @@
-import { fetchResponseMaxSizeChecker } from '@atproto-labs/fetch';
 import { type Cid, isLexMap, isObject, type LexMap, parseCid } from '@atproto/lex-data';
 import { type JsonObject, type JsonValue, jsonToLex, lexToJson } from '@atproto/lex-json';
-import { isDidString, isNsidString, isSpaceKeyString } from '@atproto/oauth-scopes';
+import { isNsidString, isSpaceKeyString } from '@atproto/oauth-scopes';
 import { COMMIT_MAC_PROFILE, type RecordPathParts, RepoCommit, type SpaceCommit, verifyCommit } from '@atproto/space';
-import { isSpaceRefString } from '@atproto/syntax';
-import { timingSafeEqual } from 'node:crypto';
 import PQueue from 'p-queue';
 import { z } from 'zod';
 import {
@@ -16,12 +13,12 @@ import {
 	XrpcResponseError
 } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
-import { newToken } from '../auth/session';
+import { newToken, sameToken } from '../auth/session';
 import { isTooDeep, TOO_DEEP } from '../atproto/lexicons';
 import { parseSpaceUri, spaceRecordUri } from '../atproto/spaces';
 import { type Db, nowIso, parseJson } from '../db';
 import type { Logger } from '../logger';
-import { isSpaceCommit, readRepoArchive } from './repo-archive';
+import { commitScope, downloadRepo, isSpaceCommit } from './repo-archive';
 
 export type SyncedChange =
 	| {
@@ -38,14 +35,14 @@ export type SyncedChange =
 
 export type ChangeHandler = (change: SyncedChange) => Promise<void>;
 
-const REPO_WRITE = 'com.atproto.space.defs#repoWrite';
+export const REPO_WRITE = 'com.atproto.space.defs#repoWrite';
 
 /**
  * A listWriters page. Besides each repo's latest write, it lists repos removed from the writer set, which the syncer
  * only reads past: their records stay as they were synced, as they did before hosts reported removals. The union is
  * open, so an update of a kind this app doesn't know is read past too.
  */
-const listWritersOutput = z.object({
+export const listWritersOutput = z.object({
 	repos: z.array(
 		z.object({ $type: z.string(), repo: z.string(), repoRev: z.string().optional(), spaceRev: z.string() })
 	),
@@ -116,13 +113,6 @@ const toJson = (record: LexMap) => lexToJson(record) as JsonObject;
 
 const asCid = (value: string | null): Cid | null => (value ? parseCid(value) : null);
 
-/** The space and repo a commit has to name, typed as @atproto/space checks them. */
-function commitScope(space: string, repo: string) {
-	if (!isSpaceRefString(space) || !isDidString(repo)) throw new Error(`Not a space and a repo DID: ${space} ${repo}`);
-
-	return { space, repo };
-}
-
 /**
  * Whether the space's authority said the space is gone: authorizeSpaceSync and listWriters only go to the
  * authority. A writer's repo host answering SpaceDeleted says nothing about the space, and neither does a
@@ -149,29 +139,14 @@ const REPO_UNAVAILABLE = new Set(['RepoTakendown', 'RepoSuspended', 'RepoDeactiv
  * backoff, so it's picked up again once the account is back. The same errors from authorizeSpaceSync mean the
  * authority's account is, which suspends the whole space.
  */
-const isRepoUnavailable = (cause: unknown) =>
+export const isRepoUnavailable = (cause: unknown) =>
 	cause instanceof XrpcResponseError && REPO_UNAVAILABLE.has(cause.error) && !failsWholeSpace(cause);
 
 /**
  * The most pages of a listWriters or listRepoOps listing one pass reads. The host decides when its listing ends, so
  * without a limit one that keeps answering with a cursor would hold the space's pass, and every pass after it.
  */
-const MAX_PAGES = 100;
-
-/**
- * The most of a repo export (`getRepo`) one download reads, in bytes. Every record in it is held in memory until the
- * download is applied, and a hostile repo host could send one that never ends. The largest repo is the root's in the
- * audit space, which gains an entry for every audited action and never shrinks. On production before launch its 60
- * entries came to 40,548 bytes, 676 a piece, so this holds about 397,000 of them: a year at 1,000 audited actions a
- * day. A single entry can reach about 820 KiB under the lexicon's limits (100 changes of two 4,000-byte values, and a
- * 10,000-byte reason), and any record is at most 1 MiB (@atproto/space's MAX_RECORD_SIZE), so a repo of rare large
- * entries still fits a few hundred. Members' repos in shared spaces hold a few KiB each. A repo past it fails and
- * waits for its retry like any other, and the system page shows it.
- */
-const REPO_EXPORT_MAX_BYTES = 256 * 1024 * 1024;
-
-/** What the response cap @atproto-labs/fetch applies (serviceApiFetch's too) fails a body past it with. */
-const TOO_LARGE = 'Response too large';
+export const MAX_PAGES = 100;
 
 /** How long a repo waits after its `attempts`th failure in a row: 1 minute, doubling up to an hour. */
 const retryDelayMs = (attempts: number) => Math.min(60_000 * 2 ** (attempts - 1), 3_600_000);
@@ -255,10 +230,7 @@ export class SpaceSyncer {
 
 	/** Whether `token` is the one this app registered for `space`, which is how a host's notice says it's from the host. */
 	async isRegistered(space: string, token: string): Promise<boolean> {
-		const expected = Buffer.from((await this.notifyToken(space)) ?? '');
-		const given = Buffer.from(token);
-
-		return expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
+		return sameToken(await this.notifyToken(space), token);
 	}
 
 	private async notifyToken(space: string): Promise<string | undefined> {
@@ -632,34 +604,16 @@ export class SpaceSyncer {
 
 	private async recover(space: string, repoDid: string, pds: string, kemKey: string) {
 		const { logger } = this.deps;
-		const maxBytes = this.deps.maxRepoBytes ?? REPO_EXPORT_MAX_BYTES;
 
-		const { response, mac } = await this.deps.credentials.macRequest({
+		const archive = await downloadRepo({
+			credentials: this.deps.credentials,
+			logger,
 			space,
-			service: pds,
-			audience: repoDid,
-			nsid: 'com.atproto.space.getRepo',
-			params: { space, repo: repoDid },
-			mac: { profile: COMMIT_MAC_PROFILE, kemKey }
+			repo: repoDid,
+			pds,
+			kemKey,
+			maxBytes: this.deps.maxRepoBytes
 		});
-
-		let archive: Awaited<ReturnType<typeof readRepoArchive>>;
-
-		try {
-			// Capped the way serviceApiFetch caps an answer read whole, at what a repo export can reach.
-			const { body } = fetchResponseMaxSizeChecker(response, maxBytes);
-
-			if (!body) throw new Error('Empty repo response');
-
-			// A STAR archive: the commit, checked against its MAC, then every record, which must fold into its data.
-			archive = await readRepoArchive(body, { ...commitScope(space, repoDid), ...mac });
-		} catch (error) {
-			if (error instanceof Error && error.message === TOO_LARGE) {
-				logger.warn('repo export ran past the size cap; giving up on it', { space, repoDid, maxBytes });
-			}
-
-			throw error;
-		}
 
 		const existing = await this.deps.db
 			.selectFrom('spaceRecord')

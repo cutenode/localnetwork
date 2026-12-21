@@ -198,7 +198,21 @@
 						"deck.set-hot-cue",
 						"library.browse-menu",
 						"library.write-collection",
-						"drive.players"
+						"drive.players",
+						"deck.delete-pad",
+						"keys.unpublish",
+						"keys.publish",
+						"deck.grid-edit",
+						"deck.grid-earlier",
+						"deck.grid-later",
+						"deck.grid-earlier-10",
+						"deck.grid-later-10",
+						"deck.grid-bar-earlier",
+						"deck.grid-bar-later",
+						"deck.grid-bar-here",
+						"deck.grid-double",
+						"deck.grid-halve",
+						"deck.grid-revert"
 					]
 				},
 				"keys": {

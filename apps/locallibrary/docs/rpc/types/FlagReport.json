@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "flags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FlagState"
+      },
+      "description": "Every flag this version knows."
+    },
+    "freshness": {
+      "$ref": "#/$defs/Freshness"
+    },
+    "fetched_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the website last answered, however long ago."
+    },
+    "needs_sign_in": {
+      "type": "boolean",
+      "description": "The session can't ask about flags that target an account or group: only a new sign-in can."
+    }
+  },
+  "required": [
+    "flags",
+    "freshness",
+    "fetched_at",
+    "needs_sign_in"
+  ],
+  "description": "What `account flags` shows."
+}

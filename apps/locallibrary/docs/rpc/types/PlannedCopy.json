@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "mtime": {
+      "$ref": "#/$defs/UnixSeconds"
+    },
+    "class": {
+      "$ref": "#/$defs/FileClass"
+    },
+    "reason": {
+      "$ref": "#/$defs/CopyReason"
+    },
+    "hash": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "target_size": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of the file being replaced."
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "mtime",
+    "class",
+    "reason"
+  ]
+}

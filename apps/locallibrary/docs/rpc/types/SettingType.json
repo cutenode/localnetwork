@@ -1,0 +1,40 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "string",
+      "description": "Text."
+    },
+    {
+      "type": "string",
+      "const": "number",
+      "description": "A number."
+    },
+    {
+      "type": "string",
+      "const": "boolean",
+      "description": "`true` or `false`."
+    },
+    {
+      "type": "string",
+      "const": "enum",
+      "description": "One of `choices`."
+    },
+    {
+      "type": "string",
+      "const": "file",
+      "description": "A file on the computer, by its path."
+    },
+    {
+      "type": "string",
+      "const": "directory",
+      "description": "A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is\nthe user's to choose."
+    },
+    {
+      "type": "string",
+      "const": "secret",
+      "description": "A password or a key: kept in the system's keychain, never shown, and given to the plugin\nonly as the host fills it into its `net/fetch` requests. It has no default."
+    }
+  ],
+  "description": "What kind of value a setting holds."
+}

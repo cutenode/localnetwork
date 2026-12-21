@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "track": {
+      "type": "string",
+      "description": "Part of `Artist - Title` (ignoring case), or a drive path (`/Contents/...`)."
+    }
+  },
+  "required": [
+    "track"
+  ]
+}

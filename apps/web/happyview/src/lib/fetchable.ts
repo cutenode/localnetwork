@@ -1,6 +1,6 @@
 // Which URLs the public queries may fetch. A DID's document names its own PDS, so anyone can point a read at any
 // host. HappyView refuses non-public addresses on every hop of a script's request, after DNS and on each redirect
-// (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/outbound.rs), but it trusts names an
+// (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/src/outbound.rs), but it trusts names an
 // operator lists in ALLOW_PRIVATE_HOSTS by name, and those are usually single-label or .internal names. This refuses
 // them on the first hop; a redirect to a listed host is the one way left. QuickJS has no URL, hence the pattern.
 

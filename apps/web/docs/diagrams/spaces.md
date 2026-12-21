@@ -10,6 +10,7 @@ Credentials, sync, notifications, projections and member lists. The rest are lis
 - [Write notifications](#write-notifications)
 - [Record projections](#record-projections)
 - [Member list upkeep](#member-list-upkeep)
+- [Group notices](#group-notices)
 
 ## Space types
 
@@ -18,7 +19,7 @@ Every kind of space, what creates it, and how the app reads it.
 ```mermaid
 flowchart LR
   App["App"]
-  App -- "bootstrap" --> Four["audit, moderation,<br/>staff, industry"]
+  App -- "bootstrap" --> Three["audit, moderation,<br/>staff"]
   App -- "a booking inquiry" --> Booking["booking,<br/>one per thread"]
   App -- "first press kit publish" --> Epk["epk,<br/>one per press kit"]
   App -- "first request or grant" --> Requests["epkRequests,<br/>one per performer"]
@@ -26,7 +27,7 @@ flowchart LR
   App -- "SharedSpaces.create or createAct,<br/>no page calls them yet" --> Shared["performer, party, venue"]
   App -- "first planner read or write" --> Planner["planner, under the<br/>person's own DID"]
   App -- "a DJ's first booking<br/>details save" --> Details["bookingDetails, one per<br/>performer, root only"]
-  Four --> Watch["Syncer watches it,<br/>reading with the<br/>root's credential"]
+  Three --> Watch["Syncer watches it,<br/>reading with the<br/>root's credential"]
   Booking --> Watch
   Epk --> Watch
   Requests --> Watch
@@ -68,19 +69,21 @@ Source: [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/c
 
 ## Reads outside the sync
 
-What the app reads from a space directly, without going through the local copy.
+What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). A party's events, and the approvals in a venue's space that confirm them, are read through it, and only the root's records count. A venue's waiting list and the calendar copy upkeep read every party's events, one read per party. The public calendar and venue pages find what's listed from the root's calendar copies through HappyView, then read each of those events.
 
 ```mermaid
 flowchart LR
   Reads["Direct space reads"]
-  Reads -- "a press kit's private part" --> R1["getRecord with the root's space<br/>credential, checked against its MAC"]
-  Reads -- "private and draft photos, proposed<br/>avatars and tracklists" --> R2["getBlob with the root's<br/>space credential"]
+  Reads -- "a press kit's private part,<br/>one of a party's events" --> R1["Space reader: getRecord with the root's<br/>space credential, checked against its MAC"]
+  Reads -- "a party's events, and the<br/>approvals in a venue's space" --> R6["Space reader: listWriters, then each<br/>writer's getRepo, checked as the syncer checks it.<br/>Writers whose account is down are left out"]
+  Reads -- "private and draft photos" --> R2["getBlob with the root's<br/>space credential"]
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
+  Reads -- "a group's members, roles and<br/>capability sets" --> R7["getRecord with a credential from<br/>the group's shared session"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/sync/repo-archive.ts`](../../src/lib/server/sync/repo-archive.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/events.ts`](../../src/lib/server/services/events.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
 
 ## Space sync pass
 
@@ -173,12 +176,11 @@ flowchart LR
   Sync -- "moderation.request" --> A2["request"]
   Sync -- "moderation.decision,<br/>root only" --> A3["request's decision"]
   Sync -- "staff.role, root only" --> A4["staff_role"]
-  Sync -- "project.details, root only" --> A5["project_details"]
   Sync -- "booking.inquiry, message, status,<br/>participants and the root" --> A6["booking_thread, booking_event,<br/>inbox items"]
   Sync -- "epk.request, and epk.grant<br/>from the authority only" --> A7["epk_request, epk_grant"]
   Sync -- "epk.decision in a request space,<br/>root only" --> A11["the request's answer,<br/>its row if it has none"]
   Sync -- "epk.draft in a backstage" --> A8["epk_draft"]
-  Sync -- "people.*, listing.status,<br/>performer, venue,<br/>venue.approval, party, event,<br/>root only" --> A9["shared space tables,<br/>performer, venue or party,<br/>then its listing"]
+  Sync -- "people.*, listing.status,<br/>performer, venue, party,<br/>root only" --> A9["shared space tables,<br/>performer, venue or party,<br/>then its listing"]
   Sync -- "staff.flag, staff.group,<br/>root only" --> A10["feature_flag, flag_group"]
 ```
 
@@ -190,19 +192,47 @@ What keeps each space's member list right. Every run compares with the live list
 
 ```mermaid
 flowchart TD
-  Publish["A publish that changes managers"] --> Managers["ManagerSpaces.sync"]
-  Hourly["Startup, hourly, System page"] --> All["reconcileManagerSpaces,<br/>from the root's own repo"]
-  All --> Managers
   Managers --> Threads["Booking spaces: who stops answering<br/>its bookings goes, who starts joins live<br/>threads, the promoter and a DJ stay"]
   Managers --> Back["backstage: press kit managers<br/>read and write"]
   Managers --> Asks["epkRequests: press kit managers read"]
   Managers --> Kits["epk spaces: press kit managers read,<br/>granted people stay"]
-  Hourly --> Shared["SharedSpaces:<br/>members follow people records"]
+  Hourly["Startup, hourly, System page"] --> Shared["SharedSpaces:<br/>members follow people records"]
   People["A change to a space's people"] --> Shared
   Shared -- "a DJ's space" --> Teams["PerformerTeams.syncSpaces"]
   Teams --> Managers
-  Boot["Startup, every 5 minutes,<br/>System page"] --> Staff["audit, moderation, staff and<br/>industry spaces: staff join,<br/>leavers go"]
+  Boot["Startup, every 5 minutes,<br/>System page"] --> Staff["audit, moderation and<br/>staff spaces: staff join,<br/>leavers go"]
   Threads -. "only where the root's opening<br/>record names the performer" .-> Root["Opening record"]
 ```
 
 Source: [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/performer-teams.ts`](../../src/lib/server/services/performer-teams.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/shared-spaces.ts`](../../src/lib/server/services/shared-spaces.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts)
+
+## Group notices
+
+How a write in a group space reaches the inbox ([ADR 0022](../../../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#reading-and-notifying)). Reading a group space through the group's shared session registers it, with a token kept in `group_space`. A notice names a writer, not a record, so the app keeps each writer's last revision in `group_space_cursor` and reads what changed since. Nothing from a record is stored. One file in `groups/tellers/` per collection decides who hears about it.
+
+```mermaid
+sequenceDiagram
+  participant H as Group host
+  participant A as App
+  A->>H: getRecord through the group's session, registering the space with its token
+  H->>A: POST confirmRegistration with the token and a challenge
+  A-->>H: The challenge
+  H->>A: POST notifySpaceUpdate with the token and the update
+  alt Not the token registered for that space
+    A-->>H: 401
+  else pauseGroupNotifications on
+    A-->>H: 200, nothing read
+  else repoWrite from a group with a session
+    A-->>H: 200
+    A->>H: listRepoOps for the writer since its cursor, or only the write named without one
+    A->>H: getRecord for each changed record a teller wants, checked against its MAC
+    A->>A: The teller says who to tell. An unreadable record tells nobody
+    A->>A: Save the writer's cursor
+  else registrationExpired
+    A->>H: authorizeSpaceSync, registering again with the same token
+  else spaceDeleted
+    A->>A: Forget the registration
+  end
+```
+
+Source: [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts), [`src/lib/server/groups/notices.ts`](../../src/lib/server/groups/notices.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts), [`src/lib/server/groups/tellers/membership.ts`](../../src/lib/server/groups/tellers/membership.ts)

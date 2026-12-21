@@ -1,10 +1,13 @@
 import { cdp, page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import ModeSwitch from './ModeSwitch.svelte';
 // Where the blob sits and how the icons move is down to the site's classes, so the test draws with them.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 
@@ -34,11 +37,28 @@ const root = document.documentElement;
 const switchPage = (scheme: ColorScheme, from?: { x: number; y: number }) =>
 	sweepIn(() => applyColorScheme(scheme), from);
 
-/** The mode switch's sweeps running on the page. */
-const sweeps = () =>
-	document
-		.getAnimations()
-		.filter(({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement === '::view-transition-new(root)');
+/** The mode switch's sweeps among `animations`, the page's running ones by default. */
+const sweeps = (animations = document.getAnimations()) =>
+	animations.filter(
+		({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement === '::view-transition-new(root)'
+	);
+
+/**
+ * Renders the switch with the root layout's onpick, and gives `started`, the animations running the moment a pick's
+ * sweep has started. They're read then because a sweep lasts 550ms, and a click can take longer than that to come back.
+ */
+const renderSwept = async () => {
+	const started = Promise.withResolvers<Animation[]>();
+
+	await render(ModeSwitch, {
+		scheme: 'dark',
+		label: 'Colors',
+		labels,
+		onpick: (scheme, from) => void switchPage(scheme, from).then(() => started.resolve(document.getAnimations()))
+	});
+
+	return { started: started.promise };
+};
 
 /** Waits two frames, long enough for a view transition to start its animations. */
 const nextFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -130,11 +150,35 @@ describe('ModeSwitch', () => {
 
 	it('sweeps a clicked pick in from its button', async () => {
 		root.classList.add('dark');
-		await render(ModeSwitch, { scheme: 'dark', label: 'Colors', labels, onpick: switchPage });
+		const { started } = await renderSwept();
 
 		await userEvent.click(page.getByRole('radio', { name: 'Light' }));
 
-		await expect.poll(sweeps).toHaveLength(1);
+		expect(sweeps(await started)).toHaveLength(1);
 		expect([...root.classList]).toEqual(['light']);
+	});
+
+	it('sweeps the page as one, parts a navigation moves on their own included, and is gone after', async () => {
+		root.classList.add('dark');
+		const { started } = await renderSwept();
+		const main = document.body.appendChild(document.createElement('main'));
+		main.style.viewTransitionName = 'page';
+
+		try {
+			await userEvent.click(page.getByRole('radio', { name: 'Light' }));
+			const running = await started;
+			expect(sweeps(running)).toHaveLength(1);
+
+			const pageParts = running.filter(
+				({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement?.endsWith('(page)')
+			);
+
+			expect(pageParts).toEqual([]);
+
+			for (const sweep of sweeps(running)) sweep.finish();
+			await expect.poll(() => root.hasAttribute('data-sweeping')).toBe(false);
+		} finally {
+			main.remove();
+		}
 	});
 });

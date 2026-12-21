@@ -24,7 +24,7 @@ const pageCursor = z.object({
 
 type PageCursor = z.infer<typeof pageCursor>;
 
-const startOf = (item: Listing) => Date.parse('kind' in item ? item.startsAt : item.record.startsAt);
+const startOf = (item: Listing) => Date.parse('kind' in item ? item.startsAt : item.event.startsAt);
 
 /** An event as lists of upcoming ones show it, `near` a place when the list is. Null when its party is gone. */
 export async function listedEvent(
@@ -58,6 +58,13 @@ export async function listedEvent(
 		confirmed: standing.confirmed,
 		...(near && place && { distanceKm: distanceKm(near, place) })
 	};
+}
+
+/** The events listed at the venue in `space`, soonest first, as its page and card list them. */
+export async function venueEvents(app: Pick<Services, 'events' | 'parties'>, space: string): Promise<ListedEvent[]> {
+	const listed = await Promise.all((await app.events.listed(space)).map((shown) => listedEvent(app, shown)));
+
+	return listed.filter((shown): shown is ListedEvent => !!shown);
 }
 
 /** The events listed after `after`, soonest first, within `radiusKm` of `near` when both are given. */

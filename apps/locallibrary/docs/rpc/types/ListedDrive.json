@@ -1,0 +1,168 @@
+{
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string"
+    },
+    "volume_name": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "export_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "has_export": {
+      "type": "boolean",
+      "description": "Either database below."
+    },
+    "has_device_library": {
+      "type": "boolean",
+      "description": "`export.pdb` present (the Device Library every player reads, except the newest)."
+    },
+    "has_library_plus": {
+      "type": "boolean",
+      "description": "OneLibrary `exportLibrary.db` present (the only database CDJ-3000X, OPUS-QUAD, XDJ-AZ...\nread)."
+    },
+    "pdb": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PdbHeader"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "exported_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibrarySummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "settings_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "total_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "pending": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PendingOp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lineage_len": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "last_known": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LineageEntry"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "drift": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryDrift"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How `export.pdb` and OneLibrary differ, on a drive that has both (empty when they agree)."
+    },
+    "rekordbox_sync": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RekordboxSync"
+      },
+      "description": "rekordbox's automatic playlist sync to this drive, per database."
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The vault's name for the export `export_id` is, when the vault has it."
+    }
+  },
+  "required": [
+    "root",
+    "volume_name",
+    "id",
+    "name",
+    "export_id",
+    "has_export",
+    "has_device_library",
+    "has_library_plus",
+    "pdb",
+    "exported_at",
+    "summary",
+    "settings_files",
+    "total_space",
+    "free_space",
+    "pending",
+    "lineage_len",
+    "last_known",
+    "drift",
+    "rekordbox_sync",
+    "export"
+  ],
+  "description": "A drive [`list_drives`] lists, with the name of the export it's a clone of."
+}

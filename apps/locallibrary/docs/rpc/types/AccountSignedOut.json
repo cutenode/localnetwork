@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "plugin": {
+      "type": "string",
+      "description": "The account plugin it was signed in through."
+    },
+    "subject": {
+      "type": "string",
+      "description": "Its id at the service."
+    },
+    "name": {
+      "type": "string",
+      "description": "What it's shown as."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the service gave, as it names them."
+    },
+    "expires": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When its access token expires, when the service said: it's refreshed before then when it\ncan be."
+    },
+    "refreshes": {
+      "type": "boolean",
+      "description": "It's refreshed without signing in again."
+    },
+    "signs_out": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When it signs itself out, when it does: as its access token expires when it isn't\nrefreshed, else as its refresh token runs out, when the service said. Front ends warn\nwithin [`crate::plugin::WARN_DAYS`] of it."
+    },
+    "signed_in": {
+      "type": "boolean",
+      "description": "Its tokens are kept (the keychain may have lost them)."
+    },
+    "revoked": {
+      "type": "boolean",
+      "description": "The service was told to forget its tokens (it has a revocation endpoint, which answered)."
+    }
+  },
+  "required": [
+    "type",
+    "plugin",
+    "subject",
+    "name",
+    "scopes",
+    "refreshes",
+    "signed_in",
+    "revoked"
+  ],
+  "description": "What signing out of an account of a type did."
+}

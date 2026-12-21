@@ -1,155 +1,55 @@
 {
 	"lexicon": 1,
 	"id": "computer.localnetwork.defs",
-	"description": "Shared definitions for Local Network, where promoters find local DJ projects.",
+	"description": "Shared definitions for Local Network, where promoters find local DJs.",
 	"defs": {
-		"projectProfile": {
-			"type": "object",
-			"description": "The public, promoter-facing profile of a DJ project (a solo DJ, duo, group, or collective).",
-			"required": ["name", "kind", "genres", "location"],
-			"properties": {
-				"name": { "type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64 },
-				"kind": {
-					"type": "string",
-					"maxLength": 32,
-					"knownValues": ["solo", "duo", "group", "collective", "live"]
-				},
-				"tagline": { "type": "string", "maxLength": 1400, "maxGraphemes": 140 },
-				"bio": { "type": "string", "maxLength": 30000, "maxGraphemes": 3000 },
-				"pronouns": { "type": "string", "maxLength": 200, "maxGraphemes": 24 },
-				"genres": {
-					"type": "array",
-					"minLength": 1,
-					"maxLength": 12,
-					"items": { "type": "string", "minLength": 1, "maxLength": 48 }
-				},
-				"location": { "type": "ref", "ref": "#location" },
-				"travel": { "type": "ref", "ref": "#travel" },
-				"formats": {
-					"type": "array",
-					"maxLength": 8,
-					"items": {
-						"type": "string",
-						"maxLength": 32,
-						"knownValues": ["vinyl", "cdj", "controller", "hybrid", "live", "modular"]
-					}
-				},
-				"setTypes": {
-					"type": "array",
-					"maxLength": 10,
-					"items": {
-						"type": "string",
-						"maxLength": 32,
-						"knownValues": [
-							"opener",
-							"warmup",
-							"peak",
-							"closing",
-							"allNight",
-							"b2b",
-							"daytime",
-							"afterhours",
-							"liveSet"
-						]
-					}
-				},
-				"setLength": { "type": "ref", "ref": "#setLength" },
-				"activeSince": {
-					"type": "integer",
-					"minimum": 1950,
-					"maximum": 2100,
-					"description": "Year the project started playing out."
-				},
-				"capacity": { "type": "ref", "ref": "#capacity" },
-				"fees": {
-					"type": "array",
-					"description": "The project's fee levels, like one per kind of booking. Each tier counts for budget matching.",
-					"items": { "type": "ref", "ref": "#fee" }
-				},
-				"fee": {
-					"type": "ref",
-					"ref": "#fee",
-					"description": "Deprecated: use fees. Records written before fees existed carry their one fee level here."
-				},
-				"links": { "type": "array", "maxLength": 12, "items": { "type": "ref", "ref": "#link" } },
-				"mixes": { "type": "array", "maxLength": 12, "items": { "type": "ref", "ref": "#mix" } },
-				"highlights": {
-					"type": "array",
-					"maxLength": 12,
-					"description": "Notable venues, events, residencies, or releases.",
-					"items": { "type": "string", "maxLength": 1200, "maxGraphemes": 120 }
-				},
-				"lookingFor": {
-					"type": "string",
-					"maxLength": 5000,
-					"maxGraphemes": 500,
-					"description": "The kinds of bookings the project wants."
-				},
-				"avatar": {
-					"type": "blob",
-					"accept": ["image/png", "image/jpeg", "image/webp"],
-					"maxSize": 1000000
-				}
-			}
-		},
-		"projectDetails": {
-			"type": "object",
-			"description": "Private booking details, kept in the industry space. The app shows them to the project's managers and to people granted one of its press kits.",
-			"properties": {
-				"bookingEmail": { "type": "string", "maxLength": 320 },
-				"bookingPhone": { "type": "string", "maxLength": 64 },
-				"rateNotes": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
-				"techRider": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
-				"hospitality": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 }
-			}
-		},
-		"location": {
-			"type": "object",
-			"required": ["city", "country"],
-			"properties": {
-				"city": { "type": "string", "minLength": 1, "maxLength": 1000, "maxGraphemes": 100 },
-				"region": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 },
-				"country": {
-					"type": "string",
-					"minLength": 2,
-					"maxLength": 2,
-					"description": "ISO 3166-1 alpha-2 country code."
-				},
-				"latE6": {
-					"type": "integer",
-					"minimum": -90000000,
-					"maximum": 90000000,
-					"description": "Latitude in millionths of a degree (the atproto data model has no floats)."
-				},
-				"lngE6": {
-					"type": "integer",
-					"minimum": -180000000,
-					"maximum": 180000000,
-					"description": "Longitude in millionths of a degree."
-				}
-			}
-		},
 		"travel": {
 			"type": "object",
 			"properties": {
-				"radiusKm": { "type": "integer", "minimum": 0, "maximum": 20000 },
-				"international": { "type": "boolean" },
-				"notes": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 }
+				"radiusKm": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 20000
+				},
+				"international": {
+					"type": "boolean"
+				},
+				"notes": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				}
 			}
 		},
 		"setLength": {
 			"type": "object",
 			"properties": {
-				"minMinutes": { "type": "integer", "minimum": 15, "maximum": 720 },
-				"maxMinutes": { "type": "integer", "minimum": 15, "maximum": 720 }
+				"minMinutes": {
+					"type": "integer",
+					"minimum": 15,
+					"maximum": 720
+				},
+				"maxMinutes": {
+					"type": "integer",
+					"minimum": 15,
+					"maximum": 720
+				}
 			}
 		},
 		"capacity": {
 			"type": "object",
-			"description": "Typical audience sizes the project plays to.",
+			"description": "Typical audience sizes the performer plays to.",
 			"properties": {
-				"min": { "type": "integer", "minimum": 0, "maximum": 1000000 },
-				"max": { "type": "integer", "minimum": 0, "maximum": 1000000 }
+				"min": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000000
+				},
+				"max": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000000
+				}
 			}
 		},
 		"fee": {
@@ -186,25 +86,58 @@
 					"maxGraphemes": 64,
 					"description": "What this level covers, like club nights, festivals, or private events."
 				},
-				"currency": { "type": "string", "minLength": 3, "maxLength": 3 },
-				"minAmount": { "type": "integer", "minimum": 0, "description": "Whole currency units." },
-				"maxAmount": { "type": "integer", "minimum": 0, "description": "Whole currency units." }
+				"currency": {
+					"type": "string",
+					"minLength": 3,
+					"maxLength": 3
+				},
+				"minAmount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Whole currency units."
+				},
+				"maxAmount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Whole currency units."
+				}
 			}
 		},
 		"bookingDetails": {
 			"type": "object",
 			"description": "A performer's private booking details, kept in its booking details space. The app shows them to the performer's people with bookings.answer, and to staff, logging each staff read.",
 			"properties": {
-				"bookingEmail": { "type": "string", "maxLength": 320 },
-				"bookingPhone": { "type": "string", "maxLength": 64 },
-				"rateNotes": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
-				"techRider": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
-				"hospitality": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+				"bookingEmail": {
+					"type": "string",
+					"maxLength": 320
+				},
+				"bookingPhone": {
+					"type": "string",
+					"maxLength": 64
+				},
+				"rateNotes": {
+					"type": "string",
+					"maxLength": 10000,
+					"maxGraphemes": 1000
+				},
+				"techRider": {
+					"type": "string",
+					"maxLength": 20000,
+					"maxGraphemes": 2000
+				},
+				"hospitality": {
+					"type": "string",
+					"maxLength": 10000,
+					"maxGraphemes": 1000
+				},
 				"fees": {
 					"type": "array",
 					"maxLength": 12,
 					"description": "What each public fee level costs, by the level's tier and label.",
-					"items": { "type": "ref", "ref": "#feeAmount" }
+					"items": {
+						"type": "ref",
+						"ref": "#feeAmount"
+					}
 				}
 			}
 		},
@@ -229,18 +162,43 @@
 						"other"
 					]
 				},
-				"url": { "type": "string", "format": "uri", "maxLength": 2048 },
-				"label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }
+				"url": {
+					"type": "string",
+					"format": "uri",
+					"maxLength": 2048
+				},
+				"label": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				}
 			}
 		},
 		"mix": {
 			"type": "object",
 			"required": ["title", "url"],
 			"properties": {
-				"title": { "type": "string", "minLength": 1, "maxLength": 1200, "maxGraphemes": 120 },
-				"url": { "type": "string", "format": "uri", "maxLength": 2048 },
-				"durationMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
-				"year": { "type": "integer", "minimum": 1950, "maximum": 2100 },
+				"title": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 1200,
+					"maxGraphemes": 120
+				},
+				"url": {
+					"type": "string",
+					"format": "uri",
+					"maxLength": 2048
+				},
+				"durationMinutes": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 1440
+				},
+				"year": {
+					"type": "integer",
+					"minimum": 1950,
+					"maximum": 2100
+				},
 				"tracklist": {
 					"type": "blob",
 					"accept": ["application/json"],
@@ -250,12 +208,12 @@
 				"set": {
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
-					"description": "The set this mix is a recording of: a computer.localnetwork.dj.set record in a manager's own repo (locallibrary publishes them). The CID pins the version that was linked; the set can change after."
+					"description": "The set this mix is a recording of: a computer.localnetwork.dj.set record (locallibrary publishes them) in the DJ's own repo. The CID pins the version that was linked; the set can change after."
 				},
 				"recording": {
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
-					"description": "The record where the mix can be played: an fm.plyr.track in a manager's own repo, for a mix whose url is that track on plyr.fm. Players play it where they can, and url stays the mix's link."
+					"description": "The record where the mix can be played: an fm.plyr.track in the DJ's own repo, for a mix whose url is that track on plyr.fm. Players play it where they can, and url stays the mix's link."
 				}
 			}
 		},
@@ -264,33 +222,140 @@
 			"description": "A show a promoter is planning or booking for.",
 			"required": ["title"],
 			"properties": {
-				"title": { "type": "string", "minLength": 1, "maxLength": 1200, "maxGraphemes": 120 },
-				"date": { "type": "string", "format": "datetime" },
-				"venue": { "type": "string", "maxLength": 1200, "maxGraphemes": 120 },
-				"location": { "type": "ref", "ref": "#location" },
-				"capacity": { "type": "integer", "minimum": 0, "maximum": 1000000 },
-				"budget": { "type": "ref", "ref": "#money" },
+				"title": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 1200,
+					"maxGraphemes": 120
+				},
+				"date": {
+					"type": "string",
+					"format": "datetime"
+				},
+				"venue": {
+					"type": "string",
+					"maxLength": 1200,
+					"maxGraphemes": 120
+				},
+				"location": {
+					"type": "union",
+					"refs": ["community.lexicon.location.address"],
+					"closed": false,
+					"description": "Where the show is: an address (city, region and country), or another kind of location a reader may not know."
+				},
+				"capacity": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000000
+				},
+				"budget": {
+					"type": "ref",
+					"ref": "#money"
+				},
 				"budgetTier": {
 					"type": "string",
 					"maxLength": 32,
 					"knownValues": ["community", "emerging", "established", "headliner"]
 				},
-				"setType": { "type": "string", "maxLength": 32 },
-				"setMinutes": { "type": "integer", "minimum": 15, "maximum": 720 },
+				"setType": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"setMinutes": {
+					"type": "integer",
+					"minimum": 15,
+					"maximum": 720
+				},
 				"genres": {
 					"type": "array",
 					"maxLength": 12,
-					"items": { "type": "string", "maxLength": 48 }
+					"items": {
+						"type": "string",
+						"maxLength": 48
+					}
 				},
-				"notes": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 }
+				"notes": {
+					"type": "string",
+					"maxLength": 20000,
+					"maxGraphemes": 2000
+				}
 			}
 		},
 		"money": {
 			"type": "object",
 			"required": ["amount", "currency"],
 			"properties": {
-				"amount": { "type": "integer", "minimum": 0, "description": "Whole currency units." },
-				"currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+				"amount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Whole currency units."
+				},
+				"currency": {
+					"type": "string",
+					"minLength": 3,
+					"maxLength": 3
+				}
+			}
+		},
+		"theme": {
+			"type": "object",
+			"description": "A look for a page, kept in the record it styles: colors by role for dark and light, a display font and corners. Every field is optional. On a profile, a field left out comes from the site's look. On an event, it overrides its party's theme field by field: a field left out comes from the party's theme, then the site's. A palette counts as one field, so an event's dark palette replaces its party's whole. basedOn describes this look only and never comes from the party.",
+			"properties": {
+				"name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+				"defaultScheme": {
+					"type": "string",
+					"maxLength": 16,
+					"knownValues": ["dark", "light"],
+					"description": "The palette shown when the viewer's mode has none of its own. Its palette must be present once inherited fields are filled in."
+				},
+				"dark": { "type": "ref", "ref": "#palette" },
+				"light": { "type": "ref", "ref": "#palette" },
+				"displayFont": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"sofia-sans-extra-condensed",
+						"anton",
+						"league-gothic",
+						"big-shoulders-display",
+						"archivo-condensed",
+						"antonio",
+						"archivo-expanded",
+						"unbounded",
+						"syne",
+						"dela-gothic-one",
+						"gasoek-one",
+						"climate-crisis",
+						"instrument-serif-italic"
+					],
+					"description": "One of the fonts Local Network serves. One it doesn't serve draws in the base fonts."
+				},
+				"corners": { "type": "string", "maxLength": 16, "knownValues": ["square", "soft", "round"] },
+				"basedOn": {
+					"type": "ref",
+					"ref": "com.atproto.repo.strongRef",
+					"description": "The record this look was copied from, at the version copied. Provenance only: a page is never drawn from it."
+				}
+			}
+		},
+		"palette": {
+			"type": "object",
+			"description": "A theme's colors by what they color. A role left out is mixed from background and text.",
+			"required": ["background", "text", "accent", "onAccent"],
+			"properties": {
+				"background": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"surface": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"border": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"text": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"textMuted": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"onAccent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accentSoft": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"art": {
+					"type": "ref",
+					"ref": "site.standard.theme.color#rgb",
+					"description": "Behind cover art and thumbnails, and the fade under a title on a cover."
+				}
 			}
 		}
 	}

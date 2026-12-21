@@ -1,36 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { filterPaths, run, selected } from './baseline.ts';
-
-describe('selected', () => {
-	const paths = ['crates/**', 'Cargo.lock', '!**/*.md', '!**/tests/**'];
-
-	it('takes a file a glob matches and no exclusion does', () => {
-		expect(selected(paths, ['crates/a/src/lib.rs'])).toBe('crates/a/src/lib.rs');
-		expect(selected(paths, ['README.md', 'Cargo.lock'])).toBe('Cargo.lock');
-	});
-	it('leaves out excluded and unmatched files', () => {
-		expect(selected(paths, ['crates/a/README.md', 'crates/a/tests/it.rs', 'apps/web/x.ts', ''])).toBeUndefined();
-	});
-});
-
-describe('filterPaths', () => {
-	it("reads a filter's paths from ci.yml", () => {
-		expect(filterPaths('locallibrary_release')).toContain('Cargo.lock');
-		expect(filterPaths('locallibrary')).toContain('crates/**');
-	});
-	it('takes in the filters one is made of', () => {
-		expect(filterPaths('locallibrary_budgets')).toEqual(
-			expect.arrayContaining([...filterPaths('locallibrary'), 'tools/budgets/**'])
-		);
-	});
-	it('throws for a filter ci.yml lacks', () => {
-		expect(() => filterPaths('no_such_filter')).toThrow('ci.yml has no no_such_filter paths filter');
-	});
-});
+import { run } from './baseline.ts';
 
 describe('the command', () => {
 	const start = process.cwd();
@@ -255,12 +228,56 @@ esac
 			fakeGh({}, []);
 			expect((await run(['baseline', sha, 'sizes', 'budgets', 'out'])).lines).toEqual(['found=false']);
 		});
+
+		describe('for a head measured by another commit', () => {
+			const measuredBy = (file: string) => {
+				repo();
+				mkdirSync('tools/budgets', { recursive: true });
+				writeFileSync('tools/budgets/cachegrind.sh', 'valgrind');
+				writeFileSync('tools/budgets/budgets.ts', 'check');
+				const base = commit('base');
+				fakeGh({ [base]: ['7'] }, ['7']);
+				mkdirSync(dirname(file), { recursive: true });
+				writeFileSync(file, 'changed');
+
+				return [base, commit(file)];
+			};
+
+			it.each(['tools/budgets/cachegrind.sh', '.github/actions/release-budgets/action.yml'])(
+				'finds nothing when %s counts another way there',
+				async (file) => {
+					const [base = '', head = ''] = measuredBy(file);
+
+					expect((await run(['baseline', base, 'sizes', 'budgets', 'out', head])).lines).toEqual([
+						'found=false',
+						'counted=differently'
+					]);
+				}
+			);
+			it.each(['tools/budgets/budgets.ts', 'src/a.rs'])('downloads as before when it changes %s', async (file) => {
+				const [base = '', head = ''] = measuredBy(file);
+
+				expect((await run(['baseline', base, 'sizes', 'budgets', 'out', head])).lines).toEqual([
+					'found=true',
+					`from=${base}`
+				]);
+			});
+			it("throws when git can't compare them", async () => {
+				const [base = ''] = measuredBy('src/a.rs');
+
+				await expect(run(['baseline', base, 'sizes', 'budgets', 'out', 'no-such-commit'])).rejects.toThrow(
+					`git diff ${base} no-such-commit exited with 128`
+				);
+			});
+		});
 	});
 
-	it.each([[[]], [['baseline', 'sha', 'filter', 'artifact']], [['check', 'a', 'b', 'c']]])(
-		'%j prints how to use it',
-		async (args) => {
-			expect((await run(args)).ok).toBe(false);
-		}
-	);
+	it.each([
+		[[]],
+		[['baseline', 'sha', 'filter', 'artifact']],
+		[['baseline', 'sha', 'filter', 'artifact', 'dir', 'by', 'extra']],
+		[['check', 'a', 'b', 'c']]
+	])('%j prints how to use it', async (args) => {
+		expect((await run(args)).ok).toBe(false);
+	});
 });

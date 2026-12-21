@@ -1,0 +1,326 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.up_to_date"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "export": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "export"
+      ],
+      "description": "The vault holds the drive's state already."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.pending"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "export": {
+          "type": "string"
+        },
+        "history_lists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "History lists the vault lacks."
+        },
+        "beside": {
+          "type": "boolean",
+          "description": "It would be saved beside the export's newest snapshot (back from a set)."
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "export",
+        "history_lists",
+        "beside"
+      ],
+      "description": "The drive holds a state the vault lacks, and it wasn't pulled (watching without `pull`)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.pulled"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "export": {
+          "type": "string"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        "history_lists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "History lists the vault lacked."
+        },
+        "beside": {
+          "type": "boolean",
+          "description": "Saved beside the export's newest snapshot, which stays the newest."
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "export",
+        "snapshot",
+        "history_lists",
+        "beside"
+      ],
+      "description": "The drive's state was pulled into the vault as a new snapshot."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.synced"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "export": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TargetResult"
+          }
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "export",
+        "targets"
+      ],
+      "description": "The export's other mounted drives were synced from this one."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.waiting"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "reason"
+      ],
+      "description": "Another operation holds the vault or the drive: it's looked at again once that's done.\nSaid once per wait."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.skipped"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "reason"
+      ],
+      "description": "Left alone, and why."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "watch.failed"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "kind",
+        "message"
+      ],
+      "description": "Looking at the drive failed (other than waiting on a lock): `kind` is the error's code."
+    }
+  ],
+  "description": "What watching did about a drive."
+}

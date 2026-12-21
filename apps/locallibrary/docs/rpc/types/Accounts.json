@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "accounts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/VaultAccount"
+      },
+      "description": "Those it keeps, in the order they were first signed in, then those signed out that plugins\nhad access to."
+    },
+    "accesses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Access"
+      }
+    },
+    "remembered": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Access"
+      },
+      "description": "The access plugins had to accounts before they were signed out, until it's restored or\nreset."
+    },
+    "restore_automatically": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AutoRestore"
+      },
+      "description": "Automatically Restore Access, for all accounts and for each with a setting of its own."
+    }
+  },
+  "required": [
+    "accounts",
+    "accesses"
+  ],
+  "description": "The accounts a vault keeps and the accesses plugins were given to them, as hosts show them."
+}

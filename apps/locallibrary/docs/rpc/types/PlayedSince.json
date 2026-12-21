@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/Hash"
+    },
+    "short_id": {
+      "type": "string"
+    },
+    "created": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "new_histories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists recorded since."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayDelta"
+      },
+      "description": "Tracks played since, most first."
+    }
+  },
+  "required": [
+    "snapshot",
+    "short_id",
+    "created",
+    "new_histories",
+    "tracks"
+  ]
+}

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
+import { VenueService } from '#lib/server/services/venues.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { fixtureOsmPlaces, osmFixtures } from '#lib/server/testing/osm.ts';
 import { callRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { Place } from '#lib/places.ts';
@@ -15,9 +17,12 @@ let t: Awaited<ReturnType<typeof createTestServices>>;
 
 let ada: Viewer;
 
+let osm: ReturnType<typeof osmFixtures>;
+
 beforeEach(async () => {
 	t = await createTestServices({ flagOverrides: { spacePages: true } });
 	ada = await t.viewer(ADA);
+	osm = osmFixtures();
 });
 
 afterEach(async () => {
@@ -26,13 +31,23 @@ afterEach(async () => {
 });
 
 // The city search's dataset: OpenStreetMap through Nominatim, GeoNames through Open-Meteo, none with the search off.
-const app = (searches = 60, dataset?: VenueDataset) => ({
-	venues: t.venues,
-	geocoder: { dataset },
-	limits: { search: new RateLimiter(searches, 2) }
-});
+// Places come from OpenStreetMap through the fixtures.
+const app = (searches = 60, dataset?: VenueDataset) => {
+	const osmPlaces = fixtureOsmPlaces(t.db, osm.fetch);
 
-const add = (body: { name: string; city: Partial<Place> }, viewer: Viewer | null = ada, dataset?: VenueDataset) =>
+	return {
+		venues: new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60), osmPlaces),
+		osmPlaces,
+		geocoder: { dataset },
+		limits: { search: new RateLimiter(searches, 2) }
+	};
+};
+
+const add = (
+	body: { name: string; city: Partial<Place> } | { osm: string },
+	viewer: Viewer | null = ada,
+	dataset?: VenueDataset
+) =>
 	callRoute(POST, {
 		app: app(60, dataset),
 		viewer,
@@ -44,8 +59,67 @@ const add = (body: { name: string; city: Partial<Place> }, viewer: Viewer | null
 		})
 	});
 
-const search = (q: string, searches?: number) =>
-	callRoute(GET, { app: app(searches), url: `/api/venues?q=${encodeURIComponent(q)}`, flags: { spacePages: true } });
+const search = (q: string, searches?: number, near = '') =>
+	callRoute(GET, {
+		app: app(searches),
+		url: `/api/venues?q=${encodeURIComponent(q)}${near}`,
+		flags: { spacePages: true }
+	});
+
+// Near New York, as the picker sends a city.
+const NEAR_NEW_YORK = '&lat=40712800&lng=-73950000';
+
+it('offers OpenStreetMap places near the city after our venues, each place once, and asks only our server', async () => {
+	await add({ name: 'Elsewhere Lounge', city: berlin });
+	const picked = await (await add({ osm: 'W279780209' })).json();
+	osm.asked.length = 0;
+
+	// SAFETY: the route answers a search with a VenuesResponse.
+	const found = (await (await search('elsewhere', 60, NEAR_NEW_YORK)).json()) as VenuesResponse;
+
+	expect(found.venues.map(({ name, locality }) => `${name}, ${locality}`)).toEqual([
+		'Elsewhere, New York',
+		'Elsewhere Lounge, Berlin'
+	]);
+	expect(found.venues[0].space).toBe(picked.venue.space);
+	// Brooklyn's Elsewhere is a venue now, so only the other two places are offered.
+	expect(found.places.map((place) => place.osm)).toEqual(['N11102351594', 'N12003166105']);
+	expect(osm.asked.map((url) => url.origin)).toEqual(['https://photon.test']);
+
+	// Without a city, only our venues.
+	expect((await (await search('elsewhere')).json()).places).toEqual([]);
+});
+
+it('makes a picked place a venue with its OSM id, address and coordinates, once for any spelling', async () => {
+	const response = await add({ osm: 'W279780209' });
+
+	expect(response.status).toBe(200);
+	const { venue } = await response.json();
+	expect(venue).toMatchObject({ name: 'Elsewhere', locality: 'New York', country: 'US' });
+	expect(await t.venues.bySpace(venue.space)).toMatchObject({
+		osm: { elementType: 'way', elementId: 279_780_209 },
+		address: { country: 'US', street: '599 Johnson Avenue' },
+		geo: { latitude: '40.7094772', longitude: '-73.9232355' }
+	});
+
+	for (const spelling of ['way/279780209', 'osm:way:279780209', 'https://www.openstreetmap.org/way/279780209'])
+		expect(await (await add({ osm: spelling })).json()).toEqual({ venue });
+	expect(await t.db.selectFrom('venue').select(['name', 'osmType', 'osmId']).execute()).toEqual([
+		{ name: 'Elsewhere', osmType: 'way', osmId: 279_780_209 }
+	]);
+	expect(osm.asked).toHaveLength(1);
+});
+
+it('refuses a place that is not an OpenStreetMap element, or one OSM no longer has', async () => {
+	const garbled = await add({ osm: 'elsewhere' });
+	expect(garbled.status).toBe(400);
+	expect(await garbled.json()).toEqual({ error: 'Pick the place from the search' });
+
+	const gone = await add({ osm: 'N1' });
+	expect(gone.status).toBe(404);
+	expect(await gone.json()).toEqual({ error: "That place isn't on OpenStreetMap anymore" });
+	expect(await t.db.selectFrom('venue').selectAll().execute()).toEqual([]);
+});
 
 it.each([
 	{ dataset: 'osm', search: 'Nominatim' },
@@ -117,14 +191,14 @@ it('finds venues by any part of their name, shortest first, and nothing for less
 	expect(await found('t')).toEqual([]);
 
 	const noQuery = await callRoute(GET, { app: app(), url: '/api/venues', flags: { spacePages: true } });
-	expect(await noQuery.json()).toEqual({ venues: [] });
+	expect(await noQuery.json()).toEqual({ venues: [], places: [] });
 });
 
 it('finds nothing, with a 429, once an address searches too often', async () => {
 	const response = await search('tres', 0);
 
 	expect(response.status).toBe(429);
-	expect(await response.json()).toEqual({ venues: [] });
+	expect(await response.json()).toEqual({ venues: [], places: [] });
 });
 
 it('asks signed-out people to sign in, and refuses an add without a city from the search or with a long name', async () => {

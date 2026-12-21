@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "`<plugin>.<field>` (`sound.lufs`)."
+    },
+    "value": {
+      "type": "string",
+      "description": "As its analyzer says it's shown (`-8.2 LUFS`)."
+    }
+  },
+  "required": [
+    "label",
+    "value"
+  ],
+  "description": "An analyzer's field, as a page shows it."
+}

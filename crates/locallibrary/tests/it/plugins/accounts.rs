@@ -531,8 +531,9 @@ fn prop_a_token_lands_exactly_where_its_account_type_says(tc: TestCase) {
 /// again.
 #[test]
 fn a_token_in_the_query_stays_out_of_errors_logs_and_other_origins() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let closed = format!("http://127.0.0.1:{closed}");
+    // Port 1 needs root to listen on, so no test's server can take it, as one did a dropped
+    // listener's port.
+    let closed = "http://127.0.0.1:1".to_string();
     let elsewhere = Server::new(|_, _| ok("there"));
     let to = elsewhere.url.clone();
     let echoing = Server::new(move |_, got| {
@@ -766,7 +767,8 @@ fn prop_a_token_endpoint_failing_says_why_and_keeps_nothing(tc: TestCase) {
         let scripted = Scripted::new();
         let short = matches!(trade, Trade::CutShort).then(cut_short);
         let base = match trade {
-            Trade::Closed => format!("http://{}", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()),
+            // Port 1 needs root to listen on, so no other test's server answers there.
+            Trade::Closed => "http://127.0.0.1:1".to_string(),
             Trade::CutShort => short.as_ref().unwrap().url.clone(),
             _ => scripted.url.clone(),
         };

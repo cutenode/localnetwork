@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "checked": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Audio files opened."
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AudioFinding"
+      }
+    }
+  },
+  "required": [
+    "checked",
+    "problems"
+  ]
+}

@@ -654,7 +654,8 @@ enum Unasked {
 fn prop_a_whoami_out_of_reach_or_sending_nowhere_signs_nobody_in(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec![json!("a"), json!(42)]));
     for at in [Unasked::Closed, Unasked::Offline, Unasked::Nowhere, Unasked::Around] {
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Port 1 needs root, so no test's server answers there.
+        let closed = "127.0.0.1:1";
         let moved = |to: String| Reply { status: 302, headers: vec![("Location", to)], body: Vec::new() };
         let nowhere = Server::new(move |base, _| match at {
             Unasked::Around => moved(format!("{base}/who")),

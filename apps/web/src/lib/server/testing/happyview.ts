@@ -242,6 +242,9 @@ const BACKFILL = z.object({
 /** A Jetstream commit as HappyView sees it. `record` is null for a delete. */
 export type RecordEvent = { did: string; collection: string; rkey: string; cid: string; record: JsonRecord | null };
 
+/** A record stored as it is, without running its record script. */
+export type SeededRecord = RecordEvent & { record: JsonRecord };
+
 /**
  * An in-process HappyView for unit tests. Everything under test is the real scripts: the HappyView project's
  * TypeScript (happyview/) and the dashboard's record scripts, run in Node so coverage counts them. This stands in for
@@ -255,12 +258,22 @@ export type RecordEvent = { did: string; collection: string; rkey: string; cid: 
  * or type params the way HappyView binds them (Postgres infers each from the SQL here).
  */
 export class FakeHappyView {
+	/** Collections whose record script isn't deployed yet: what arrives for one isn't kept, and nothing reads it later. */
+	readonly undeployed = new Set<string>();
 	/** An account's records of a collection as its PDS lists them, for backfills; without it, there are none. */
 	repo?: (did: string, collection: string) => RecordEvent[];
-	/** Whether it completes an account's backfill without reading anything, as the hosted instance does. */
-	skipsAccounts = false;
-	/** Backfill jobs' statuses by id, in the order they started, with the note HappyView leaves on one it skips. */
-	private readonly jobs = new Map<string, { status: string; note?: string }>();
+	/**
+	 * The accounts the relay lists as holding a collection (listReposByCollection), which a backfill naming no accounts
+	 * re-reads; without it, there are none.
+	 */
+	relay?: (collection: string) => string[];
+	/**
+	 * Whether it refuses a backfill naming accounts, as the hosted instance does for every collection we index, since its
+	 * record store backfills each as a whole.
+	 */
+	refusesAccounts = false;
+	/** Backfill jobs' statuses by id, in the order they started. */
+	private readonly jobs = new Map<string, { status: string }>();
 	/** Messages scripts logged through `internal.logging`, at any level. */
 	readonly logs: string[] = [];
 	/** Why each failed record script run failed, as `<trigger> <errorType>: <message>`, since `ingest` carries on. */
@@ -306,7 +319,7 @@ export class FakeHappyView {
 		const handler = this.handler(trigger);
 
 		// HappyView only indexes a collection a record script handles (happyview.toml turns the others off).
-		if (!handler) return;
+		if (!handler || this.undeployed.has(collection)) return;
 		const uri = `at://${did}/${collection}/${rkey}`;
 		const action = !record ? 'delete' : this.stored.has(uri) ? 'update' : 'create';
 		let stored: JsonValue = record;
@@ -344,7 +357,7 @@ export class FakeHappyView {
 	 * Stores records as they are, without running their record script, for tests that need records the script would keep
 	 * unchanged, many of them or often.
 	 */
-	seed(records: { did: string; collection: string; rkey: string; cid: string; record: JsonRecord }[]): Promise<void> {
+	seed(records: SeededRecord[]): Promise<void> {
 		return this.store(records);
 	}
 
@@ -368,8 +381,19 @@ export class FakeHappyView {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
 
-		if (this.repo && url.pathname === '/admin/backfill' && request.method === 'POST')
-			return Response.json(await this.backfill(BACKFILL.parse(await request.json())), { status: 201 });
+		if (this.repo && url.pathname === '/admin/backfill' && request.method === 'POST') {
+			const body = BACKFILL.parse(await request.json());
+			const namesAccounts = !!body.dids?.length || body.did !== undefined;
+
+			// The hosted instance's answer, word for word (https://github.com/gamesgamesgamesgamesgames/happyview/commit/86f9eb0).
+			if (this.refusesAccounts && namesAccounts)
+				return Response.json(
+					{ error: `${body.collection} is backfilled as a whole, not per account` },
+					{ status: 400 }
+				);
+
+			return Response.json(await this.backfill(body), { status: 201 });
+		}
 
 		if (this.repo && url.pathname === '/admin/backfill/status')
 			return Response.json([...this.jobs].map(([id, job]) => ({ id, ...job })));
@@ -464,22 +488,17 @@ export class FakeHappyView {
 	}
 
 	/**
-	 * Re-reads the named accounts' records of `collection` through its record script, as one job, then answers the
-	 * way HappyView does once it has queued the job.
+	 * Re-reads the named accounts' records of `collection` through its record script, or with none named, every account
+	 * `relay` lists, as one job, then answers the way HappyView does once it has queued the job.
 	 */
 	private async backfill({ collection, dids = [], did }: z.infer<typeof BACKFILL>) {
 		const id = `job-${this.jobs.size}`;
-
-		if (this.skipsAccounts) {
-			this.jobs.set(id, { status: 'completed', note: `${collection} is backfilled as a whole, not per account.` });
-
-			return { id, status: 'running' };
-		}
-
 		this.jobs.set(id, { status: 'running' });
 
-		// HappyView adds `did` to `dids` and ignores duplicates.
-		for (const account of new Set(did === undefined ? dids : [...dids, did]))
+		// HappyView adds `did` to `dids`, ignores duplicates, and finds the accounts through the relay when none are named.
+		const named = did === undefined ? dids : [...dids, did];
+
+		for (const account of new Set(named.length ? named : (this.relay?.(collection) ?? [])))
 			for (const event of this.repo?.(account, collection) ?? []) await this.ingest(event);
 		this.jobs.set(id, { status: 'completed' });
 

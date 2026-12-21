@@ -1,0 +1,12 @@
+{
+  "name": "drive.verify",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/VerifyRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/ScrubReport"
+  }
+}

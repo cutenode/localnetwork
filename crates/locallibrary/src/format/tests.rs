@@ -665,3 +665,54 @@ fn prop_linux_formats_only_the_disk_the_plan_was_made_for(tc: TestCase) {
     assert_eq!((report.disk.as_str(), report.label.as_str()), (dev.as_str(), planned.label.as_str()));
     assert_eq!((report.mount, report.drive_name, report.filesystem), (None, None, filesystem));
 }
+
+/// On Linux too, a plan names the drive it erases and says whether its export is safe in the
+/// vault: kept when the drive's latest state was pulled, a warning to pull it first when it never
+/// was, and lost when no vault is open. lsblk says nothing is mounted on the disk.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[hegel::test(test_cases = 10)]
+fn prop_a_plan_says_whether_the_drive_it_erases_is_safe_in_the_vault(tc: TestCase) {
+    let mut fake = FakeTools::new();
+    let disk = sample_disk();
+    fake.lsblk(Some(&disk.device), &serde_json::json!({ "blockdevices": [] }));
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let mut drive = Device::open(demo_drive(dir.path(), "Main")).unwrap();
+    let adopted = tc.draw(gs::booleans());
+    let pulled = adopted && tc.draw(gs::booleans());
+    if adopted {
+        drive.adopt(Some("Main")).unwrap();
+    }
+    if pulled {
+        let opts = crate::sync::PullOptions { export: None, message: None, force: false };
+        crate::sync::pull(&vault, &mut drive, &opts, &Ctx::silent()).unwrap();
+    }
+    let open = tc.draw(gs::booleans());
+    let mut disk = disk;
+    disk.volumes[0].mount = Some(drive.root().to_path_buf());
+    let p = plan(disk, &FormatOptions::default(), open.then_some(&vault), &[], &Ctx::silent()).unwrap();
+    let erased = &p.erases[0];
+    assert_eq!(erased.drive_name.as_deref(), adopted.then_some("Main"));
+    assert_eq!(erased.in_vault, open.then_some(pulled));
+    let warned = |end: &str| p.warnings.iter().any(|w| w.contains("holds a rekordbox library") && w.ends_with(end));
+    assert_eq!(warned("Pull it first to keep a copy."), open && !pulled, "{:?}", p.warnings);
+    assert_eq!(warned("Everything on it will be lost."), !open, "{:?}", p.warnings);
+}
+
+/// Where the system mounts the new volume, the drive gets its name and id back on it, and an open
+/// vault knows the drive again. Without a vault, only the drive is changed.
+#[test]
+fn a_formatted_drive_keeps_its_identity_and_its_place_in_the_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    for open in [true, false] {
+        let mount = dir.path().join(format!("fresh-{open}"));
+        std::fs::create_dir(&mount).unwrap();
+        let old = crate::device::DeviceState::new("Main");
+        let name = keep_identity(&mount, old.clone(), open.then_some(&vault)).unwrap();
+        assert_eq!(name, "Main");
+        let d = Device::open(&mount).unwrap();
+        assert_eq!((d.id(), d.name()), (Some(old.id), "Main".to_string()));
+        assert_eq!(vault.drives().unwrap().contains_key(&old.id), open, "vault open: {open}");
+    }
+}

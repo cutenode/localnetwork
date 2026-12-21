@@ -1,4 +1,5 @@
 import type { FieldValues } from '#lib/components/edit/types.ts';
+import { placeValues } from '#lib/places.ts';
 import type { BasicsSection } from '#lib/types.ts';
 import type { PartyInput } from '../services/parties';
 import { parseBasicsPage } from './sections';
@@ -14,7 +15,5 @@ export async function parsePartyForm(form: FormData): Promise<PartyInput> {
 export const partyValues = ({ name, bio, location }: BasicsSection): FieldValues => ({
 	name,
 	bio: bio ?? '',
-	city: location?.city ?? '',
-	region: location?.region ?? '',
-	country: location?.country ?? ''
+	...placeValues(location)
 });

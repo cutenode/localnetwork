@@ -1,11 +1,14 @@
 import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import type { ShowsOn } from '#lib/flags/shows-on.ts';
+import type { OsmElement } from '#lib/osm.ts';
 /** View models shared between server and browser code. */
 
 import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
+import type { ADDRESS } from './places.ts';
+import type { Theme } from './theme/record.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 
@@ -41,6 +44,24 @@ type FitValue<Read, Lexicon> = Read extends undefined
  */
 export type LexiconRead<Read extends Fit<Read, Lexicon>, Lexicon> = Read;
 
+/** A `community.lexicon.location.address` (ADDRESS in #lib/nsid.ts): only the country is required. */
+export type Address = {
+	$type: typeof ADDRESS;
+	country: string;
+	locality?: string;
+	region?: string;
+	street?: string;
+	postalCode?: string;
+	name?: string;
+};
+
+/**
+ * Where a record says it is: an open union whose one member this app knows is an address (addressOf in
+ * #lib/places.ts). Another app may write another kind, which this app doesn't show.
+ */
+export type RecordLocation = Address | { $type: string };
+
+/** A city as views show it, with its coordinates when they're known: a show's calendar event, a venue's city. */
 export type Location = {
 	city: string;
 	region?: string;
@@ -63,9 +84,9 @@ export type Mix = {
 	year?: number;
 	/** A locallibrary mix report (see `#lib/mix/report.ts`). */
 	tracklist?: BlobRefJson;
-	/** The manager's `computer.localnetwork.dj.set` this mix records. */
+	/** The DJ's `computer.localnetwork.dj.set` this mix records. */
 	set?: StrongRef;
-	/** The manager's `fm.plyr.track` the mix plays from, when `url` is that track on plyr.fm (see services/mix-recordings.ts). */
+	/** The DJ's `fm.plyr.track` the mix plays from, when `url` is that track on plyr.fm (see services/mix-recordings.ts). */
 	recording?: StrongRef;
 };
 
@@ -91,7 +112,7 @@ export type SupportedArtist = ArtistCredit & { supports: number; djCount: number
 
 /** A track the directory's DJs played, and how many of them did (`#supportedTrack`). */
 export type SupportedTrack = {
-	id: string;
+	key: string;
 	title: string;
 	artist?: string;
 	artists: ArtistCredit[];
@@ -141,37 +162,13 @@ type PerformerFields = {
 	lookingFor: string;
 };
 
-export type ProjectProfile = {
-	name: string;
-	kind: string;
-	tagline?: string;
-	bio?: string;
-	pronouns?: string;
-	genres: string[];
-	location: Location;
-	travel?: { radiusKm?: number; international?: boolean; notes?: string };
-	formats?: string[];
-	setTypes?: string[];
-	setLength?: { minMinutes?: number; maxMinutes?: number };
-	activeSince?: number;
-	capacity?: { min?: number; max?: number };
-	fees?: Fee[];
-	/** Deprecated: the one fee level of records written before `fees`. Read both through `feeLevels`. */
-	fee?: Fee;
-	links?: ProfileLink[];
-	mixes?: Mix[];
-	highlights?: string[];
-	lookingFor?: string;
-	avatar?: BlobRefJson;
-};
-
 /** Who a profile is (`computer.localnetwork.section.defs#basics`). */
 export type BasicsSection = {
 	name: string;
 	avatar?: BlobRefJson;
 	bio?: string;
 	pronouns?: string;
-	location?: Location;
+	location?: RecordLocation;
 	links?: ProfileLink[];
 };
 
@@ -179,7 +176,7 @@ export type BasicsSection = {
 export type PerformerSection = Partial<PerformerFields>;
 
 /** Where a promoter books (`#promoter`). */
-export type PromoterSection = { cities?: Location[] };
+export type PromoterSection = { cities?: RecordLocation[] };
 
 /** A person's profile (`computer.localnetwork.profile`). A section is on when it's present, even empty. */
 export type ProfileRecord = LexiconRead<
@@ -191,6 +188,8 @@ export type ProfileRecord = LexiconRead<
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
 		langs?: string[];
+		/** The look their pages use. What it leaves out comes from the site's look. */
+		theme?: Theme;
 		createdAt: string;
 		updatedAt: string;
 	},
@@ -215,7 +214,7 @@ export type ActSubject = { form: ActForm; basics: BasicsSection; performer: Perf
 
 /**
  * Who a performer's space is for (`computer.localnetwork.performer`): an act, or a DJ under their own name, whose
- * backstage and managers the space holds. `formerly` lists the projects it was before.
+ * backstage and managers the space holds. `formerly` lists the old project records it was before (LOC-356).
  */
 export type PerformerRecord = {
 	subject:
@@ -239,7 +238,7 @@ export type PartyRecord = {
 	updatedAt: string;
 };
 
-/** A performer on an event's lineup (`computer.localnetwork.event#credit`), by their profile's or act's listing URI. */
+/** A performer on an event's lineup (`computer.localnetwork.event#credit`), by their performer URI. */
 export type EventCredit = { performer: string; startsAt?: string; endsAt?: string };
 
 /** A night a party puts on (`computer.localnetwork.event`), as the root wrote it into the party's space. */
@@ -269,6 +268,9 @@ export type EventRecord = {
 	updatedAt: string;
 };
 
+/** A venue's confirmation of an event (`computer.localnetwork.venue.approval`), as the root wrote it into its space. */
+export type VenueApprovalRecord = { event: string; approvedBy: string; createdAt: string };
+
 /** How a venue takes events that name it (`computer.localnetwork.venue#approval`'s knownValues). */
 export type VenueApproval = 'open' | 'approval';
 
@@ -278,12 +280,13 @@ export type VenueSources = { name?: string; address?: string; geo?: string };
 /** A real place events happen (`computer.localnetwork.venue`), as the root wrote it into the venue's space. */
 export type VenueRecord = {
 	name: string;
-	/** `community.lexicon.location.address`: only the country is required. */
-	address: { country: string; locality?: string; region?: string; street?: string; postalCode?: string; name?: string };
+	address: Omit<Address, '$type'>;
 	/** `community.lexicon.location.geo`, its coordinates as decimal strings. */
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
+	/** `#osm`: its OpenStreetMap element. */
+	osm?: OsmElement;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
@@ -293,18 +296,13 @@ export type VenueRecord = {
 };
 
 /**
- * A performer by what names it: a DJ by their profile, an act by its listing (whose key is its space's key), a DJ a
- * lineup named before they had a profile, by the root's unclaimed record of them, or a project that hasn't become an act
- * yet.
+ * A performer by what names it: a DJ by their profile, an act by its listing (whose key is its space's key), or a DJ a
+ * lineup named before they had a profile, by the root's unclaimed record of them.
  */
 export type PerformerRef =
 	| { kind: 'dj'; did: string }
 	| { kind: 'act'; skey: string }
-	| { kind: 'unclaimed'; rkey: string }
-	| { kind: 'project'; rkey: string };
-
-/** A DJ Find DJs lists: their profile, handle, the genres they were found by, and how far they are from the place searched. */
-export type ListedDj = { profile: ProfileView; handle: string | null; genres: string[]; distanceKm?: number };
+	| { kind: 'unclaimed'; rkey: string };
 
 /**
  * Who a press kit belongs to, and who manages it: a DJ, with the people who hold presskits.manage for them, hidden ones
@@ -320,6 +318,9 @@ export type PerformerTeam = PerformerLink & {
 	mixes: Mix[];
 };
 
+/** A DJ Find DJs lists: their profile, handle, the genres they were found by, and how far they are from the place searched. */
+export type ListedDj = { profile: ProfileView; handle: string | null; genres: string[]; distanceKm?: number };
+
 /** One Find DJs result: a listed DJ. */
 export type PerformerResult = { kind: 'dj'; dj: ListedDj };
 
@@ -331,14 +332,6 @@ export type PerformerLink = {
 	/** Their public page: the DJ's profile. */
 	href: string;
 	avatarUrl: string | null;
-};
-
-export type ProjectDetails = {
-	bookingEmail?: string;
-	bookingPhone?: string;
-	rateNotes?: string;
-	techRider?: string;
-	hospitality?: string;
 };
 
 /**
@@ -372,14 +365,14 @@ export type BookingDetailsPanelData = BookingDetailsView & {
 	fees: (Fee & { currency: string; min: string; max: string })[];
 };
 
-/** A fee level's row in the profile and project forms, as the text its inputs hold. */
+/** A fee level's row in the profile form, as the text its inputs hold. */
 export type FeeFormRow = Record<'label' | 'tier', string>;
 
 /**
- * The profile and project forms' fields by input name, for filling the form back in: a saved profile from
- * `profileFormValues` or `profileToValues`, or the submitted text from `formValues`, so number fields can be either.
+ * The profile form's fields by input name, for filling the form back in: a saved profile from `profileFormValues`, or
+ * the text a refused save echoes, so number fields can be either.
  */
-export type ProfileFormValues = ProjectDetails & {
+export type ProfileFormValues = {
 	name?: string;
 	kind?: string;
 	tagline?: string;
@@ -411,7 +404,7 @@ export type ProfileFormValues = ProjectDetails & {
 	/** A promoter's cities, one row each (the profile form's promoter section). */
 	cities?: CityFormRow[];
 	message?: string;
-	/** Fields only some forms have, like the admin form's `managers`, echo back as text too. */
+	/** Fields only some forms have echo back as text too. */
 	[field: string]:
 		| string
 		| number
@@ -427,88 +420,54 @@ export type ProfileFormValues = ProjectDetails & {
 /** A city row in the profile form, as the text its inputs hold. */
 export type CityFormRow = { city: string; region: string; country: string };
 
-export type ProjectStatus = 'active' | 'hidden' | 'archived';
-
-export type ProjectRecord = LexiconRead<
-	{
-		slug: string;
-		profile: ProjectProfile;
-		managers: string[];
-		status: ProjectStatus;
-		revision: number;
-		createdBy: string;
-		lastRequest?: string;
-		/** The languages the profile's text is written in. */
-		langs?: string[];
-		createdAt: string;
-		updatedAt: string;
-	},
-	localnetwork.project.Main
->;
-
-export type ProjectView = {
-	uri: string;
-	rkey: string;
-	cid: string;
-	slug: string;
-	profile: ProjectProfile;
-	managers: string[];
-	status: ProjectStatus;
-	revision: number;
-	createdBy: string;
-	/** The languages the profile's text is written in. */
-	langs?: string[];
-	createdAt: string;
-	updatedAt: string;
-	avatarUrl: string | null;
-	distanceKm?: number | null;
-	/** Only from a lookup that asked for them (ProjectService.bySlug with `counts`). */
-	counts?: ProjectCounts;
-};
-
-/**
- * How many of a project's managers have DJ stats or sets, known before those stream in so their placeholder holds that
- * much room (or none).
- */
-export type ProjectCounts = { djs: number };
-
 export type AccountView = { did: string; handle: string | null };
 
 /**
- * A show (`computer.localnetwork.show`): a copy of the calendar event a DJ announced, tied to the performer. Its times
- * carry the venue's UTC offset, so their first 16 characters read as the venue's clock.
+ * A show (`computer.localnetwork.show`): ties the calendar event a DJ announced, under the same record key, to the
+ * performer. Everything else about the show is read from that event.
  */
 export type ShowRecord = LexiconRead<
 	{
 		performer: string;
 		event: StrongRef;
-		name: string;
-		startsAt: string;
-		endsAt?: string;
-		venue?: string;
-		location: Location;
-		status?: string;
-		tickets?: string;
 		createdAt: string;
 	},
 	localnetwork.show.Main
 >;
 
-/** A show as pages list it, with its performer. `did` and `rkey` are the repo that announced it and its key. */
+/**
+ * What listings read from a show's calendar event. Its times carry the venue's UTC offset, so their first 16 characters
+ * read as the venue's clock, and its ticket link is a web link.
+ */
+export type ShowEvent = {
+	name: string;
+	startsAt: string;
+	endsAt?: string;
+	venue?: string;
+	location: Location;
+	status?: string;
+	tickets?: string;
+};
+
+/**
+ * A show as pages list it, with its calendar event and its performer. `did` and `rkey` are the repo that announced it
+ * and its key.
+ */
 export type ShowView = {
 	uri: string;
 	cid: string;
 	did: string;
 	rkey: string;
 	record: ShowRecord;
+	event: ShowEvent;
 	performer: PerformerLink;
 	distanceKm?: number;
 };
 
-/** A project's follower count, and whether the viewer is one of them. */
+/** A follow subject's follower count, and whether the viewer is one of them. */
 export type FollowState = { followers: number; following: boolean };
 
-export type RequestKind = 'create' | 'claim' | 'update' | 'list';
+export type RequestKind = 'claim' | 'list';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
@@ -517,16 +476,12 @@ export type ClaimEvidence = { relationship: string; evidence: string; links?: st
 export type RequestRecord = LexiconRead<
 	{
 		kind: RequestKind;
-		project?: string;
 		/** For a claim on an unclaimed DJ: their record in the root's repo. */
 		performer?: string;
 		/** For a claim on a venue: its space. */
 		space?: string;
-		baseRevision?: number;
-		profile?: ProjectProfile;
-		details?: ProjectDetails;
 		claim?: ClaimEvidence;
-		/** For a list request: the profile to list, and the version it was asked for with. */
+		/** For a list request: the DJ's profile to list, and the version it was asked for with. */
 		listing?: { subject: string; cid?: string };
 		message?: string;
 		/** The languages the requester wrote its text in. */
@@ -547,8 +502,6 @@ export type RequestView = {
 	status: RequestStatus;
 	requester: AccountView;
 	repoDid: string;
-	projectUri: string | null;
-	project: { slug: string; name: string } | null;
 	/** The venue a claim is for, when it's a venue's. */
 	venue: { key: string; name: string } | null;
 	/** The unclaimed DJ a claim is for, when it's one's, with their page and links to check. */
@@ -557,7 +510,6 @@ export type RequestView = {
 	createdAt: string;
 	updatedAt: string;
 	decision: { by: AccountView | null; at: string | null; reason: string | null } | null;
-	resultProjectSlug: string | null;
 	/** When the requester deleted what it said (the root's record of it), after it was decided. */
 	deletedAt: string | null;
 };
@@ -574,10 +526,21 @@ export type HeldRecordView = {
 	createdAt: string;
 };
 
+/**
+ * A browser the viewer is signed in on, as their data page lists it. `browser` is null when its User-Agent named none,
+ * and `current` marks the one asking.
+ */
+export type WebSessionView = {
+	browser: string | null;
+	signedInAt: string;
+	expiresAt: string;
+	current: boolean;
+};
+
 export type StaffRole = 'admin' | 'moderator';
 
 /** What a moderator can be given on top of their role: changing flags, and managing the groups flags target. */
-export type StaffGrant = 'flags' | 'flagGroups';
+export type StaffPermission = 'flags' | 'flagGroups';
 
 /** Every feature flag, on or off for whoever is looking. */
 export type Flags = Record<FlagKey, boolean>;
@@ -625,7 +588,7 @@ export type StaffMember = {
 	did: string;
 	handle: string | null;
 	role: StaffRole;
-	grants: StaffGrant[];
+	permissions: StaffPermission[];
 	grantedBy: string | null;
 	note: string | null;
 	createdAt: string | null;
@@ -667,7 +630,7 @@ export type ShowDetails = {
 	title: string;
 	date?: string;
 	venue?: string;
-	location?: Location;
+	location?: RecordLocation;
 	capacity?: number;
 	budget?: { amount: number; currency: string };
 	budgetTier?: string;

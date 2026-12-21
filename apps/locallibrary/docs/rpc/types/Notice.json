@@ -1,0 +1,17 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/WatchEvent"
+    },
+    {
+      "$ref": "#/$defs/JobEvent"
+    },
+    {
+      "$ref": "#/$defs/WatchAction"
+    },
+    {
+      "$ref": "#/$defs/PluginEvent"
+    }
+  ],
+  "description": "An `event` notification's parameters: drives and the vault (after `events.subscribe`),\nrequests starting and finishing, what `watch.start` does, and what plugins tell the user."
+}

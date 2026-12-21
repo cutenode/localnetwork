@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "written": {
+      "type": "string"
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "written",
+    "removed"
+  ]
+}

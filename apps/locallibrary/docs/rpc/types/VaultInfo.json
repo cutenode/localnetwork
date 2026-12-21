@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string"
+    },
+    "stats": {
+      "$ref": "#/$defs/VaultStats"
+    },
+    "embed_undo_copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of the copies `art embed` keeps of the files it rewrote, for `art unembed`."
+    },
+    "exports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportRecord"
+      }
+    },
+    "copy_of": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CopyRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When this vault is a copy of another (`vault copy`): when it was made."
+    }
+  },
+  "required": [
+    "root",
+    "stats",
+    "embed_undo_copy_bytes",
+    "exports"
+  ]
+}

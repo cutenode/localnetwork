@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "snapshot",
+      "description": "A snapshot of exactly this export state."
+    },
+    {
+      "type": "string",
+      "const": "cache",
+      "description": "The drive's hash cache."
+    },
+    {
+      "type": "string",
+      "const": "history",
+      "description": "An older snapshot holding the same version of the file."
+    }
+  ],
+  "description": "Where a file's expected content came from."
+}

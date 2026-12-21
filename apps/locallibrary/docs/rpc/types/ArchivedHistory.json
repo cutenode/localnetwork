@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "Folders and name (OneLibrary can keep history lists in folders)."
+    },
+    "database": {
+      "type": "string",
+      "description": "The database it was read from: `device_library` (`export.pdb`) or `onelibrary` (the first\none, when both hold it)."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Track"
+      }
+    },
+    "missing": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Entries whose track isn't in the library any more."
+    },
+    "first_seen": {
+      "$ref": "#/$defs/Sighting",
+      "description": "The earliest snapshot holding it: it was recorded before then."
+    },
+    "recorded_after": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "It was recorded after this: when the snapshot before `first_seen` of the same drive was\ntaken (which didn't hold it). `None` when that drive wasn't pulled before."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "How many snapshots hold it."
+    }
+  },
+  "required": [
+    "name",
+    "path",
+    "database",
+    "tracks",
+    "missing",
+    "first_seen",
+    "recorded_after",
+    "snapshots"
+  ],
+  "description": "One history list: the tracks a player played during one session, in order."
+}

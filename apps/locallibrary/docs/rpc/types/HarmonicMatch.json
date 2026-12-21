@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/Track"
+    },
+    "key": {
+      "type": "string",
+      "description": "Camelot code, e.g. `8A`."
+    },
+    "relation": {
+      "type": "string",
+      "description": "`same key`, `±1`, `relative` or `energy boost`."
+    },
+    "tempo_gap": {
+      "type": "number",
+      "format": "double",
+      "description": "0.02 is 2% apart (half and double time allowed)."
+    }
+  },
+  "required": [
+    "track",
+    "key",
+    "relation",
+    "tempo_gap"
+  ]
+}

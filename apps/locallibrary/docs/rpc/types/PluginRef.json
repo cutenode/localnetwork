@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string",
+      "description": "The plugin's id."
+    }
+  },
+  "required": [
+    "plugin"
+  ]
+}

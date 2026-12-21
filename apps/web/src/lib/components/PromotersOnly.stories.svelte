@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { phone } from '#lib/testing/viewports.ts';
 	import PromotersOnly from './PromotersOnly.svelte';
@@ -12,7 +12,7 @@
 	name="Inquiry"
 	args={{ title: 'Only promoters send inquiries' }}
 	play={async ({ canvasElement }) => {
-		await expect(within(canvasElement).getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/dashboard/profile#section-promoter');
+		await expect(within(canvasElement).getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/@me?edit#section-promoter');
 	}}
 />
 

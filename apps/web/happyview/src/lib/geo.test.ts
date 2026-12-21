@@ -22,13 +22,13 @@ describe('distanceKm', () => {
 
 describe('withinBox', () => {
 	it('should bound latitude and one longitude range around a place', () => {
-		const { values } = withinBox(must(point(BERLIN.latE6, BERLIN.lngE6)), 50, 'record', 'location');
+		const { values } = withinBox(must(point(BERLIN.latE6, BERLIN.lngE6)), 50, 'lat', 'lng');
 
 		expect(values.length).toBe(4);
 	});
 
 	it('should take longitudes on both sides of the antimeridian', () => {
-		const { clause, values } = withinBox(must(point(-17_000_000, 179_500_000)), 200, 'record', 'location');
+		const { clause, values } = withinBox(must(point(-17_000_000, 179_500_000)), 200, 'lat', 'lng');
 
 		// 200 km is 1.878713 degrees of longitude at 17 degrees south, so the box reaches 181.378713 degrees east.
 		expect(values.slice(2)).toEqual([177_621_286, 180_000_000, -180_000_000, -178_621_286]);
@@ -36,7 +36,7 @@ describe('withinBox', () => {
 	});
 
 	it('should take every longitude near a pole', () => {
-		expect(withinBox(must(point(89_990_000, 0)), 50, 'record', 'location').values.length).toBe(2);
+		expect(withinBox(must(point(89_990_000, 0)), 50, 'lat', 'lng').values.length).toBe(2);
 	});
 });
 

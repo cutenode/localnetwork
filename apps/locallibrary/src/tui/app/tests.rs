@@ -335,6 +335,7 @@ fn quitting_waits_for_a_write_to_finish() {
     // Planning only reads the drive: quitting stops it, once asked.
     app.job = Some(job(false));
     app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(matches!(&app.modal, Some(Modal::Ask(q, _)) if q == "Planning is under way: quit anyway?"));
     press(&mut app, "y");
     assert!(app.quit && app.job.is_none());
@@ -659,12 +660,12 @@ fn the_drives_view_pulls_checks_and_ejects() {
     press(&mut app, "3");
     assert_eq!(app.view, View::Drives);
 
-    // e lists what can be done; pull is the first.
+    // e lists what can be done, in Prepare's order; s saves.
     press(&mut app, "e");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu") };
     assert!(p.title.starts_with("Drive · "));
-    assert!(p.items[0].label.starts_with("save a snapshot"));
-    press(&mut app, "\n");
+    assert!(p.items.iter().any(|i| i.label.starts_with("save a snapshot") && i.detail == "s"));
+    press(&mut app, "s");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "pull");
     assert!(summary.contains("starting the export"), "{summary}");
@@ -744,23 +745,31 @@ fn packs_the_queue_onto_another_drive() {
     assert_eq!(packed.tracks.len(), 2);
 }
 
-/// Bringing a playlist back from a snapshot: named, then the snapshot picked.
+/// Bringing a playlist back lists what the drive's snapshots hold, the newest snapshot's first,
+/// narrowed by what's typed; picked, it asks from which of the snapshots holding it. From the
+/// library's playlists, the list starts on the one selected.
 #[test]
 fn brings_back_a_playlist_from_a_snapshot() {
     let (dir, root) = demo_drive();
     let vault_root = dir.path().join("vault");
-    // A playlist, saved in the vault, then deleted from the drive.
+    // Two snapshots holding different playlists: Warmup, then Peak with Warmup deleted.
     let edit = |edits| {
         let req = api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
         api::edit_apply(&req, &Ctx::silent()).unwrap();
     };
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
-    edit(super::super::edits::create("Warmup", false, &paths));
     let vault = Vault::open_or_init(&vault_root).unwrap();
-    let pull = api::PullRequest { drive: root.display().to_string(), ..Default::default() };
-    api::pull(&vault, &pull, &Ctx::silent()).unwrap();
+    let pull = |message: &str| {
+        let req =
+            api::PullRequest { drive: root.display().to_string(), message: Some(message.into()), ..Default::default() };
+        api::pull(&vault, &req, &Ctx::silent()).unwrap();
+    };
+    edit(super::super::edits::create("Warmup", false, &paths));
+    pull("with Warmup");
     edit(vec![super::super::edits::delete("Warmup")]);
+    edit(super::super::edits::create("Peak", false, &paths[..1]));
+    pull("with Peak");
 
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
@@ -769,19 +778,39 @@ fn brings_back_a_playlist_from_a_snapshot() {
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info()];
     app.perform(Act::RestorePlaylist, None);
-    assert!(matches!(&app.modal, Some(Modal::Prompt(_))));
-    press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["Peak", "Warmup"], "the newest snapshot's first");
+    press(&mut app, "warm");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list") };
+    let shown: Vec<&str> = p.shown.iter().map(|&i| p.items[i].label.as_str()).collect();
+    assert_eq!(shown, ["Warmup"], "narrowed by what's typed");
+    press(&mut app, "\n");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no snapshots: {}", last_message(&app)) };
-    assert_eq!(p.items[0].label, "the newest snapshot that has it");
-    assert_eq!(p.items.len(), 2, "and the one snapshot");
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels.len(), 2, "the newest that has it, and the one snapshot holding it: {labels:?}");
+    assert_eq!(labels[0], "the newest snapshot that has it");
+    assert!(labels[1].ends_with("with Warmup"), "{labels:?}");
     press(&mut app, "\n");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "playlist.restore");
     assert!(summary.starts_with("bring back Warmup"), "{summary}");
     say_yes(&mut app);
-    let l = app.loaded.as_ref().unwrap();
-    assert_eq!(l.library.find_playlist("Warmup").map(|p| p.track_ids.len()), Some(2));
+    let l = app.loaded.as_mut().unwrap();
+    let warmup = l.library.find_playlist("Warmup").expect("brought back");
+    assert_eq!(warmup.track_ids.len(), 2);
+
+    // Selected in the library's playlists, Warmup (listed second) is where the list starts.
+    let id = NodeId::Playlist(warmup.id);
+    l.reveal(&id);
+    let row = l.tree.iter().position(|n| n.id == id);
+    (app.view, app.focus) = (View::Library, Focus::Playlists);
+    app.playlist_state.select(row);
+    app.perform(Act::RestorePlaylist, None);
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    assert_eq!(p.selected().map(|i| p.items[i].label.as_str()), Some("Warmup"));
 }
 
 /// After rekordbox exports over edits made here, the player offers to replay them: `y`
@@ -1080,14 +1109,20 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
     assert!(app.show_log, "x leaves it open");
     press(&mut app, "\n");
     assert!(!app.show_log, "enter closes it");
-    // A long message wraps, and shows above the deck.
+    // A long message wraps, in rows of its own between the deck and the status row.
     let long = format!("{} end", "word ".repeat(30));
     app.toast(long, Level::Info);
     press(&mut app, "/");
+    let toast = app.toast.take();
+    let quiet = super::super::ui::screen(&mut app, 60, 20);
+    app.toast = toast;
     let s = super::super::ui::screen(&mut app, 60, 20);
     let rows: Vec<&str> = s.lines().collect();
     assert!(rows[19].starts_with("  SEARCH  / "), "{s}");
-    assert!(rows[14].contains("end") && rows[13].contains("word"), "{s}");
+    assert!(rows[17].contains("end") && rows[15].contains("word"), "{s}");
+    // The strip stays whole, three rows up: the rows it had are the message's.
+    let quiet: Vec<&str> = quiet.lines().collect();
+    assert_eq!(rows[12..15], quiet[15..18], "{s}");
 }
 
 #[test]
@@ -1349,7 +1384,7 @@ fn tracks_open_in_the_background() {
         root,
         analysis: TrackAnalysis::default(),
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: Duration::from_secs(300),
         phrases: Vec::new(),
@@ -1433,6 +1468,25 @@ fn plays_the_queue_without_gaps() {
     // Skipping starts the next track afresh.
     press(&mut app, "n");
     assert!(app.upcoming.is_none() && app.now.as_ref().is_some_and(|n| n.opening));
+}
+
+/// A track that won't open moves the queue on past it, and a set played after that leaves the
+/// queue where it went, for afterwards (LOC-1473, as the queue property found it).
+#[test]
+fn a_set_keeps_the_queue_where_a_missing_track_moved_it() {
+    let (dir, mut app, _out) = playing_wavs(&[8000, 8000, 8000]);
+    std::fs::remove_file(dir.path().join("Contents/2.wav")).unwrap();
+    opened(&mut app);
+    press(&mut app, "n");
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    assert_eq!((app.queue.pos, title(&app)), (2, Some("Track 3".into())), "on past track 2");
+    let set = dir.path().join("Contents/1.wav");
+    let mut t = track(9, "DJ", "Set");
+    t.file_path = set.display().to_string();
+    app.play_file(&set, t, Duration::ZERO);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    assert_eq!(title(&app).as_deref(), Some("Set"));
+    assert_eq!((app.queue.len(), app.queue.pos), (3, 2), "the queue stays");
 }
 
 /// Ejecting a drive stops playing from it, the track opened ahead too; another drive's
@@ -1974,7 +2028,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.drive_state.select(Some(1));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", root.as_path()));
@@ -1985,7 +2039,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![b]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 }
@@ -2007,7 +2061,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.handle_msg(Msg::Drives(vec![stranger.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 
@@ -2015,7 +2069,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.handle_msg(Msg::Drives(vec![ours.clone()]));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![elsewhere.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", moved.as_path()));
@@ -2233,6 +2287,18 @@ fn a_second_click_is_on_the_same_row() {
     assert_eq!(level(&app), NodeId::Playlists, "opened");
     mouse(&mut app, LEFT, sets);
     assert_eq!(level(&app), NodeId::Playlists, "a third click only selects");
+}
+
+/// A search that matches nothing leaves no track selected, and a click where the first row would be
+/// selects none (LOC-1493, as the click property found it).
+#[test]
+fn a_click_on_an_empty_track_list_selects_nothing() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "/zzz\n");
+    super::super::ui::screen(&mut app, 120, 30);
+    let r = app.areas.tracks;
+    mouse(&mut app, LEFT, (r.x + 3, r.y + 2));
+    assert_eq!((app.visible.len(), app.focus, app.track_state.selected()), (0, Focus::Tracks, None));
 }
 
 /// A right-click opens the actions menu on what's under the pointer. Its items, and the
@@ -3039,11 +3105,12 @@ fn the_snapshots_view_lists_the_vault() {
     assert_eq!(app.history_state.selected(), Some(1));
     mouse(&mut app, MouseEventKind::ScrollUp, second);
     assert_eq!(app.history_state.selected(), Some(0));
-    // Enter brings back a playlist from the snapshot selected: named, then planned (here, it's
-    // on the drive as it is in the snapshot).
+    // Enter brings back a playlist from the snapshot selected: picked from what it holds, then
+    // planned (here, it's on the drive as it is in the snapshot).
     press(&mut app, "\n");
-    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {}", last_message(&app)) };
-    assert_eq!(p.label, format!("Bring back from {} the playlist or folder", ids[0]));
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list: {}", last_message(&app)) };
+    assert_eq!(p.title, format!("Bring back from {} · which playlist or folder?", ids[0]));
     press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "nothing to change");
@@ -3709,7 +3776,7 @@ fn prop_the_deck_plays_any_analysis(tc: hegel::TestCase) {
 }
 
 /// What a track's drive lacks of its analysis comes from what a plugin's analyzer kept, read with
-/// the rest in the background, and the deck says so under the track.
+/// the rest in the background, and drawn as the drive's would be.
 #[test]
 fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     let (dir, root) = demo_drive();
@@ -3741,20 +3808,128 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     plugins.analyze("echo", "heard", &root.display().to_string(), None, &vault, &Ctx::silent()).unwrap();
 
     let info = track_info(&root, &t, None, None, &vault_root);
-    let said = "grid and waveform from echo.heard, not on the drive";
-    assert_eq!(info.from_plugins.as_deref(), Some(said));
     assert_eq!(info.analysis.beats, grid);
     let detail = info.analysis.detail.as_ref().unwrap();
     assert_eq!((detail.style, detail.columns.len()), (anlz::WaveformStyle::ThreeBand, 2));
     // Another track, which rekordbox analysed, is all the drive's.
     let other = device.library().unwrap().tracks[1].clone();
-    assert_eq!(track_info(&root, &other, None, None, &vault_root).from_plugins, None);
+    let drives = track_info(&root, &other, None, None, &vault_root).analysis;
+    assert_eq!(drives.beats, Device::open(&root).map(|d| api::analysis_of(&d, &other)).unwrap().beats);
 
+    // The deck draws them as the drive's, saying nothing of where they're from.
     let (mut app, _played) = playing(info.analysis);
-    app.now.as_mut().unwrap().from_plugins = info.from_plugins;
     app.deck_layout = true;
     let s = crate::tui::ui::screen(&mut app, 160, 45);
-    assert!(s.contains(said), "{s}");
+    assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
+}
+
+/// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one
+/// with a key of its own keeps it. Asked to work it out again, the analyzer does.
+#[test]
+fn an_analyzers_key_is_the_playing_tracks_where_it_has_none() {
+    use locallibrary::fields::Role;
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), |m| {
+        let heard = serde_json::json!({
+            "name": "heard", "title": "Heard", "version": "1", "fields": { "tone": "string" }, "roles": { "key": "tone" },
+        });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
+    let device = Device::open_export(&root).unwrap();
+    let own = device.library().unwrap().tracks[0].clone();
+    assert!(Camelot::parse(&own.key).is_some(), "rekordbox analysed it: {}", own.key);
+    let t = Track { key: String::new(), ..own.clone() };
+    std::fs::write(device.path(&paths::key(&t.file_path)), serde_json::json!({ "tone": "11B" }).to_string()).unwrap();
+    let vault_root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&vault_root).unwrap();
+    crate::plugins::host().unwrap();
+    locallibrary::fields::roles::choose(&vault, Role::Key, Some("echo.heard")).unwrap();
+    assert_eq!(track_info(&root, &t, None, None, &vault_root).key, None, "not analysed yet");
+
+    let (drive, ctx) = (root.display().to_string(), Ctx::silent());
+    let done = crate::plugins::roles::analyze(&drive, &[Role::Key], Some(&[t.id]), false, &vault, &ctx).unwrap();
+    assert_eq!(done.analyzed, 1);
+    assert_eq!(track_info(&root, &t, None, None, &vault_root).key, Camelot::parse("11B"));
+    assert_eq!(track_info(&root, &own, None, None, &vault_root).key, None, "its own key stays");
+    let again = crate::plugins::roles::analyze(&drive, &[Role::Key], Some(&[t.id]), true, &vault, &ctx).unwrap();
+    assert_eq!(again.analyzed, 1);
+}
+
+/// Where a track has no key or no BPM, the analyzer's shows when it's one: a key that reads as
+/// one, a BPM that's a number above zero. What the track has of its own always shows instead.
+#[hegel::test]
+fn prop_an_analyzers_key_and_bpm_fill_only_what_a_track_lacks(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use loclib_plugin::FieldValue as V;
+    let keys =
+        [(V::String("11B".into()), Camelot::parse("11B")), (V::String("loud".into()), None), (V::Integer(3), None)];
+    let bpms = [
+        (V::Number(93.5), Some(93.5)),
+        (V::Integer(128), Some(128.0)),
+        (V::Number(0.0), None),
+        (V::Null, None),
+        (V::String("fast".into()), None),
+    ];
+    let (key, heard_key) = tc.draw(gs::sampled_from(keys.to_vec()));
+    let (bpm, heard_bpm) = tc.draw(gs::sampled_from(bpms.to_vec()));
+    let (own_key, own_bpm, read) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let t = Track {
+        key: if own_key { "8A".into() } else { String::new() },
+        bpm: if own_bpm { 120.0 } else { 0.0 },
+        ..track(1, "DJ", "Song")
+    };
+    let fields = [("echo.tone".to_string(), key), ("echo.tempo".to_string(), bpm)].into_iter().collect();
+    let values = TrackValues { declared: Default::default(), tracks: [(t.id, fields)].into_iter().collect() };
+    let roles = AnalyzedRoles { key: Some("echo.tone".into()), bpm: Some("echo.tempo".into()) };
+    let want = match read {
+        true => (heard_key.filter(|_| !own_key), heard_bpm.filter(|_| !own_bpm)),
+        false => (None, None),
+    };
+    assert_eq!(roles.of(read.then_some(&values), &t), want);
+}
+
+/// An analyzer's BPM kept as a whole number shows where the track has none.
+#[test]
+fn an_analyzers_whole_number_bpm_shows() {
+    use loclib_plugin::FieldValue as V;
+    let t = Track { bpm: 0.0, ..track(1, "DJ", "Song") };
+    let fields = [("echo.tempo".to_string(), V::Integer(128))].into_iter().collect();
+    let values = TrackValues { declared: Default::default(), tracks: [(t.id, fields)].into_iter().collect() };
+    let roles = AnalyzedRoles { key: None, bpm: Some("echo.tempo".into()) };
+    assert_eq!(roles.of(Some(&values), &t).1, Some(128.0));
+}
+
+/// An analyzer's BPM that isn't a number doesn't show, even where the track has none.
+#[test]
+fn an_analyzers_bpm_as_text_doesnt_show() {
+    use loclib_plugin::FieldValue as V;
+    let t = Track { bpm: 0.0, ..track(1, "DJ", "Song") };
+    let fields = [("echo.tempo".to_string(), V::String("128".into()))].into_iter().collect();
+    let values = TrackValues { declared: Default::default(), tracks: [(t.id, fields)].into_iter().collect() };
+    let roles = AnalyzedRoles { key: None, bpm: Some("echo.tempo".into()) };
+    assert_eq!(roles.of(Some(&values), &t).1, None);
+}
+
+/// An analyzer's key and BPM in the track list have a `~` before them, whole in their columns;
+/// a track's own have none.
+#[test]
+fn an_analyzers_key_and_bpm_are_marked_in_the_track_list() {
+    use loclib_plugin::FieldValue as V;
+    let mut lib = library();
+    let heard = &mut lib.tracks[2];
+    (heard.key, heard.bpm) = (String::new(), 0.0);
+    let fields = [("echo.tone".to_string(), V::String("11B".into())), ("echo.tempo".to_string(), V::Number(93.5))];
+    let tracks = [(heard.id, fields.into_iter().collect())].into_iter().collect();
+    let (mut app, _dir) = app_with(lib);
+    app.loaded.as_mut().unwrap().fields =
+        Fields::Read(std::sync::Arc::new(TrackValues { declared: Default::default(), tracks }));
+    app.analyzed_roles = AnalyzedRoles { key: Some("echo.tone".into()), bpm: Some("echo.tempo".into()) };
+    let s = crate::tui::ui::screen(&mut app, 160, 45);
+    let row = |title: &str| s.lines().find(|l| l.contains(title)).unwrap_or_else(|| panic!("no {title}:\n{s}"));
+    let heard = row("Tell You No Lie");
+    assert!(heard.contains(" ~11B ") && heard.contains(" ~93.5 "), "{heard}");
+    let own = row("Never Grow Old");
+    assert!(own.contains("128.0") && !own.contains('~'), "{own}");
 }
 
 /// Full screen, the "mixes into" panel shows each match in its own track's key, as the drive's
@@ -3786,7 +3961,7 @@ fn the_mixes_into_panel_shows_each_match_with_its_own_key() {
             root: dir.path().to_path_buf(),
             analysis: TrackAnalysis::default(),
             waves: Default::default(),
-            from_plugins: None,
+            filled: Default::default(),
             art: None,
             duration: Duration::from_secs(300),
             phrases: Vec::new(),
@@ -4082,7 +4257,8 @@ fn prop_fields_from_another_read_are_dropped(tc: hegel::TestCase) {
     let other = generation + tc.draw(gs::integers::<u64>().min_value(1).max_value(9));
     let read = if tc.draw(gs::booleans()) { Ok(Box::default()) } else { Err("from another read".into()) };
     app.handle_msg(Msg::Fields(other, read));
-    assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread));
+    // Unread, or being read as the drive opened (an analyzer installed works out keys).
+    assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread | Fields::Reading));
 }
 
 /// What analyzers worked out that can't be read: a filter on a field says so, and matches
@@ -4308,7 +4484,7 @@ fn q_plays_next_at_once() {
     press(&mut app, "Q");
     assert!(!app.quit, "Q isn't quitting: no key is a capital");
     press(&mut app, "\u{1b}\u{1b}\u{1b}");
-    assert!(app.quit, "esc closes the queue, then twice quits");
+    assert!(!app.quit, "esc closes the queue and never quits");
 }
 
 /// Back from a pick goes to the pick played before it, and the one it was on plays next again.
