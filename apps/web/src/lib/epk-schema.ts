@@ -57,11 +57,17 @@ export const epkContentSchema = z.object({
 	updatedAt: z.string()
 });
 
-/** Some fields of a press kit, as a draft holds them: the public record's at the top level, the private part's under content. */
+/**
+ * Some fields of a press kit, as a draft holds them: the public record's at the top level, the private part's under
+ * content. A draft clears the card colors with an empty object.
+ */
 export const epkFieldsSchema = epkRecordSchema
-	.pick({ title: true, headline: true, bio: true, mixes: true, photos: true, access: true, cardColors: true })
+	.pick({ title: true, headline: true, bio: true, mixes: true, photos: true, access: true })
 	.partial()
-	.extend({ content: epkContentSchema.omit({ updatedAt: true, langs: true }).optional() });
+	.extend({
+		cardColors: z.union([cardColorsSchema, z.strictObject({})]).optional(),
+		content: epkContentSchema.omit({ updatedAt: true, langs: true }).optional()
+	});
 
 export const epkDraftSchema = z.object({
 	base: z.object({ uri: z.string(), cid: z.string() }).optional(),

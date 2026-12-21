@@ -46,3 +46,13 @@ export function coverPixels(key: string, width: number, height: number, own?: Ca
 
 	return { width: w, height: h, data };
 }
+
+/** A cover as coverPixels draws it, as a PNG data URL, for a browser's live preview (the server has coverImage). */
+export function coverUrl(key: string, width: number, height: number, own?: CardColors | null): string {
+	const { data, ...size } = coverPixels(key, width, height, own);
+	const canvas = Object.assign(document.createElement('canvas'), size);
+
+	canvas.getContext('2d')?.putImageData(new ImageData(data, size.width, size.height), 0, 0);
+
+	return canvas.toDataURL();
+}

@@ -2,9 +2,13 @@
 	import { Plus } from '@lucide/svelte';
 	import { setPickerValue } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
+	import { madeUpBands } from '#lib/mix/wave.ts';
+	import MixCard from '#lib/og/cards/MixCard.svelte';
+	import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix } from '#lib/types.ts';
 	import GenreInput from '../GenreInput.svelte';
+	import CardColorsField from './CardColorsField.svelte';
 	import FormSection from './FormSection.svelte';
 	import MixSetField from './MixSetField.svelte';
 	import RemoveRow from './RemoveRow.svelte';
@@ -55,6 +59,9 @@
 		<GenreInput value={v('genres')} />
 		<p class="hint">Up to 12. Pick from suggestions so promoters searching for related sounds find you too.</p>
 	</div>
+	<CardColorsField name={values.name ?? ''} saved={values.cardColors}>
+		{#snippet preview(colors)}<PerformerCard name={values.name ?? ''} kind="DJ" city={values.city ?? ''} tags={v('genres').split(',').map((genre) => genre.trim()).filter(Boolean)} avatar={null} {colors} />{/snippet}
+	</CardColorsField>
 </FormSection>
 
 <FormSection title="Travel" description="How far you'll go for a booking.">
@@ -163,6 +170,14 @@
 					<input type="file" name="mixTracklist" accept=".json,application/json" class="max-w-full text-small" aria-label="Tracklist for {mix.title || 'this mix'}" />
 				</div>
 				<MixSetField {sets} value={setPickerValue(mix.set)} id="mix-set-{mix.key}" />
+				<details class="pl-1 text-body">
+					<summary class="cursor-pointer text-small text-muted">Card colors</summary>
+					<div class="pt-2">
+						<CardColorsField name={mix.title || 'Mix'} saved={mix.cardColors} prefix="mixCard" id="mix-card-{mix.key}">
+							{#snippet preview(colors)}<MixCard title={mix.title || 'Mix'} performer={values.name ?? ''} line="" cover={null} tracks={0} waveform={madeUpBands(528)} {colors} />{/snippet}
+						</CardColorsField>
+					</div>
+				</details>
 			</div>
 		{/each}
 		{#if mixes.length < 12}

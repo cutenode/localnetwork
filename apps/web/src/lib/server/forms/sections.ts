@@ -21,6 +21,7 @@ import { parsePublicRecordUri } from '../atproto/spaces';
 import { FieldError, UserError } from '../core';
 import { all, CID, limit, optionalInt, optionalText, text, wholeNumber } from '../http';
 import { AVATAR_TYPES } from '../images';
+import { parseCardColors } from './card-colors';
 
 const AVATAR_MAX_BYTES = 1_000_000;
 
@@ -136,7 +137,7 @@ export function parseBasics(form: FormData, unnamed: string): Omit<BasicsSection
 }
 
 /**
- * The mixes in a form's mix rows (`mixUrl`, `mixTitle`, `mixDuration`, `mixYear`, `mixSet`), one for each distinct link,
+ * The mixes in a form's mix rows (`mixUrl`, `mixTitle`, `mixDuration`, `mixYear`, `mixSet`, `mixCard*`), one for each distinct link,
  * without their tracklists (withTracklists). A row with no link is skipped.
  */
 export function parseMixes(form: FormData): Mix[] {
@@ -149,6 +150,7 @@ export function parseMixes(form: FormData): Mix[] {
 		const durationMinutes = wholeNumber((durations[row] ?? '').trim(), 'mixDuration', 1, 1440);
 		const year = wholeNumber((years[row] ?? '').trim(), 'mixYear', 1950, 2100);
 		const set = setRef((sets[row] ?? '').trim(), row);
+		const cardColors = parseCardColors(form, 'mixCard', row);
 		const mix: Mix = { title: limit('Mix title', (titles[row] ?? '').trim() || 'Mix', 120)!, url };
 
 		if (durationMinutes !== undefined) mix.durationMinutes = durationMinutes;
@@ -156,6 +158,8 @@ export function parseMixes(form: FormData): Mix[] {
 		if (year !== undefined) mix.year = year;
 
 		if (set) mix.set = set;
+
+		if (cardColors) mix.cardColors = cardColors;
 
 		return mix;
 	});
@@ -260,6 +264,9 @@ export function parsePerformer(form: FormData): PerformerSection {
 	const lookingFor = limit('What you are looking for', optionalText(form, 'lookingFor', 5000), 500);
 
 	if (lookingFor) performer.lookingFor = lookingFor;
+	const cardColors = parseCardColors(form);
+
+	if (cardColors) performer.cardColors = cardColors;
 
 	return performer;
 }
@@ -452,7 +459,8 @@ export function performerToValues(performer: PerformerSection) {
 		fees: (performer.fees ?? []).map((fee) => ({ label: fee.label ?? '', tier: fee.tier })),
 		mixes: performer.mixes ?? [],
 		highlights: (performer.highlights ?? []).join('\n'),
-		lookingFor: performer.lookingFor
+		lookingFor: performer.lookingFor,
+		cardColors: performer.cardColors
 	} satisfies ProfileFormValues;
 }
 

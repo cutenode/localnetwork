@@ -15,7 +15,12 @@ import { type PageInput, pageAvatar, type SharedSpaces, STALE_PAGE } from './sha
  * What a party's page form writes: its basics, what happens to its avatar, and whether this save publishes it. A draft
  * stays one until a save publishes it; publishing a published party changes nothing.
  */
-export type PartyInput = Pick<PageInput, 'avatar'> & { basics: Omit<BasicsSection, 'avatar'>; publish: boolean };
+export type PartyInput = Pick<PageInput, 'avatar'> & {
+	basics: Omit<BasicsSection, 'avatar'>;
+	/** The owner's own card colors, or none for the ones its name gives. */
+	cardColors?: CardColors;
+	publish: boolean;
+};
 
 /** Saving a party's page: its form, and the version of the page the form was opened on. */
 export type PartyPageInput = PartyInput & Pick<PageInput, 'swap'>;
@@ -52,6 +57,7 @@ export class PartyService {
 		const record = validateRecord(COLLECTION.party, {
 			basics: avatar ? { ...input.basics, avatar } : input.basics,
 			...withLangs(sectionsText(input.basics), writerLangs()),
+			...(input.cardColors && { cardColors: input.cardColors }),
 			...(input.publish && { publishedAt: now }),
 			createdAt: now,
 			updatedAt: now
@@ -82,12 +88,13 @@ export class PartyService {
 			const now = nowIso();
 			const publishes = input.publish && !current.publishedAt;
 
-			const { langs, ...kept } = current;
+			const { langs, cardColors: _saved, ...kept } = current;
 
 			const record = validateRecord(COLLECTION.party, {
 				...kept,
 				basics: avatar ? { ...input.basics, avatar } : input.basics,
 				...editedLangs(sectionsText(input.basics), { text: sectionsText(current.basics), langs }, writerLangs()),
+				...(input.cardColors && { cardColors: input.cardColors }),
 				...(publishes && { publishedAt: now }),
 				updatedAt: now
 			});
