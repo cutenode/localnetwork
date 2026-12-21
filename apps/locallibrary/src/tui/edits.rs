@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use locallibrary::api::{self, EditRequest};
+use locallibrary::api::{self, EditRequest, JobPlan, JobReport};
 use locallibrary::collection_export::{CollectionExportOptions, CollectionExportPlan};
 use locallibrary::collection_write::CollectionWrite;
 use locallibrary::cue_edit::CuePlan;
@@ -23,7 +23,7 @@ use locallibrary::model::TrackFields;
 use locallibrary::op::{AnyPlanned, Planned};
 use locallibrary::pack::PackOptions;
 use locallibrary::plugin::{PluginCommand, PluginExport};
-use locallibrary::progress::{Event, Phase, Progress};
+use locallibrary::progress::{Event, Phase, Progress, Scope as Within};
 use locallibrary::query::{SortKey, TrackSelector};
 use locallibrary::{CancelToken, Ctx, Error};
 use loclib_plugin::Where;
@@ -512,8 +512,9 @@ impl Confirm {
 pub struct Applied {
     /// The plan's operation: `edit`, `pack`...
     pub operation: String,
-    /// Its report, as `*.apply` answers over RPC.
+    /// Its report, as `*.apply` answers over RPC (a set's job: null, and `job` holds it).
     pub report: serde_json::Value,
+    pub job: Option<JobReport>,
 }
 
 /// How long a confirmation ignores keys after appearing.
@@ -632,6 +633,17 @@ impl Progress for Reporter {
         state.1 = Some(Instant::now());
         let _ = self.tx.send(Msg::Progress { job: self.job, detail, committed });
     }
+
+    /// Between a job's steps nothing is half written: a cancel asked for during the last step
+    /// stops the next.
+    fn on_step(&self, scope: &Within) {
+        let Some(step) = scope.step else { return };
+        self.committed.store(false, Ordering::SeqCst);
+        if self.outer.is_cancelled() {
+            self.inner.cancel();
+        }
+        let _ = self.tx.send(Msg::Step { job: self.job, step: step.id });
+    }
 }
 
 /// How the player puts a plan: the confirmation's question and its yes, the drives it changes
@@ -715,6 +727,11 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
         }
         "pack" => w(format!("Pack a set onto {drive}?"), "pack", "pack a set onto it", format!("Packing onto {drive}")),
         "undo" => w(format!("Undo the last change on {drive}?"), "undo", "undo", format!("Undoing on {drive}")),
+        "set" => {
+            let names: Vec<&str> = (plan.drives().iter()).filter(|t| t.drive).map(|t| t.name.as_str()).collect();
+            let ask = format!("Get {} ready for a set?", names.join(", "));
+            w(ask, "run", "get it ready for a set", "Getting ready for a set".into())
+        }
         op => {
             let what = match op {
                 "playlist.restore" => "bring back a playlist",
@@ -1374,6 +1391,8 @@ impl App {
         }
         let id = self.next_id();
         let cancel = CancelToken::new();
+        // A run of Prepare's steps shows until the next job.
+        self.set_run = None;
         self.job = Some(Job {
             id,
             label: "Planning".into(),
@@ -1441,6 +1460,8 @@ impl App {
         }
         let id = self.next_id();
         let cancel = CancelToken::new();
+        // A run of Prepare's steps shows until the next job.
+        self.set_run = None;
         self.job = Some(Job {
             id,
             label,
@@ -1553,7 +1574,9 @@ impl App {
         // Ejecting waits for a track being opened, whose file would keep the drive busy. It reports
         // no phases, so a cancel would have nothing to stop it at.
         let eject = c.plan.operation() == "eject";
-        let opening = eject.then(|| self.opener_idle());
+        let run = super::prepare::run::SetRun::of(id, &*c.plan);
+        let opening =
+            (eject || run.as_ref().is_some_and(super::prepare::run::SetRun::ejects)).then(|| self.opener_idle());
         if opening.is_some() {
             for t in c.plan.drives() {
                 let root = t.root.clone();
@@ -1572,6 +1595,7 @@ impl App {
             touched,
             after: c.after.clone().or_else(|| synced_from(&*c.plan)),
         });
+        self.set_run = run;
         let tx = self.sender();
         let plugin_command = c.command().is_some();
         let Confirm { root, plan, .. } = c;
@@ -1589,7 +1613,18 @@ impl App {
             } else {
                 let vault = locallibrary::Vault::open(&vault_root).ok();
                 let operation = plan.operation().to_string();
-                plan.apply_json(vault.as_ref(), &ctx).map(|report| Box::new(Applied { operation, report }))
+                // A set's job reports to the player as itself: its check's report shows in full.
+                match plan.as_any().downcast_ref::<Planned<JobPlan>>().filter(|p| p.operation == "set") {
+                    Some(set) => set.apply(vault.as_ref(), &ctx).map(|r| Applied {
+                        operation,
+                        report: serde_json::Value::Null,
+                        job: Some(r),
+                    }),
+                    None => {
+                        plan.apply_json(vault.as_ref(), &ctx).map(|report| Applied { operation, report, job: None })
+                    }
+                }
+                .map(Box::new)
             };
             Msg::Applied { job: id, root, result }
         };
@@ -1616,7 +1651,10 @@ impl App {
         }
         let saving_cue = self.cue_saving.is_some();
         let saving_grid = self.grid_saving.is_some();
+        let set = self.set_run.as_ref().is_some_and(|r| r.job == job);
         match result.map(|a| *a) {
+            Ok(Applied { job: Some(report), .. }) => self.set_done(&report),
+            Err(e) if set => self.set_failed(&e, &drive),
             Ok(a) if saving_cue => self.cue_saved(&a.report),
             Ok(a) if saving_grid => self.grid_saved(&a.report),
             Err(e) if saving_grid => {
@@ -1633,7 +1671,7 @@ impl App {
                 }
                 self.cue_save_failed(!cancelled);
             }
-            Ok(Applied { operation, report }) if operation == "pull" => {
+            Ok(Applied { operation, report, .. }) if operation == "pull" => {
                 let lib = report["export"].as_str().unwrap_or("its export");
                 let snap = report["snapshot"]["short_id"].as_str().map(|s| &s[..8.min(s.len())]).unwrap_or("");
                 let msg = if report["up_to_date"].as_bool() == Some(true) {
@@ -1651,14 +1689,14 @@ impl App {
                 self.refresh_status();
                 self.history = None;
             }
-            Ok(Applied { operation, report }) if operation == "eject" => {
+            Ok(Applied { operation, report, .. }) if operation == "eject" => {
                 let off = report.as_array().is_some_and(|r| r.iter().all(|e| e["powered_off"].as_bool() == Some(true)));
                 let msg =
                     if off { format!("ejected {drive}: it can be unplugged") } else { format!("unmounted {drive}") };
                 self.toast(msg, Level::Info);
                 self.refresh_drives();
             }
-            Ok(Applied { operation, report }) if operation == "sync.many" => {
+            Ok(Applied { operation, report, .. }) if operation == "sync.many" => {
                 let results = report.as_array().cloned().unwrap_or_default();
                 let failed: Vec<String> = (results.iter())
                     .filter(|r| !r["error"].is_null())
@@ -1680,7 +1718,7 @@ impl App {
                 }
                 self.refresh_status();
             }
-            Ok(Applied { operation, report }) if operation == "tags" => {
+            Ok(Applied { operation, report, .. }) if operation == "tags" => {
                 let n = report["tracks_changed"].as_u64().unwrap_or(0);
                 let mut msg = format!("My Tags changed on {n} track{} on {drive}", if n == 1 { "" } else { "s" });
                 if report["undo_copy"].is_string() {
@@ -1688,7 +1726,7 @@ impl App {
                 }
                 self.toast(msg, Level::Info);
             }
-            Ok(Applied { operation, report }) if operation == "collection queue" => {
+            Ok(Applied { operation, report, .. }) if operation == "collection queue" => {
                 let added = report["tracks_added"].as_u64().unwrap_or(0) as usize;
                 let had = report["tracks_matched"].as_u64().unwrap_or(0) as usize;
                 let mut msg =
@@ -1699,7 +1737,7 @@ impl App {
                 self.toast(msg, Level::Info);
                 self.refresh_status();
             }
-            Ok(Applied { operation, report }) if operation == "pack" || operation == "collection export" => {
+            Ok(Applied { operation, report, .. }) if operation == "pack" || operation == "collection export" => {
                 let copied = report["copied"].as_u64().unwrap_or(0);
                 let bytes = report["copied_bytes"].as_u64().unwrap_or(0);
                 let mut msg = format!(
@@ -1716,7 +1754,7 @@ impl App {
                 self.prepare_states.forget();
                 self.refresh_status();
             }
-            Ok(Applied { operation, report }) if super::plugins::planned_by(&operation, true).is_some() => {
+            Ok(Applied { operation, report, .. }) if super::plugins::planned_by(&operation, true).is_some() => {
                 let by = super::plugins::planned_by(&operation, true).unwrap_or_default();
                 let n = report["files"].as_array().map_or(0, Vec::len);
                 let mut msg = format!("{by}: {} written", plural(n, "file"));
@@ -1725,7 +1763,7 @@ impl App {
                 }
                 self.toast(msg, Level::Info);
             }
-            Ok(Applied { operation, report }) if super::plugins::importers::imported_by(&operation).is_some() => {
+            Ok(Applied { operation, report, .. }) if super::plugins::importers::imported_by(&operation).is_some() => {
                 let by = super::plugins::importers::imported_by(&operation).unwrap_or_default();
                 let changes = report["edits"]["changes"].as_u64().unwrap_or(0) as usize;
                 let sessions = report["sessions"].as_array().map_or(0, Vec::len);
@@ -1738,11 +1776,11 @@ impl App {
                 }
                 self.toast(msg, Level::Info);
             }
-            Ok(Applied { operation, report }) if super::plugins::planned_command(&operation).is_some() => {
+            Ok(Applied { operation, report, .. }) if super::plugins::planned_command(&operation).is_some() => {
                 let (_, command) = super::plugins::planned_command(&operation).expect("checked above");
                 self.show_planned_answer(command, report);
             }
-            Ok(Applied { operation, report })
+            Ok(Applied { operation, report, .. })
                 if matches!(operation.as_str(), "collection.undo" | "collection.apply" | "collection.values")
                     || !report["collection"].is_null() =>
             {
@@ -1787,12 +1825,12 @@ impl App {
                     self.load_collection();
                 }
             }
-            Ok(Applied { operation, report }) if operation == "undo" => {
+            Ok(Applied { operation, report, .. }) if operation == "undo" => {
                 let when = report["created"].as_str().and_then(|t| t.get(..16)).unwrap_or("").replace('T', " ");
                 let why = report["reason"].as_str().unwrap_or("a change");
                 self.toast(format!("undone on {drive}: put back the undo copy ({why}, {when})"), Level::Info);
             }
-            Ok(Applied { operation, report }) => {
+            Ok(Applied { operation, report, .. }) => {
                 let databases: Vec<&str> =
                     report["databases"].as_array().into_iter().flatten().filter_map(|d| d.as_str()).collect();
                 let mut msg = match report["changes"].as_u64() {
@@ -1852,13 +1890,14 @@ impl App {
     /// Esc while a job runs, or a cancel in the job list: planning stops at once; writing only until
     /// the databases are being written.
     pub(super) fn cancel_job(&mut self) {
+        let too_late = self.too_late_to_stop();
         let Some(j) = &mut self.job else { return };
-        if j.committed {
+        if too_late {
             let said = j.too_late;
             self.toast(said, Level::Info);
         } else if j.writing {
             j.cancel.cancel();
-            j.detail = "cancelling…".into();
+            j.detail = if j.committed { "stopping once this step is done…" } else { "cancelling…" }.into();
         } else {
             j.cancel.cancel();
             self.job = None;

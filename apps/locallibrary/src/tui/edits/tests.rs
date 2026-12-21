@@ -407,7 +407,7 @@ fn says_what_a_write_came_to() {
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let drive = app.drive_label(&root);
     let mut applied = |operation: &'static str, report: serde_json::Value| {
-        let result = Ok(Box::new(Applied { operation: operation.into(), report }));
+        let result = Ok(Box::new(Applied { operation: operation.into(), report, job: None }));
         app.handle_msg(Msg::Applied { job: 1, root: root.clone(), result });
         last_message(&app).to_string()
     };
@@ -591,7 +591,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             } else {
                 format!("saved {drive} in the vault: snapshot 3lzabcde of Main ({n} new file{}, 2.0 KB)", s(n))
             };
-            (Ok(Applied { operation: "pull".into(), report }), want, false)
+            (Ok(Applied { operation: "pull".into(), report, job: None }), want, false)
         }
         1 => {
             let offs: Vec<bool> = (0..=n).map(|_| tc.draw(gs::booleans())).collect();
@@ -601,7 +601,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             } else {
                 format!("unmounted {drive}")
             };
-            (Ok(Applied { operation: "eject".into(), report }), want, false)
+            (Ok(Applied { operation: "eject".into(), report, job: None }), want, false)
         }
         2 => {
             let failed: Vec<bool> = (0..=n).map(|_| tc.draw(gs::booleans())).collect();
@@ -615,13 +615,13 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             } else {
                 format!("sync: {}", said.join("; "))
             };
-            (Ok(Applied { operation: "sync.many".into(), report: json!(rows) }), want, false)
+            (Ok(Applied { operation: "sync.many".into(), report: json!(rows), job: None }), want, false)
         }
         3 => {
             let mut report = json!({ "tracks_changed": n });
             b(&mut report);
             (
-                Ok(Applied { operation: "tags".into(), report }),
+                Ok(Applied { operation: "tags".into(), report, job: None }),
                 format!("My Tags changed on {n} track{} on {drive}{undo}", s(n)),
                 undo_copy,
             )
@@ -630,7 +630,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             let mut report = json!({ "copied": n, "copied_bytes": 1_500_000 });
             b(&mut report);
             (
-                Ok(Applied { operation: "pack".into(), report }),
+                Ok(Applied { operation: "pack".into(), report, job: None }),
                 format!("packed onto {drive}: {n} file{} copied (1.5 MB){undo}", s(n)),
                 undo_copy,
             )
@@ -638,7 +638,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
         5 => {
             let report = json!({ "created": "2026-10-03T21:15:09Z", "reason": "edit" });
             (
-                Ok(Applied { operation: "undo".into(), report }),
+                Ok(Applied { operation: "undo".into(), report, job: None }),
                 format!("undone on {drive}: put back the undo copy (edit, 2026-10-03 21:15)"),
                 true,
             )
@@ -660,7 +660,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
                 format!("edit: done on {drive}")
             };
             let warning = if warned { " · a track was missing" } else { "" };
-            (Ok(Applied { operation: "edit".into(), report }), format!("{head}{undo}{warning}"), undo_copy)
+            (Ok(Applied { operation: "edit".into(), report, job: None }), format!("{head}{undo}{warning}"), undo_copy)
         }
         7 => (Err(Error::Cancelled), "cancelled: nothing was written".to_string(), false),
         8 => (
@@ -1297,7 +1297,7 @@ fn a_cancel_too_late_is_said_when_it_finishes() {
     j.cancel.cancel();
     app.job = Some(j);
     let report = serde_json::json!({ "changes": 1, "databases": ["export.pdb"] });
-    app.on_applied(99, root, Ok(Box::new(Applied { operation: "edit".into(), report })));
+    app.on_applied(99, root, Ok(Box::new(Applied { operation: "edit".into(), report, job: None })));
     assert!(last_message(&app).starts_with("too late to stop: 1 change written"), "{}", last_message(&app));
 }
 
@@ -1420,4 +1420,22 @@ fn the_confirmation_says_what_each_operation_does() {
         assert_eq!((ask.as_str(), yes, said_what.as_str()), ("Write to DEMO?", "write", what), "{op}");
         assert_eq!(doing, "Writing DEMO", "{op}");
     }
+}
+
+/// A stop asked for while a job's step writes waits for that step's end, then stops the job
+/// before the next, and the player hears each step begin.
+#[test]
+fn a_stop_asked_mid_step_stops_the_next() {
+    let (tx, rx) = channel();
+    let (outer, inner) = (CancelToken::default(), CancelToken::default());
+    let reporter = Reporter::new(tx, 7, outer.clone(), inner.clone());
+    reporter.committed.store(true, Ordering::SeqCst);
+    outer.cancel();
+    assert!(!inner.is_cancelled());
+    let check = locallibrary::progress::Step { index: 4, total: 5, id: "check" };
+    reporter.on_step(&Within { target: None, step: Some(check) });
+    assert!(inner.is_cancelled());
+    assert!(matches!(rx.try_recv(), Ok(Msg::Step { job: 7, step: "check" })));
+    reporter.on_step(&Within { target: None, step: None });
+    assert!(rx.try_recv().is_err(), "a scope without a step says nothing");
 }

@@ -605,7 +605,7 @@ fn prop_a_grid_saved_on_the_collection_is_said_or_put_back(tc: hegel::TestCase) 
     app.on_applied(
         99,
         super::super::app::collection_root(),
-        Ok(Box::new(Applied { operation: "collection.analysis".into(), report })),
+        Ok(Box::new(Applied { operation: "collection.analysis".into(), report, job: None })),
     );
     assert!(app.grid_saving.is_none());
     let said = last_message(&app).to_string();

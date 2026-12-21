@@ -150,7 +150,7 @@ fn undo_on_the_collection_drops_the_edit_waiting() {
 fn says_what_a_collection_write_came_to() {
     let (mut app, _dir, _db) = opened_with(Vec::new());
     let mut applied = |operation: &str, report: serde_json::Value| {
-        let result = Ok(Box::new(Applied { operation: operation.into(), report }));
+        let result = Ok(Box::new(Applied { operation: operation.into(), report, job: None }));
         app.handle_msg(Msg::Applied { job: 1, root: collection_root(), result });
         (last_message(&app).to_string(), app.collection_writes.waiting)
     };
@@ -245,7 +245,7 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
         2 => ("collection.values", write),
         _ => ("collection.undo", serde_json::json!({ "dropped": dropped, "write": write })),
     };
-    let result = Ok(Box::new(Applied { operation: operation.into(), report }));
+    let result = Ok(Box::new(Applied { operation: operation.into(), report, job: None }));
     app.handle_msg(Msg::Applied { job: 1, root: collection_root(), result });
     let said = last_message(&app).to_string();
     assert_eq!(said.contains("not written: changed in rekordbox"), !w.held.is_empty(), "{said}");
@@ -344,7 +344,7 @@ fn kept(app: &App) -> bool {
 fn written(app: &mut App, w: CollectionWrite) {
     app.job = Some(job(true, false));
     let report = serde_json::json!({ "collection": w });
-    app.on_applied(99, collection_root(), Ok(Box::new(Applied { operation: "cues".into(), report })));
+    app.on_applied(99, collection_root(), Ok(Box::new(Applied { operation: "cues".into(), report, job: None })));
 }
 
 /// A pad's hot cue kept to write later, while rekordbox or its agent runs: the status line says

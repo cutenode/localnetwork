@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
+use locallibrary::api::StepKind;
 use locallibrary::{Device, DeviceInfo, anlz, pdb};
 use loclib_waveform::{Art, bar_layout};
 use ratatui::Terminal;
@@ -22,11 +23,12 @@ use ratatui::backend::TestBackend;
 use rodio::mixer::MixerSource;
 use tempfile::TempDir;
 
-use super::super::app::testing::{read_sets, wait};
+use super::super::app::testing::{job, read_sets, wait};
 use super::super::app::{App, Matches, Msg, NowPlaying, TrackInfo, View};
 use super::super::audio::tests::wav_of;
 use super::super::audio::{Audio, open_file};
 use super::super::keys::Camelot;
+use super::super::prepare::run::{SetRun, Stage};
 use super::super::screens::{Fixture, fixture};
 use super::super::{theme, ui};
 use crate::counting::{ALLOCATIONS, BYTES, Frames};
@@ -42,12 +44,14 @@ const SAMPLES_A_FRAME: usize = RATE as usize / 60;
 const START: Duration = Duration::from_secs(45);
 
 /// The views counted: each one's name in the budget, how it's shown, and text it has to show.
+/// `prepare-running` is Prepare with tonight's steps running as one job, at the check.
 /// `fade` is the Library view with a fade under way in 256 colours, started again each frame.
-const VIEWS: [(&str, View, bool, &str); 7] = [
+const VIEWS: [(&str, View, bool, &str); 8] = [
     ("library", View::Library, false, "All tracks"),
     ("deck", View::Library, true, "spectrum"),
     ("drives", View::Drives, false, "2026-06-15"),
     ("prepare", View::Prepare, false, "check the drive"),
+    ("prepare-running", View::Prepare, false, "running"),
     ("palette", View::Library, false, "search or filter the tracks"),
     ("help", View::Library, false, "enter runs it"),
     ("fade", View::Library, false, "All tracks"),
@@ -213,6 +217,16 @@ fn frames_allocate_what_their_budgets_say() {
         (app.view, app.deck_layout) = (shown, deck_layout);
         app.help = name == "help";
         app.modal = None;
+        let running = name == "prepare-running";
+        app.job = running.then(|| job(true, false));
+        app.set_run = running.then(|| {
+            let steps = vec![
+                (StepKind::Pull, Stage::Done),
+                (StepKind::Check, Stage::Running),
+                (StepKind::Eject, Stage::Waiting),
+            ];
+            SetRun { job: 99, steps, drives: Vec::new() }
+        });
         if name == "palette" {
             app.open_palette();
         }

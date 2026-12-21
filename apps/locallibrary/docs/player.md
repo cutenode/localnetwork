@@ -381,7 +381,15 @@ needs.
   whether its export's drives are identical, and the last check this run. Eject says ready only
   after a check of all of those drives found no problems and knew the player models. A write to one
   of them after the check (a sync, a pack, an edit) makes the check say "changed since the check",
-  and eject asks for another. Under 100 columns what a step does goes under it. The rule-based
+  and eject asks for another. `g` runs all of Tonight as one job, asked about once (the same job
+  as `locallibrary prep`): the clones marked saved and synced, a set drive marked packed again
+  with what it was packed with last time, then every drive marked checked and ejected. Each row
+  says where it stands as the job goes, and a step that fails, or a check that finds problems,
+  stops the rest with its row selected. `t` runs from the step selected, the steps above it
+  skipped (but for a save with work to do, so no history list is lost to the sync). `esc` asks to
+  stop it, which waits for the step under way, and once it's ejecting it can't stop. The first
+  run for an export with no player models opens the picker instead. Under 100 columns what a step
+  does goes under it. The rule-based
   playlists' rules, a rule-based playlist from the search and exporting a list are in the palette
   (`:`), as the pane's frame says.
 - **Drives** (`3`): each export with its drives under it (how many are plugged in, whether they're
@@ -616,6 +624,7 @@ Prepare:
 | --- | --- |
 | `enter` | run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right |
 | `e` | the same steps, each with its letter |
+| `g  t` | Tonight's steps as one job, asked once / from the step selected, skipping those above it (esc stops it) |
 | `tab` | the next group of steps, Tonight then Fix (shift-tab: back) |
 | `:` | smart playlists' rules, a smart playlist from the search and exporting a list are in the commands |
 

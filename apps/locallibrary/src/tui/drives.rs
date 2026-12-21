@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use locallibrary::api::{
     self, CheckRequest, CollectionExportRequest, CollectionRef, DriveRef, EjectDrives, FleetDrive, PullRequest,
+    SetJobRequest, SetPack, StepKind,
 };
 use locallibrary::check::{CheckOptions, CheckReport, Level as CheckLevel};
 use locallibrary::collection_export::{CollectionExportOptions, QueueExport};
@@ -28,6 +29,7 @@ use super::browse::{Category, NodeId};
 use super::edits::{Modal, Prompt, PromptFor};
 use super::keymap::{self, Act, Over};
 use super::palette::{Item, Picker, Then};
+use super::tonight::Lane;
 
 /// What happens once a confirmed change has been made: the next step of something that takes
 /// two (saving the queue as a playlist, then packing it), or what to remember of it.
@@ -348,6 +350,11 @@ impl App {
             // Prepare's Eject goes with its Check: every drive going tonight.
             Act::Eject if self.view == View::Prepare => self.eject_tonight(root),
             Act::Eject => self.eject(vec![root]),
+            Act::RunAll => self.run_set(root, None),
+            Act::RunFrom => match super::prepare::run::from_selected(self) {
+                Ok(from) => self.run_set(root, from),
+                Err(why) => self.toast(why, Level::Info),
+            },
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
             Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
                 self.analyze(plugin, analyzer, Some(root), None, over)
@@ -409,6 +416,25 @@ impl App {
         let drives = roots.iter().map(|r| r.display().to_string()).collect();
         let vault_root = self.vault_root.clone();
         self.plan(first, move |_| Ok(Box::new(api::drive_eject_plan(Some(&vault_root), &EjectDrives { drives })?)));
+    }
+
+    /// Tonight's drives ready for a set in one job, from the step `from` on (none: all of them):
+    /// the clones marked saved and synced, a set drive marked packed again with what it was packed
+    /// with last time, and every drive marked checked and ejected.
+    pub(super) fn run_set(&mut self, root: PathBuf, from: Option<StepKind>) {
+        let clones = self.marked_clones(&root);
+        if clones.is_empty() {
+            return self.toast("mark tonight's drives in Prepare's drives step", Level::Info);
+        }
+        let (mut pack, mut check_only) = (None, Vec::new());
+        for t in self.tonight(&root).into_iter().filter(|t| t.marked && t.lane != Lane::Clone) {
+            match (t.lane == Lane::Set && pack.is_none()).then(|| last_pack(t.root.clone())).flatten() {
+                Some((target, options)) => pack = Some(SetPack { target: target.display().to_string(), options }),
+                None => check_only.push(t.root.display().to_string()),
+            }
+        }
+        let drives = clones.iter().map(|d| d.display().to_string()).collect();
+        self.plan_set(root, SetJobRequest { drives, check_only, pack, ..Default::default() }, from);
     }
 
     /// Check the drives (several: tonight's, as for an set) against the player models remembered
