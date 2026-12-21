@@ -6,7 +6,7 @@
 	import Page from './+page.svelte';
 	import { page } from '$app/state';
 
-	/** Calendar: every night the viewer is part of for a year, by month, with unsettled ones dashed. */
+	/** Calendar: every night the viewer is part of or plans to go to for a year, by month, with unsettled ones dashed. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Dashboard calendar',
 		beforeEach() {
@@ -22,7 +22,9 @@
 		night('a', '2026-11-07', 'Friday Social', 'You play 01:00 as Neon Tide · Tiefgarage', { when: 'Tonight' }),
 		night('b', '2026-11-14', 'Rooftop Rave', 'Booking for Neon Tide · not confirmed', { tentative: true, inquiries: 2 }),
 		night('c', '2026-11-14', 'Basement Late', 'Booking for Neon Tide · not confirmed', { tentative: true }),
+		night('g', '2026-11-14', 'Winter Opening', 'Going · Tresor', { href: '/party/3lbx2kz/3mabc/winter-opening' }),
 		night('d', '2026-11-21', 'Closing Night', 'Booking for Neon Tide'),
+		night('h', '2026-11-28', 'Late Session', 'Interested · Kantine', { tentative: true, href: '/party/3lbx2kz/3mabd/late-session' }),
 		night('e', '2026-12-12', 'Winter Social', 'Planned · Halle 4 · 3 DJs', { tentative: true }),
 		night('f', '2027-01-09', 'New Year Warehouse', 'You play 23:00 as Second Act · Halle 4')
 	];
