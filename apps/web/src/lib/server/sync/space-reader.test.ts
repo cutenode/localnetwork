@@ -3,12 +3,12 @@ import * as fc from 'fast-check';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
 import { RecordValidationError } from '../atproto/lexicons';
-import { bookingSpace, writtenAs } from '../atproto/spaces';
+import { bookingSpace, spaceUri, writtenAs } from '../atproto/spaces';
 import { type Logger, silentLogger } from '../logger';
 import { remoteObject } from '../testing/remote-bodies';
 import { FakeSpaceHost } from '../testing/space-host';
 import { writtenLog } from '../testing/written-log';
-import { SpaceNotFoundError, SpaceReader, SpaceUnavailableError } from './space-reader';
+import { byAuthority, SpaceNotFoundError, SpaceReader, SpaceUnavailableError } from './space-reader';
 
 const SPACE = bookingSpace('did:plc:root', 'gig');
 
@@ -406,5 +406,22 @@ describe('SpaceReader, given any getRecord answer from a space host', () => {
 			),
 			{ numRuns: 50 }
 		);
+	});
+});
+
+describe('byAuthority', () => {
+	it("reads the root's spaces with the root's reader and any other with the groups' reader", async () => {
+		const group = spaceUri('did:plc:group', 'computer.localnetwork.space.party', 'self');
+		const rootHost = await FakeSpaceHost.create(SPACE);
+		const groupHost = await FakeSpaceHost.create(group);
+		await rootHost.put(DJ, NOTE, 'a', note('root'));
+		await groupHost.put(DJ, NOTE, 'a', note('group'));
+
+		const reader = byAuthority('did:plc:root', reading(rootHost), reading(groupHost));
+		const text = async (space: string) => (await reader.get({ space, repo: DJ, collection: NOTE, rkey: 'a' }))?.value;
+
+		expect(await text(SPACE)).toEqual(note('root'));
+		expect(await text(group)).toEqual(note('group'));
+		expect((await reader.list({ space: group, collection: NOTE })).map(({ value }) => value)).toEqual([note('group')]);
 	});
 });

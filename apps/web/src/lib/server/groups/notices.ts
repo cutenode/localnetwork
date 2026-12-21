@@ -51,7 +51,7 @@ export class GroupNotices {
 			db: Db;
 			logger: Logger;
 			identity: IdentityResolver;
-			groups: Pick<GroupSessions, 'connectedKind' | 'changes' | 'readRecord' | 'renew'>;
+			groups: Pick<GroupSessions, 'connectedKind' | 'changes' | 'get' | 'renew'>;
 			notify: Notifier['notify'];
 			/** The base URL a group host sends notices to, or null to register for none. */
 			endpoint: string | null;
@@ -162,7 +162,7 @@ export class GroupNotices {
 			.where('repoDid', '=', repo)
 			.executeTakeFirst();
 
-		const { ops, rev } = await groups.changes(group, { space, repo, since: cursor?.rev });
+		const { ops, rev } = await groups.changes({ space, repo, since: cursor?.rev });
 		// Without a cursor, only the write the notice names is news, and the cursor starts there: the rest was there before
 		// the space was registered.
 		const news = cursor ? ops : ops.filter((op) => op.rev === input.rev);
@@ -174,13 +174,13 @@ export class GroupNotices {
 			if (!teller || !op.cid) continue;
 			const { collection, rkey } = op;
 
-			const value = await groups.readRecord(group, { space, repo, collection, rkey }).catch((error) => {
+			const record = await groups.get({ space, repo, collection, rkey }).catch((error) => {
 				logger.warn('could not read a group record a notice named', { err: error, space, collection });
 
 				return null;
 			});
 
-			if (!value) continue;
+			if (!record) continue;
 
 			const told = teller.tell({
 				group,
@@ -192,7 +192,7 @@ export class GroupNotices {
 				uri: spaceRecordUri(space, repo, collection, rkey),
 				cid: op.cid,
 				created: op.prev === null,
-				value
+				value: record.value
 			});
 
 			if (told) await notify(told);

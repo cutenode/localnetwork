@@ -159,6 +159,27 @@ describe('PartyPage', () => {
 		expect(page.getByRole('link', { name: /^Add an event/ }).elements()).toHaveLength(0);
 	});
 
+	it("says its events can't be read right now, to a visitor and in edit mode beside the slot that adds one", async () => {
+		const unreadable = "Its events can't be read right now. Try again in a few minutes.";
+
+		const screen = await render(PartyPage, {
+			props: { party, people, events: null, status: 'listed', version: 'bafyreiopened' }
+		});
+
+		await expect
+			.element(page.getByRole('region', { name: 'Upcoming events' }))
+			.toMatchTextContent(`Upcoming events ${unreadable}`);
+		await screen.unmount();
+
+		await render(PartyPage, {
+			props: { ...host, party, events: null, status: 'listed', editing: true, newEventHref: '/party/3lzparty/new' }
+		});
+
+		const events = page.getByRole('region', { name: 'Upcoming events' });
+		await expect.element(events.getByText(unreadable)).toBeInTheDocument();
+		await expect.element(events.getByRole('link', { name: /^Add an event/ })).toBeInTheDocument();
+	});
+
 	it('turns each part into its field in edit mode, with a slot that adds an event', async () => {
 		await render(PartyPage, {
 			...host,

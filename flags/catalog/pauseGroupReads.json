@@ -1,0 +1,6 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseGroupReads",
+	"description": "Stops reading group spaces from their hosts: pages say what's in them can't be read right now, and group writes that check a member's capabilities are refused. Turn it on for everyone: reads come signed out.",
+	"type": "ops"
+}

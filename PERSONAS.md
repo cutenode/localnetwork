@@ -517,7 +517,7 @@ From the [glossary](GLOSSARY.md#people-and-acts).
 
 | Builds on | Uses | Status | Areas | Flags |
 | --- | --- | --- | --- | --- |
-| [Signed-in person](#signed-in-person) | Plugins | built, partly planned | web-staff, web-server | pauseReconcilers, pauseBackfills, pauseGroupNotifications |
+| [Signed-in person](#signed-in-person) | Plugins | built, partly planned | web-staff, web-server | pauseReconcilers, pauseBackfills, pauseGroupNotifications, pauseGroupReads |
 
 Adds a staff role, a record keyed by their account's DID that only the root writes ([staff role lexicon](lexicons/computer/localnetwork/staff/role.json)). A moderator decides review requests, hides what shouldn't show and changes who's in a space. An admin can do all that, edit directly and decide who's staff ([glossary: Staff, Permission](GLOSSARY.md#behind-the-site)). Staff are members of the private spaces ([glossary: Private spaces](GLOSSARY.md#site-areas)).
 

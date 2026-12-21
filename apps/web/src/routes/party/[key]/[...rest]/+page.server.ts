@@ -1,12 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
 import { isListedRole } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
+import type { EventSummary } from '#lib/events.ts';
 import { openEditor, pageContext, savePage } from '#lib/server/edit-mode.ts';
 import { answerEvent, changeEvent, eventPage, findEvent, LINK_TOKEN, saveEvent } from '#lib/server/event-page.ts';
 import { parsePartyForm, partyValues } from '#lib/server/forms/party.ts';
 import { cacheBriefly, requireViewer, text } from '#lib/server/http.ts';
 import { partyMeta, withLoop } from '#lib/server/meta.ts';
 import { findParty, upcomingEvents } from '#lib/server/party-page.ts';
+import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -36,7 +38,14 @@ export const load: PageServerLoad = async (event) => {
 	const context = pageContext(locals, 'party', party.space, can);
 
 	cacheBriefly(event, 60, context.can ?? []);
-	const events = await upcomingEvents(locals.app, party, inside);
+	let events: EventSummary[] | null = null;
+
+	try {
+		events = await upcomingEvents(locals.app, party, inside);
+	} catch (cause) {
+		// A party whose events can't be read right now still shows, and says so.
+		if (!(cause instanceof SpaceUnavailableError)) throw cause;
+	}
 
 	return {
 		...context,
@@ -56,7 +65,7 @@ export const load: PageServerLoad = async (event) => {
 			.filter((person) => isListedRole('party', person.role) && !person.hidden)
 			.map(({ did, handle, role }) => ({ did, handle, role })),
 		geocoder: locals.app.geocoder.enabled,
-		meta: await withLoop(locals, partyMeta(locals.app.config.publicUrl, party, events, path))
+		meta: await withLoop(locals, partyMeta(locals.app.config.publicUrl, party, events ?? [], path))
 	};
 };
 

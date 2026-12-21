@@ -6,7 +6,7 @@ import type { Db } from './db';
 import type { Logger } from './logger';
 import type { Notifier } from './notifications/notifier';
 import type { AccountService } from './services/accounts';
-import type { SpaceReader } from './sync/space-reader';
+import type { SpaceReads } from './sync/space-reader';
 
 /** What every domain service needs. Built once the root account is connected. */
 export type Core = {
@@ -28,8 +28,11 @@ export type Core = {
 	watchSpace?: (space: string) => Promise<void>;
 	/** Downloads a blob referenced from a space record, using the root's space credential. */
 	fetchSpaceBlob?: (space: string, repoDid: string, cid: string) => Promise<{ bytes: Uint8Array; mimeType: string }>;
-	/** Reads records from a space the root account is a member of, straight from the space, using its credential. */
-	spaceReader: Pick<SpaceReader, 'list' | 'get'>;
+	/**
+	 * Reads records straight from a space's authority: a space the root is a member of with its credential, and a group's
+	 * through the group's shared session.
+	 */
+	spaceReader: SpaceReads;
 	/** Downloads a blob from an account's public repo (at most `maxBytes`). */
 	fetchBlob?: (did: string, cid: string, maxBytes: number) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 };
