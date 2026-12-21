@@ -467,16 +467,19 @@ export class EpkService {
 		await this.assertCanManage(actor, kit);
 		const { epk } = kit;
 		const root = await this.core.root();
-		await root.removeMember({ space: epk.space, did: subject });
-		const grant = await this.grantRow(epk.space, subject);
 
-		if (grant) await deleteAt(root, grant.uri);
+		await this.teams.managerSpaces.granting(kit.owner.uri, async () => {
+			await root.removeMember({ space: epk.space, did: subject });
+			const grant = await this.grantRow(epk.space, subject);
 
-		await this.core.db
-			.deleteFrom('epkGrant')
-			.where('spaceUri', '=', epk.space)
-			.where('subjectDid', '=', subject)
-			.execute();
+			if (grant) await deleteAt(root, grant.uri);
+
+			await this.core.db
+				.deleteFrom('epkGrant')
+				.where('spaceUri', '=', epk.space)
+				.where('subjectDid', '=', subject)
+				.execute();
+		});
 		await this.core.audit.record({
 			actor: actor.did,
 			actorRole: actorRole(actor),
@@ -690,29 +693,32 @@ export class EpkService {
 		const root = await this.core.root();
 		const space = await this.ensureRequestSpace(team);
 		const at = { collection: COLLECTION.epkGrant, rkey: grantKey(epk.rkey, grant.subject) };
-		const existing = await root.getSpaceRecord({ space, repo: root.did, ...at });
 
-		const write: RepoWrite = {
-			action: existing ? 'update' : 'create',
-			...at,
-			record: validateRecord(COLLECTION.epkGrant, toJson({ ...grant, epk: epk.uri }))
-		};
+		await this.teams.managerSpaces.granting(team.uri, async () => {
+			const existing = await root.getSpaceRecord({ space, repo: root.did, ...at });
 
-		await root.applySpaceWrites(space, decision ? [decision.write, write] : [write]);
+			const write: RepoWrite = {
+				action: existing ? 'update' : 'create',
+				...at,
+				record: validateRecord(COLLECTION.epkGrant, toJson({ ...grant, epk: epk.uri }))
+			};
 
-		if (decision) await this.saveDecision(space, decision.record);
-		const uri = spaceRecordUri(space, root.did, at.collection, at.rkey);
-		await this.saveGrant(epk.space, grant.subject, uri, grant.via, grant.request, grant.createdAt);
+			await root.applySpaceWrites(space, decision ? [decision.write, write] : [write]);
 
-		try {
-			await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
-		} catch (error) {
-			this.core.logger.warn("could not add someone let in to a press kit's space", {
-				err: error,
-				space: epk.space,
-				did: grant.subject
-			});
-		}
+			if (decision) await this.saveDecision(space, decision.record);
+			const uri = spaceRecordUri(space, root.did, at.collection, at.rkey);
+			await this.saveGrant(epk.space, grant.subject, uri, grant.via, grant.request, grant.createdAt);
+
+			try {
+				await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
+			} catch (error) {
+				this.core.logger.warn("could not add someone let in to a press kit's space", {
+					err: error,
+					space: epk.space,
+					did: grant.subject
+				});
+			}
+		});
 	}
 
 	/**

@@ -465,6 +465,51 @@ describe('EpkService', () => {
 		expect(f.t.net.spaces.get(epk.space)?.members.get(STRANGER)).toEqual({ read: true, write: false });
 	});
 
+	it("keeps someone removed while a sync runs out of the press kit's space", async () => {
+		// Arrange
+		const epk = await f.publish(DJ);
+		const kit = f.kit(epk);
+		await f.t.epks.invite(await f.t.viewer(DJ), kit, FRIEND);
+		const dj = await f.t.viewer(DJ);
+		const { root } = f.t.core;
+		const listing = Promise.withResolvers<void>();
+		const listed = Promise.withResolvers<void>();
+		let lists = 0;
+
+		// The sync's read of the press kit space's members waits, after it read the grants, until the removal has gone as
+		// far as it can.
+		f.t.core.root = async () => {
+			const client = await root();
+			const list = client.listMembers.bind(client);
+
+			client.listMembers = async (space) => {
+				if (space === epk.space && ++lists === 1) {
+					listing.resolve();
+					await listed.promise;
+				}
+
+				return list(space);
+			};
+
+			return client;
+		};
+
+		// Act
+		const syncing = f.t.sharedSpaces.reconcile();
+		await listing.promise;
+		const revoking = f.t.epks.revoke(dj, kit, FRIEND);
+		await new Promise((resolve) => setImmediate(resolve));
+		listed.resolve();
+		await Promise.all([syncing, revoking]);
+		f.t.core.root = root;
+
+		// Assert
+		expect({ grant: grantOf(epk, FRIEND), member: f.t.net.spaces.get(epk.space)?.members.has(FRIEND) }).toEqual({
+			grant: undefined,
+			member: false
+		});
+	});
+
 	it('declines a request someone declined writes outside this app, before or after the decline', async () => {
 		const kit = f.kit(await f.publish(DJ));
 		const stranger = await f.t.viewer(STRANGER);

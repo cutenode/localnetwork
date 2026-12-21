@@ -6,6 +6,7 @@ import { listAllSpaceRecords, type RootRepoClient } from '../atproto/repo-client
 import { backstageSpace, epkRequestSpace, epkSpace, rkeyOf } from '../atproto/spaces';
 import type { Core } from '../core';
 import type { IndexedRepo } from '../happyview/indexed';
+import { KeyedLock } from '../keyed-lock';
 import { openedPerformers } from './bookings';
 import { type MemberSync, reconcileMembers } from './space-members';
 
@@ -29,8 +30,6 @@ type Grant = z.infer<typeof epkGrantSchema>;
 type FollowingSpace = Omit<MemberSync, 'wanted'> & {
 	/** Whether they write to it, or only read it. */
 	write: boolean;
-	/** Who it follows: the performer's press kit managers, or the people who answer its bookings. */
-	follows: keyof FollowedPeople;
 	/** Who reads it whoever acts for the performer: the people granted a press kit. */
 	readers: string[];
 };
@@ -53,10 +52,23 @@ export class ManagerSpaces {
 		private readonly indexed: IndexedRepo
 	) {}
 
-	async sync(performer: FollowedPerformer, people: FollowedPeople): Promise<void> {
-		const spaces = [...(await this.bookingSpaces(performer.uri)), ...(await this.pressKitSpaces(performer))];
+	private readonly grantLock = new KeyedLock();
 
-		for (const space of spaces) await this.syncSpace(space, people[space.follows]);
+	async sync(performer: FollowedPerformer, people: FollowedPeople): Promise<void> {
+		for (const space of await this.bookingSpaces(performer.uri)) await this.syncSpace(space, people.bookings);
+
+		await this.granting(performer.uri, async () => {
+			for (const space of await this.pressKitSpaces(performer)) await this.syncSpace(space, people.pressKits);
+		});
+	}
+
+	/**
+	 * Runs `task`, a change to who's let into the performer `uri`'s press kits, one at a time with the sync of their
+	 * spaces, which reads the grants before it brings the members in line. Without it, someone removed between the two
+	 * would be added back.
+	 */
+	granting<T>(uri: string, task: () => Promise<T>): Promise<T> {
+		return this.grantLock.run(uri, task);
 	}
 
 	/**
@@ -70,7 +82,7 @@ export class ManagerSpaces {
 		const backstage = backstageSpace(root.did, skey);
 		const requests = epkRequestSpace(root.did, skey);
 
-		const managed = { joinable: true, others: [], readers: [], follows: 'pressKits' as const };
+		const managed = { joinable: true, others: [], readers: [] };
 
 		if (await root.getSpace(backstage)) spaces.push({ ...managed, uri: backstage, write: true });
 
@@ -132,7 +144,6 @@ export class ManagerSpaces {
 			write: true,
 			others: [thread.promoterDid, ...dj],
 			readers: [],
-			follows: 'bookings' as const,
 			ledger: {
 				recorded: () => this.recordedBookingManagers(thread.spaceUri),
 				record: (managers: string[]) => this.recordBookingManagers(thread.spaceUri, managers)

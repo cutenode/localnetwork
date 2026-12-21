@@ -25,7 +25,7 @@ export class PerformerTeams {
 		private readonly sharedSpaces: SharedSpaces,
 		private readonly profiles: Pick<ProfileService, 'get'>,
 		/** Keeps a performer's press kit spaces and booking threads in step with its people. */
-		private readonly managerSpaces: ManagerSpaces
+		readonly managerSpaces: ManagerSpaces
 	) {}
 
 	/** The team of the DJ `uri` names, or null when it names no DJ. */
