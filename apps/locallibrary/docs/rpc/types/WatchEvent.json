@@ -1,0 +1,139 @@
+{
+  "oneOf": [
+    {
+      "$ref": "#/$defs/MountedDrive",
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "drive.attached"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "A volume was mounted (or a different one mounted where another was)."
+    },
+    {
+      "$ref": "#/$defs/MountedDrive",
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "drive.detached"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "A volume went away; the drive as it was last seen."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "drive.changed"
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its adopted name, else the volume's name."
+        },
+        "has_export": {
+          "type": "boolean",
+          "description": "Whether it holds a rekordbox export (either database)."
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DriveChange"
+          }
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "id",
+        "name",
+        "has_export",
+        "changed"
+      ],
+      "description": "A mounted drive's databases or state changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "vault.changed"
+        },
+        "root": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "event",
+        "root",
+        "changed"
+      ],
+      "description": "The vault's exports, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "collection.changed"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox's library on this computer changed: its `master.db` (or the log rekordbox\nwrites beside it) was written."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "rekordbox.started"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox started on this computer."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "rekordbox.quit"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox quit on this computer."
+    }
+  ],
+  "description": "What a poll noticed."
+}

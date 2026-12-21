@@ -4,11 +4,14 @@ name: locallibrary CI
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
 # other-os, which takes most of the shared runners' time, waits for the merge queue (LOC-1327): a
 # group runs it on macOS, and on Windows unless the pull request's run passed it on the same files.
+# A group also runs the Hegel coverage, whose floor has to hold on what lands (LOC-1451), unless the
+# pull request's run passed it on the same inputs.
 # A pull request runs Windows with the `queue-checks` label, and Windows and macOS with `all-os`.
 # release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
 # The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
-# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
+# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main and runs
+# the CLI's properties that a group's macOS shards leave out.
 on:
   workflow_call:
     inputs:
@@ -36,8 +39,8 @@ on:
         description: Whether to run the budgets job (ci.yml's locallibrary_budgets paths), alone for a pull request that only changed its tools, or for a merge queue group, so pull requests have their base's numbers.
         type: boolean
         required: true
-      coverage:
-        description: Whether to run the tests and the coverage job, alone for a pull request that only changed its tools (ci.yml's locallibrary_coverage paths).
+      tests:
+        description: Whether to run the test shards and the coverage job, for linux or a pull request that only changed the coverage tools (ci.yml's locallibrary_coverage paths), unless an earlier run of the pull request passed them on the same inputs.
         type: boolean
         required: true
       dist:
@@ -78,6 +81,10 @@ on:
         required: true
       msrv:
         description: Whether to run msrv, for linux or docs, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
+      hegel:
+        description: Whether to run the Hegel coverage, for linux or a merge queue group that changed the workspace, unless the pull request's run passed it on the same inputs.
         type: boolean
         required: true
       group-base:
@@ -256,9 +263,11 @@ jobs:
   # build job compiles the tests once, instrumented for coverage, into a nextest archive that the
   # shards run, and the coverage job merges the shards' profiles and fails below the thresholds in
   # .cargo/config.toml. On a push to main that changed what the caches are keyed on (`cache`), it
-  # only builds, for its cache.
+  # only builds, for its cache, and in a merge queue group, for the budgets and the Hegel coverage.
+  # A pull request's run skips the shards and coverage, and Hegel's, that an earlier run of it
+  # passed on the same inputs (tools/queue/passes.ts), and builds only for what's left.
   build:
-    if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage
+    if: inputs.linux || inputs.cache || inputs.budgets || inputs.tests || inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -279,8 +288,11 @@ jobs:
           packages: libasound2-dev
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
-      - run: cargo llvm-cov nextest-archive --workspace --locked --archive-file tests.tar.zst
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
+      # --continuous-mode writes each process's counters as it runs, so a child process a test kills
+      # keeps its coverage instead of losing it and moving the totals between runs (LOC-1425). Every
+      # run of this archive passes it too, as cargo-llvm-cov needs it at both ends.
+      - run: cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file tests.tar.zst
       # Installed once here, and shipped with the archive, for the jobs that run its tests.
       - uses: ./.github/actions/network-lexicons
       # Both from the workspace, so downloading the artifact there puts each back where it was.
@@ -294,7 +306,7 @@ jobs:
 
   test:
     needs: build
-    if: inputs.linux || inputs.coverage
+    if: inputs.tests
     strategy:
       fail-fast: false
       matrix:
@@ -321,14 +333,14 @@ jobs:
           packages: libasound2-dev sqlcipher
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
       # cargo-llvm-cov unpacks the archive into target/llvm-cov-target, which has to exist.
       - run: |
           mkdir -p target/llvm-cov-target
-          cargo coverage --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
+          cargo coverage --continuous-mode --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
       # Copy-on-write clones (loclib-model's reflink, which the interop plugin's tagged copies use)
       # only happen on APFS, Btrfs or XFS, and the runner's disk is ext4, where the tests above take
       # the byte-copy fallback. Those tests again with their temp files on an XFS loop device, which
@@ -348,7 +360,7 @@ jobs:
           sudo mount -o loop "$RUNNER_TEMP/xfs.img" /mnt/xfs
           sudo chown "$(id -u):$(id -g)" /mnt/xfs
           rm -rf target/llvm-cov-target/target
-          TMPDIR=/mnt/xfs cargo coverage --archive-file tests.tar.zst --no-report \
+          TMPDIR=/mnt/xfs cargo coverage --continuous-mode --archive-file tests.tar.zst --no-report \
             -E 'test(/^reflink::tests::/) | package(locallibrary-plugin-interop)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -420,7 +432,7 @@ jobs:
         run: node tools/budgets/cli.ts current HEAD^1 "origin/$BASE_REF" "$GITHUB_REPOSITORY" "$NUMBER"
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # A measurement an earlier run of this pull request made of the same inputs, which this run
       # judges again instead of measuring (see benchmarks/README.md). Only a pull request reuses one:
       # a merge queue group and a push to main always measure, since main's numbers come from them.
@@ -459,26 +471,59 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base >> "$GITHUB_OUTPUT"
+        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base HEAD >> "$GITHUB_OUTPUT"
+      # A base this job measures is saved as the head is, so a rerun judges the same numbers, as in
+      # release-budgets (LOC-1530).
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: base-key
+        run: node tools/budgets/cli.ts key HEAD^1 budgets-base "$RUNNER_TEMP/runner.txt" HEAD >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: measured-base
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
+      - if: steps.measured-base.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.base-key.outputs.key }}
+        run: echo "::notice title=Base measurement reused::An earlier run of this pull request measured its base on the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
       # In this checkout, as a byte count includes the length of the paths it reads, with this
       # commit's scripts.
-      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        env:
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from $(git rev-parse --short HEAD^1)'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           cp tools/budgets/*.sh "$RUNNER_TEMP/"
           head=$(git rev-parse HEAD)
           git checkout -q --detach HEAD^1
-          cargo llvm-cov nextest-archive --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
+          cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
           "$RUNNER_TEMP/measure-archive.sh" "$RUNNER_TEMP/base.tar.zst" "$PWD/target/budgets-base"
           git checkout -q --detach "$head"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/budget-base
-      # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
+      # `shell: bash` adds pipefail, so tee doesn't hide a failed check. The same goes up as
+      # budgets-summary, which pr-artifacts.yml shows on the pull request's Artifacts tab.
       - if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/budgets-summary.md"
+          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/budgets-summary.md"
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: budgets-summary
+          path: ${{ runner.temp }}/budgets-summary.md
+          if-no-files-found: ignore
       # Under the run's own commit: for a group, the commit main becomes, so it's main's measurement.
       # The repository's default retention, so a quiet stretch on main doesn't leave pull requests
       # without a base.
@@ -496,7 +541,8 @@ jobs:
   # together over main's tip as its run started. The base's numbers come from the run that measured
   # that commit, or of the nearest one before it that changed nothing these measure: a group's head
   # becomes main, so the queue's runs measure main. Only when no run did is the base built here too.
-  # A pull request's run on inputs an earlier run of it measured judges those numbers without a build.
+  # A pull request's run on inputs an earlier run of it measured, its own or a base it measured,
+  # judges those numbers without a build.
   # Changes to tests alone are caught by locallibrary-bench.yml's weekly run of the same.
   # Its two release builds, dist's for the CLI and the release profile's for the frame test, run as
   # two jobs side by side, each with its own areas (benchmarks/budgets/, `job`) and artifact.
@@ -603,16 +649,40 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
-        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base >> "$GITHUB_OUTPUT"
-      - if: steps.baseline.outputs.found != 'true'
+        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base HEAD >> "$GITHUB_OUTPUT"
+      # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
+      # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
+      # (LOC-1530). Its key covers this commit's tooling too, which measures it.
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: base-key
         env:
           BASE: ${{ steps.base.outputs.sha }}
+          ARTIFACT: ${{ matrix.artifact }}
+        run: node tools/budgets/cli.ts key "$BASE" "$ARTIFACT-base" "$RUNNER_TEMP/runner.txt" HEAD >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: measured-base
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
+      - if: steps.measured-base.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.base-key.outputs.key }}
+        run: echo "::notice title=Base measurement reused::An earlier run of this pull request measured its base on the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
+      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from ${BASE:0:9}'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
       # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
       # only the head is held to counting the same twice.
-      - if: steps.baseline.outputs.found != 'true'
+      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
         uses: ./.github/actions/release-budgets
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -621,6 +691,11 @@ jobs:
           root: ${{ runner.temp }}/base
           out: ${{ github.workspace }}/target/budgets-base
           part: ${{ matrix.part }}
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
       # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
       - shell: bash
         env:
@@ -640,11 +715,12 @@ jobs:
   # (`cargo hegel-coverage`): the properties have to reach what the whole suite does. They run
   # from the archive the shards use, beside the shards, and the coverage job puts their totals next
   # to the whole suite's. cargo-llvm-cov fails under a threshold without saying which, so the totals
-  # step names it.
+  # step names it. A merge queue group runs it too, on the commit that becomes main, so main's number
+  # is in the group's summary and held to the floor (LOC-1451).
   hegel:
     name: Hegel coverage
     needs: build
-    if: inputs.linux
+    if: inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -662,13 +738,13 @@ jobs:
           packages: libasound2-dev sqlcipher
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
       - run: |
           mkdir -p target/llvm-cov-target
-          cargo hegel-coverage --archive-file tests.tar.zst --json --summary-only --output-path target/coverage-hegel.json
+          cargo hegel-coverage --continuous-mode --archive-file tests.tar.zst --json --summary-only --output-path target/coverage-hegel.json
       # The totals against the thresholds in .cargo/config.toml, naming each miss: after a miss too,
       # when there's a report.
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
@@ -676,7 +752,18 @@ jobs:
         with:
           node-version-file: .node-version
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
-        run: node tools/coverage/cli.ts totals target/coverage-hegel.json
+        run: node tools/coverage/cli.ts totals target/coverage-hegel.json | tee "$RUNNER_TEMP/hegel-totals.txt"
+      # A group's coverage job doesn't run, as its shards don't, so the totals go in its summary here:
+      # main's number once the group lands.
+      - if: ${{ !cancelled() && github.event_name == 'merge_group' && hashFiles('target/coverage-hegel.json') != '' }}
+        run: |
+          {
+            echo "## Hegel coverage of $GITHUB_SHA"
+            echo
+            echo '```'
+            sed 's/^::error title=Coverage threshold:://' "$RUNNER_TEMP/hegel-totals.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -692,6 +779,13 @@ jobs:
           path: target/nextest/hegel/junit.xml
           if-no-files-found: ignore
           retention-days: 14
+      # Last, so only a pass is saved: the pull request's next run, and its merge queue group, on the
+      # same inputs skip this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_hegel
 
   # The fuzz targets the pull request reaches: each target's `// paths:` header (tools/fuzz/targets.ts)
   # against the files its merge commit changes over the base, for fuzz and fuzz-coverage. A change to
@@ -755,8 +849,8 @@ jobs:
 
   # The same targets' coverage: the weekly run's corpus replayed as it is, without fuzzing
   # (.github/actions/fuzz-coverage), against main's last weekly numbers, so a change that leaves part
-  # of a parser out of the corpus's reach shows. A drop is a warning, never a failure. The report job
-  # puts the table on the pull request.
+  # of a parser out of the corpus's reach shows. A drop is a warning, and a target below its `// floor:`
+  # fails the job. The report job puts the table on the pull request.
   fuzz-coverage:
     needs: fuzz-targets
     if: needs.fuzz-targets.outputs.targets != ''
@@ -825,7 +919,7 @@ jobs:
           packages: libasound2-dev
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
@@ -838,7 +932,7 @@ jobs:
       # which --no-clean keeps. Its totals and each file's go to JSON, for the summary and the
       # artifact below, in place of the per-file table.
       - run: >-
-          cargo coverage --no-clean --archive-file tests.tar.zst -E "none()" --no-tests=pass
+          cargo coverage --continuous-mode --no-clean --archive-file tests.tar.zst -E "none()" --no-tests=pass
           --json --summary-only --output-path target/coverage.json
       # The totals against the thresholds in .cargo/config.toml, naming each miss, as for the Hegel
       # job: cargo-llvm-cov fails under one without saying which.
@@ -902,13 +996,23 @@ jobs:
           name: rust-coverage
           path: coverage.md
           if-no-files-found: ignore
+      # Last, so only a pass is saved, for the shards and this job together: the pull request's next
+      # run on the same inputs, its base's included, skips both.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_tests
 
   # clippy, the doctests and the tests on macOS and Windows, without coverage (Linux's holds the
   # thresholds). The tests run in two shards. clippy and the doctests are a Windows job of their own
   # (`lint`), and ride with macOS's first shard, where they take two minutes: two jobs a group leave
   # the plan's 5 macOS runners room for the two groups the queue builds at once. fmt doesn't depend
   # on the OS, so only Linux runs it. A job that can't get a runner (#88 waited for a macOS runner
-  # GitHub never gave it) holds up only itself.
+  # GitHub never gave it) holds up only itself. A group's macOS shards leave out the CLI's
+  # properties (`props_cli_*`), about 5 of their 34 minutes in run 46826455568 (LOC-1234): they
+  # compare the CLI's human output with its JSON, which nothing only macOS does changes, so Linux and
+  # Windows run them in every group, and locallibrary-cache.yml runs them on macOS nightly.
   other-os:
     if: inputs.windows || inputs.macos
     strategy:
@@ -929,17 +1033,21 @@ jobs:
       SHARD: ${{ matrix.part }}/2
       # Whether this job runs clippy and the doctests.
       LINT: ${{ matrix.part == 'lint' || (matrix.os == 'macos-latest' && matrix.part == 1) }}
+      # The tests this job runs (see above).
+      TESTS: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'not test(/^props_cli_/)' || 'all()' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
       # Keyed by name rather than by the calling job, which differs between ci.yml and
-      # locallibrary-cache.yml. The key has the host's target in it, so each OS keeps its own. Only
-      # main saves them, from locallibrary-cache.yml's nightly run of this job, and only from the job
-      # that runs clippy, which there builds every dependency both ways: checked, and compiled as the
-      # tests link it.
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # locallibrary-cache.yml. Only main saves it, from locallibrary-cache.yml's nightly run of this
+      # job, and only from the job that runs clippy, which there builds every dependency both ways:
+      # checked, and compiled as the tests link it. Windows only: macOS's 1.3 GB cache was gone again
+      # before the next group needed it, so all 111 macOS jobs in merge groups from 2026-12-07 to
+      # 12-11 found none, and it pushed the repository's caches past 9 GiB (LOC-1314).
+      - if: runner.os == 'Windows'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
@@ -998,7 +1106,7 @@ jobs:
         uses: ./.github/actions/network-lexicons
       # Every failure, where the first would hide the rest of a run this long.
       - if: matrix.part != 'lint'
-        run: cargo nextest run --workspace --locked --no-fail-fast --partition "count:$SHARD"
+        run: cargo nextest run --workspace --locked --no-fail-fast --partition "count:$SHARD" -E "$TESTS"
       # As the test job's.
       - if: ${{ !cancelled() && matrix.part != 'lint' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

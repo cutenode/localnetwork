@@ -1,0 +1,21 @@
+{
+  "name": "players.clear.apply",
+  "kind": "apply",
+  "pair": "players.clear.plan",
+  "operation": "players.clear",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ClearPlayers"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/RememberedPlayers"
+  }
+}

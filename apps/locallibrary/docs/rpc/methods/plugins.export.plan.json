@@ -1,0 +1,21 @@
+{
+  "name": "plugins.export.plan",
+  "kind": "plan",
+  "pair": "plugins.export.apply",
+  "operation": "plugins.export",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PlanPluginExport"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PluginExport"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

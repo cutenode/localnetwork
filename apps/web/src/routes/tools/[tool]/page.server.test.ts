@@ -1,3 +1,6 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import publishing from '../../../../../../lexicons/computer/localnetwork/locallibraryPublishing.json' with { type: 'json' };
 import { tools } from '#lib/tools/index.ts';
@@ -26,6 +29,56 @@ it("opens a tool's page with its cues, guides and the other tools", async () => 
 	expect(data.guides).toEqual(tool.docs.map(({ slug, title }) => ({ slug, title })));
 	expect(data.others).toEqual([{ id: 'localtoolbox', name: expect.any(String), tagline: expect.any(String) }]);
 	expect(data.meta).toMatchObject({ title: tool.name, url: 'https://localnetwork.computer/tools/locallibrary' });
+});
+
+describe("a tool's clip", () => {
+	const page = (tool: string) => loadRoute<PageServerData>(load, { app, url: `/tools/${tool}`, params: { tool } });
+
+	/** The file a clip's address names, in this app's source as Vite serves it in tests. */
+	const fileOf = (url: string) => join(import.meta.dirname, '../../../..', new URL(url).pathname);
+
+	it("gives locallibrary's page the clip of its player, at the cards' size, over the site's card", async () => {
+		const { meta } = await page('locallibrary');
+
+		expect(meta.type).toBe('video.other');
+		expect(meta.video).toEqual({
+			url: expect.stringMatching(/^https:\/\/localnetwork\.computer\/.+\.mp4$/),
+			width: 1200,
+			height: 630
+		});
+		expect(existsSync(fileOf(meta.video!.url))).toBe(true);
+		expect(meta.image?.url).toBe('https://localnetwork.computer/og/site.png');
+	});
+
+	it.skipIf(spawnSync('ffprobe', ['-version']).status !== 0)(
+		'points at an H.264 MP4 of that size with no sound',
+		async () => {
+			const { meta } = await page('locallibrary');
+
+			const probe = execFileSync(
+				'ffprobe',
+				[
+					'-v',
+					'error',
+					'-show_entries',
+					'stream=codec_type,codec_name,width,height',
+					'-of',
+					'csv=p=0',
+					fileOf(meta.video!.url)
+				],
+				{ encoding: 'utf8' }
+			);
+
+			expect(probe.trim()).toBe('h264,video,1200,630');
+		}
+	);
+
+	it('leaves a tool without a clip a plain page', async () => {
+		const { meta } = await page('localtoolbox');
+
+		expect(meta.type).toBe('website');
+		expect(meta.video).toBeUndefined();
+	});
 });
 
 it("answers 404 for a tool that doesn't exist", async () => {
@@ -65,10 +118,27 @@ it('links the mix preview, and the profile records are published to', async () =
 	expect(signedIn).not.toContain('/@me');
 });
 
-const toolPage = (tool: string, flags: Partial<Flags> = {}) =>
-	loadRoute<PageServerData>(load, { app, flags, url: `/tools/${tool}`, params: { tool } });
+it('answers "is it safe?" above signing in, from the README\'s list as it stands', async () => {
+	const readme = readFileSync(new URL('../../../../../locallibrary/README.md', import.meta.url), 'utf8');
+	const items = /^## Is it safe\?\n([\s\S]*?)^## /m.exec(readme)![1].match(/^- /gm)!;
+	const { sections } = await locallibraryPage();
+	const safety = sections.find((section) => section.title === 'Is it safe?')!;
 
-const commands = (guide: InstallGuide | undefined) => (guide?.steps ?? []).map((step) => step.command ?? '').join('\n');
+	expect(sections.map((section) => section.title).slice(0, 2)).toEqual(['Is it safe?', 'Signing in']);
+	expect(safety.html.match(/<li>/g) ?? []).toHaveLength(items.length);
+	expect(safety.html).toContain('waits for the write to finish (esc to stay)');
+	expect(safety.html).toContain('says &quot;can&#39;t stop now&quot; instead of offering esc');
+	expect(safety.html).toContain('href="/tools/locallibrary/docs/drives#speed"');
+	expect(safety.html).toContain('href="/tools/locallibrary/docs/how-it-works#safety"');
+});
+
+const toolPage = (tool: string, flags: Partial<Flags> = {}, headers: Record<string, string> = {}) =>
+	loadRoute<PageServerData>(load, { app, flags, headers, url: `/tools/${tool}`, params: { tool } });
+
+const commands = (guide: InstallGuide | undefined) =>
+	(guide?.steps ?? [])
+		.flatMap((step) => [step.command ?? '', ...(step.choices ?? []).map((choice) => choice.command)])
+		.join('\n');
 
 const links = ({ ready, source }: InstallShown['install']) =>
 	[ready, source].flatMap((guide) => guide?.steps ?? []).flatMap((step) => (step.link ? [step.link] : []));
@@ -85,8 +155,9 @@ describe('installing locallibrary', () => {
 		expect(commands(tool.install.ready)).toContain(
 			`powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`
 		);
-		// The version shows once, in the status above the steps.
-		expect(tool.status).toBe(`Free. Version ${shown.version}, with installers for macOS, Linux and Windows.`);
+		// The version shows once, by the status above the steps.
+		expect(tool.release?.label).toBe(`Version ${shown.version}`);
+		expect(tool.status).toBe('Free, with installers for macOS, Linux and Windows.');
 		expect(tool.install.ready?.note).toBe('Linux and Windows are experimental.');
 		expect(commands(tool.install.source)).toContain('cargo install --path localnetwork/apps/locallibrary --locked');
 	});
@@ -96,7 +167,7 @@ describe('installing locallibrary', () => {
 		const off = await toolPage('locallibrary');
 		const allDownloads = { href: 'https://github.com/cutenode/localnetwork/releases/latest', label: 'All downloads' };
 
-		expect(on.tool.install.ready?.steps[0]?.command).toContain('brew install');
+		expect(commands(on.tool.install.ready)).toContain('brew install');
 		expect(on.tool.install.ready?.steps[0]?.link).toEqual(allDownloads);
 		expect(links(off.tool.install)).toEqual([]);
 	});
@@ -107,6 +178,44 @@ describe('installing locallibrary', () => {
 		expect(tool.install.ready).toBeUndefined();
 		expect(commands(tool.install.source)).toContain('cargo install --path localnetwork/apps/locallibrary --locked');
 		expect(tool.status).toBe('Free. No download yet: you build it from source on a Mac.');
+		expect(tool.release).toBeUndefined();
+	});
+
+	it('gives each kind of computer one command of its own, a line to paste and run', async () => {
+		const { tool } = await toolPage('locallibrary', { locallibraryInstallers: true });
+		const choices = tool.install.ready?.steps[0]?.choices ?? [];
+
+		expect(choices.map(({ label, for: systems }) => [label, systems])).toEqual([
+			['macOS and Linux', ['macos', 'linux']],
+			['Homebrew', undefined],
+			['Windows', ['windows']]
+		]);
+		expect(choices.filter(({ command }) => command.includes('\n') || command.startsWith('#'))).toEqual([]);
+		expect(tool.install.ready?.steps[1]?.command).toBe('locallibrary setup');
+	});
+
+	it('says which system the browser runs on, for the install steps to start on, and nothing for any other', async () => {
+		const osOf = async (userAgent?: string) =>
+			(await toolPage('locallibrary', {}, userAgent ? { 'user-agent': userAgent } : {})).os;
+
+		expect(
+			await osOf(
+				'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36'
+			)
+		).toBe('windows');
+		expect(
+			await osOf(
+				'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+			)
+		).toBe('macos');
+		expect(await osOf('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe('linux');
+		expect(
+			await osOf(
+				'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36'
+			)
+		).toBeUndefined();
+		expect(await osOf('curl/8.7.1')).toBeUndefined();
+		expect(await osOf()).toBeUndefined();
 	});
 
 	it('shows a version that is a release, with no prerelease suffix', () => {

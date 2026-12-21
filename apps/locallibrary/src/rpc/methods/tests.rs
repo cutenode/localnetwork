@@ -127,7 +127,7 @@ fn reads_without_a_vault_make_none() {
         }
         assert!(!s.vault().exists(), "{method} made a vault");
     }
-    let status = s.ok("status", json!({}));
+    let status = s.ok("drives.status", json!({}));
     assert_eq!((&status[0]["drive"]["volume_name"], &status[0]["export"]), (&json!("A"), &Value::Null), "{status}");
     let fleet = s.ok("fleet.status", json!({ "all": true }));
     assert_eq!(fleet["mounted"].as_array().map(Vec::len), Some(1), "{fleet}");

@@ -554,6 +554,24 @@ describe('stylesheets', () => {
 		expect(rule).toMatch(/box-shadow:\s*0 0 0 5px #111111/);
 	});
 
+	// A thumbnail's queue button shows a 12 px sign. Its target is the 24 px
+	// WCAG 2.5.8 asks for, drawn around the sign without growing it.
+	it('gives the small queue button a 24 px target around its sign', () => {
+		const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
+		const rule = css.match(/\.tbx-queue\.tbx-queue--small::before \{([^}]*)\}/)?.[1] ?? '';
+
+		expect(rule).toMatch(/content: '';/);
+		expect(rule).toMatch(/position: absolute;/);
+		expect(rule).toMatch(/width: 24px;/);
+		expect(rule).toMatch(/height: 24px;/);
+		// Centered on the sign.
+		expect(rule).toMatch(/top: 50%;/);
+		expect(rule).toMatch(/left: 50%;/);
+		expect(rule).toMatch(/margin: -12px 0 0 -12px;/);
+		// It takes the button's pointer-events, so a hidden button's target takes no click.
+		expect(rule).not.toMatch(/pointer-events/);
+	});
+
 	// The status region is for a screen reader alone, but for a Spotify follow:
 	// on the page it would be stray words under SoundCloud's footer.
 	it('hides the gate walk’s status region from sight only', () => {

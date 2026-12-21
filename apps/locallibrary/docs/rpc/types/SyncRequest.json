@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "left": {
+      "type": "string"
+    },
+    "right": {
+      "type": "string"
+    },
+    "direction": {
+      "$ref": "#/$defs/Direction",
+      "default": "auto"
+    },
+    "allow_low_confidence": {
+      "type": "boolean",
+      "description": "Accept a low-confidence \"newer\" verdict in auto mode.",
+      "default": false
+    },
+    "verify": {
+      "type": "boolean",
+      "default": false
+    },
+    "keep_extra": {
+      "type": "boolean",
+      "default": false
+    },
+    "delete_first": {
+      "type": "boolean",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Write to an archive or retired drive (see [`crate::fleet::Role`]).",
+      "default": false
+    },
+    "keep_player_changes": {
+      "type": "boolean",
+      "description": "With an explicit direction: the target came back from a set, so save it in the vault\nfirst (as an automatic sync does; see [`SyncPreview::after_set`]).",
+      "default": false
+    }
+  },
+  "required": [
+    "left",
+    "right"
+  ]
+}

@@ -1,28 +1,30 @@
-import { timingSafeEqual } from 'node:crypto';
 import { TID } from '@atproto/common-web';
-import type { Selectable } from 'kysely';
+import { z } from 'zod';
 import { writerLangs } from '#lib/locale.ts';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
-import type { EventCredit, EventRecord, Location, Viewer } from '#lib/types.ts';
+import type { EventCredit, EventRecord, RecordLocation, VenueApprovalRecord, Viewer } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
-import { recordCid } from '../atproto/repo-client';
+import { recordCid, type StoredRecord } from '../atproto/repo-client';
 import {
 	parseSpaceRecordUri,
 	parseSpaceUri,
 	publicRecordUri,
+	rkeyOf,
 	sharedSpace,
 	sharedSpaceKind,
 	spaceRecordUri
 } from '../atproto/spaces';
-import { newToken } from '../auth/session';
+import { newToken, sameToken } from '../auth/session';
 import { editedLangs } from '../langs';
 import { parsePerformerUri } from '../performer-uri';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
-import type { EventTable } from '../db/schema';
+import type { DirectoryRecord } from '../happyview/client';
+import type { IndexedRepo } from '../happyview/indexed';
 import {
 	atVenue,
 	isTimeZone,
@@ -35,7 +37,8 @@ import {
 	zoneOf
 } from '../venue-time';
 import { authorOf, recordAttribution } from './attributions';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
+import { type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
+import type { CityPoints } from './city-points';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
 import type { PerformerService } from './performer-registry';
@@ -107,6 +110,12 @@ export type EventView = {
 	neverConfirmed: boolean;
 };
 
+/** An event as read from its party's space, before its venue and standing are looked up. */
+type ReadEvent = Pick<EventView, 'uri' | 'space' | 'rkey' | 'record' | 'cid'>;
+
+/** Whether the venue has approved an event, by the events it approved, read from its space. */
+type Approvals = (venue: string) => Promise<Set<string>>;
+
 /** What an event's form fills in, which every save rebuilds. */
 type EventFields = Omit<EventRecord, 'status' | 'linkToken' | 'publishedAt' | 'createdBy' | 'createdAt' | 'updatedAt'>;
 
@@ -137,12 +146,6 @@ export class ZoneChangeError extends UserError {
 
 /** The venue's time zone, from its coordinates, or null when it has none yet. */
 export const venueZone = ({ geo }: VenueView) => (geo ? zoneOf(venuePlace(geo)) : null);
-
-/** A location's time zone, or null when it has no coordinates (typed by hand, not picked from the city search). */
-const locationZone = (location: Location | undefined) =>
-	location?.latE6 !== undefined && location.lngE6 !== undefined
-		? zoneOf({ latE6: location.latE6, lngE6: location.lngE6 })
-		: null;
 
 /** The night's times and the lineup's from what was entered, on `zone`'s clock. */
 function readTimes(input: EventInput, date: string, start: string, zone: string): Times {
@@ -181,19 +184,26 @@ const moments = ({ startsAt, endsAt, lineup }: Times) =>
 
 const isPrivate = (record: Pick<EventRecord, 'audience'>) => record.audience !== 'public';
 
+/** When an event starts, as an instant, or after every dated one for a draft without a date. */
+const startOf = ({ record }: EventView) => (record.startsAt ? Date.parse(record.startsAt) : Infinity);
+
 /**
  * Events by when they start, as instants, since stored starts carry their venue's offset and so don't sort as text,
- * then by URI, compared as code units the way a page's cursor compares them (upcomingListings).
+ * with undated drafts last, then by URI, compared as code units the way a page's cursor compares them
+ * (upcomingListings).
  */
 const soonestFirst = (events: EventView[]) =>
-	events.toSorted(
-		(a, b) =>
-			Date.parse(a.record.startsAt ?? '') - Date.parse(b.record.startsAt ?? '') ||
-			Number(a.uri > b.uri) - Number(a.uri < b.uri)
-	);
+	events.toSorted((a, b) => startOf(a) - startOf(b) || Number(a.uri > b.uri) - Number(a.uri < b.uri));
 
 /** Whether a save of the event could change its calendar copy: only a published public one is ever listed. */
 const isOnCalendar = (record: EventRecord) => !!record.publishedAt && !isPrivate(record);
+
+/** What listed() reads of a calendar copy: when it starts, and the links calendarCopy wrote into it. */
+const copyLinks = z.object({
+	startsAt: z.string(),
+	locations: z.array(z.object({ uri: z.string().optional() })).default([]),
+	uris: z.array(z.object({ uri: z.string() })).default([])
+});
 
 /**
  * The public copy of a listed event (its standing's `listed`: published, public, not never confirmed, and under Venue
@@ -208,7 +218,7 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 
 	// A listed event always has a start and a venue, which publishing checks (EventService.fields).
 	if (!event.standing.listed || !venue || !record.startsAt || !record.publishedAt) return null;
-	// SAFETY: indexEvent only takes events from a party space under the root.
+	// SAFETY: events are only read from a party space under the root.
 	const party = parseSpaceUri(event.space)!;
 	const { name } = venue;
 
@@ -224,19 +234,11 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 			{ $type: `${CALENDAR_EVENT}#uri`, uri: `${publicUrl}${spacePagePath('venue', venue.skey, name)}`, name }
 		],
 		uris: [
-			...(record.tickets ? [{ uri: record.tickets, name: 'Tickets' }] : []),
+			...(record.tickets ? [{ uri: record.tickets, name: TICKETS }] : []),
 			{ uri: `${publicUrl}${eventPagePath(party.skey, event.rkey, record.name)}`, name: 'Local Network' }
 		],
 		createdAt: record.publishedAt
 	});
-}
-
-/** Whether `token` is the one a private event's link carries, compared in constant time. */
-function sameToken(stored: string | undefined, token: string | null | undefined): boolean {
-	if (!stored || !token) return false;
-	const [a, b] = [Buffer.from(stored), Buffer.from(token)];
-
-	return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
@@ -256,6 +258,9 @@ export class EventService {
 		private readonly performers: Pick<PerformerService, 'byRef'>,
 		private readonly parties: Pick<PartyService, 'bySpace'>,
 		private readonly profiles: Pick<ProfileService, 'get'>,
+		private readonly points: Pick<CityPoints, 'pointOf'>,
+		/** The root's public records as HappyView has them, where listed() finds the calendar copies. */
+		private readonly repos: Pick<IndexedRepo, 'listAll'>,
 		/** The site's address, which the calendar copy links the event's and venue's pages by. */
 		private readonly publicUrl: string
 	) {}
@@ -286,7 +291,6 @@ export class EventService {
 			const rkey = TID.nextStr();
 			uri = spaceRecordUri(party, live.root.did, COLLECTION.event, rkey);
 			await live.root.putSpaceRecord({ space: party, collection: COLLECTION.event, rkey, record });
-			await this.sharedSpaces.index({ space: party, collection: COLLECTION.event, rkey, value: record });
 
 			const summary = `Created ${fields.name}${input.publish ? '' : ' as a draft'}`;
 
@@ -362,7 +366,7 @@ export class EventService {
 		await this.sharedSpaces.change(venue, async (live) => {
 			const actingAs = this.sharedSpaces.authorize(actor, live, 'venue.approve');
 
-			if (await this.approved(venue, uri)) return;
+			if ((await this.approvedAt(venue)).has(uri)) return;
 
 			const record = validateRecord(COLLECTION.venueApproval, {
 				event: uri,
@@ -373,7 +377,6 @@ export class EventService {
 			const rkey = TID.nextStr();
 
 			await live.root.putSpaceRecord({ space: venue, collection: COLLECTION.venueApproval, rkey, record });
-			await this.sharedSpaces.index({ space: venue, collection: COLLECTION.venueApproval, rkey, value: record });
 			await this.sharedSpaces.record(actor, actingAs, 'event.approve', venue, `Confirmed ${event.record.name}`, {
 				event: uri
 			});
@@ -383,11 +386,12 @@ export class EventService {
 		await this.syncCopy(uri, this.upkeep());
 	}
 
-	/** Any event, drafts and private ones too, for its party's people and staff. */
-	async get(uri: string): Promise<EventView | null> {
-		const row = await this.core.db.selectFrom('event').selectAll().where('uri', '=', uri).executeTakeFirst();
-
-		return row ? this.toView(row) : null;
+	/**
+	 * Any event, drafts and private ones too, for its party's people and staff, read from its party's space, with its
+	 * standing from its venue's.
+	 */
+	get(uri: string): Promise<EventView | null> {
+		return this.read(uri, (venue) => this.approvedAt(venue));
 	}
 
 	/**
@@ -405,57 +409,50 @@ export class EventService {
 		return event;
 	}
 
-	/** A party's events, drafts and private ones too, soonest first and undated drafts last. */
+	/**
+	 * A party's events, drafts and private ones too, read from its space, soonest first and undated drafts last. Each
+	 * venue's approvals are read once.
+	 */
 	async ofParty(party: string): Promise<EventView[]> {
-		const rows = await this.core.db
-			.selectFrom('event')
-			.selectAll()
-			.where('spaceUri', '=', party)
-			.orderBy((eb) => eb('startsAt', 'is', null))
-			.orderBy('startsAt')
-			.execute();
-
-		return Promise.all(rows.map((row) => this.toView(row)));
+		return soonestFirst(await this.partyEvents(party, this.approvals(), () => true));
 	}
 
 	/**
 	 * The published events naming the venue that are waiting for the venue and whose night isn't over, soonest first,
-	 * for the people who approve them.
+	 * for the people who approve them, private ones too. Every party's space is read, once each.
 	 */
 	async waiting(venue: string): Promise<EventView[]> {
-		const rows = await this.core.db
-			.selectFrom('event')
-			.selectAll()
-			.where('venueSpace', '=', venue)
-			.where('publishedAt', 'is not', null)
-			.where('status', '!=', EVENT_STATUS.cancelled)
-			.where('startsAt', '>=', nightsSince(Date.now()))
-			.where((eb) =>
-				eb.not(
-					eb.exists(eb.selectFrom('venueApproval').select('rkey').whereRef('venueApproval.eventUri', '=', 'event.uri'))
-				)
-			)
-			.execute();
+		const approvals = this.approvals();
 
-		return soonestFirst(await Promise.all(rows.map((row) => this.toView(row)))).filter((event) => !event.over);
+		const naming = (record: EventRecord) =>
+			record.venue === venue && !!record.publishedAt && record.status !== EVENT_STATUS.cancelled;
+
+		const parties = await this.partySpaces();
+		const events = await Promise.all(parties.map((party) => this.partyEvents(party, approvals, naming)));
+
+		return soonestFirst(events.flat()).filter((event) => !event.approved && !event.over);
 	}
 
 	/**
 	 * The events listed now, at `venue` or anywhere, soonest first: published, public, listed under their venue's rules,
-	 * cancelled ones too, until their night is over. Waiting for the venue or Confirmed is in each one's standing.
+	 * cancelled ones too, until their night is over. Waiting for the venue or Confirmed is in each one's standing. They're
+	 * found from the root's calendar copies, which only listed events have (calendarCopy), and each is read from its
+	 * party's space for what its copy doesn't hold, such as whether the venue confirmed it.
 	 */
 	async listed(venue?: string): Promise<EventView[]> {
-		let query = this.core.db
-			.selectFrom('event')
-			.selectAll()
-			.where('publishedAt', 'is not', null)
-			.where('audience', '=', 'public')
-			.where('startsAt', '>=', nightsSince(Date.now()));
+		const since = Date.parse(nightsSince(Date.now()));
+		const copies = await this.repos.listAll(this.core.rootDid, CALENDAR_EVENT, { strict: true });
+		const approvals = this.approvals();
 
-		if (venue) query = query.where('venueSpace', '=', venue);
-		const views = await Promise.all((await query.execute()).map((row) => this.toView(row)));
+		const events = await Promise.all(
+			copies.flatMap((copy) => {
+				const uri = this.copied(copy, since, venue);
 
-		return soonestFirst(views).filter((event) => event.standing.listed && !event.over);
+				return uri ? [this.read(uri, approvals)] : [];
+			})
+		);
+
+		return soonestFirst(events.filter((event): event is EventView => !!event?.standing.listed && !event.over));
 	}
 
 	/**
@@ -469,10 +466,10 @@ export class EventService {
 		action: 'event.update' | 'event.resetLink',
 		next: (current: EventRecord, party: string) => Promise<{ record: EventRecord; summary: string }>
 	): Promise<void> {
-		const ref = parseSpaceRecordUri(uri);
-		const party = ref && sharedSpaceKind(ref.type) === 'party' ? sharedSpace(ref.authority, 'party', ref.skey) : null;
+		const ref = this.partyEvent(uri);
 
-		if (!ref || !party || ref.collection !== COLLECTION.event) throw new NotFoundError('That event does not exist');
+		if (!ref) throw new NotFoundError('That event does not exist');
+		const { party } = ref;
 		let onCalendar = false;
 		const by: CopyCause = { did: actor.did, staff: false };
 
@@ -496,7 +493,6 @@ export class EventService {
 			const changes = savedChanges(stored.value, value).filter((change) => change.field !== 'linkToken');
 
 			await live.root.putSpaceRecord({ space: party, collection: COLLECTION.event, rkey: ref.rkey, record: value });
-			await this.sharedSpaces.index({ space: party, collection: COLLECTION.event, rkey: ref.rkey, value });
 			await this.sharedSpaces.record(actor, actingAs, action, party, summary, { event: uri }, changes);
 			onCalendar = isOnCalendar(stored.value) || isOnCalendar(value);
 		});
@@ -513,20 +509,31 @@ export class EventService {
 	 */
 	async reconcileCalendarCopies(venue?: string): Promise<number> {
 		const root = await this.core.root();
-		// The root's own repo: each copy is checked against what the root wrote, which a directory that's behind can't say.
+		// The root's own repo: a copy the directory lacks would stay public once the event isn't listed. It could be the
+		// directory's once a re-read that says it finished has read the account (LOC-1129).
 		// ast-grep-ignore: no-direct-pds-read
 		const stored = new Map((await root.listRecords(CALENDAR_EVENT)).map(({ uri, cid }) => [uri, cid]));
-		let query = this.core.db.selectFrom('event').selectAll().where('publishedAt', 'is not', null);
-
-		if (venue) query = query.where('venueSpace', '=', venue);
+		const approvals = this.approvals();
+		const published = (record: EventRecord) => !!record.publishedAt && (!venue || record.venue === venue);
 		let changed = 0;
 
-		for (const row of await query.execute()) {
-			const event = await this.toView(row);
+		// One read of each party's space, which is fine at launch size.
+		for (const party of await this.partySpaces()) {
+			let events: EventView[];
 
-			const held = stored.get(publicRecordUri(root.did, CALENDAR_EVENT, event.rkey)) ?? null;
+			try {
+				events = await this.partyEvents(party, approvals, published);
+			} catch (error) {
+				// Its copies stay as they are until a later run can read it.
+				this.core.logger.warn("could not read a party's events to keep their calendar copies", { err: error, party });
+				continue;
+			}
 
-			if (await this.keepCopy(event, this.upkeep(), held)) changed++;
+			for (const event of events) {
+				const held = stored.get(publicRecordUri(root.did, CALENDAR_EVENT, event.rkey)) ?? null;
+
+				if (await this.keepCopy(event, this.upkeep(), held)) changed++;
+			}
 		}
 
 		if (changed) this.core.logger.info('brought calendar copies in line with their listing', { venue, changed });
@@ -673,18 +680,27 @@ export class EventService {
 		return venue && venueZone(venue);
 	}
 
-	/** The time zone a new venue-less draft starts on: its party's area's, else its creator's profile's, else UTC. */
+	/**
+	 * The time zone a new venue-less draft starts on: its party's city's, else its creator's profile's, else UTC. A city
+	 * counts once it has a point (`CityPoints`).
+	 */
 	async homeZone(party: string, creator: string): Promise<string> {
-		const area = locationZone((await this.parties.bySpace(party))?.basics.location);
+		const area = await this.locationZone((await this.parties.bySpace(party))?.basics.location);
 
 		if (area) return area;
 
-		return locationZone((await this.profiles.get(creator))?.record.basics.location) ?? 'UTC';
+		return (await this.locationZone((await this.profiles.get(creator))?.record.basics.location)) ?? 'UTC';
+	}
+
+	/** The time zone of the city `location` names, from the city's point, or null when it has none. */
+	private async locationZone(location: RecordLocation | undefined): Promise<string | null> {
+		const point = await this.points.pointOf(location);
+
+		return point ? zoneOf(point) : null;
 	}
 
 	/**
-	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site. Projects don't go
-	 * on lineups.
+	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site.
 	 */
 	private async isPerformer(uri: string): Promise<boolean> {
 		const ref = parsePerformerUri(this.core.rootDid, uri);
@@ -697,51 +713,152 @@ export class EventService {
 		return ref?.kind === 'act' && (await this.performers.byRef(ref))?.kind === 'act';
 	}
 
-	private async approved(venue: string, uri: string): Promise<boolean> {
-		const row = await this.core.db
-			.selectFrom('venueApproval')
-			.select('rkey')
-			.where('spaceUri', '=', venue)
-			.where('eventUri', '=', uri)
-			.executeTakeFirst();
+	/**
+	 * The party space and key of the event `uri` names, or null when it names none: the root writes every event, in a
+	 * party space under it.
+	 */
+	private partyEvent(uri: string): { party: string; rkey: string } | null {
+		const ref = parseSpaceRecordUri(uri);
+		const { rootDid } = this.core;
 
-		return !!row;
+		const isEvent =
+			ref?.authority === rootDid &&
+			ref.author === rootDid &&
+			ref.collection === COLLECTION.event &&
+			sharedSpaceKind(ref.type) === 'party';
+
+		return isEvent ? { party: sharedSpace(rootDid, 'party', ref.skey), rkey: ref.rkey } : null;
 	}
 
-	private async toView(row: Selectable<EventTable>): Promise<EventView> {
-		// SAFETY: indexEvent is the only writer of the event table, and stores a record valid by the event lexicon.
-		const record = JSON.parse(row.record) as EventRecord;
-		// SAFETY: indexEvent only takes events from a party space under the root.
-		const party = parseSpaceUri(row.spaceUri)!;
+	/** The root's event record read from `party`'s space, or null, with a warning, when it isn't a valid event. */
+	private readEvent(party: string, { uri, cid, value }: StoredRecord): ReadEvent | null {
+		if (isValidRecord<EventRecord>(COLLECTION.event, value))
+			return { uri, space: party, rkey: rkeyOf(uri), record: value, cid };
+		this.core.logger.warn('leaving out an event record that is not valid', { uri });
+
+		return null;
+	}
+
+	/** The events the venue has approved, by URI: the root's approval records in the venue's space. */
+	private async approvedAt(venue: string): Promise<Set<string>> {
+		const records = await this.core.spaceReader.list({ space: venue, collection: COLLECTION.venueApproval });
+
+		return new Set(
+			records.flatMap(({ repo, value }) =>
+				// Only the root writes approvals; one anyone else put in the space confirms nothing.
+				repo === this.core.rootDid && isValidRecord<VenueApprovalRecord>(COLLECTION.venueApproval, value)
+					? [value.event]
+					: []
+			)
+		);
+	}
+
+	/** Reads each venue's approvals once, however many of the events a list reads are at it. */
+	private approvals(): Approvals {
+		const read = new Map<string, Promise<Set<string>>>();
+
+		return (venue) => {
+			const approved = read.get(venue) ?? this.approvedAt(venue);
+			read.set(venue, approved);
+
+			return approved;
+		};
+	}
+
+	/** The event `uri` names, read from its party's space, with its standing from the approvals `approvals` reads. */
+	private async read(uri: string, approvals: Approvals): Promise<EventView | null> {
+		const ref = this.partyEvent(uri);
+
+		if (!ref) return null;
+		const { party, rkey } = ref;
+
+		const stored = await this.core.spaceReader.get({
+			space: party,
+			repo: this.core.rootDid,
+			collection: COLLECTION.event,
+			rkey
+		});
+
+		const event = stored && this.readEvent(party, stored);
+
+		return event ? this.toView(event, approvals) : null;
+	}
+
+	/** Every party's space, from the root's own list of the spaces it made. */
+	private async partySpaces(): Promise<string[]> {
+		const rows = await this.core.db.selectFrom('sharedSpace').select('spaceUri').where('kind', '=', 'party').execute();
+
+		return rows.map((row) => row.spaceUri);
+	}
+
+	/** The party's events whose record `keep` takes, read from its space, each with its standing. */
+	private async partyEvents(
+		party: string,
+		approvals: Approvals,
+		keep: (record: EventRecord) => boolean
+	): Promise<EventView[]> {
+		const records = await this.core.spaceReader.list({ space: party, collection: COLLECTION.event });
+
+		const views = records.flatMap((stored) => {
+			// Only the root writes a party's events; a record anyone else put in the collection is none of them.
+			const event = stored.repo === this.core.rootDid && this.readEvent(party, stored);
+
+			return event && keep(event.record) ? [this.toView(event, approvals)] : [];
+		});
+
+		return Promise.all(views);
+	}
+
+	/**
+	 * The URI of the event a calendar copy is of, when its night can still be going at `since` and it's at `venue` (or
+	 * anywhere, left out), from the links calendarCopy wrote into it: its page here names its party and its venue's page
+	 * the venue. Null for any other copy.
+	 */
+	private copied({ uri, value }: DirectoryRecord, since: number, venue?: string): string | null {
+		const copy = copyLinks.safeParse(value).data;
+
+		if (!copy || Date.parse(copy.startsAt) < since) return null;
+
+		// Each link to one of this site's `/<kind>/<key>/...` pages, as the parts of its path after the kind.
+		const pages = (kind: 'party' | 'venue', links: { uri?: string }[]) => {
+			const prefix = `${this.publicUrl}/${kind}/`;
+
+			return links.flatMap(({ uri: link }) => (link?.startsWith(prefix) ? [link.slice(prefix.length).split('/')] : []));
+		};
+
+		const party = pages('party', copy.uris)[0]?.[0];
+		const at = pages('venue', copy.locations)[0]?.[0];
+
+		if (!party || (venue && at !== parseSpaceUri(venue)?.skey)) return null;
+		const { rootDid } = this.core;
+
+		return spaceRecordUri(sharedSpace(rootDid, 'party', party), rootDid, COLLECTION.event, rkeyOf(uri));
+	}
+
+	/** The event with its venue and how the venue shows it, which `approvals` says whether the venue confirmed. */
+	private async toView(event: ReadEvent, approvals: Approvals): Promise<EventView> {
+		const { record } = event;
+		// SAFETY: events are only read from a party space under the root.
+		const party = parseSpaceUri(event.space)!;
 
 		const subjects = [
 			`at://${this.core.rootDid}/${COLLECTION.listing}/${party.skey}`,
 			...(record.lineup ?? []).map((credit) => credit.performer)
 		];
 
-		const space = row.venueSpace;
-		const venue = space === null ? null : await this.venues.bySpace(space);
-		const approved = space !== null && (await this.approved(space, row.uri));
-		const rules = space === null ? null : await this.rules.event(space, subjects, approved);
+		const space = record.venue;
+		const venue = space ? await this.venues.bySpace(space) : null;
+		const isApproved = !!space && (await approvals(space)).has(event.uri);
+		const rules = space ? await this.rules.event(space, subjects, isApproved) : null;
 		const confirmed = !!rules?.confirmed;
 		// On the clock its times are on: its venue's, or a venue-less draft's own.
 		const zone = venue ? venueZone(venue) : record.timeZone;
 		const ends = record.startsAt && zone && nightEnd(record.startsAt, zone);
 		const over = !!ends && Date.parse(ends) <= Date.now();
-		const neverConfirmed = over && row.publishedAt !== null && !confirmed;
-		const listed = !!rules?.listed && row.publishedAt !== null && !isPrivate(record) && !neverConfirmed;
+		const published = !!record.publishedAt;
+		const neverConfirmed = over && published && !confirmed;
+		const listed = !!rules?.listed && published && !isPrivate(record) && !neverConfirmed;
 
-		return {
-			uri: row.uri,
-			space: row.spaceUri,
-			rkey: row.rkey,
-			record,
-			cid: row.cid,
-			venue,
-			approved,
-			standing: { listed, confirmed },
-			over,
-			neverConfirmed
-		};
+		return { ...event, venue, approved: isApproved, standing: { listed, confirmed }, over, neverConfirmed };
 	}
 }

@@ -1,0 +1,10 @@
+{
+  "name": "account.client_metadata",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ClientMetadataRequest"
+  },
+  "result": true
+}

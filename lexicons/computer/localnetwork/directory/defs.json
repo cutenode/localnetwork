@@ -1,23 +1,8 @@
 {
 	"lexicon": 1,
 	"id": "computer.localnetwork.directory.defs",
-	"description": "Views served by the Local Network directory, the HappyView AppView that indexes published projects, listed DJs and their DJ records, press kits and shows, and follows.",
+	"description": "Views served by the Local Network directory, the HappyView AppView that indexes listed DJs, their DJ records, press kits and shows, and follows.",
 	"defs": {
-		"projectView": {
-			"type": "object",
-			"description": "A published project as the directory indexed it.",
-			"required": ["uri", "cid", "record"],
-			"properties": {
-				"uri": { "type": "string", "format": "at-uri" },
-				"cid": { "type": "string", "format": "cid" },
-				"record": { "type": "unknown", "description": "The computer.localnetwork.project record." },
-				"distanceM": {
-					"type": "integer",
-					"minimum": 0,
-					"description": "Meters from the searched location, when the search had one and the project has coordinates."
-				}
-			}
-		},
 		"profileView": {
 			"type": "object",
 			"description": "A DJ's profile that staff list in the directory, as the directory indexed it.",
@@ -39,7 +24,7 @@
 				"distanceM": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Meters from the searched location, when the search had one and the profile has coordinates."
+					"description": "Meters from the searched location, when the search had one and the root has a point for the profile's city."
 				}
 			}
 		},
@@ -84,11 +69,15 @@
 		"showView": {
 			"type": "object",
 			"description": "A show as the directory keeps it, with the performer it's for.",
-			"required": ["uri", "cid", "record", "performer"],
+			"required": ["uri", "cid", "record", "event", "performer"],
 			"properties": {
 				"uri": { "type": "string", "format": "at-uri" },
 				"cid": { "type": "string", "format": "cid" },
 				"record": { "type": "unknown", "description": "The computer.localnetwork.show record." },
+				"event": {
+					"type": "unknown",
+					"description": "The community.lexicon.calendar.event the show announces, as its author last wrote it."
+				},
 				"performer": { "type": "ref", "ref": "#performerView" },
 				"distanceM": {
 					"type": "integer",
@@ -209,9 +198,9 @@
 		"supportedTrack": {
 			"type": "object",
 			"description": "A track DJs played, as its latest play names it. A track is its recording's MusicBrainz ID, else its ISRC, else its credit and title in any case; a track without an ID counts as the one other plays give it, when only one fits.",
-			"required": ["id", "title", "artists", "supports"],
+			"required": ["key", "title", "artists", "supports"],
 			"properties": {
-				"id": {
+				"key": {
 					"type": "string",
 					"maxLength": 6006,
 					"description": "Opaque: tells tracks apart within one answer and between answers. Clients shouldn't read meaning into it."

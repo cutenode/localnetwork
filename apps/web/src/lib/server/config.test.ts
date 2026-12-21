@@ -1,5 +1,9 @@
+import { JoseKey } from '@atproto/oauth-client-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, serviceDidFor } from './config';
+
+/** Stands in for a secret value, which an error must never repeat. */
+const SECRET = 's3cret-key-material';
 
 const base = {
 	ROOT_IDENTIFIER: 'localnetwork.computer',
@@ -19,7 +23,6 @@ describe('loadConfig', () => {
 			syncNotify: true,
 			logLevel: 'debug',
 			adminDids: [],
-			epkViewRetentionDays: 90,
 			happyView: { url: 'https://happyview.example', apiKey: undefined }
 		});
 	});
@@ -93,7 +96,6 @@ describe('loadConfig', () => {
 			ALLOW_PRIVATE_NETWORK: '0',
 			AUDIT_MAX_ATTEMPTS: '5',
 			SESSION_DAYS: '7',
-			EPK_VIEW_RETENTION_DAYS: '30',
 			HAPPYVIEW_API_KEY: 'hv_key'
 		});
 
@@ -102,7 +104,6 @@ describe('loadConfig', () => {
 			allowPrivateNetwork: false,
 			auditMaxAttempts: 5,
 			sessionDays: 7,
-			epkViewRetentionDays: 30,
 			happyView: { apiKey: 'hv_key' }
 		});
 	});
@@ -114,6 +115,20 @@ describe('loadConfig', () => {
 		).toEqual({ key: 'hvc_key', secret: 'hvs_secret' });
 		expect(() => loadConfig({ ...base, HAPPYVIEW_CLIENT_KEY: 'hvc_key' })).toThrow(/HAPPYVIEW_CLIENT_SECRET/);
 		expect(() => loadConfig({ ...base, HAPPYVIEW_CLIENT_SECRET: 'hvs_secret' })).toThrow(/HAPPYVIEW_CLIENT_SECRET/);
+	});
+
+	it('takes the OAuth signing key as a private JWK, refusing anything else without quoting it', async () => {
+		const key = await JoseKey.generate(['ES256'], 'web-test');
+		const problem = 'OAUTH_PRIVATE_KEY: must be a private JWK, as JSON';
+
+		expect(loadConfig(base).oauthKey).toBeUndefined();
+		expect(loadConfig({ ...base, OAUTH_PRIVATE_KEY: '' }).oauthKey).toBeUndefined();
+		expect(loadConfig({ ...base, OAUTH_PRIVATE_KEY: JSON.stringify(key.privateJwk) }).oauthKey).toEqual(key.privateJwk);
+
+		for (const value of [JSON.stringify(key.publicJwk), `{"d":"${SECRET}"`, SECRET]) {
+			expect(() => loadConfig({ ...base, OAUTH_PRIVATE_KEY: value })).toThrow(problem);
+			expect(() => loadConfig({ ...base, OAUTH_PRIVATE_KEY: value })).not.toThrow(SECRET);
+		}
 	});
 
 	it('suggests accounts from tern unless ACTOR_SEARCH names another service or none', () => {
@@ -177,6 +192,16 @@ describe('serviceDidFor', () => {
 		expect(serviceDidFor('http://[::1]')).toBe('did:web:localhost');
 		expect(serviceDidFor('https://ln.example')).toBe('did:web:ln.example');
 		expect(serviceDidFor('https://ln.example:8443')).toBe('did:web:ln.example%3A8443');
+	});
+
+	it("names a group host by its address as written, as group-host's own config does", () => {
+		const host = (url: string) => serviceDidFor(url, { localhostLoopback: false });
+
+		expect(host('https://groups.example')).toBe('did:web:groups.example');
+		expect(host('http://localhost:2584')).toBe('did:web:localhost%3A2584');
+		expect(host('http://127.0.0.1:2584')).toBe('did:web:127.0.0.1%3A2584');
+		// group-host won't start at an IPv6 address (atproto's did::web takes a hostname), so this only has to be one did:web.
+		expect(host('http://[::1]:2583')).toBe('did:web:%5B%3A%3A1%5D%3A2583');
 	});
 });
 

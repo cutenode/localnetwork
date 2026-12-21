@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The account type's scopes, by name: those the plugin needs are given whatever's chosen.",
+      "default": []
+    }
+  },
+  "required": [
+    "plugin"
+  ],
+  "description": "One plugin's access chosen to be restored, with the scopes (by name) it gets back."
+}

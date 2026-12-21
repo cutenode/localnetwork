@@ -16,7 +16,12 @@
 				},
 				"bio": { "type": "string", "maxLength": 30000, "maxGraphemes": 3000 },
 				"pronouns": { "type": "string", "maxLength": 200, "maxGraphemes": 24 },
-				"location": { "type": "ref", "ref": "computer.localnetwork.defs#location" },
+				"location": {
+					"type": "union",
+					"refs": ["community.lexicon.location.address"],
+					"closed": false,
+					"description": "Where they're based: an address (city, region and country, no street), or another kind of location a reader may not know."
+				},
 				"links": {
 					"type": "array",
 					"maxLength": 12,
@@ -93,6 +98,7 @@
 					"maxGraphemes": 500,
 					"description": "The kinds of bookings wanted."
 				},
+				"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 				"activeSince": {
 					"type": "integer",
 					"minimum": 1950,
@@ -108,8 +114,8 @@
 				"cities": {
 					"type": "array",
 					"maxLength": 12,
-					"description": "The cities they book shows in.",
-					"items": { "type": "ref", "ref": "computer.localnetwork.defs#location" }
+					"description": "The cities they book shows in: addresses (city, region and country), or other kinds of location a reader may not know.",
+					"items": { "type": "union", "refs": ["community.lexicon.location.address"], "closed": false }
 				}
 			}
 		}

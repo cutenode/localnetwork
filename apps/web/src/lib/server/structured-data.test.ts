@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DjSet } from '#lib/dj.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
-import type { ProfileView, ProjectView } from '#lib/types.ts';
+import type { ProfileView } from '#lib/types.ts';
 import { artistMeta, pageMeta, profileMeta, setMeta } from './meta';
 import {
 	mixRecording,
@@ -12,9 +12,9 @@ import {
 	personProfile,
 	jsonLdFor,
 	pressKitProfile,
-	projectPage,
 	setPlaylist
 } from './structured-data';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -25,7 +25,7 @@ const dj: PerformerPage = {
 	avatarUrl: '/media/did:plc:neon/bafyavatar',
 	tagline: 'Rolling techno',
 	genres: ['techno', 'electro'],
-	location: { city: 'Berlin', region: 'BE', country: 'DE' },
+	location: { $type: ADDRESS, locality: 'Berlin', region: 'BE', country: 'DE' },
 	links: [
 		{ kind: 'website', url: 'https://neontide.test' },
 		{ kind: 'soundcloud', url: 'http://soundcloud.test/neon' },
@@ -100,6 +100,17 @@ describe('performers', () => {
 		});
 	});
 
+	it("names an address's country alone when it has no city, and no place that isn't an address", () => {
+		const entity = (location: PerformerPage['location']) =>
+			jsonLdFor(at(bare.href), performerProfile({ ...bare, location }))?.mainEntity;
+
+		expect(entity({ $type: ADDRESS, country: 'DE' })).toMatchObject({
+			location: { address: { '@type': 'PostalAddress', addressCountry: 'DE' } }
+		});
+		expect(entity({ $type: ADDRESS, country: 'DE' })).not.toHaveProperty('location.address.addressLocality');
+		expect(entity({ $type: 'app.example.place' })).not.toHaveProperty('location');
+	});
+
 	it("names a press kit's profile page for the kit, from its public part", () => {
 		const record = { title: 'Summer 2026', headline: 'Out now' };
 
@@ -112,30 +123,6 @@ describe('performers', () => {
 			mainEntity: neonTide
 		});
 		expect(jsonLdFor(at('/kit'), pressKitProfile(bare, { title: 'Summer 2026' }))).not.toHaveProperty('description');
-	});
-
-	it("describes a project at its page, with what it's filled in", () => {
-		const project: ProjectView = {
-			uri: 'at://did:plc:root/computer.localnetwork.project/1',
-			rkey: '1',
-			cid: 'c',
-			slug: 'neon-tide',
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-			managers: [],
-			status: 'active',
-			revision: 1,
-			createdBy: 'did:plc:a',
-			...dates,
-			avatarUrl: null
-		};
-
-		expect(projectPage(project)).toEqual({
-			name: 'Neon Tide',
-			href: '/projects/neon-tide',
-			avatarUrl: null,
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' }
-		});
 	});
 });
 
@@ -194,7 +181,7 @@ describe('sets', () => {
 	};
 
 	const playlist = (fields: Partial<typeof set> = {}) => {
-		const page = setMeta(SITE, account, { name: 'Mira', avatarUrl: null }, { ...set, ...fields });
+		const page = setMeta(SITE, account, { name: 'Mira', profile: null }, { ...set, ...fields });
 
 		return { page, jsonLd: jsonLdFor(page, setPlaylist({ ...set, ...fields }, { name: 'Mira', path: '/@mira.test' })) };
 	};
@@ -248,12 +235,47 @@ describe('sets', () => {
 		expect(playlist({ tracks: [{ unidentified: true }] }).jsonLd).not.toHaveProperty('track');
 	});
 
-	it("previews with the DJ's picture when they have one, else the site's card", () => {
-		expect(setMeta(SITE, account, { name: 'Mira', avatarUrl: '/media/did:plc:mira/bafyface' }, set).image).toEqual({
+	it("previews with the set's card, at a version that changes with the DJ's picture as well as the set", () => {
+		const face = (link: string): ProfileView => ({
+			did: account.did,
+			uri: 'at://did:plc:mira/computer.localnetwork.profile/self',
+			cid: 'c',
+			avatarUrl: `/media/did:plc:mira/${link}`,
+			record: {
+				basics: { name: 'Mira', avatar: { $type: 'blob', ref: { $link: link }, mimeType: 'image/jpeg', size: 1 } },
+				createdAt: '2026-01-01T00:00:00Z',
+				updatedAt: '2026-01-01T00:00:00Z'
+			}
+		});
+
+		const image = (profile: ProfileView | null, fields: Partial<typeof set> = {}) =>
+			setMeta(SITE, account, { name: 'Mira', profile }, { ...set, ...fields }).image;
+
+		expect(image(null)).toEqual({
+			url: expect.stringMatching(
+				/^https:\/\/localnetwork\.test\/og\/dj\/did:plc:mira\/sets\/3kset\/[0-9a-f]{24}\.png$/
+			),
+			alt: 'Closing by Mira, who played 4 tracks at Halle Nord, Berlin, with the first tracks',
+			width: 2400,
+			height: 1260
+		});
+		const versions = [image(null), image(face('bafyface')), image(face('bafynew')), image(null, { title: 'Opening' })];
+
+		expect(new Set(versions.map((picture) => picture?.url)).size).toBe(4);
+	});
+
+	it("previews a title the card's fonts can't draw with the DJ's picture, else the site's card", () => {
+		const picture = { ...set, title: 'نيون' };
+		const profile = { avatarUrl: '/media/did:plc:mira/bafyface', record: { basics: { name: 'Mira' } } };
+
+		// SAFETY: setMeta reads only the profile's picture and its avatar's blob.
+		expect(setMeta(SITE, account, { name: 'Mira', profile: profile as ProfileView }, picture).image).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:mira/bafyface',
 			alt: "Mira's picture"
 		});
-		expect(playlist().page.image).toMatchObject({ url: 'https://localnetwork.test/og/site.png' });
+		expect(setMeta(SITE, account, { name: 'Mira', profile: null }, picture).image).toMatchObject({
+			url: 'https://localnetwork.test/og/site.png'
+		});
 	});
 });
 
@@ -302,7 +324,7 @@ describe('profiles', () => {
 			...profile,
 			avatarUrl: null,
 			record: {
-				basics: { name: 'Mira', location: { city: 'Lagos', country: 'NG' } },
+				basics: { name: 'Mira', location: { $type: ADDRESS, locality: 'Lagos', country: 'NG' } },
 				createdAt: '2026-01-01T00:00:00Z',
 				updatedAt: '2026-03-01T00:00:00Z'
 			}

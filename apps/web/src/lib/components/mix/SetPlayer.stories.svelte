@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { waitFor, within } from 'storybook/test';
 	import type { PlayerSource } from '#lib/mix/source.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -17,11 +17,11 @@
 	/** Plays the recording once it loads, muted, since browsers only start sound someone asked for. */
 	const press = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const audio = await waitFor(() => {
-			const found = canvasElement.querySelector('audio');
+			const element = canvasElement.querySelector('audio');
 
-			if (!found) throw new Error('still loading');
+			if (!element) throw new Error('still loading');
 
-			return found;
+			return element;
 		});
 
 		audio.muted = true;

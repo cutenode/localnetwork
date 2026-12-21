@@ -1,8 +1,9 @@
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '../../../routes/layout.css';
 import type { DjSet } from '#lib/dj.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import type { ArtistSupports, Charts } from '#lib/types.ts';
 import DjSets from '../DjSets.svelte';
 import ArtistPage from './ArtistPage.svelte';
@@ -10,6 +11,8 @@ import ArtistResults from './ArtistResults.svelte';
 import ArtistSupport from './ArtistSupport.svelte';
 import ChartBoard from './ChartBoard.svelte';
 import { artistSupports, charts, supportedArtists } from './fixtures.ts';
+
+beforeEach(loadFonts);
 
 /** A promise that never settles, for the moment before data arrives. */
 const pending = <T>() => new Promise<T>(() => {});
@@ -96,7 +99,7 @@ describe('ArtistSupport', () => {
 	});
 
 	it('falls back for a DJ, place and track the directory knows little about', async () => {
-		const track = { id: 'name:dusk', title: 'Dusk', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 1 };
+		const track = { key: 'name:dusk', title: 'Dusk', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 1 };
 
 		const supports: ArtistSupports = {
 			artist: { name: 'Ferrule', supports: 1, djCount: 1 },
@@ -209,22 +212,22 @@ describe('DjSets', () => {
 	});
 
 	it("links each set's name to its page, under the DJ's handle or else their DID, but not on that page", async () => {
-		const set: DjSet = {
+		const namedSet: DjSet = {
 			uri: 'at://did:plc:neon/computer.localnetwork.dj.set/3kset',
 			date: '2026-10-13',
 			title: 'Closing',
 			tracks: []
 		};
 
-		const screen = await render(DjSets, { sets: [set], handle: 'neon.test' });
+		const screen = await render(DjSets, { sets: [namedSet], handle: 'neon.test' });
 		await expect.element(page.getByRole('link', { name: 'Closing' })).toHaveAttribute('href', '/@neon.test/sets/3kset');
 
-		await screen.rerender({ sets: [set], handle: null });
+		await screen.rerender({ sets: [namedSet], handle: null });
 		await expect
 			.element(page.getByRole('link', { name: 'Closing' }))
 			.toHaveAttribute('href', '/@did:plc:neon/sets/3kset');
 
-		await screen.rerender({ sets: [set], link: false });
+		await screen.rerender({ sets: [namedSet], link: false });
 		await expect.element(page.getByText('Closing')).toBeVisible();
 		await expect.element(page.getByRole('link', { name: 'Closing' })).not.toBeInTheDocument();
 	});

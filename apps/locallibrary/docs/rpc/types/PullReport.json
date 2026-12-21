@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "export": {
+      "type": "string"
+    },
+    "export_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "snapshot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "up_to_date": {
+      "type": "boolean"
+    },
+    "imported_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "imported_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "from_collection": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write\nwhere the volume can (with [`crate::vault::prefs::VaultPrefs::copy_on_write`] on); the rest\nwere copied from the drive."
+    },
+    "reused_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "export",
+    "export_id",
+    "snapshot",
+    "up_to_date",
+    "imported_files",
+    "imported_bytes",
+    "from_collection",
+    "reused_files"
+  ]
+}

@@ -771,6 +771,149 @@ export const migrations = {
 				.execute(db);
 			await sql.raw('CREATE INDEX unclaimed_dj_name ON unclaimed_dj (name_key)').execute(db);
 		}
+	},
+	// Performers replace projects (pre-launch, so nothing is kept): their booking details move to each performer's own
+	// space, requests no longer name them, and threads and press kit views name the performer.
+	'027_no_projects': {
+		async up(db) {
+			for (const statement of [
+				'DROP TABLE project_details',
+				'DROP INDEX request_project',
+				'ALTER TABLE request DROP COLUMN project_uri',
+				'ALTER TABLE request DROP COLUMN result_project_uri',
+				'DROP INDEX booking_thread_project',
+				'ALTER TABLE booking_thread RENAME COLUMN project_uri TO performer_uri',
+				'CREATE INDEX booking_thread_performer ON booking_thread (performer_uri)',
+				'DROP INDEX epk_view_project',
+				'ALTER TABLE epk_view RENAME COLUMN project_uri TO performer_uri',
+				'CREATE INDEX epk_view_performer ON epk_view (performer_uri, created_at)'
+			])
+				await sql.raw(statement).execute(db);
+		}
+	},
+	'028_venue_osm': {
+		async up(db) {
+			for (const statement of [
+				'ALTER TABLE venue ADD COLUMN osm_type TEXT',
+				'ALTER TABLE venue ADD COLUMN osm_id INTEGER',
+				// One venue per OpenStreetMap element, as fsq_place_id is one per Foursquare place.
+				'CREATE UNIQUE INDEX venue_osm ON venue (osm_type, osm_id)',
+				'CREATE TABLE osm_place (osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL, place TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (osm_type, osm_id))'
+			])
+				await sql.raw(statement).execute(db);
+		}
+	},
+	// OpenStreetMap places a search found for venues with none, for staff to confirm or dismiss. Keyed by venue and
+	// element, so a search run again adds nothing twice and a dismissed one stays dismissed.
+	'029_venue_place_suggestion': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE venue_place_suggestion (
+						space_uri TEXT NOT NULL,
+						osm_type TEXT NOT NULL,
+						osm_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						street TEXT,
+						locality TEXT,
+						country TEXT NOT NULL,
+						status TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						PRIMARY KEY (space_uri, osm_type, osm_id)
+					)`
+				)
+				.execute(db);
+		}
+	},
+	// Press kit view receipts are gone (pre-launch, so nothing is kept).
+	'030_no_epk_views': {
+		async up(db) {
+			await sql.raw('DROP TABLE epk_view').execute(db);
+		}
+	},
+	// What an admin lets a moderator do is a permission now, in the staff.role record and here.
+	'031_staff_permissions': {
+		async up(db) {
+			await sql.raw('ALTER TABLE staff_role RENAME COLUMN grants TO permissions').execute(db);
+		}
+	},
+	// A private event's link token is read from its record in the party's space, only to check a link, so no row keeps a
+	// copy (pre-launch, so the rows are rewritten in place).
+	'032_event_without_link_token': {
+		async up(db) {
+			await sql.raw(`UPDATE event SET record = json_remove(record, '$.linkToken')`).execute(db);
+		}
+	},
+	// A party's events and a venue's approvals are read from their spaces, and listed from the root's calendar copies, so
+	// nothing keeps them here (pre-launch, so nothing is kept).
+	'033_no_events': {
+		async up(db) {
+			await sql.raw('DROP TABLE event').execute(db);
+			await sql.raw('DROP TABLE venue_approval').execute(db);
+		}
+	},
+	// Groups that granted Local Network a shared session (ADR 0022).
+	'034_group_session': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE group_session (
+						did TEXT PRIMARY KEY,
+						kind TEXT NOT NULL,
+						granted_scope TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						updated_at TEXT NOT NULL,
+						ended_at TEXT
+					)`
+				)
+				.execute(db);
+		}
+	},
+	// Group spaces registered for their host's notices, and each writer's last revision read from one (ADR 0022).
+	'035_group_space_notify': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE group_space (
+						space_uri TEXT PRIMARY KEY,
+						notify_token TEXT NOT NULL,
+						created_at TEXT NOT NULL
+					)`
+				)
+				.execute(db);
+
+			await sql
+				.raw(
+					`CREATE TABLE group_space_cursor (
+						space_uri TEXT NOT NULL REFERENCES group_space (space_uri) ON DELETE CASCADE,
+						repo_did TEXT NOT NULL,
+						rev TEXT NOT NULL,
+						PRIMARY KEY (space_uri, repo_did)
+					)`
+				)
+				.execute(db);
+		}
+	},
+	// Audit copies sent while the app still named the audit space as the alpha did (before 024_space_uris) were refused
+	// as "Invalid space-ref" until they ran out of tries. The space is named as hosts take it now, and nothing a copy holds
+	// was at fault, so those copies start over and the next retry round sends them.
+	'036_audit_space_ref_retry': {
+		async up(db) {
+			const refused = 'Invalid space-ref (got "at://%/space/%';
+			const now = new Date().toISOString();
+
+			for (const copy of ['root', 'actor']) {
+				const status = sql.ref(`${copy}_status`);
+				const error = sql.ref(`${copy}_error`);
+
+				await sql`
+					UPDATE audit_entry
+					SET ${status} = 'pending', ${sql.ref(`${copy}_attempts`)} = 0, ${error} = NULL,
+						next_attempt_at = MIN(COALESCE(next_attempt_at, ${now}), ${now})
+					WHERE ${status} = 'failed' AND ${error} LIKE ${refused}
+				`.execute(db);
+			}
+		}
 	}
 } satisfies Record<string, Migration>;
 

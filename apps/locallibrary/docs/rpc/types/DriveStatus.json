@@ -1,0 +1,66 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "$ref": "#/$defs/DeviceInfo"
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to an export."
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "back_from_set": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Back from a set: the drive is newer than the head only by what players add (history\nlists, TAG LIST playlists), with this many history lists new or longer. Pulling saves them."
+    },
+    "settings_drift": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Settings that differ from the profile."
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "drive",
+    "export",
+    "relation",
+    "head",
+    "back_from_set",
+    "settings_drift",
+    "error"
+  ],
+  "description": "One drive's standing relative to its export's latest snapshot."
+}

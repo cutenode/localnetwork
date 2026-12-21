@@ -77,6 +77,7 @@ jobs:
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
               - 'tools/mutants/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -93,6 +94,7 @@ jobs:
               - '.github/actions/install-dist/**'
               - '.github/actions/notices/**'
               - '.github/actions/network-lexicons/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/workflows/locallibrary-scheduled.yml'
               - '!**/*.md'
             readmes:
@@ -323,7 +325,7 @@ jobs:
             Weekly ${{ github.workflow }} run failed
             Weekly ${{ github.workflow }} run warned
       # Every workspace package but the library and the CLI (the crates below them, the plugins and
-      # rekordbox-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
+      # loclib-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
       # is in without an edit here.
       - id: plan
         env:
@@ -526,7 +528,7 @@ jobs:
       # when a target crashed, so what it found before isn't lost. Not when GitHub refused the last
       # one: what grew from the seeds alone would take its place.
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
-        run: cargo fuzz list | while read -r target; do cargo +nightly fuzz cmin "$target" "fuzz/corpus/$target"; done
+        run: cargo fuzz list | while read -r target; do cargo +fuzz-nightly fuzz cmin "$target" "fuzz/corpus/$target"; done
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -541,10 +543,11 @@ jobs:
 
   # Each fuzz target's coverage: the corpus the fuzz job kept, replayed without fuzzing
   # (.github/actions/fuzz-coverage), as a share of the code the target's header names
-  # (tools/fuzz/targets.ts), against main's last weekly numbers. A drop warns, in the summary and the report's issue, and
-  # never fails the job. Skipped when GitHub refused the last corpus. The numbers are kept as the
-  # fuzz-coverage artifact, which the next run and pull requests' replays compare with, and each
-  # target's HTML report as fuzz-coverage-html.
+  # (tools/fuzz/targets.ts), against main's last weekly numbers. A drop warns, in the summary and the
+  # report's issue, and a target below its `// floor:` fails the job, after the numbers are kept.
+  # Skipped when GitHub refused the last corpus. The numbers are kept as the fuzz-coverage artifact,
+  # which the next run and pull requests' replays compare with, and each target's HTML report as
+  # fuzz-coverage-html.
   fuzz-coverage:
     needs: fuzz
     if: ${{ !cancelled() && needs.fuzz.result != 'skipped' && needs.fuzz.outputs.refused != 'true' }}
@@ -583,6 +586,7 @@ jobs:
           last: ${{ runner.temp }}/fuzz-coverage-last/coverage.json
           out: ${{ runner.temp }}/fuzz-coverage
       - id: drops
+        if: ${{ !cancelled() }}
         run: |
           drops=$RUNNER_TEMP/fuzz-coverage/drops.md
           [ -s "$drops" ] || exit 0
@@ -594,12 +598,14 @@ jobs:
             cat "$drops"
             echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-coverage
           path: ${{ runner.temp }}/fuzz-coverage/coverage.json
           retention-days: 90
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-coverage-html
           path: ${{ runner.temp }}/fuzz-coverage/html

@@ -1,6 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import { TID } from '@atproto/common-web';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookingActions, bookingGroup, type BookingRole } from '#lib/bookings.page-only.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
@@ -375,7 +375,6 @@ describe('BookingService', () => {
 			const project = createProjections({
 				core: t.core,
 				audit: t.audit,
-				projects: t.projects,
 				requests: t.requests,
 				staff: t.staff,
 				flags: t.flags,
@@ -904,11 +903,11 @@ describe('BookingService', () => {
 		const promoter = await t.viewer(PROMOTER);
 		const dj = await t.viewer(DJ);
 
-		const open = () =>
+		const inquire = () =>
 			t.bookings.start({ actor: promoter, performerUri: booked.uri, show: { title: 'x' }, message: 'hi' });
 
 		const status = async (space: string) => (await t.bookings.thread(promoter, space)).thread.status;
-		const space = await open();
+		const space = await inquire();
 
 		// The promoter can't decline their own inquiry, or confirm one nobody has answered.
 		await expect(t.bookings.setStatus({ actor: promoter, space, status: 'declined' })).rejects.toThrow(
@@ -936,11 +935,11 @@ describe('BookingService', () => {
 		);
 		expect(await status(space)).toBe('cancelled');
 
-		const withdrawn = await open();
+		const withdrawn = await inquire();
 		await t.bookings.setStatus({ actor: promoter, space: withdrawn, status: 'cancelled' });
 		expect(await status(withdrawn)).toBe('cancelled');
 
-		const declined = await open();
+		const declined = await inquire();
 		await t.bookings.setStatus({ actor: dj, space: declined, status: 'declined' });
 		await expect(t.bookings.setStatus({ actor: dj, space: declined, status: 'negotiating' })).rejects.toThrow(
 			/negotiating while it's declined/
@@ -1291,6 +1290,26 @@ describe('BookingService', () => {
 			await t.turnOn(DJ, 'promoter');
 			await expect(ask(DJ)).rejects.toThrow("You can't send an inquiry to yourself");
 			expect(await t.bookings.threadsFor(DJ)).toEqual([]);
+		});
+
+		it('keeps threads open after the DJ turns Take inquiries off, refusing only new ones', async () => {
+			await listDj();
+			const space = await ask();
+
+			await listDj({ genres: ['techno'] }, false);
+			await expect(ask()).rejects.toThrow(NotFoundError);
+
+			await t.bookings.message({ actor: await t.viewer(PROMOTER), space, text: 'Still on?' });
+			await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'Yes' });
+			await t.bookings.setStatus({ actor: await t.viewer(DJ), space, status: 'confirmed' });
+
+			expect(await t.bookings.threadsFor(PROMOTER)).toMatchObject([{ space, status: 'confirmed' }]);
+			const { events } = await t.bookings.thread(await t.viewer(DJ), space);
+			expect(events.flatMap((event) => ('text' in event && event.text ? [event.text] : []))).toEqual([
+				'Free?',
+				'Still on?',
+				'Yes'
+			]);
 		});
 
 		it('gives the DJ the same answers as their managers', () => {

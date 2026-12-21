@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingsFileChange"
+      }
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "The file's values that are as they are here already."
+    }
+  },
+  "required": [
+    "file",
+    "changes",
+    "unchanged"
+  ],
+  "description": "What importing a settings file would change: the file's values missing here (added), and\nthose that differ (kept as they are here, or with `replace` taken from the file)."
+}

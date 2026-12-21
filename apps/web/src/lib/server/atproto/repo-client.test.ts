@@ -295,6 +295,17 @@ describe('AgentRootClient', () => {
 		expect(calls.map(({ body, params }) => body ?? params)).toEqual([{ space: SPACE, policy }, { space: SPACE }]);
 	});
 
+	it("asks its PDS for a service token for another service's method", async () => {
+		const { calls, root } = pds({ 'com.atproto.server.getServiceAuth': () => Response.json({ token: 'service-jwt' }) });
+
+		expect(await root.getServiceAuth('did:web:groups.test', 'org.atgrp.internal.approveAuthorization')).toBe(
+			'service-jwt'
+		);
+		expect(calls.map(({ params }) => params)).toEqual([
+			{ aud: 'did:web:groups.test', lxm: 'org.atgrp.internal.approveAuthorization' }
+		]);
+	});
+
 	it("reads records from the alpha with their space URIs as they're written now, under the CIDs they have", async () => {
 		const value = { $type: COLLECTION, about: writtenAs(SPACE)[1] };
 		const cid = await recordCid(value);

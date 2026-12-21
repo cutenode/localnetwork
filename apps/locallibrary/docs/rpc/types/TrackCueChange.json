@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "before": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CueInfo"
+      }
+    },
+    "after": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CueInfo"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Analysis files that change, as drive keys."
+    },
+    "onelibrary": {
+      "type": "boolean",
+      "description": "Whether the track's rows in `exportLibrary.db` change too."
+    }
+  },
+  "required": [
+    "track",
+    "before",
+    "after",
+    "files",
+    "onelibrary"
+  ]
+}

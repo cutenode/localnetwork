@@ -196,22 +196,28 @@ describe.each(TOOLS)('%s', (id) => {
 
 // The three panels that keep something of their own in extension storage, and
 // the row each still draws once a write has been refused. The Manager and the
-// artists tool fill lists of their own with an add, which is the first write;
-// the downloader marks its rows and remembers what it walked. The playlist
-// panel is not here: it keeps nothing in extension storage, so there is no
-// write of its own to refuse.
+// artists tool fill lists of their own with an add, which storage takes before
+// it starts refusing: a list draws only what storage holds. The downloader
+// marks its rows and remembers what it walked. The playlist panel is not here:
+// it keeps nothing in extension storage, so there is no write of its own to
+// refuse.
 describe.each([
 	['manager', 'Glue'],
 	['third-party-downloads', 'Bicep — Glue'],
 	['artists', 'Four Tet']
 ])('%s', (id, row) => {
 	it('survives storage that cannot be written', async () => {
+		const isList = id !== 'third-party-downloads';
 		panelChrome({ response: answer(GATED) });
-		refuseWrites();
 		refuseFetches();
+
+		if (!isList) refuseWrites();
 		expect(await survive(id), id).toEqual(survived('My Playlist'));
 
-		if (id !== 'third-party-downloads') await addPage();
+		if (isList) {
+			await addPage();
+			refuseWrites();
+		}
 
 		// Every toggle a row offers, pressed against a storage that refuses.
 		const controls = [...document.querySelectorAll('li button')].slice(0, 6);
@@ -221,8 +227,27 @@ describe.each([
 		await quiet();
 
 		expect(writes(), 'nothing was written, so nothing was refused').toBeGreaterThan(0);
-		// A refused write costs the storage, not the screen.
+		// A refused write leaves what is on screen as it was.
 		expect(text()).toContain(row);
+	});
+});
+
+// A list that no longer fits: the add says so, and draws nothing storage did
+// not take, since it would be gone when the popup closed.
+describe.each([
+	['manager', 'Glue'],
+	['artists', 'Four Tet']
+])('%s', (id, row) => {
+	it('says so when storage refuses an add', async () => {
+		panelChrome({ response: answer() });
+		refuseWrites();
+		await survive(id);
+		await addPage();
+		await quiet();
+
+		expect(text()).toContain('couldn’t save the list. storage refused the write.');
+		expect(text()).not.toContain(row);
+		expect(audit()).toEqual([]);
 	});
 });
 

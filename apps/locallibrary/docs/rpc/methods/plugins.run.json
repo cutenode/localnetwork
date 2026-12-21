@@ -1,0 +1,12 @@
+{
+  "name": "plugins.run",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RunPluginCommand"
+  },
+  "result": {
+    "$ref": "#/$defs/CommandOutput"
+  }
+}

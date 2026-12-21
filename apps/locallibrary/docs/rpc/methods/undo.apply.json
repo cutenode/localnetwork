@@ -1,0 +1,21 @@
+{
+  "name": "undo.apply",
+  "kind": "apply",
+  "pair": "undo.plan",
+  "operation": "undo",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/UndoRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/UndoCopyInfo"
+  }
+}

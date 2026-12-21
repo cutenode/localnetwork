@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this export (name or id).",
+      "default": null
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only the export this drive is linked to (every export when it isn't linked).",
+      "default": null
+    }
+  }
+}

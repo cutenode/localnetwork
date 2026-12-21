@@ -1,4 +1,9 @@
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use chrono::NaiveDate;
+use hegel::TestCase;
+use hegel::generators as gs;
 use serde_json::{Map, json};
 use uuid::Uuid;
 
@@ -9,28 +14,43 @@ use crate::atmosphere::tests::mock_pds::{MockPds, allowed};
 use crate::atmosphere::tests::save_session;
 use crate::flags::{CACHE_FILE, Cache, Flag, Gates};
 use crate::profile::ProfilePrefs;
-use crate::sets::{Set, SetBook};
+use crate::sets::{Partner, Set, SetBook};
 use crate::vault::DriveRecord;
 
 const DID: &str = "did:plc:abc";
 
 /// A computer: its vault, signed in to the DJ's account on `pds`, with the release flag on.
 fn computer(pds: &MockPds) -> (tempfile::TempDir, Vault) {
+    computer_as(pds, DID)
+}
+
+/// [`computer`], signed in to `did`.
+fn computer_as(pds: &MockPds, did: &str) -> (tempfile::TempDir, Vault) {
     crate::testing::directory_on_this_thread(Some(pds.url.clone()));
     let dir = tempfile::tempdir().unwrap();
     let vault = Vault::open_or_init(dir.path()).unwrap();
-    pds.set_account(DID, "dj.example.com");
-    save_session(dir.path(), DID, &pds.url, &allowed(&publish_scopes()).join(" "));
-    flag(dir.path(), true);
+    pds.set_account(did, "dj.example.com");
+    sign_in(pds, dir.path(), did);
     (dir, vault)
+}
+
+/// Signs the vault at `root` in to `did` on `pds`, with the release flag on.
+fn sign_in(pds: &MockPds, root: &std::path::Path, did: &str) {
+    save_session(root, did, &pds.url, &allowed(&publish_scopes()).join(" "));
+    flag_as(root, did, true);
 }
 
 /// The website's answer, as the flag check keeps it, with the personal space's flag `on`.
 fn flag(root: &std::path::Path, on: bool) {
+    flag_as(root, DID, on);
+}
+
+/// [`flag`], for `did`.
+fn flag_as(root: &std::path::Path, did: &str, on: bool) {
     let now = Utc::now();
     let gates = Gates { enabled: true, signed_out: on, everyone: on, percentage: 0, targeted: false };
     let flags = vec![Flag { key: flags::keys::ATMOSPHERE_PERSONAL_SPACE.into(), gates }];
-    let cache = Cache { did: Some(DID.into()), fetched_at: Some(now), last_attempt_at: Some(now), flags };
+    let cache = Cache { did: Some(did.into()), fetched_at: Some(now), last_attempt_at: Some(now), flags };
     fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).unwrap();
 }
 
@@ -471,6 +491,49 @@ fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
     assert_eq!(err.to_string(), "sharing sets with your managers isn't available yet");
 }
 
+/// For any run of shares and unshares, with notes or none, and the flag on or off: a set shared is
+/// a copy in the project's backstage holding its notes when it has some, taken back it's gone, the
+/// personal space is never touched, and without the flag each is refused with nothing written.
+#[hegel::test(test_cases = 8)]
+fn prop_a_set_is_shared_with_managers_only_as_a_copy_in_the_backstage(tc: TestCase) {
+    let pds = MockPds::start();
+    let (dir, vault) = computer(&pds);
+    let notes: &str = tc.draw(gs::sampled_from(vec!["", "  ", "check the second transition"]));
+    let id = new_set(&vault, notes);
+    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
+    let steps: Vec<(bool, bool)> =
+        tc.draw(gs::vecs(gs::tuples!(gs::booleans(), gs::booleans())).min_size(1).max_size(4));
+    // Shared once first, so every case sees a copy made.
+    let steps = std::iter::once((true, true)).chain(steps);
+    let mut there = false;
+    for (sharing, on) in steps {
+        flag(dir.path(), on);
+        let done = if sharing { share::share(&vault, "last", project) } else { share::unshare(&vault, &id, project) };
+        let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id);
+        if !on {
+            let e = done.unwrap_err();
+            assert_eq!(e.reason(), Some(crate::error::Reason::Unavailable), "{e}");
+            assert_eq!(draft.is_some(), there, "nothing written");
+            continue;
+        }
+        let shared = done.unwrap();
+        assert_eq!(
+            (shared.set.as_str(), shared.backstage.as_str(), shared.removed),
+            (id.as_str(), backstage, !sharing)
+        );
+        there = sharing;
+        assert_eq!(draft.is_some(), there);
+        if let Some(draft) = draft {
+            assert_eq!(draft["set"]["$type"], lexicon::SET);
+            let kept = Some(notes).filter(|n| !n.trim().is_empty()).map(Value::from);
+            assert_eq!(draft.get("notes").cloned(), kept, "{draft}");
+        }
+        assert!(pds.space_records(&uri(DID), DID, lexicon::DRAFT).is_empty(), "the personal space isn't touched");
+    }
+}
+
 #[test]
 fn a_kind_turned_off_stays_on_this_computer() {
     let pds = MockPds::start();
@@ -899,8 +962,153 @@ fn my_tags_cues_rating_and_colour_from_a_pulled_drive_are_kept_with_track_prep()
     assert!(cues[0].to_string().contains("Drop"), "{cues:?}");
 }
 
+/// For any run of snapshots of either export: a library's playlists go to the space by track
+/// identity as its latest snapshot holds them, and its prep in batches under its prefix, each
+/// prepped track once. A snapshot of the export sent last sends nothing, and a computer without the
+/// library keeps the copy and sends nothing.
+#[hegel::test(test_cases = 6)]
+fn prop_a_library_keeps_its_playlists_and_prep_as_its_latest_snapshot_holds_them(tc: TestCase) {
+    let exports: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(vec![DEMO_PDB, PLAYLIST_PDB])).min_size(1).max_size(3));
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    let (_b, there) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    turn(&there, true, &[]).unwrap();
+    let mut sent = None;
+    for (i, pdb) in exports.into_iter().enumerate() {
+        let (library, _) = library_with_snapshot(&here, pdb, &format!("pulled {i}"));
+        let report = sync(&here, None).unwrap();
+        assert_eq!(report.pushed.is_empty(), sent == Some(pdb), "{pdb}: {report:?}");
+        sent = Some(pdb);
+        let lib = crate::pdb::read_library(&fixture(pdb)).unwrap();
+        let at = format!("export.{library}");
+        let record = pds.space_record(&uri(DID), DID, lexicon::SPACE_PLAYLIST, &at).unwrap();
+        let kept: Value = serde_json::from_str(record["playlist"].as_str().unwrap()).unwrap();
+        assert_eq!(kept, playlists::library_content("Home", &lib, &keys(&lib)));
+        let mut prepped = Map::new();
+        for (k, record) in pds.space_records(&uri(DID), DID, lexicon::PREP) {
+            let batch = k.strip_prefix(&format!("{at}.")).and_then(|n| n.parse::<usize>().ok());
+            assert!(batch.is_some_and(|n| n < prep::BATCHES), "{k}");
+            let batch: Value = serde_json::from_str(record["prep"].as_str().unwrap()).unwrap();
+            for (track, prep) in batch["tracks"].as_object().unwrap() {
+                assert!(prepped.insert(track.clone(), prep.clone()).is_none(), "{track} is kept once");
+            }
+        }
+        let has_prep = |t: &&crate::model::Track| t.rating > 0 || t.color.is_some() || !t.comment.trim().is_empty();
+        for k in lib.tracks.iter().filter(has_prep).filter_map(key) {
+            assert!(prepped.contains_key(&k), "{pdb}: {k}");
+        }
+    }
+    sync(&there, None).unwrap();
+    assert!(there.exports().unwrap().is_empty());
+    assert!(sync(&there, None).unwrap().pushed.is_empty());
+}
+
+/// For any rules saved on either computer in turn: once it syncs and then the other does, the
+/// other has the same rules, changed in place, added and removed as the first did.
+#[hegel::test(test_cases = 10)]
+fn prop_smart_playlists_follow_the_dj(tc: TestCase) {
+    let pds = MockPds::start();
+    let computers = [computer(&pds), computer(&pds)];
+    for (_, vault) in &computers {
+        turn(vault, true, &[]).unwrap();
+    }
+    let by_path = |vault: &Vault| {
+        let mut rules = vault.smart_playlists().unwrap().playlists;
+        rules.sort_by(|a, b| a.path.cmp(&b.path));
+        rules
+    };
+    let rounds: usize = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
+    for _ in 0..rounds {
+        let who: usize = tc.draw(gs::sampled_from(vec![0usize, 1]));
+        let paths: Vec<&str> = tc.draw(gs::subsequences(vec!["Smart/Closing", "Smart/Peak time", "Smart/Warm-up"]));
+        let mut rules = Vec::new();
+        for path in paths {
+            let filter: &str = tc.draw(gs::sampled_from(vec!["bpm:118-124", "bpm:126-132", "bpm:128-134"]));
+            let limit: Option<usize> = tc.draw(gs::optional(gs::integers::<usize>().min_value(1).max_value(100)));
+            rules.push(crate::smart::SmartPlaylist {
+                path: path.into(),
+                filter: filter.into(),
+                sort: None,
+                limit,
+                drives: Vec::new(),
+            });
+        }
+        let (vault, other) = (&computers[who].1, &computers[1 - who].1);
+        let mut smart = vault.smart_playlists().unwrap();
+        smart.playlists = rules;
+        vault.save_smart_playlists(&smart).unwrap();
+        sync(vault, None).unwrap();
+        sync(other, None).unwrap();
+        assert_eq!(by_path(other), by_path(vault));
+        assert!(sync(vault, None).unwrap().pulled.is_empty(), "settled");
+    }
+}
+
+/// For any number of tracks' prep, each far smaller than a record as a track's is: each track is
+/// kept once, under the prefix, every record fits in a request, and prep that would fit in one
+/// record stays in [`prep::BATCHES`].
+#[hegel::test(test_cases = 20)]
+fn prop_prep_is_batched_each_track_once_and_every_record_fits(tc: TestCase) {
+    use crate::atmosphere::personal_space::RECORD_BYTES;
+    let n: usize = tc.draw(gs::integers::<usize>().max_value(300));
+    let comment: usize = tc.draw(gs::integers::<usize>().max_value(100_000));
+    let prepped = json!({ "rating": 5, "comment": "\"x".repeat(comment) });
+    let tracks: IndexMap<String, Value> = (0..n).map(|i| (format!("isrc:GBAHT17{i:05}"), prepped.clone())).collect();
+    let sent = |r: &Value| serde_json::to_string(&Value::String(r.to_string())).unwrap().len();
+    let fits_one = sent(&json!({ "export": "Home", "tracks": tracks.clone() })) <= RECORD_BYTES;
+    let records = prep::batched("export.x", "Home", tracks);
+    let mut held = Map::new();
+    for (k, record) in &records {
+        assert!(sent(record) <= RECORD_BYTES, "{k}: {}", sent(record));
+        let batch: usize = k.strip_prefix("export.x.").unwrap().parse().unwrap();
+        assert!(!fits_one || batch < prep::BATCHES, "{k}");
+        assert_eq!(record["export"], "Home");
+        for (track, prep) in record["tracks"].as_object().unwrap() {
+            assert!(held.insert(track.clone(), prep.clone()).is_none(), "{track} is kept once");
+        }
+    }
+    assert_eq!(held.len(), n);
+}
+
+/// For either analysis file gone from the vault, and whether it comes back: the library's prep
+/// waits, said once with the file, while the rest goes; back, the prep goes.
+#[hegel::test(test_cases = 4)]
+fn prop_prep_waits_for_a_missing_analysis_file(tc: TestCase) {
+    let ext: &str = tc.draw(gs::sampled_from(vec![".EXT", ".DAT"]));
+    let back: bool = tc.draw(gs::booleans());
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    crate::tags::tests::tagged_drive(drive.path());
+    let mut device = crate::Device::open(drive.path()).unwrap();
+    crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
+    let snapshot = here.load_snapshot(&here.exports().unwrap()[0].head.unwrap()).unwrap();
+    let file = snapshot.files.iter().find(|f| f.path.contains("USBANLZ") && f.path.ends_with(ext)).unwrap();
+    let missing = here.object_path(&file.hash.unwrap());
+    let bytes = std::fs::read(&missing).unwrap();
+    std::fs::remove_file(&missing).unwrap();
+    let report = sync(&here, None).unwrap();
+    let said = format!("prep of {}: {}", here.exports().unwrap()[0].name, missing.display());
+    assert!(report.left_out.len() == 1 && report.left_out[0].starts_with(&said), "{:?}", report.left_out);
+    assert!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty());
+    assert!(!pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).is_empty(), "the rest went");
+    if back {
+        std::fs::write(&missing, bytes).unwrap();
+    }
+    let report = sync(&here, None).unwrap();
+    assert_eq!(report.left_out.is_empty(), back, "{:?}", report.left_out);
+    assert_eq!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty(), !back);
+}
+
 /// An imported play log of two plays a minute apart, the first with an ISRC.
 fn imported(vault: &Vault) -> String {
+    import(vault, "0123456789abcdef0123456789abcdef")
+}
+
+/// [`imported`], under `id`.
+fn import(vault: &Vault, id: &str) -> String {
     let start = Utc::now() - chrono::TimeDelta::hours(3);
     let entry = |text: &str, isrc: &str| {
         let mut e = crate::sets::SetEntry::added(text);
@@ -921,7 +1129,7 @@ fn imported(vault: &Vault) -> String {
         play(closer, start + chrono::TimeDelta::minutes(1), Some("2")),
     ];
     let log = crate::sets::ImportedSession {
-        id: "0123456789abcdef0123456789abcdef".into(),
+        id: id.into(),
         name: "Friday".into(),
         tool: "beat_link_trigger".into(),
         file: "/Users/dj/playlist.csv".into(),
@@ -977,11 +1185,16 @@ fn play_history_has_a_copy_in_the_space_by_track_identity_and_no_paths() {
 /// The record `key` of `collection` in the space, its content changed by `f` as a newer version
 /// would.
 fn newer(pds: &MockPds, collection: &str, field: &str, key: &str, f: impl FnOnce(&mut Value)) {
-    let mut record = pds.space_record(&uri(DID), DID, collection, key).unwrap();
+    newer_as(pds, DID, collection, field, key, f);
+}
+
+/// [`newer`], in `did`'s space.
+fn newer_as(pds: &MockPds, did: &str, collection: &str, field: &str, key: &str, f: impl FnOnce(&mut Value)) {
+    let mut record = pds.space_record(&uri(did), did, collection, key).unwrap();
     let mut content: Value = serde_json::from_str(record[field].as_str().unwrap()).unwrap();
     f(&mut content);
     record[field] = content.to_string().into();
-    pds.put_space_record(&uri(DID), DID, collection, key, Some(record));
+    pds.put_space_record(&uri(did), did, collection, key, Some(record));
 }
 
 /// The content of the record `key` of `collection` in the space.
@@ -1108,4 +1321,811 @@ fn settings_this_version_cant_keep_stop_nothing_else() {
     }
     assert!(here.settings_profile().unwrap().drives.is_empty());
     assert!(pds.space_record(&uri(DID), DID, lexicon::DRAFT, &id).is_some(), "the sets still went");
+}
+
+/// A kind's name, in any case and with space around it, reads as that kind. Anything else is
+/// refused, quoting what was given and naming what the personal space keeps.
+#[hegel::test(test_cases = 200)]
+fn prop_a_kind_reads_from_its_name_and_nothing_else(tc: TestCase) {
+    let named: Option<Kind> = tc.draw(gs::optional(gs::sampled_from(Kind::ALL.to_vec())));
+    let padding: String = tc.draw(gs::from_regex("[ \t\n]{0,2}").fullmatch(true));
+    let given = match named {
+        Some(kind) => {
+            let upper: Vec<bool> = tc.draw(gs::vecs(gs::booleans()).min_size(8).max_size(8));
+            let name = kind.name().chars().zip(upper.into_iter().cycle());
+            let name: String = name.map(|(c, up)| if up { c.to_ascii_uppercase() } else { c }).collect();
+            format!("{padding}{name}{padding}")
+        }
+        None => tc.draw(gs::from_regex("[a-zA-Z \t]{0,10}").fullmatch(true)),
+    };
+    let is_a_name = Kind::ALL.iter().any(|k| k.name().eq_ignore_ascii_case(given.trim()));
+    match Kind::parse(&given) {
+        Ok(kind) if named.is_some() => assert_eq!(Some(kind), named, "{given:?}"),
+        Ok(kind) => assert!(is_a_name && kind.name().eq_ignore_ascii_case(given.trim()), "{given:?}"),
+        Err(e) => {
+            assert!(named.is_none() && !is_a_name, "{given:?}: {e}");
+            assert_eq!(e.code(), "invalid");
+            let kinds: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
+            let says = format!("{given:?} isn't something the personal space keeps ({})", kinds.join(", "));
+            assert!(e.to_string().contains(&says), "{e}");
+        }
+    }
+}
+
+/// Turning the personal space, or some of its kinds, on and off keeps what the DJ said last: the
+/// whole is on when the last thing said of it, or of any kind, was on, and a kind is off when the
+/// last thing said of that kind was off. A kind goes to the space only when both are on, and the
+/// next load reads the same.
+#[hegel::test(test_cases = 100)]
+fn prop_turning_keeps_what_the_dj_said_last(tc: TestCase) {
+    let steps: Vec<(bool, Vec<Kind>)> =
+        tc.draw(gs::vecs(gs::tuples!(gs::booleans(), gs::subsequences(Kind::ALL.to_vec()))).max_size(8));
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
+    for n in 1..=steps.len() {
+        let (on, kinds) = &steps[n - 1];
+        let saved = turn(&vault, *on, kinds).unwrap();
+        let said = &steps[..n];
+        let whole = said.iter().rev().find(|(on, kinds)| kinds.is_empty() || *on).is_some_and(|(on, _)| *on);
+        for kind in Kind::ALL {
+            let off = said.iter().rev().find(|(_, kinds)| kinds.contains(&kind)).is_some_and(|(on, _)| !on);
+            assert_eq!(saved.keeps(kind), whole && !off, "{kind:?} after {said:?}");
+            assert_eq!(saved.off.contains(&kind), off, "{kind:?} after {said:?}");
+        }
+        assert_eq!(saved.on, whole, "after {said:?}");
+        assert_eq!(Saved::load(&vault).unwrap(), saved);
+    }
+}
+
+/// One mock data server for all of a property's cases (a server per case would leave a thread
+/// behind each), with spaces until a case says otherwise.
+fn shared_pds() -> &'static MockPds {
+    static PDS: OnceLock<MockPds> = OnceLock::new();
+    let pds = PDS.get_or_init(MockPds::start);
+    pds.set_spaces(true);
+    pds
+}
+
+/// An account no case has used yet, so its personal space starts out empty.
+fn new_did() -> String {
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    format!("did:plc:case{}", CASES.fetch_add(1, Ordering::SeqCst))
+}
+
+/// A set's notes and title (`None`: there's no set).
+type Fields = Option<(Option<&'static str>, Option<&'static str>)>;
+
+/// What a side does to a set both have: whether it removes it, and the notes and title it gives
+/// it (`None`: as they were).
+type Change = (bool, Option<&'static str>, Option<&'static str>);
+
+/// `base` after `change`.
+fn changed(base: Fields, (removed, notes, title): Change) -> Fields {
+    let (n, t) = base?;
+    (!removed).then(|| (notes.or(n), title.or(t)))
+}
+
+/// What two sides' copies of a set come to against the copy both had, as the module's docs say:
+/// the side that changed wins, and when both changed, field by field. `Err` names the fields
+/// both changed differently, sorted (none: the whole set).
+fn agreed(base: Fields, ours: Fields, theirs: Fields) -> std::result::Result<Fields, Vec<String>> {
+    if ours == theirs || theirs == base {
+        return Ok(ours);
+    }
+    if ours == base {
+        return Ok(theirs);
+    }
+    let (Some(b), Some(o), Some(t)) = (base, ours, theirs) else { return Err(Vec::new()) };
+    let field = |b, o, t| if o == t || t == b { Some(o) } else { (o == b).then_some(t) };
+    match (field(b.0, o.0, t.0), field(b.1, o.1, t.1)) {
+        (Some(notes), Some(title)) => Ok(Some((notes, title))),
+        (notes, title) => {
+            let both = [("notes", notes.is_none()), ("title", title.is_none())];
+            Err(both.into_iter().filter(|(_, c)| *c).map(|(f, _)| f.to_string()).collect())
+        }
+    }
+}
+
+fn owned(fields: Fields) -> Option<(Option<String>, Option<String>)> {
+    fields.map(|(n, t)| (n.map(String::from), t.map(String::from)))
+}
+
+/// Two computers change a set both had, and one syncs after the other: what they come to is
+/// each side's change where only one changed, merged field by field where both did, and where
+/// both changed the same field differently (or one removed it and the other changed it), left
+/// as it is on both sides and listed, until the DJ says which side to keep. Then both computers
+/// and the space hold it, and syncing again moves nothing.
+#[hegel::test(test_cases = 40)]
+#[hegel::explicit_test_case(here = (false, Some("warm-up"), None::<&'static str>), there = (false, Some("closing"), Some("Friday")), prefer = None::<Side>)]
+#[hegel::explicit_test_case(here = (false, Some("warm-up"), None::<&'static str>), there = (false, Some("closing"), Some("Friday")), prefer = Some(Side::Here))]
+#[hegel::explicit_test_case(here = (true, None::<&'static str>, None::<&'static str>), there = (false, None::<&'static str>, Some("Friday")), prefer = Some(Side::PersonalSpace))]
+#[hegel::explicit_test_case(here = (false, None::<&'static str>, Some("Saturday")), there = (false, Some("closing"), None::<&'static str>), prefer = None::<Side>)]
+fn prop_a_set_both_changed_merges_or_waits_for_the_dj(tc: TestCase) {
+    let change = || {
+        gs::tuples!(
+            gs::booleans(),
+            gs::optional(gs::sampled_from(vec!["first", "warm-up", "closing"])),
+            gs::optional(gs::sampled_from(vec!["Friday", "Saturday"]))
+        )
+    };
+    let here: Change = tc.draw(change());
+    let there: Change = tc.draw(change());
+    let prefer: Option<Side> = tc.draw(gs::optional(gs::sampled_from(vec![Side::Here, Side::PersonalSpace])));
+    let pds = shared_pds();
+    let did = new_did();
+    let (_a, a) = computer_as(pds, &did);
+    let (_b, b) = computer_as(pds, &did);
+    turn(&a, true, &[]).unwrap();
+    turn(&b, true, &[]).unwrap();
+    let id = new_set(&a, "first");
+    sync(&a, None).unwrap();
+    sync(&b, None).unwrap();
+    let make = |vault: &Vault, (removed, notes, title): Change| match removed {
+        true => {
+            let mut book = SetBook::load(vault).unwrap();
+            book.sets.retain(|s| s.id != id);
+            book.save(vault).unwrap();
+        }
+        false => edit(vault, &id, |s| {
+            s.notes = notes.map(String::from).or(s.notes.take());
+            s.title = title.map(String::from).or(s.title.take());
+        }),
+    };
+    make(&a, here);
+    make(&b, there);
+    sync(&b, None).unwrap();
+
+    let on = |vault: &Vault| set(vault, &id).map(|s| (s.notes, s.title));
+    let in_space = || {
+        let record = pds.space_record(&uri(&did), &did, lexicon::DRAFT, &id)?;
+        let s: Value = serde_json::from_str(record["set"].as_str().unwrap()).unwrap();
+        Some((s["notes"].as_str().map(String::from), s["title"].as_str().map(String::from)))
+    };
+    let base = Some((Some("first"), None));
+    let (ours, theirs) = (changed(base, here), changed(base, there));
+    let mut report = sync(&a, prefer).unwrap();
+    let expected = match (agreed(base, ours, theirs), prefer) {
+        (Ok(merged), _) => merged,
+        (Err(_), Some(Side::Here)) => ours,
+        (Err(_), Some(Side::PersonalSpace)) => theirs,
+        (Err(fields), None) => {
+            report.conflicts.iter_mut().for_each(|c| c.fields.sort());
+            assert_eq!(report.conflicts, vec![Conflict { kind: Kind::Sets, key: id.clone(), fields }]);
+            assert!(report.pushed.is_empty() && report.pulled.is_empty(), "{report:?}");
+            assert_eq!((on(&a), in_space()), (owned(ours), owned(theirs)), "left as it is on both sides");
+            return;
+        }
+    };
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    let moved = |m: &[Moved]| m.iter().map(|m| (m.key.clone(), m.removed)).collect::<Vec<_>>();
+    let went = |to: Fields, from: Fields| match to == from {
+        true => vec![],
+        false => vec![(id.clone(), to.is_none())],
+    };
+    assert_eq!(moved(&report.pushed), went(expected, theirs), "{report:?}");
+    assert_eq!(moved(&report.pulled), went(expected, ours), "{report:?}");
+    sync(&b, None).unwrap();
+    assert_eq!((on(&a), on(&b), in_space()), (owned(expected), owned(expected), owned(expected)));
+    for vault in [&a, &b] {
+        let report = sync(vault, None).unwrap();
+        assert!(report.pushed.is_empty() && report.pulled.is_empty() && report.conflicts.is_empty(), "{report:?}");
+    }
+}
+
+/// The objects in `v`, as JSON pointers.
+fn objects(v: &Value, at: &str, out: &mut Vec<String>) {
+    match v {
+        Value::Object(fields) => {
+            out.push(at.to_string());
+            fields.iter().for_each(|(k, v)| objects(v, &format!("{at}/{k}"), out));
+        }
+        Value::Array(items) => items.iter().enumerate().for_each(|(i, v)| objects(v, &format!("{at}/{i}"), out)),
+        _ => {}
+    }
+}
+
+/// A set as a newer version wrote it, with fields this version has no name for anywhere in it,
+/// reads here as the set without them, and one with a field this version reads as something else
+/// is refused. Changed here, the newer version's fields are put back where the set still has
+/// what held them, and the changes made here stay: a list in this side's order, items added or
+/// fields removed here as they are here.
+#[hegel::test(test_cases = 150)]
+fn prop_what_a_newer_version_added_to_a_set_is_read_past_and_put_back(tc: TestCase) {
+    let partners: Vec<&str> = tc.draw(gs::subsequences(vec!["Sam", "Robin", "Kai"]));
+    let tracks: Vec<&str> = tc.draw(gs::subsequences(vec!["A - One", "B - Two", "C - Three"]));
+    let date = NaiveDate::from_ymd_opt(2026, 10, 3).unwrap();
+    let now = Utc::now();
+    let set = Set {
+        id: crate::sets::new_id(date).unwrap(),
+        date,
+        notes: Some("warm-up".into()),
+        recording: Some(crate::sets::Recording { path: "/Users/dj/Music/set.wav".into(), report: None }),
+        with: partners.iter().map(|&name| Partner { name: name.into(), did: None }).collect(),
+        tracks: tracks.iter().map(|&t| crate::sets::SetEntry::added(t)).collect(),
+        created_at: now,
+        updated_at: now,
+        ..Set::default()
+    };
+    let known = Kind::Sets.known("k", &serde_json::to_value(&set).unwrap()).unwrap();
+    assert!(known.get("recording").is_none(), "where the recording is stays here");
+    let mut places = Vec::new();
+    objects(&known, "", &mut places);
+    let added: Vec<String> = tc.draw(gs::subsequences(places));
+    let mut newer = known.clone();
+    for at in &added {
+        newer.pointer_mut(at).unwrap()["mood"] = json!({ "late": at });
+    }
+    assert_eq!(Kind::Sets.known("k", &newer).unwrap(), known, "read past {added:?}");
+    assert_eq!(merge::restore(&known, &newer, &known), newer, "unchanged here: the record as it was");
+
+    let wrong: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["date", "tracks", "created_at"])));
+    if let Some(field) = wrong {
+        let mut odd = newer.clone();
+        odd[field] = json!({ "day": 7 });
+        let err = Kind::Sets.known("k", &odd).unwrap_err();
+        assert_eq!(err.code(), "invalid", "{err}");
+    }
+
+    let edits: Vec<&str> =
+        tc.draw(gs::subsequences(vec!["notes", "no notes", "title", "reverse tracks", "add a partner"]));
+    let edit = |v: &mut Value| {
+        for e in &edits {
+            match *e {
+                "notes" => v["notes"] = "closing".into(),
+                "no notes" => drop(v.as_object_mut().unwrap().remove("notes")),
+                "title" => v["title"] = "Friday".into(),
+                "reverse tracks" => v["tracks"].as_array_mut().unwrap().reverse(),
+                _ => match v.get_mut("with").and_then(Value::as_array_mut) {
+                    Some(with) => with.push(json!({ "name": "Alex" })),
+                    None => v["with"] = json!([{ "name": "Alex" }]),
+                },
+            }
+        }
+    };
+    let (mut ours, mut want) = (known.clone(), newer.clone());
+    edit(&mut ours);
+    edit(&mut want);
+    assert_eq!(merge::restore(&ours, &newer, &known), want, "{edits:?} with {added:?}");
+}
+
+/// Each kind's records in the space and what a computer keeps of it, by key.
+type Snapshot = IndexMap<Kind, (IndexMap<String, Value>, IndexMap<String, Value>)>;
+
+fn snapshot(pds: &MockPds, did: &str, vault: &Vault) -> Snapshot {
+    let mut saved = Saved::load(vault).unwrap();
+    let side = |kind: Kind, saved: &mut Saved| {
+        let records = pds.space_records(&uri(did), did, kind.collection());
+        (records, kind.here(vault, saved).unwrap())
+    };
+    Kind::ALL.into_iter().map(|kind| (kind, side(kind, &mut saved))).collect()
+}
+
+/// What a sync of `vault` that wasn't skipped did, against what was there before it (`before`,
+/// with what the DJ chose then, `saved`): every record the space changed is one it says it
+/// pushed, everything this computer changed is one it says it pulled, records this version can't
+/// read and records both changed differently are as they were on both sides and listed, and
+/// every other record of a kind the DJ keeps reads the same on both sides, a History dismissed
+/// on this computer as in the space. A kind turned off is left alone.
+fn check_sync(pds: &MockPds, did: &str, vault: &Vault, saved: &Saved, before: &Snapshot, report: &SyncReport) {
+    let after = snapshot(pds, did, vault);
+    let dismissed = SetBook::load(vault).unwrap().dismissed;
+    for kind in Kind::ALL {
+        let ((there0, here0), (there1, here1)) = (&before[&kind], &after[&kind]);
+        let of = |m: &[Moved]| m.iter().filter(|m| m.kind == kind).map(|m| m.key.clone()).collect::<BTreeSet<_>>();
+        let (pushed, pulled) = (of(&report.pushed), of(&report.pulled));
+        if !saved.keeps(kind) {
+            assert_eq!((there0, here0), (there1, here1), "{kind:?} is off");
+            assert!(pushed.is_empty() && pulled.is_empty(), "{report:?}");
+            continue;
+        }
+        let readable: IndexMap<&String, Value> =
+            there1.iter().filter_map(|(k, r)| kind.content(k, r).ok().map(|c| (k, c))).collect();
+        let unreadable: BTreeSet<String> = there1.keys().filter(|k| !readable.contains_key(k)).cloned().collect();
+        let prefix = format!("{}/", kind.name());
+        let listed = report.unreadable.iter().filter_map(|u| u.strip_prefix(&prefix));
+        let listed: BTreeSet<String> = listed.map(|u| u.split_once(": ").unwrap().0.to_string()).collect();
+        assert_eq!(listed, unreadable, "{:?}", report.unreadable);
+        let conflicts: BTreeSet<String> =
+            report.conflicts.iter().filter(|c| c.kind == kind).map(|c| c.key.clone()).collect();
+        for key in unreadable.iter().chain(&conflicts) {
+            assert_eq!(there0.get(key), there1.get(key), "{kind:?} {key} left as it is in the space");
+            assert!(!pushed.contains(key) && !pulled.contains(key), "{kind:?} {key}: {report:?}");
+        }
+        for key in &conflicts {
+            assert_eq!(here0.get(key), here1.get(key), "{kind:?} {key} left as it is here");
+        }
+        let keys = there0.keys().chain(there1.keys());
+        let changed_there: BTreeSet<String> = keys.filter(|k| there0.get(*k) != there1.get(*k)).cloned().collect();
+        assert_eq!(pushed, changed_there, "{kind:?}: {report:?}");
+        let keys = here0.keys().chain(here1.keys());
+        let changed_here: BTreeSet<String> = keys.filter(|k| here0.get(*k) != here1.get(*k)).cloned().collect();
+        assert!(changed_here.is_subset(&pulled), "{kind:?}: {changed_here:?} changed here: {report:?}");
+        for m in report.pushed.iter().chain(&report.pulled).filter(|m| m.kind == kind) {
+            assert_eq!(m.removed, !here1.contains_key(&m.key) && !there1.contains_key(&m.key), "{m:?}");
+        }
+        let keys: BTreeSet<&String> = here1.keys().chain(readable.keys().copied()).collect();
+        for key in keys.into_iter().filter(|k| !unreadable.contains(*k) && !conflicts.contains(*k)) {
+            let known = |v: Option<&Value>| v.map(|v| kind.known(key, v).unwrap());
+            assert_eq!(known(here1.get(key)), known(readable.get(key)), "{kind:?} {key}");
+            if kind == Kind::History
+                && let Some(history) = readable.get(key)
+            {
+                assert_eq!(history["dismissed"] == true, dismissed.contains(key), "{key}");
+            }
+        }
+    }
+    for record in after[&Kind::Sets].0.values() {
+        assert!(!record.to_string().contains("/Music/"), "where a recording is stays here: {record}");
+    }
+    for record in after[&Kind::History].0.values() {
+        assert!(!record.to_string().contains("/Contents") && !record.to_string().contains(".csv"), "{record}");
+    }
+}
+
+/// Two computers on one account do what a DJ does, in any order: make, change and remove sets,
+/// import play logs and dismiss them, turn the personal space or its kinds off and on, and sync,
+/// sometimes without the flag, an account or a server with spaces, and sometimes saying which side
+/// to keep. Meanwhile a newer version adds fields to records in the space and writes ones this
+/// version can't read. Every sync does what [`check_sync`] says, a skipped one says why and
+/// changes nothing, and what a newer version added stays in its record unless this computer's
+/// side was chosen over it. Turned back on and settled, both computers hold the same sets as the
+/// space, and syncing again moves nothing.
+#[hegel::test(test_cases = 30)]
+fn prop_two_computers_keep_one_personal_space(tc: TestCase) {
+    const HISTORIES: [&str; 2] = ["0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"];
+    let pds = shared_pds();
+    let did = new_did();
+    let computers = [computer_as(pds, &did), computer_as(pds, &did)];
+    for (_, vault) in &computers {
+        let off = SyncReport { skipped: Some(Skipped::Off), ..SyncReport::default() };
+        assert_eq!(sync(vault, None).unwrap(), off, "nothing goes until the DJ turns it on");
+        turn(vault, true, &[]).unwrap();
+    }
+    // Records a newer version added a field to, by kind and key.
+    let mut newer: BTreeSet<(Kind, String)> = BTreeSet::new();
+    let steps: usize = tc.draw(gs::integers::<usize>().min_value(1).max_value(16));
+    for _ in 0..steps {
+        let who: usize = tc.draw(gs::sampled_from(vec![0usize, 1]));
+        let (dir, vault) = &computers[who];
+        let ids: Vec<String> = SetBook::load(vault).unwrap().sets.into_iter().map(|s| s.id).collect();
+        let ops = vec!["add", "edit", "remove", "import", "dismiss", "newer", "unreadable", "turn", "sync", "sync"];
+        match tc.draw(gs::sampled_from(ops)) {
+            "add" => drop(new_set(vault, tc.draw(gs::sampled_from(vec!["first", "closing"])))),
+            "edit" | "remove" if ids.is_empty() => {}
+            "edit" => {
+                let id: String = tc.draw(gs::sampled_from(ids));
+                match tc.draw(gs::sampled_from(vec!["notes", "partner"])) {
+                    "notes" => {
+                        let notes: &str = tc.draw(gs::sampled_from(vec!["first", "warm-up", "closing"]));
+                        edit(vault, &id, |s| s.notes = Some(notes.into()));
+                    }
+                    _ => {
+                        let name: &str = tc.draw(gs::sampled_from(vec!["Sam", "Robin"]));
+                        edit(vault, &id, |s| s.with.push(Partner { name: name.into(), did: None }));
+                    }
+                }
+            }
+            "remove" => {
+                let id: String = tc.draw(gs::sampled_from(ids));
+                let mut book = SetBook::load(vault).unwrap();
+                book.sets.retain(|s| s.id != id);
+                book.save(vault).unwrap();
+            }
+            // Play logs are imported on the first computer, which the second only knows from the space.
+            "import" => {
+                let (_, first) = &computers[0];
+                let id: &str = tc.draw(gs::sampled_from(HISTORIES.to_vec()));
+                if !SetBook::load(first).unwrap().imported.iter().any(|l| l.id == id) {
+                    import(first, id);
+                }
+            }
+            "dismiss" => {
+                let (_, first) = &computers[0];
+                let mut book = SetBook::load(first).unwrap();
+                let logs: Vec<String> = book.imported.iter().map(|l| l.id.clone()).collect();
+                if !logs.is_empty() {
+                    let id: String = tc.draw(gs::sampled_from(logs));
+                    if !book.dismissed.remove(&id) {
+                        book.dismissed.insert(id);
+                    }
+                    book.save(first).unwrap();
+                }
+            }
+            "newer" => {
+                let kind: Kind = tc.draw(gs::sampled_from(Kind::ALL.to_vec()));
+                let records = pds.space_records(&uri(&did), &did, kind.collection());
+                let keys: Vec<String> = records
+                    .iter()
+                    .filter(|(k, r)| kind.content(k, r).is_ok_and(|c| c.is_object()))
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                // Only an object takes a newer version's field: a settings area this version
+                // doesn't know reads as whatever JSON it holds.
+                if !keys.is_empty() {
+                    let key: String = tc.draw(gs::sampled_from(keys));
+                    newer_as(pds, &did, kind.collection(), kind.field(), &key, |c| {
+                        c["mood"] = "late".into();
+                        if let Some(first) = c.get_mut("with").and_then(|w| w.get_mut(0)) {
+                            first["pronouns"] = "they".into();
+                        }
+                    });
+                    newer.insert((kind, key));
+                }
+            }
+            "unreadable" => {
+                let kind: Kind = tc.draw(gs::sampled_from(Kind::ALL.to_vec()));
+                let mut keys: Vec<String> =
+                    pds.space_records(&uri(&did), &did, kind.collection()).into_keys().collect();
+                keys.push("3kaaaaaaaaaaa".into());
+                let key: String = tc.draw(gs::sampled_from(keys));
+                let mut record = json!({ "$type": kind.collection() });
+                // Prep's content is any JSON, so only text that isn't JSON, or none, is one it can't read.
+                let ways = match kind {
+                    Kind::Prep => vec!["not json", "nothing"],
+                    _ => vec!["not json", "not one", "nothing"],
+                };
+                match tc.draw(gs::sampled_from(ways)) {
+                    "not json" => record[kind.field()] = "not json".into(),
+                    "not one" => record[kind.field()] = "[1]".into(),
+                    _ => {}
+                }
+                pds.put_space_record(&uri(&did), &did, kind.collection(), &key, Some(record));
+                newer.remove(&(kind, key));
+            }
+            "turn" => {
+                let on: bool = tc.draw(gs::booleans());
+                let kinds: Vec<Kind> = tc.draw(gs::subsequences(Kind::ALL.to_vec()));
+                turn(vault, on, &kinds).unwrap();
+            }
+            _ => {
+                let prefer: Option<Side> =
+                    tc.draw(gs::optional(gs::sampled_from(vec![Side::Here, Side::PersonalSpace])));
+                let trouble = tc.draw(gs::sampled_from(vec!["none", "none", "no flag", "signed out", "no spaces"]));
+                let saved = Saved::load(vault).unwrap();
+                // Without the flag, or signed out once it's on, the sync is refused.
+                let refused = match trouble {
+                    "no flag" => Some(crate::error::Reason::Unavailable),
+                    "signed out" if saved.on => Some(crate::error::Reason::NotSignedIn),
+                    _ => None,
+                };
+                let expected = match trouble {
+                    _ if !saved.on => Some(Skipped::Off),
+                    "no spaces" => Some(Skipped::NoSpaces),
+                    _ => None,
+                };
+                match trouble {
+                    "no flag" => flag_as(dir.path(), &did, false),
+                    "signed out" => {
+                        crate::atmosphere::logout(dir.path()).unwrap();
+                        flag_as(dir.path(), &did, true);
+                    }
+                    "no spaces" => pds.set_spaces(false),
+                    _ => {}
+                }
+                let before = snapshot(pds, &did, vault);
+                let synced = sync(vault, prefer);
+                pds.set_spaces(true);
+                sign_in(pds, dir.path(), &did);
+                if let Some(reason) = refused {
+                    let e = synced.unwrap_err();
+                    assert_eq!(e.reason(), Some(reason), "{trouble}: {e}");
+                    assert_eq!(snapshot(pds, &did, vault), before, "a refused sync changes nothing");
+                    continue;
+                }
+                let report = synced.unwrap();
+                assert_eq!(report.skipped, expected, "{trouble}");
+                if expected.is_some() {
+                    assert_eq!(report, SyncReport { skipped: expected, ..SyncReport::default() });
+                    assert_eq!(snapshot(pds, &did, vault), before, "a skipped sync changes nothing");
+                    continue;
+                }
+                check_sync(pds, &did, vault, &saved, &before, &report);
+                if prefer == Some(Side::Here) {
+                    newer.retain(|(kind, key)| !report.pushed.iter().any(|m| m.kind == *kind && m.key == *key));
+                }
+            }
+        }
+        newer.retain(|(kind, key)| pds.space_record(&uri(&did), &did, kind.collection(), key).is_some());
+        for (kind, key) in &newer {
+            let record = pds.space_record(&uri(&did), &did, kind.collection(), key).unwrap();
+            assert_eq!(kind.content(key, &record).unwrap()["mood"], "late", "{kind:?} {key}");
+        }
+    }
+
+    // Both turned back on, each side's choices kept, then settled.
+    let [(_, a), (_, b)] = &computers;
+    let settle = [(a, Some(Side::Here)), (b, Some(Side::PersonalSpace)), (a, None), (b, None), (a, None)];
+    for (n, (vault, prefer)) in settle.into_iter().enumerate() {
+        turn(vault, true, &Kind::ALL).unwrap();
+        let (saved, before) = (Saved::load(vault).unwrap(), snapshot(pds, &did, vault));
+        let report = sync(vault, prefer).unwrap();
+        check_sync(pds, &did, vault, &saved, &before, &report);
+        assert!(report.conflicts.is_empty(), "{report:?}");
+        if n >= 3 {
+            assert!(report.pushed.is_empty() && report.pulled.is_empty(), "settled: {report:?}");
+        }
+    }
+    let (on_a, on_b) = (snapshot(pds, &did, a), snapshot(pds, &did, b));
+    let readable = |(there, here): &(IndexMap<String, Value>, IndexMap<String, Value>)| -> IndexMap<String, Value> {
+        let known = |k: &String| there.get(k).is_none_or(|r| Kind::Sets.content(k, r).is_ok());
+        here.iter().filter(|(k, _)| known(k)).map(|(k, v)| (k.clone(), Kind::Sets.known(k, v).unwrap())).collect()
+    };
+    assert_eq!(readable(&on_a[&Kind::Sets]), readable(&on_b[&Kind::Sets]), "both hold the same sets");
+}
+
+/// Records in the space this version can't read (not JSON, not a set or a History, or no content
+/// at all) are listed and left as they are on both sides, whatever this computer did to the same
+/// key since the last sync, and syncing again leaves them so. The records around them still sync.
+#[hegel::test(test_cases = 40)]
+fn prop_records_this_version_cant_read_stay_as_they_are(tc: TestCase) {
+    let pds = shared_pds();
+    let did = new_did();
+    let (_dir, vault) = computer_as(pds, &did);
+    turn(&vault, true, &[]).unwrap();
+    let sets: usize = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
+    let ids: Vec<String> = (0..sets).map(|_| new_set(&vault, "first")).collect();
+    let history = imported(&vault);
+    sync(&vault, None).unwrap();
+    let mut odd: Vec<(Kind, String)> =
+        tc.draw(gs::subsequences(ids.clone())).into_iter().map(|k| (Kind::Sets, k)).collect();
+    if tc.draw(gs::booleans()) {
+        odd.push((Kind::History, history.clone()));
+    }
+    if tc.draw(gs::booleans()) {
+        odd.push((Kind::Sets, "3kaaaaaaaaaaa".into()));
+    }
+    for (kind, key) in &odd {
+        let mut record = json!({ "$type": kind.collection() });
+        match tc.draw(gs::sampled_from(vec!["not json", "not one", "nothing"])) {
+            "not json" => record[kind.field()] = "not json".into(),
+            "not one" => record[kind.field()] = "[1]".into(),
+            _ => {}
+        }
+        pds.put_space_record(&uri(&did), &did, kind.collection(), key, Some(record));
+    }
+    for id in &ids {
+        match tc.draw(gs::sampled_from(vec!["keep", "edit", "remove"])) {
+            "edit" => edit(&vault, id, |s| s.notes = Some("closing".into())),
+            "remove" => {
+                let mut book = SetBook::load(&vault).unwrap();
+                book.sets.retain(|s| s.id != *id);
+                book.save(&vault).unwrap();
+            }
+            _ => {}
+        }
+    }
+
+    for _ in 0..2 {
+        let (saved, before) = (Saved::load(&vault).unwrap(), snapshot(pds, &did, &vault));
+        let report = sync(&vault, None).unwrap();
+        check_sync(pds, &did, &vault, &saved, &before, &report);
+        let mut listed: Vec<String> = report.unreadable.iter().map(|u| u.split_once(": ").unwrap().0.into()).collect();
+        let mut expected: Vec<String> = odd.iter().map(|(k, key)| format!("{}/{key}", k.name())).collect();
+        listed.sort();
+        expected.sort();
+        assert_eq!(listed, expected, "{report:?}");
+        for (kind, key) in &odd {
+            let (there0, here0) = &before[kind];
+            let (there1, here1) = &snapshot(pds, &did, &vault)[kind];
+            assert_eq!((there0.get(key), here0.get(key)), (there1.get(key), here1.get(key)), "{kind:?} {key}");
+        }
+    }
+}
+
+/// The private settings in `did`'s space: each area's content, by its name.
+fn areas(pds: &MockPds, did: &str) -> IndexMap<String, Value> {
+    let records = pds.space_records(&uri(did), did, lexicon::PREFERENCES);
+    records.into_iter().map(|(k, r)| (k, serde_json::from_str(r["values"].as_str().unwrap()).unwrap())).collect()
+}
+
+/// The DJ sets any of the private settings on one computer: a drive's My Settings, the profile's
+/// choices, a plugin's settings, Automatically Restore Access, a snapshot's label and a library's
+/// name. Another computer then has each of them, the overrides once it knows the drive (they wait
+/// until then) and the label only where it has the snapshot, while what's the first computer's
+/// own (a plugin's services, text that could be a folder) never leaves it. What a computer with
+/// the plugin sent and this one can't tell is the plugin's waits and stays in the space, and so
+/// does an area only a newer version knows. Taken off on the first computer, each goes on the
+/// other. Every sync does what [`check_sync`] says, and settled, syncing again moves nothing.
+#[hegel::test(test_cases = 30)]
+fn prop_private_settings_follow_the_dj_and_this_computers_stay(tc: TestCase) {
+    let quantize: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["on", "off"])));
+    let hidden: Vec<&str> = tc.draw(gs::subsequences(vec!["Artist - Dubplate", "B - Two"]));
+    let bpm: Option<i64> = tc.draw(gs::optional(gs::integers::<i64>().min_value(60).max_value(200)));
+    let loud: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    let restore: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    // A label on the snapshot both vaults have (`true`) or the one only the first has.
+    let label: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    let (from_elsewhere, newer_area, knows_drive) =
+        (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let pds = shared_pds();
+    let did = new_did();
+    let (_a, a) = computer_as(pds, &did);
+    let (_b, b) = computer_as(pds, &did);
+    let synced = |vault: &Vault| {
+        let (saved, before) = (Saved::load(vault).unwrap(), snapshot(pds, &did, vault));
+        let report = sync(vault, None).unwrap();
+        check_sync(pds, &did, vault, &saved, &before, &report);
+        assert!(report.conflicts.is_empty() && report.unreadable.is_empty(), "{report:?}");
+        report
+    };
+    let register = |vault: &Vault, id: Uuid, name: &str| {
+        let record = DriveRecord::new(id, name, "/Volumes/SD".into());
+        vault
+            .update_drives(|d| {
+                d.insert(id, record);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let (sd, library) = (Uuid::new_v4(), Uuid::new_v4());
+    let now = Utc::now();
+    // A snapshot of the library with no files, the same one wherever it's saved.
+    let snapshot_of = |message: &str| crate::vault::Snapshot {
+        id: crate::hash::Hash::of(b""),
+        export_id: library,
+        parents: Vec::new(),
+        created: now,
+        message: Some(message.into()),
+        source: None,
+        fingerprint: crate::hash::Hash::of(message.as_bytes()),
+        summary: Default::default(),
+        lineage: Vec::new(),
+        files: Vec::new(),
+        min_reader: crate::vault::MANIFEST_READER,
+    };
+    let home = crate::vault::ExportRecord { id: library, name: "Home".into(), head: None, created: now, updated: now };
+    for vault in [&a, &b] {
+        turn(vault, true, &[Kind::Settings]).unwrap();
+        turn(vault, false, &[Kind::Sets, Kind::History]).unwrap();
+        vault.save_exports(std::slice::from_ref(&home)).unwrap();
+    }
+    let both = a.save_snapshot(snapshot_of("both")).unwrap().id;
+    assert_eq!(b.save_snapshot(snapshot_of("both")).unwrap().id, both);
+    let only_a = a.save_snapshot(snapshot_of("only the first")).unwrap().id;
+    register(&a, sd, "SD");
+    if knows_drive {
+        register(&b, sd, "Gig SD");
+    }
+    synced(&a);
+    synced(&b);
+
+    if let Some(q) = quantize {
+        let mut profile = a.settings_profile().unwrap();
+        profile.set(Some((sd, "SD")), "quantize", q).unwrap();
+        a.save_settings_profile(&profile).unwrap();
+    }
+    if !hidden.is_empty() {
+        let hidden = hidden.iter().map(|h| h.to_string()).collect();
+        ProfilePrefs { hidden, ..ProfilePrefs::default() }.save(&a).unwrap();
+    }
+    let mut sound: IndexMap<String, Value> = IndexMap::new();
+    sound.extend(bpm.map(|bpm| ("bpm".to_string(), json!(bpm))));
+    sound.extend(loud.map(|loud| ("loud".to_string(), json!(loud))));
+    let portable = sound.clone();
+    // This computer's, and text of a plugin it hasn't, which could be a folder: neither goes.
+    sound.insert("services.watch".into(), json!(true));
+    sound.insert("destination".into(), json!("/Volumes/Backups"));
+    crate::plugin::save_settings(&a, "sound", &sound).unwrap();
+    let restore: Vec<crate::plugin::AutoRestore> =
+        restore.map(|on| crate::plugin::AutoRestore { account: None, on }).into_iter().collect();
+    crate::plugin::set_auto_restore(&a, restore.clone()).unwrap();
+    if let Some(on_both) = label {
+        a.add_label(if on_both { &both } else { &only_a }, "gig").unwrap();
+    }
+    synced(&a);
+    let sent = serde_json::to_string(&areas(pds, &did)).unwrap();
+    assert!(!sent.contains("services.watch") && !sent.contains("/Volumes/Backups"), "{sent}");
+
+    let put = |area: &str, values: &Value| {
+        let record = json!({ "$type": lexicon::PREFERENCES, "values": values.to_string() });
+        pds.put_space_record(&uri(&did), &did, lexicon::PREFERENCES, area, Some(record));
+    };
+    let theirs = json!({ "destination": "/theirs", "every_days": 3 });
+    if from_elsewhere {
+        let mut plugins = areas(pds, &did).shift_remove("plugins").unwrap_or_else(|| json!({}));
+        plugins["backup"] = theirs.clone();
+        put("plugins", &plugins);
+    }
+    let lighting = json!({ "lighting": "dim" });
+    if newer_area {
+        put("lighting", &lighting);
+    }
+    synced(&b);
+    // The first computer takes what came from elsewhere too, so what it takes off is its change.
+    synced(&a);
+    let overrides = |vault: &Vault| {
+        let profile = vault.settings_profile().unwrap();
+        profile.drives.get(&sd).and_then(|o| o.values.get("quantize").cloned())
+    };
+    let waiting = Saved::load(&b).unwrap().waiting;
+    match knows_drive {
+        true => assert_eq!((overrides(&b), waiting.get(&sd)), (quantize.map(String::from), None)),
+        false => {
+            assert_eq!(overrides(&b), None, "this computer hasn't seen the drive");
+            assert_eq!(waiting.get(&sd), quantize.map(|q| json!({ "quantize": q })).as_ref());
+            register(&b, sd, "Gig SD");
+            synced(&b);
+            assert_eq!(overrides(&b), quantize.map(String::from), "once it has");
+            assert!(Saved::load(&b).unwrap().waiting.is_empty());
+        }
+    }
+    assert_eq!(ProfilePrefs::load(&b).unwrap().hidden, hidden);
+    let plugins = |vault: &Vault| {
+        let mut all = crate::plugin::all_saved_settings(vault).unwrap();
+        all.retain(|_, s| !s.is_empty());
+        all
+    };
+    let mut expected = IndexMap::new();
+    if !portable.is_empty() {
+        expected.insert("sound".to_string(), portable.clone());
+    }
+    if from_elsewhere {
+        expected.insert("backup".to_string(), [("every_days".to_string(), json!(3))].into_iter().collect());
+    }
+    assert_eq!(plugins(&b), expected, "only what's the plugin's own, by what this computer can tell");
+    assert_eq!(crate::plugin::auto_restore(&b).unwrap(), restore);
+    let labels = |vault: &Vault| vault.labels().unwrap().into_iter().map(|l| (l.name, l.snapshot)).collect::<Vec<_>>();
+    let on_both = label == Some(true);
+    assert_eq!(labels(&b), if on_both { vec![("gig".to_string(), both)] } else { Vec::new() });
+
+    // Changed and taken off on the first computer: the same on the other.
+    let renamed: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["Club", "Laptop"])));
+    let removed: Vec<&str> = tc.draw(gs::subsequences(vec!["overrides", "profile", "plugin", "restore", "label"]));
+    if let Some(name) = renamed {
+        a.rename_export(library, name).unwrap();
+    }
+    for r in &removed {
+        match *r {
+            "overrides" => {
+                let mut profile = a.settings_profile().unwrap();
+                profile.drives.clear();
+                a.save_settings_profile(&profile).unwrap();
+            }
+            "profile" => {
+                fsutil::remove_if_exists(&a.root().join(crate::profile::PREFS_FILE)).unwrap();
+            }
+            "plugin" => {
+                sound.retain(|k, _| !portable.contains_key(k));
+                crate::plugin::save_settings(&a, "sound", &sound).unwrap();
+            }
+            "restore" => crate::plugin::set_auto_restore(&a, Vec::new()).unwrap(),
+            _ => {
+                if label.is_some() {
+                    a.remove_label("gig").unwrap();
+                }
+            }
+        }
+    }
+    for vault in [&a, &b] {
+        synced(vault);
+    }
+    let gone = |area: &str| removed.contains(&area);
+    let quantize = quantize.filter(|_| !gone("overrides")).map(String::from);
+    assert_eq!((overrides(&a), overrides(&b)), (quantize.clone(), quantize));
+    assert_eq!(ProfilePrefs::load(&b).unwrap().hidden, if gone("profile") { Vec::new() } else { hidden });
+    if gone("plugin") {
+        expected.shift_remove("sound");
+    }
+    assert_eq!(plugins(&b), expected);
+    assert_eq!(crate::plugin::all_saved_settings(&a).unwrap()["sound"], sound, "this computer's stay here");
+    let restore = if gone("restore") { Vec::new() } else { restore };
+    assert_eq!(crate::plugin::auto_restore(&b).unwrap(), restore);
+    let label = label.filter(|_| !gone("label"));
+    assert_eq!(labels(&b), if label == Some(true) { vec![("gig".to_string(), both)] } else { Vec::new() });
+    for vault in [&a, &b] {
+        assert_eq!(vault.exports().unwrap()[0].name, renamed.unwrap_or("Home"));
+    }
+
+    // Settled: nothing moves, and what this version can't tell or doesn't know is still there.
+    synced(&a);
+    for vault in [&b, &a] {
+        let report = synced(vault);
+        assert!(report.pushed.is_empty() && report.pulled.is_empty(), "settled: {report:?}");
+    }
+    let now = areas(pds, &did);
+    let destination = now.get("plugins").and_then(|p| p.pointer("/backup/destination"));
+    assert_eq!(destination, from_elsewhere.then(|| &theirs["destination"]), "it waits for a computer with the plugin");
+    assert_eq!(now.get("lighting"), newer_area.then_some(&lighting));
+    // A label for a snapshot the other vault hasn't stays in the space for those that have.
+    assert_eq!(now.get("vault").is_some_and(|v| v["labels"].get("gig").is_some()), label.is_some());
 }

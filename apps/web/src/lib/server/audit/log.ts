@@ -16,10 +16,6 @@ import { type AuditDetails, canonicalJson, chainHash, clip, sanitizeDetails } fr
 export const AUDIT_ACTIONS = [
 	'auth.login',
 	'auth.logout',
-	'project.create',
-	'project.update',
-	'project.status',
-	'project.managers',
 	'request.submit',
 	'request.update',
 	'request.withdraw',
@@ -43,8 +39,6 @@ export const AUDIT_ACTIONS = [
 	'epk.grant',
 	'epk.decline',
 	'epk.revoke',
-	'epk.view',
-	'epk.forget',
 	'show.save',
 	'show.delete',
 	'follow.create',
@@ -82,6 +76,8 @@ export const AUDIT_ACTIONS = [
 	'flagGroup.create',
 	'flagGroup.update',
 	'flagGroup.delete',
+	'group.connect',
+	'group.disconnect',
 	'system.bootstrap',
 	'system.space'
 ] as const;
@@ -93,7 +89,6 @@ export type ActorRole = 'admin' | 'moderator' | 'member' | 'system';
 /** What an entry's subject is. The audit entry lexicon lists the same ones as its knownValues. */
 export const SUBJECT_KINDS = [
 	'account',
-	'project',
 	'performer',
 	'profile',
 	'request',
@@ -104,7 +99,8 @@ export const SUBJECT_KINDS = [
 	'epk',
 	'show',
 	'flag',
-	'flagGroup'
+	'flagGroup',
+	'group'
 ] as const;
 
 export type SubjectKind = (typeof SUBJECT_KINDS)[number];

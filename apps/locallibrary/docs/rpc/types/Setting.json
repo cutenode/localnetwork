@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Its name, as hooks are given it in `context.settings`: lowercase letters, digits, `-` and\n`_`, starting with a letter, each key once."
+    },
+    "title": {
+      "type": "string",
+      "description": "What the user sees it called. Not empty."
+    },
+    "type": {
+      "$ref": "#/$defs/SettingType",
+      "description": "What kind of value it holds."
+    },
+    "default": {
+      "description": "Its value until the user sets one, of its type. A secret has none."
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What an `enum` setting can be."
+    }
+  },
+  "required": [
+    "key",
+    "title",
+    "type"
+  ],
+  "description": "A setting the host stores and shows in its settings."
+}

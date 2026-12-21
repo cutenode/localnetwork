@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "What the statistics are about: a drive, or a snapshot."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "history_lists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "played": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks with a play count or in a history list."
+    },
+    "never_played": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Play count 0 and in no history list."
+    },
+    "most_played": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackPlays"
+      },
+      "description": "Most played first."
+    },
+    "since": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlayedSince"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "With a `since` snapshot: what was played between it and this state."
+    }
+  },
+  "required": [
+    "source",
+    "tracks",
+    "history_lists",
+    "played",
+    "never_played",
+    "most_played",
+    "since"
+  ]
+}

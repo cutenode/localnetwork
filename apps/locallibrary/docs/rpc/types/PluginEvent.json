@@ -1,0 +1,19 @@
+{
+  "oneOf": [
+    {
+      "$ref": "#/$defs/PluginNotice",
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "plugin.notice"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "It tells the user something (`host/notify`), and may suggest one of its operations, which\na front end offers to plan (`plugins.op.plan`), or one of the host's actions on its own\ncontributions, which a front end offers to start as the user would: never planned or\napplied unless the user chooses to."
+    }
+  ],
+  "description": "What a plugin did."
+}

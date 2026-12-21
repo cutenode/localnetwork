@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "peer": {
+      "type": "string",
+      "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's vault\ndestination (`<plugin>:<destination>`)."
+    },
+    "exports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FetchedExport"
+      }
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Stored files copied, and the vault had already."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "present": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "peer",
+    "exports",
+    "snapshots",
+    "files",
+    "bytes",
+    "present",
+    "dry_run"
+  ]
+}

@@ -211,15 +211,7 @@ fn wanting(sign_in: bool) -> AccessQuestion {
     };
     let write = vec!["write".to_string()];
     let why = vec!["More".to_string()];
-    AccessQuestion {
-        plugin: "Echo".into(),
-        access,
-        title: "Mock".into(),
-        scopes: write.clone(),
-        titles: write,
-        why,
-        sign_in,
-    }
+    AccessQuestion { plugin: "Echo".into(), access, scopes: write.clone(), titles: write, why, sign_in }
 }
 
 /// For a plugin wanting more of an account, signing in again to or not, the player's asker shows
@@ -236,7 +228,7 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_in_a_form(tc: TestCase) {
     wait(&mut app, |app| app.modal.is_some());
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("Access for Echo"), "{s}");
-    assert!(s.contains("Echo wants to write with the Mock account a@mock.example (More)"), "{s}");
+    assert!(s.contains("Echo wants to write with the mock account a@mock.example (More)"), "{s}");
     assert!(s.contains(if sign_in { "sign in again to allow" } else { "allow" }), "{s}");
     press(&mut app, keys);
     assert!(app.modal.is_none(), "{}", last_message(&app));

@@ -49,76 +49,88 @@ describe('StaffService', () => {
 	it('gives admins every grant and moderators only theirs', async () => {
 		const admin = await t.viewer(ADMIN);
 
-		expect(await t.staff.grants(ADMIN)).toEqual(['flags', 'flagGroups']);
-		expect(await t.staff.grants(DJ)).toEqual([]);
+		expect(await t.staff.permissions(ADMIN)).toEqual(['flags', 'flagGroups']);
+		expect(await t.staff.permissions(DJ)).toEqual([]);
 		await t.staff.grant(admin, MOD, 'moderator');
-		expect(await t.staff.grants(MOD)).toEqual([]);
+		expect(await t.staff.permissions(MOD)).toEqual([]);
 
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 		await t.audit.idle();
 
-		expect(await t.staff.grants(MOD)).toEqual(['flags']);
-		expect((await t.staff.list()).find((member) => member.did === MOD)?.grants).toEqual(['flags']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flags']);
+		expect((await t.staff.list()).find((member) => member.did === MOD)?.permissions).toEqual(['flags']);
 		expect(JSON.parse((await t.audit.list({ action: 'role.grant' }))[0].changes ?? '')).toEqual([
-			{ field: 'grants', before: '', after: 'flags' }
+			{ field: 'permissions', before: '', after: 'flags' }
 		]);
 
 		await t.staff.grant(admin, MOD, 'admin');
-		expect(await t.staff.grants(MOD)).toEqual(['flags', 'flagGroups']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flags', 'flagGroups']);
 	});
 
-	it("keeps a moderator's grants when their role is granted again", async () => {
+	it("keeps a moderator's permissions when their role is granted again", async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
-		await t.staff.setGrants(admin, MOD, ['flagGroups']);
+		await t.staff.setPermissions(admin, MOD, ['flagGroups']);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
 
-		expect(await t.staff.grants(MOD)).toEqual(['flagGroups']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flagGroups']);
 	});
 
-	it("keeps a moderator's note, and who granted their role, when their grants change", async () => {
+	it("keeps a moderator's note, and who granted their role, when their permissions change", async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
 		expect((await t.staff.list()).find((member) => member.did === MOD)).toMatchObject({
 			note: 'Weekends',
 			grantedBy: ADMIN,
-			grants: ['flags']
+			permissions: ['flags']
 		});
 	});
 
-	it('names the admin setting grants on a role that says nobody granted it', async () => {
+	it('names the admin setting permissions on a role that says nobody granted it', async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 		await t.db.updateTable('staffRole').set({ grantedBy: null }).where('did', '=', MOD).execute();
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
 		expect((await t.staff.list()).find((member) => member.did === MOD)?.grantedBy).toBe(ADMIN);
 	});
 
-	it('only lets admins set grants, and only on moderators', async () => {
+	it('names a moderator by handle when their permissions change', async () => {
+		const admin = await t.viewer(ADMIN);
+		await signIn(MOD, 'mod.test');
+		await t.staff.grant(admin, MOD, 'moderator');
+		await t.staff.setPermissions(admin, MOD, ['flags']);
+
+		await t.audit.idle();
+		expect((await t.audit.list({ action: 'role.grant' })).map((entry) => entry.summary)).toContain(
+			'Changed what @mod.test can manage'
+		);
+	});
+
+	it('only lets admins set permissions, and only on moderators', async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 
-		await expect(t.staff.setGrants(await t.viewer(MOD), MOD, ['flags'])).rejects.toBeInstanceOf(ForbiddenError);
-		await expect(t.staff.setGrants(admin, DJ, ['flags'])).rejects.toThrow('Only moderators take grants');
-		expect(await t.staff.grants(MOD)).toEqual([]);
+		await expect(t.staff.setPermissions(await t.viewer(MOD), MOD, ['flags'])).rejects.toBeInstanceOf(ForbiddenError);
+		await expect(t.staff.setPermissions(admin, DJ, ['flags'])).rejects.toThrow('Only moderators get permissions');
+		expect(await t.staff.permissions(MOD)).toEqual([]);
 	});
 
 	it("drops a grant it doesn't know from a synced role", () => {
 		const parsed = staffRoleRecord.parse({
 			subject: MOD,
 			role: 'moderator',
-			grants: ['flags', 'someday'],
+			permissions: ['flags', 'someday'],
 			grantedBy: ADMIN,
 			createdAt: '2026-10-01T00:00:00.000Z'
 		});
 
-		expect(parsed.grants).toEqual(['flags']);
+		expect(parsed.permissions).toEqual(['flags']);
 	});
 
-	it("names the note's language, and keeps it when the moderator's grants change", async () => {
+	it("names the note's language, and keeps it when the moderator's permissions change", async () => {
 		const admin = await t.viewer(ADMIN);
 		const role = () => t.net.spaceRecordsIn(t.spaces.staff, t.core.rootDid).find(({ value }) => value.subject === MOD);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
@@ -126,9 +138,9 @@ describe('StaffService', () => {
 		// As if the note had been written in German.
 		role()!.value.langs = ['de'];
 
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
-		expect(role()?.value).toMatchObject({ note: 'Weekends', langs: ['de'], grants: ['flags'] });
+		expect(role()?.value).toMatchObject({ note: 'Weekends', langs: ['de'], permissions: ['flags'] });
 	});
 
 	it('names staff by handle in the audit log, with the note a grant came with', async () => {
@@ -174,7 +186,7 @@ describe('StaffService', () => {
 
 		expect(members(t.spaces.audit)).not.toContain(DJ);
 		expect(members(t.spaces.moderation)).toContain(DJ);
-		expect(members(t.spaces.industry)).toContain(DJ);
+		expect(members(t.spaces.staff)).toContain(DJ);
 	});
 
 	it('puts every staff member, configured or synced, back in the spaces they should be in', async () => {
@@ -184,13 +196,13 @@ describe('StaffService', () => {
 
 		await t.staff.reconcileMembership();
 
-		for (const space of [t.spaces.audit, t.spaces.moderation, t.spaces.staff, t.spaces.industry])
+		for (const space of [t.spaces.audit, t.spaces.moderation, t.spaces.staff])
 			expect(members(space).toSorted()).toEqual([ADMIN, MOD]);
 		expect(t.net.spaces.get(t.spaces.staff)?.members.get(MOD)).toEqual({ read: true, write: false });
 	});
 
 	describe('taking someone out of the private spaces', () => {
-		const SPACES = ['audit', 'moderation', 'staff', 'industry'] as const;
+		const SPACES = ['audit', 'moderation', 'staff'] as const;
 
 		/** Makes the root's removals from `spaces` fail, as a PDS failing those calls would. */
 		const failRemovalsFrom = (...spaces: string[]) =>
@@ -234,6 +246,19 @@ describe('StaffService', () => {
 			expect(spacesOf(MOD)).toEqual([]);
 		});
 
+		it('names one space it could not take someone out of in the singular', async () => {
+			const admin = await t.viewer(ADMIN);
+			await t.staff.grant(admin, MOD, 'moderator');
+			failRemovalsFrom(t.spaces.audit);
+
+			await t.staff.revoke(admin, MOD);
+
+			await t.audit.idle();
+			expect(await t.audit.list({ action: 'role.revoke' })).toMatchObject([
+				{ summary: `Removed ${MOD} from staff, but they can still read the audit space` }
+			]);
+		});
+
 		it("doesn't log a removal as done until the access is gone", async () => {
 			const admin = await t.viewer(ADMIN);
 			await signIn(MOD, 'mod.test');
@@ -268,10 +293,10 @@ describe('StaffService', () => {
 			await signIn(MOD, 'mod.test');
 			await t.staff.grant(admin, MOD, 'moderator');
 			expect(await t.staff.strayMembers()).toEqual([]);
-			const failing = failRemovalsFrom(t.spaces.audit, t.spaces.industry);
+			const failing = failRemovalsFrom(t.spaces.audit, t.spaces.staff);
 
 			await t.staff.revoke(admin, MOD);
-			expect(await t.staff.strayMembers()).toEqual([{ did: MOD, handle: 'mod.test', spaces: ['audit', 'industry'] }]);
+			expect(await t.staff.strayMembers()).toEqual([{ did: MOD, handle: 'mod.test', spaces: ['audit', 'staff'] }]);
 
 			failing.mockRestore();
 			await t.staff.reconcileMembership();

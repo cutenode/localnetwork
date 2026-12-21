@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import Mark from './Mark.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Mark', component: Mark, tags: ['autodocs'] });

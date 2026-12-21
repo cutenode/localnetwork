@@ -1,0 +1,21 @@
+{
+  "name": "dedupe.apply",
+  "kind": "apply",
+  "pair": "dedupe.plan",
+  "operation": "dedupe",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/DedupeRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

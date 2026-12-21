@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { checkDocker, docker } from '../scripts/lib/happyview.ts';
 import headline from '../src/lib/headline.json' with { type: 'json' };
+import { cardPaths, clipPaths } from '../src/lib/server/og/paths.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -30,8 +31,7 @@ let network: ChildProcess | undefined;
 beforeAll(async () => {
 	await checkDocker();
 
-	// The network writes the app's configuration to DEV_ENV_FILE once its accounts, projects and
-	// HappyView are ready.
+	// The network writes the app's configuration to DEV_ENV_FILE once its accounts and HappyView are ready.
 	const env = join(work, 'env');
 	const log = join(work, 'network.log');
 	const output = openSync(log, 'w');
@@ -109,7 +109,7 @@ it.each([
 	['/healthz', '"happyView":"ok"'],
 	// The headline's first pair, which the server renders.
 	['/', `${headline.verbs[0]} your ${headline.nouns[0]}.`],
-	['/projects/halflight', 'Halflight'],
+	['/@halflight.test', 'Halflight'],
 	// The tools' guides come from apps/<tool>/, which only the image's build context brings in. The
 	// page names its file, so this holds whatever the guide says (its title is the docs tests').
 	['/tools/locallibrary/docs/install', 'apps/locallibrary/docs/install.md']
@@ -128,6 +128,41 @@ it('runs scripts/db-backup.ts', async () => {
 	);
 
 	expect(output).toContain('Set BACKUP_S3_BUCKET');
+});
+
+// The image ships only the files of the font packages that the cards read (scripts/og-fonts.ts).
+it('draws the site card from the fonts it ships', async () => {
+	const response = await fetch(`${APP}${cardPaths.site}`);
+
+	expect(response.status).toBe(200);
+	expect(response.headers.get('content-type')).toBe('image/png');
+});
+
+// The image's ffmpeg makes a mix's link-preview clip once its page is viewed: an mp4 players start before it's all
+// there, served whole and in ranges.
+it("makes a mix's clip with the ffmpeg it ships", async () => {
+	const page = await (await fetch(`${APP}/@neon.test/mixes/1`)).text();
+	const [, did, cid] = /\/og\/dj\/([^/]+)\/mixes\/1\/([^/]+)\.png/.exec(page) ?? [];
+	const clip = `${APP}${clipPaths.mix({ kind: 'dj', did }, 1, cid)}`;
+
+	await expect.poll(async () => (await fetch(clip)).status, { timeout: 60_000, interval: 1000 }).toBe(200);
+	const response = await fetch(clip);
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	const boxes = new TextDecoder('latin1').decode(bytes);
+
+	expect(response.headers.get('content-type')).toBe('video/mp4');
+	expect(boxes.indexOf('moov')).toBeLessThan(boxes.indexOf('mdat'));
+	expect((await fetch(clip, { headers: { range: 'bytes=0-99' } })).status).toBe(206);
+
+	const file = (await docker('exec', NAME, 'ls', '/data/og-clips')).split('\n').find((name) => name.endsWith('.mp4'));
+	// With no output named, ffmpeg describes its input and fails.
+
+	const probe = await docker('exec', NAME, 'ffmpeg', '-hide_banner', '-i', `/data/og-clips/${file}`).catch(
+		(error: Error) => error.message
+	);
+
+	expect(probe).toMatch(/Video: h264 \(High\).*yuv420p.*1200x630.*24 fps/);
+	expect(probe).not.toContain('Audio:');
 });
 
 // The image keys rate limits by X-Real-IP (the Dockerfile's ADDRESS_HEADER), the header Railway's edge sets. Every

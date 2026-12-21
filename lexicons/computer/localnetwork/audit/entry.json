@@ -18,10 +18,6 @@
 						"knownValues": [
 							"auth.login",
 							"auth.logout",
-							"project.create",
-							"project.update",
-							"project.status",
-							"project.managers",
 							"request.submit",
 							"request.update",
 							"request.withdraw",
@@ -45,8 +41,6 @@
 							"epk.grant",
 							"epk.decline",
 							"epk.revoke",
-							"epk.view",
-							"epk.forget",
 							"show.save",
 							"show.delete",
 							"follow.create",
@@ -84,6 +78,8 @@
 							"flagGroup.create",
 							"flagGroup.update",
 							"flagGroup.delete",
+							"group.connect",
+							"group.disconnect",
 							"system.bootstrap",
 							"system.space"
 						]
@@ -94,7 +90,6 @@
 						"maxLength": 32,
 						"knownValues": [
 							"account",
-							"project",
 							"performer",
 							"profile",
 							"request",
@@ -105,7 +100,8 @@
 							"epk",
 							"show",
 							"flag",
-							"flagGroup"
+							"flagGroup",
+							"group"
 						]
 					},
 					"summary": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },

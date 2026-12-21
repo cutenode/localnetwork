@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "`collection` (rekordbox's `master.db` on this computer), `drive` or `vault`."
+    },
+    "name": {
+      "type": "string"
+    },
+    "history_lists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "History lists (sessions) read."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "kind",
+    "name",
+    "history_lists",
+    "tracks"
+  ]
+}

@@ -55,7 +55,7 @@ const isExecutable = (path) => {
 };
 
 // The newest of the executables a pattern matches (they sort oldest first).
-const newest = (patterns) => globSync(patterns).sort().filter(isExecutable).at(-1);
+const newest = (patterns) => globSync(patterns).sort().findLast(isExecutable);
 
 const caches = [join(homedir(), 'Library/Caches/ms-playwright'), join(homedir(), '.cache/ms-playwright')];
 

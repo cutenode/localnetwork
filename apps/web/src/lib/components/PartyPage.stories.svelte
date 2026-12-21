@@ -1,5 +1,6 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { ADDRESS } from '#lib/places.ts';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { capabilitiesFor } from '#lib/capabilities.ts';
 	import { EVENT_STATUS } from '#lib/shows.ts';
@@ -32,7 +33,7 @@
 		basics: {
 			name: 'Night Shift',
 			bio: 'Techno on Thursdays, in the back room until six.\nResidents, one guest a month, no list.',
-			location: { city: 'Berlin', country: 'DE' },
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 			links: [
 				{ kind: 'website', url: 'https://nightshift.example' },
 				{ kind: 'soundcloud', url: 'https://soundcloud.com/nightshift' }

@@ -1,10 +1,10 @@
-import { CamelCasePlugin, Kysely, sql, SqliteDialect } from 'kysely';
+import { CamelCasePlugin, type Insertable, Kysely, sql, SqliteDialect } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { writtenAs } from '../atproto/spaces';
 import { type Db, nowIso, openDatabase, parseJson } from './index';
-import { migrations } from './migrations';
+import { migrateToLatest, migrations } from './migrations';
 import { type Database, SERVER_ONLY_COLUMNS, TABLE_SOURCE } from './schema';
 import { NodeSqliteDatabase } from './sqlite';
 
@@ -13,6 +13,23 @@ describe('database', () => {
 	afterEach(async () => {
 		await db?.destroy();
 		db = undefined;
+	});
+
+	it('names the migration that failed', async () => {
+		db = new Kysely<Database>({
+			dialect: new SqliteDialect({ database: new NodeSqliteDatabase(':memory:') }),
+			plugins: [new CamelCasePlugin()]
+		});
+		await sql`CREATE TABLE kv (key TEXT)`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed at 001_init$/);
+	});
+
+	it('fails without naming a migration when the database ran one this app does not have', async () => {
+		db = await openDatabase(':memory:');
+		await sql`INSERT INTO kysely_migration (name, timestamp) VALUES ('999_from_a_newer_app', ${nowIso()})`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed$/);
 	});
 
 	it('migrates and round-trips rows through node:sqlite', async () => {
@@ -116,6 +133,39 @@ describe('database', () => {
 		]);
 	});
 
+	it("keeps a moderator's permissions when their column is renamed", async () => {
+		db = await openDatabase(':memory:');
+		// Put the column back as 012 left it, with a moderator in it, and run 031 on its own.
+		await sql`ALTER TABLE staff_role RENAME COLUMN permissions TO grants`.execute(db);
+		await sql`INSERT INTO staff_role (did, role, grants, created_at) VALUES ('did:plc:mod', 'moderator', '["flags"]', 'now')`.execute(
+			db
+		);
+
+		await migrations['031_staff_permissions'].up(db);
+
+		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
+			{ did: 'did:plc:mod', permissions: '["flags"]' }
+		]);
+	});
+
+	it('keeps no table of events or venue approvals, which are read from their spaces', async () => {
+		db = await openDatabase(':memory:');
+
+		const kept = async () =>
+			(await sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table'`.execute(db!)).rows
+				.map(({ name }) => name)
+				.filter((name) => name === 'event' || name === 'venue_approval')
+				.toSorted();
+
+		expect(await kept()).toEqual([]);
+
+		// Put them back as 021 made them, and run 033 on its own.
+		await migrations['021_events'].up(db);
+		expect(await kept()).toEqual(['event', 'venue_approval']);
+		await migrations['033_no_events'].up(db);
+		expect(await kept()).toEqual([]);
+	});
+
 	it("drops the performer table's slug and keeps its rows", async () => {
 		db = await openDatabase(':memory:');
 		// Run on their own, as the migrator can't run them again once later migrations have.
@@ -174,7 +224,7 @@ describe('database', () => {
 			bookingThread: {
 				spaceUri: uriOf(space),
 				skey: '3gig',
-				projectUri: `at://${ROOT}/${COLLECTION.project}/3p`,
+				projectUri: `at://${ROOT}/computer.localnetwork.project/3p`,
 				promoterDid: 'did:plc:promoter',
 				status: 'open',
 				title: null,
@@ -327,6 +377,92 @@ describe('database', () => {
 		});
 	});
 
+	it('sends again the audit copies refused for naming the space as the alpha did, and no other failed ones', async () => {
+		db = await openDatabase(':memory:');
+
+		const alphaRef =
+			'Invalid space-ref (got "at://did:plc:root/space/computer.localnetwork.space.audit/main") at $.space';
+
+		const later = '2999-01-01T00:00:00.000Z';
+
+		const entry = (seq: number, copies: Partial<Database['auditEntry']>): Insertable<Database['auditEntry']> => ({
+			id: `e${seq}`,
+			seq,
+			actorDid: 'did:plc:alice',
+			action: 'profile.save',
+			summary: 'Updated their profile',
+			outcome: 'success',
+			via: 'web',
+			createdAt: '2026-11-25T00:00:00.000Z',
+			prevHash: '',
+			hash: `h${seq}`,
+			rootStatus: 'written',
+			rootAttempts: 0,
+			rootError: null,
+			actorStatus: 'written',
+			actorAttempts: 0,
+			actorError: null,
+			nextAttemptAt: null,
+			...copies
+		});
+
+		await db
+			.insertInto('auditEntry')
+			.values([
+				entry(1, { rootStatus: 'failed', rootAttempts: 12, rootError: alphaRef }),
+				entry(2, { actorStatus: 'failed', actorAttempts: 12, actorError: alphaRef }),
+				// Its root copy still waits for a later try, which this one's moves up.
+				entry(3, {
+					rootStatus: 'pending',
+					rootAttempts: 4,
+					actorStatus: 'failed',
+					actorError: alphaRef,
+					nextAttemptAt: later
+				}),
+				entry(4, { rootStatus: 'failed', rootAttempts: 12, rootError: 'getBlob: HTTP 502' }),
+				entry(5, { rootStatus: 'failed', rootError: 'Root copy in the repo does not match this entry' })
+			])
+			.execute();
+
+		const before = Date.now();
+		await migrations['036_audit_space_ref_retry'].up(db);
+		const rows = await db.selectFrom('auditEntry').selectAll().orderBy('seq').execute();
+
+		/** Each copy's status, tries and error, root then actor. */
+		const copies = rows.map((row) => [
+			[row.rootStatus, row.rootAttempts, row.rootError],
+			[row.actorStatus, row.actorAttempts, row.actorError]
+		]);
+
+		expect(copies).toEqual([
+			[
+				['pending', 0, null],
+				['written', 0, null]
+			],
+			[
+				['written', 0, null],
+				['pending', 0, null]
+			],
+			[
+				['pending', 4, null],
+				['pending', 0, null]
+			],
+			[
+				['failed', 12, 'getBlob: HTTP 502'],
+				['written', 0, null]
+			],
+			[
+				['failed', 0, 'Root copy in the repo does not match this entry'],
+				['written', 0, null]
+			]
+		]);
+
+		const due = rows.slice(0, 3).map(({ nextAttemptAt }) => Date.parse(nextAttemptAt ?? ''));
+
+		expect(due.every((at) => at >= before && at <= Date.now())).toBe(true);
+		expect(rows.slice(3).map(({ nextAttemptAt }) => nextAttemptAt)).toEqual([null, null]);
+	});
+
 	it('maps camelCase columns, binary values, and booleans', async () => {
 		db = await openDatabase(':memory:');
 		const lt = new Uint8Array([1, 2, 3]);
@@ -361,6 +497,20 @@ describe('database', () => {
 			.execute();
 		const account = await db.selectFrom('account').select('spacesCapable').executeTakeFirstOrThrow();
 		expect(account.spacesCapable).toBe(1);
+	});
+
+	it('names performers on threads, and keeps no per-project tables or columns and no press kit view receipts', async () => {
+		db = await openDatabase(':memory:');
+
+		const columns = async (table: string) =>
+			(await sql<{ name: string }>`SELECT name FROM pragma_table_info(${table})`.execute(db!)).rows.map(
+				(row) => row.name
+			);
+
+		expect(await columns('booking_thread')).toContain('performer_uri');
+		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
+		expect(await columns('project_details')).toEqual([]);
+		expect(await columns('epk_view')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

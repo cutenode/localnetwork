@@ -1,4 +1,5 @@
 import type { JsonValue } from '@atproto/lex-json';
+import { HappyViewSession, importJwk } from '@happyview/oauth-client-node';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION } from '#lib/nsid.ts';
@@ -22,43 +23,52 @@ function serving(body: JsonValue, status = 200) {
 
 describe('HappyViewClient', () => {
 	it('sends params the way XRPC does, with arrays as repeated keys', async () => {
-		const happyView = serving({ projects: [], total: 0 });
+		const happyView = serving({ matches: [] });
 		const client = new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch });
 
-		await client.query('searchProjects', {
-			q: 'deep house',
+		await client.query('matchPerformers', {
 			latE6: 52_520_000,
 			genres: ['deep house', 'techno'],
-			kinds: [],
-			includeInactive: true,
-			country: undefined
+			formats: [],
+			includeOutOfRange: true,
+			setType: undefined
 		});
 
 		// HappyView percent-decodes without reading `+` as a space.
 		expect(happyView.requests[0].url).toBe(
-			`${URL_BASE}/xrpc/computer.localnetwork.directory.searchProjects?q=deep%20house&latE6=52520000&genres=deep%20house&genres=techno&includeInactive=true`
+			`${URL_BASE}/xrpc/computer.localnetwork.directory.matchPerformers?latE6=52520000&genres=deep%20house&genres=techno&includeOutOfRange=true`
 		);
 	});
 
 	it('refuses params its lexicon does not allow, before asking', async () => {
-		const happyView = serving({ projects: [], total: 0 });
+		const happyView = serving({ performers: [], total: 0 });
 		const client = new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch });
 
-		await expect(client.query('searchProjects', { limit: 500 })).rejects.toThrow(/limit/);
-		await expect(client.query('getProjects', { uris: ['not a uri'] })).rejects.toThrow(/uris/);
+		await expect(client.query('searchPerformers', { limit: 500 })).rejects.toThrow(/limit/);
+		await expect(client.query('getShows', { uris: ['not a uri'] })).rejects.toThrow(/uris/);
 		expect(happyView.requests).toEqual([]);
 	});
 
 	it('rejects answers that do not match the lexicon', async () => {
 		const client = (body: JsonValue) => new HappyViewClient({ url: URL_BASE, fetch: serving(body).fetch });
 
-		await expect(client({ projects: 'none' }).query('getProjects', { uris: [] })).rejects.toThrow(/projects/);
-		await expect(client({ total: 1 }).query('searchProjects')).rejects.toThrow(/projects/);
+		await expect(client({ shows: 'none' }).query('getShows', { uris: [] })).rejects.toThrow(/shows/);
+		await expect(client({ total: 1 }).query('searchPerformers')).rejects.toThrow(/performers/);
 		await expect(
-			client({ project: { uri: 'at://did:plc:root/computer.localnetwork.project/1', cid: 'nope', record: {} } }).query(
-				'getProject',
-				{ slug: 'x' }
-			)
+			client({
+				performers: [
+					{
+						profile: {
+							uri: 'at://did:plc:dj/computer.localnetwork.profile/self',
+							cid: 'nope',
+							record: {},
+							listing: 'at://did:plc:root/computer.localnetwork.listing.profile/did:plc:dj',
+							genres: []
+						}
+					}
+				],
+				total: 1
+			}).query('searchPerformers')
 		).rejects.toThrow(/cid/);
 	});
 
@@ -89,6 +99,17 @@ describe('HappyViewClient', () => {
 		);
 	});
 
+	it('reports a fetch that fails with something other than an Error by what it threw', async () => {
+		const client = new HappyViewClient({ url: URL_BASE, fetch: () => Promise.reject('connection reset') });
+
+		await expect(client.query('getStats')).rejects.toEqual(
+			new HappyViewError(503, 'HappyView /xrpc/computer.localnetwork.directory.getStats: connection reset', {
+				name: 'getStats',
+				params: []
+			})
+		);
+	});
+
 	it('reports a fetch that rejects with a non-Error as unavailable, with no query for an admin call', async () => {
 		const client = new HappyViewClient({
 			url: URL_BASE,
@@ -110,15 +131,47 @@ describe('HappyViewClient', () => {
 		expect(happyView.requests).toHaveLength(1);
 	});
 
+	it("sends admin calls through an admin's session, signed with its DPoP key, and directory queries without it", async () => {
+		const happyView = serving([]);
+		const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+
+		const session = new HappyViewSession({
+			did: 'did:plc:admin',
+			dpopKey: await importJwk(await crypto.subtle.exportKey('jwk', pair.privateKey)),
+			accessToken: 'session-token',
+			clientKey: 'hvc_hpy',
+			instanceUrl: URL_BASE,
+			fetch: happyView.fetch
+		});
+
+		const client = new HappyViewClient({ url: URL_BASE, session, fetch: happyView.fetch });
+
+		expect(client.admin).toBe(true);
+		await client.putScript({ id: 'record.index:computer.localnetwork.show', body: 'export default {}' });
+		await client.query('getShows', { uris: [] }).catch(() => undefined);
+
+		const [admin, query] = happyView.requests;
+		const proof = JSON.parse(Buffer.from(admin.headers.get('dpop')!.split('.')[1], 'base64url').toString());
+
+		expect(admin.headers.get('authorization')).toBe('DPoP session-token');
+		expect(proof).toMatchObject({ htm: 'POST', htu: `${URL_BASE}/admin/scripts` });
+		expect(await admin.json()).toEqual({
+			id: 'record.index:computer.localnetwork.show',
+			body: 'export default {}',
+			script_type: 'typescript'
+		});
+		expect([query.headers.get('authorization'), query.headers.get('dpop')]).toEqual([null, null]);
+	});
+
 	it('names its API client on directory queries, and only there', async () => {
 		const happyView = serving([]);
 		const client = { key: 'hvc_key', secret: 'hvs_secret' };
 		const happyViewClient = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_admin', client, fetch: happyView.fetch });
 
-		await happyViewClient.query('getProjects', { uris: [] }).catch(() => undefined);
+		await happyViewClient.query('getShows', { uris: [] }).catch(() => undefined);
 		await happyViewClient.scripts();
 		await new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch })
-			.query('getProjects', { uris: [] })
+			.query('getShows', { uris: [] })
 			.catch(() => undefined);
 
 		const sent = happyView.requests.map((request) => ({
@@ -130,13 +183,13 @@ describe('HappyViewClient', () => {
 
 		expect(sent).toEqual([
 			{
-				path: '/xrpc/computer.localnetwork.directory.getProjects',
+				path: '/xrpc/computer.localnetwork.directory.getShows',
 				key: 'hvc_key',
 				secret: 'hvs_secret',
 				authorization: null
 			},
 			{ path: '/admin/scripts', key: null, secret: null, authorization: 'Bearer hv_admin' },
-			{ path: '/xrpc/computer.localnetwork.directory.getProjects', key: null, secret: null, authorization: null }
+			{ path: '/xrpc/computer.localnetwork.directory.getShows', key: null, secret: null, authorization: null }
 		]);
 	});
 
@@ -177,7 +230,7 @@ describe('HappyViewClient', () => {
 		});
 
 		const dids = Array.from({ length: 1_001 }, (_, i) => `did:plc:account${i}`);
-		const jobs = await client.backfill(COLLECTION.djSet, dids);
+		const jobs = (await client.backfill(COLLECTION.djSet, dids)) ?? [];
 
 		expect(asked.map((chunk) => chunk.length)).toEqual([500, 500, 1]);
 		expect(read).toEqual(dids);
@@ -191,15 +244,26 @@ describe('HappyViewClient', () => {
 		expect(asked).toHaveLength(3);
 	});
 
-	it('says a re-read HappyView completed without reading any account was skipped, and stops waiting for it', async () => {
-		const hv = new FakeHappyView('did:plc:root');
-		hv.repo = () => [];
-		hv.skipsAccounts = true;
-		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hv.fetch });
+	it('answers null for a re-read of accounts HappyView refuses, since it backfills the collection as a whole', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		const hosted = serving(
+			{ error: 'computer.localnetwork.listing.profile is backfilled as a whole, not per account' },
+			400
+		);
 
-		const [job] = await client.backfill(COLLECTION.djSet, ['did:plc:dj']);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hosted.fetch });
+		const dids = Array.from({ length: 501 }, (_, i) => `did:plc:account${i}`);
 
-		expect(await client.awaitBackfill(job, 60_000)).toBe('skipped');
+		expect(await client.backfill(COLLECTION.listingProfile, dids)).toBeNull();
+		// The first refusal answers for the rest, which are of the same collection.
+		expect(hosted.requests).toHaveLength(1);
+	});
+
+	it('still fails a re-read of accounts HappyView refuses for any other reason', async () => {
+		const unindexed = serving({ error: 'computer.localnetwork.listing.profile is not indexed here' }, 400);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: unindexed.fetch });
+
+		await expect(client.backfill(COLLECTION.listingProfile, ['did:plc:root'])).rejects.toMatchObject({ status: 400 });
 	});
 
 	it('saves dashboard scripts as TypeScript, and deletes scripts and lexicons by their escaped id', async () => {
@@ -279,14 +343,14 @@ describe("HappyViewClient's health reads", () => {
 			window: '24h',
 			scripts: [
 				script('xrpc.query:computer.localnetwork.probe.sql', 17, { ok: 17 }, 71.577),
-				script('record:computer.localnetwork.project', 40, { ok: 36, trap: 2, error: 1, timeout: 1 }, 12.5)
+				script('record:computer.localnetwork.listing', 40, { ok: 36, trap: 2, error: 1, timeout: 1 }, 12.5)
 			]
 		});
 
 		expect(await client.scriptMetrics('24h')).toEqual({
 			enabled: true,
 			scripts: [
-				{ trigger: 'record:computer.localnetwork.project', runs: 40, failures: 4, p95Ms: 12.5 },
+				{ trigger: 'record:computer.localnetwork.listing', runs: 40, failures: 4, p95Ms: 12.5 },
 				{ trigger: 'xrpc.query:computer.localnetwork.probe.sql', runs: 17, failures: 0, p95Ms: 71.577 }
 			]
 		});

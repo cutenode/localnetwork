@@ -18,7 +18,7 @@ use loclib_plugin::AccountType;
 
 use crate::browser::{BrowserArgs, round_trip};
 use crate::jobs_cmd::usage;
-use crate::output::{Output, dim, heading, ok, read_entry, warn};
+use crate::output::{Output, dim, heading, ok, plural, read_entry, warn};
 use crate::plugins;
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -279,7 +279,7 @@ pub fn signing_out(at: chrono::DateTime<chrono::Utc>) -> String {
     match left.num_days() {
         _ if left <= chrono::Duration::zero() => format!("signed itself out at {}", local_time(at, "%Y-%m-%d %H:%M")),
         0 => format!("signs itself out at {} (today)", local_time(at, "%Y-%m-%d %H:%M")),
-        days => format!("signs itself out on {} ({days} days)", local_time(at, "%Y-%m-%d")),
+        days => format!("signs itself out on {} ({})", local_time(at, "%Y-%m-%d"), plural(days as usize, "day")),
     }
 }
 

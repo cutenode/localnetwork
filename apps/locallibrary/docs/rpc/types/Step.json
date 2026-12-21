@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "index": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "The step's position, from 1."
+    },
+    "total": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "How many steps the operation has."
+    },
+    "id": {
+      "type": "string",
+      "description": "The step's name."
+    }
+  },
+  "required": [
+    "index",
+    "total",
+    "id"
+  ],
+  "description": "Step `index` of `total`, counting from 1. `id` names it (`format`, `export`, `verify`, ...)."
+}

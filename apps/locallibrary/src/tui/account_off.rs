@@ -40,6 +40,11 @@ impl Account {
         "sign in…".into()
     }
 
+    /// No session ever nears its end.
+    pub fn sign_out_too(&self) -> Option<String> {
+        None
+    }
+
     /// No handle is ever typed.
     pub fn typing(&self) -> bool {
         false
@@ -65,3 +70,6 @@ pub fn on_input(_app: &mut App, _key: KeyEvent) -> bool {
 pub fn press(app: &mut App) {
     app.toast(NONE, Level::Info);
 }
+
+/// Never offered: no account is ever signed in.
+pub fn sign_out(_app: &mut App) {}

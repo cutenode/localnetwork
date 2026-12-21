@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by (`destination`): lowercase letters, digits, `-` and `_`, starting\nwith a letter, 64 characters at most, and no other destination's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "kind": {
+      "$ref": "#/$defs/DestinationKind",
+      "description": "What it keeps: `vault` or `set`."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "kind"
+  ],
+  "description": "`contributes.destinations`: somewhere the user copies their vault to (`vault`), or\npublishes sets at (`set`)."
+}

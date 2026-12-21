@@ -66,7 +66,7 @@
 
 	const photos = $derived([...(record.photos ?? []), ...(content?.photos ?? []).map((photo) => ({ ...photo, onRequest: true }))]);
 
-	const place = $derived(performer.location && placeLabel({ location: performer.location }));
+	const place = $derived(placeLabel(performer.location));
 
 	let copied = $state(false);
 

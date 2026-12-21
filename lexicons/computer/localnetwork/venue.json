@@ -32,6 +32,11 @@
 						"ref": "community.lexicon.location.fsq",
 						"description": "The place in the Foursquare Open Source Places dataset (Apache 2.0). No two venues have the same one."
 					},
+					"osm": {
+						"type": "ref",
+						"ref": "#osm",
+						"description": "The place's OpenStreetMap element (ODbL). No two venues have the same one."
+					},
 					"sources": {
 						"type": "ref",
 						"ref": "#sources",
@@ -44,6 +49,7 @@
 						"default": "open",
 						"description": "open (Anyone can list): events naming it show at once, waiting for the venue until an owner confirms them. approval (Venue approves): they show only once confirmed."
 					},
+					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }
 				}
@@ -56,6 +62,15 @@
 				"name": { "type": "ref", "ref": "#source" },
 				"address": { "type": "ref", "ref": "#source" },
 				"geo": { "type": "ref", "ref": "#source" }
+			}
+		},
+		"osm": {
+			"type": "object",
+			"description": "An OpenStreetMap element, as https://www.openstreetmap.org/<type>/<id> links to it.",
+			"required": ["elementType", "elementId"],
+			"properties": {
+				"elementType": { "type": "string", "maxLength": 16, "knownValues": ["node", "way", "relation"] },
+				"elementId": { "type": "integer", "minimum": 1 }
 			}
 		},
 		"source": {

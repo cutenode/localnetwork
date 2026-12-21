@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
-import { contrast, onColour } from './contrast.ts';
+import { contrast, onColour, stepToward } from './contrast.ts';
 
 /** The website's surfaces in each palette (packages/tokens/theme.css), darkest to lightest in Dark. */
 const surfaces = {
@@ -20,6 +20,18 @@ describe('contrast', () => {
 	test('matches the WCAG ratios for black and white', () => {
 		expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
 		expect(contrast('#ffffff', '#ffffff')).toBe(1);
+	});
+});
+
+describe('stepToward', () => {
+	test('moves a color toward another a step at a time until it reads, and leaves one that already does', () => {
+		const reads = (hex: string) => contrast(hex, '#000000') >= 10;
+
+		const lit = stepToward('#203040', '#ffffff', reads);
+
+		expect(reads(lit)).toBe(true);
+		expect(contrast(lit, '#000000')).toBeLessThan(13);
+		expect(stepToward('#e0e0e0', '#ffffff', reads)).toBe('#e0e0e0');
 	});
 });
 

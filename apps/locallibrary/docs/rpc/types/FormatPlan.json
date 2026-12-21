@@ -1,0 +1,76 @@
+{
+  "type": "object",
+  "properties": {
+    "disk": {
+      "$ref": "#/$defs/Disk"
+    },
+    "identity": {
+      "type": "string",
+      "description": "Pass this to [`apply`] to confirm the disk."
+    },
+    "filesystem": {
+      "$ref": "#/$defs/Filesystem"
+    },
+    "scheme": {
+      "$ref": "#/$defs/Scheme"
+    },
+    "label": {
+      "type": "string"
+    },
+    "cluster_size": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "partition_size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of the new partition."
+    },
+    "erases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ErasedVolume"
+      }
+    },
+    "keeps_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The locallibrary name and id the drive keeps (only when the OS mounts it afterwards)."
+    },
+    "compatibility": {
+      "$ref": "#/$defs/Compatibility",
+      "description": "How players will get on with the result."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What will run."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "disk",
+    "identity",
+    "filesystem",
+    "scheme",
+    "label",
+    "cluster_size",
+    "partition_size",
+    "erases",
+    "keeps_name",
+    "compatibility",
+    "steps",
+    "warnings"
+  ]
+}

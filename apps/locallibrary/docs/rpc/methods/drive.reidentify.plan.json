@@ -1,0 +1,21 @@
+{
+  "name": "drive.reidentify.plan",
+  "kind": "plan",
+  "pair": "drive.reidentify.apply",
+  "operation": "drive.reidentify",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/Reidentify"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/ReidentifyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

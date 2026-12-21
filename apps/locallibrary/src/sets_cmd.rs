@@ -436,7 +436,7 @@ pub fn run(args: SetsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
     match args.command.unwrap_or(SetsCommand::List(args.list)) {
         SetsCommand::List(a) => {
             let req = api::SetsQuery { venue: a.venue, kind: a.kind, since: a.since, until: a.until };
-            let sets = crate::diff_cmd::read_or_empty(vault_path, |s| api::sets_list(s, &req))?;
+            let sets = api::sets_list(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), &req)?;
             out.emit_paged(&sets, |l| list(l));
         }
         SetsCommand::Show { set, venue } => {
@@ -541,7 +541,7 @@ pub fn run(args: SetsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
         }
         SetsCommand::Played { query } => {
             let req = api::TrackPlaysQuery { track: query.clone() };
-            let found = crate::diff_cmd::read_or_empty(vault_path, |s| api::track_plays(s, &req))?;
+            let found = api::track_plays(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), &req)?;
             out.emit_paged(&found, |a| played(&query, a));
         }
         SetsCommand::Playlist { set, drive, name, dry_run } => {

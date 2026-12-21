@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "$ref": "#/$defs/Manifest"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CapabilityInfo"
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "description": "Whether each secret setting is set, never what it is; `null` for each when the keychain\ncan't say (see `secrets_unknown`)."
+    },
+    "secrets_unknown": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the keychain can't say, when it can't: the rest is answered all the same."
+    },
+    "accesses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Access"
+      },
+      "description": "Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)\nor any other."
+    },
+    "running": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "manifest",
+    "capabilities",
+    "settings",
+    "secrets",
+    "accesses",
+    "running"
+  ],
+  "description": "A plugin in full, as `plugin info` and the sidecar's `plugins.describe` show it: its manifest\n(with the JSON Schemas of its params and options, to draw forms from), what its capabilities\nlet it do, its settings now, and the access it has to your accounts."
+}

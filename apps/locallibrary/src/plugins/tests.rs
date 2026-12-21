@@ -87,9 +87,10 @@ fn the_manifests_locallibrary_ships_are_valid() {
         assert!(problems.is_empty(), "the {id} plugin's manifest doesn't fit manifest.schema.json: {problems:?}");
         let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.json");
         let file = [at(plugins.join(id)), at(plugins.join("accounts").join(id))].into_iter().find(|f| f.is_file());
-        assert_eq!(*json, std::fs::read_to_string(file.unwrap()).unwrap(), "the {id} plugin's manifest");
-        m.validate().unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", m.id));
-        assert!(m.unknown().is_empty(), "the {id} plugin's manifest: {:?}", m.unknown());
+        let file = file.unwrap();
+        assert_eq!(*json, std::fs::read_to_string(&file).unwrap(), "the {id} plugin's manifest");
+        // What a run reads is what the build checked.
+        assert_eq!(checked::checked(&file), Ok(m), "the {id} plugin's manifest");
     }
 }
 
@@ -782,10 +783,35 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
             "the {id} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts"
         )),
         (false, true) => None,
-        (false, false) if id == "plugin" => Some(format!("the {id} plugin's id is a locallibrary command already")),
+        (false, false) if matches!(id.as_str(), "plugin" | "status") => {
+            Some(format!("the {id} plugin's id is a locallibrary command already"))
+        }
         (false, false) => Some(format!(
             "the {id} plugin's id is the sidecar's {id}.* methods' too: its plans would be named like them"
         )),
     };
     assert_eq!(unfit_beside_shipped(&m), expected);
+}
+
+/// Every built-in plugin's manifest, under an id of its own, is one a plugin locallibrary doesn't
+/// ship may have (ADR 0011), but for the account plugins that name Local Network's token exchange,
+/// which waits for a reviewed registry. The atmosphere plugin's runs beside the built-in one too,
+/// so a plugin of your own can publish recordings in its place (docs/plugins.md, "Replacing a
+/// built-in plugin").
+#[test]
+fn a_built_in_plugin_can_be_replaced_by_one_of_your_own() {
+    let launch = Launch { program: "my-plugin".into(), args: Vec::new(), env_remove: Vec::new() };
+    let renamed = |json: &str| {
+        let mut m: Value = serde_json::from_str(json).unwrap();
+        m["id"] = format!("my-{}", m["id"].as_str().unwrap()).into();
+        Manifest::parse(&m.to_string()).unwrap()
+    };
+    for &(id, json, _) in BUILT_IN {
+        let m = renamed(json);
+        let uses_token_exchange = m.contributes.account_types.iter().any(|t| t.token_exchange.is_some());
+        let spec = PluginSpec::third_party(m, launch.clone());
+        assert_eq!(spec.is_err(), uses_token_exchange, "{id}: {:?}", spec.err());
+    }
+    let atmosphere = BUILT_IN.iter().find(|row| row.0 == "atmosphere").expect("locallibrary ships it");
+    assert_eq!(unfit_beside_shipped(&renamed(atmosphere.1)), None);
 }

@@ -138,11 +138,6 @@ pub(super) fn draw_info(f: &mut Frame, app: &App, area: Rect) {
     // Playing or not, the phrase and the loop are the readout's, under these.
     let pos_ms = app.heard_ms();
 
-    // What a plugin's analyzer worked out, drawn for what the drive lacks.
-    if let Some(from) = &now.from_plugins {
-        lines.push(Line::styled(from.clone(), dim()));
-    }
-
     let cues = &now.analysis.cues;
     if !cues.is_empty() {
         let memory = cues.iter().filter(|c| c.hot_cue.is_none()).count();

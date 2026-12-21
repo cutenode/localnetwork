@@ -100,7 +100,7 @@ export const mergeMain = (root: string, log: (line: string) => void) => {
 			const { stdout, status } = spawnSync(
 				'git',
 				['merge-file', '-p', '-q', '-L', 'HEAD', '-L', 'base', '-L', 'MERGE_HEAD', ...files],
-				{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
+				{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 }
 			);
 
 			const clean = status === 0;

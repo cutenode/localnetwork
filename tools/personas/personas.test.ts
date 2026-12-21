@@ -515,7 +515,7 @@ describe('run', () => {
 				''
 			].join('\n')
 		);
-		writeFileSync('.github/labeler/unlabelled.yml', '# Area: Not written yet.\n');
+		writeFileSync('.github/labeler/web-epk.yml', '# Area: Not written yet.\n"web: epk":\n');
 		writeFileSync('flags/catalog/spacePages.json', '{}\n');
 	});
 	afterEach(() => {
@@ -523,10 +523,9 @@ describe('run', () => {
 		rmSync(dir, { recursive: true });
 	});
 
-	it('reads each area by its file name, with its label or else that name, what it covers and its globs', () => {
+	it('reads each area by its file name, with its label, what it covers and its globs', () => {
 		expect(namesIn('.')).toEqual({
 			areas: new Map([
-				['unlabelled', area('unlabelled', 'Not written yet.')],
 				[
 					'web-bookings',
 					{
@@ -538,10 +537,29 @@ describe('run', () => {
 						]
 					}
 				],
+				['web-epk', area('web: epk', 'Not written yet.')],
 				['web', area('web', 'The website.')]
 			]),
 			flags: new Set(['spacePages'])
 		});
+	});
+
+	it("stops on an area's file the labeler can't read, as the labeler does", () => {
+		writeFileSync('.github/labeler/unlabelled.yml', '# Area: Not written yet.\n');
+
+		expect(() => namesIn('.')).toThrow('.github/labeler/unlabelled.yml: has no label');
+	});
+
+	it('keeps the folder of a glob that leaves files out, as the labeler reads it', () => {
+		mkdirSync('site/src', { recursive: true });
+		writeFileSync(
+			'.github/labeler/web-epk.yml',
+			'# Area: Press kits.\n"web: epk":\n  - changed-files:\n      - all-globs-to-all-files:\n          - "!site/src/**/x.ts"\n'
+		);
+
+		expect(namesIn('.').areas.get('web-epk')?.globs).toEqual([
+			{ glob: '!site/src/**/x.ts', unclaimed: false, found: true }
+		]);
 	});
 
 	it('adds the folder of each crate in the Cargo workspace that names an area in its Cargo.toml', () => {

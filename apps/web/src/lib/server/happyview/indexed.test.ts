@@ -123,4 +123,18 @@ describe('IndexedRepo', () => {
 
 		expect(backfills()).toEqual([`backfill ${COLLECTION.djSet} ${DJ}`, `backfill ${COLLECTION.follow} ${DJ}`]);
 	});
+
+	it('says HappyView re-read nothing when it refuses to re-read the account, and waits for no job', async () => {
+		const hv = new FakeHappyView('did:plc:root');
+		hv.repo = () => [];
+		hv.refusesAccounts = true;
+		const client = new HappyViewClient({ url: 'http://happyview.test', apiKey: 'hv_test', fetch: hv.fetch });
+		const { logger, notes } = writtenLog('info');
+
+		await reindex(client, logger, undefined, COLLECTION.djSet, [DJ], 60_000);
+
+		expect(notes().map(({ level, message, collection }) => [level, message, collection])).toEqual([
+			['info', 'HappyView re-reads no account of this collection', COLLECTION.djSet]
+		]);
+	});
 });

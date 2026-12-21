@@ -18,6 +18,19 @@ const list = (...pathspecs: string[]): string[] =>
 		.split('\n')
 		.filter(Boolean);
 
+/**
+ * What `command` prints, whatever its exit status. spawnSync cuts its output off at `maxBuffer` (1
+ * MiB unless it's given) and says so only in `error`, so this fails then rather than hand on part
+ * of the output.
+ */
+export const output = (command: string, args: string[], cwd?: string): string => {
+	const { stdout, error } = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+
+	if (error !== undefined) throw new Error(`${command} ${args.join(' ')}: ${error.message}`);
+
+	return stdout;
+};
+
 /** The config files the policies read. */
 export const configFiles = (): string[] =>
 	list(
@@ -87,11 +100,14 @@ export const crateRoots = ({
 			.map(({ src_path }) => ({ manifest_path, src_path }))
 	);
 
-	const { stdout } = spawnSync(
-		resolve('node_modules/.bin/ast-grep'),
-		['scan', '--inline-rules', CRATE_ATTRIBUTES, '--json=compact', ...libraries.map(({ src_path }) => src_path)],
-		{ encoding: 'utf8' }
-	);
+	// The report repeats a root's text with each attribute found there.
+	const stdout = output(resolve('node_modules/.bin/ast-grep'), [
+		'scan',
+		'--inline-rules',
+		CRATE_ATTRIBUTES,
+		'--json=compact',
+		...libraries.map(({ src_path }) => src_path)
+	]);
 
 	// SAFETY: ast-grep's JSON report, a match for each attribute, naming its file as it was given.
 	const matches: { file: string; text: string }[] = JSON.parse(stdout);
@@ -120,13 +136,10 @@ export const writeInputs = async (scratch: string): Promise<string[]> => {
 	// harden exits 1 whenever a check is unmet, which the runner's always is, so its report is read
 	// whatever the status. An empty one fails to parse, and so stops the run. pnpm.rego reads it.
 	const harden = hardened.map(({ manager, folder }) => {
-		const { stdout } = spawnSync(
+		const stdout = output(
 			resolve('node_modules/.bin/harden'),
 			['check', '-p', manager, '-l', 'strict', '--json'],
-			{
-				cwd: folder,
-				encoding: 'utf8'
-			}
+			folder
 		);
 
 		// Passed on to pnpm.rego as it is, which checks what's in it.
@@ -154,7 +167,12 @@ export const writeInputs = async (scratch: string): Promise<string[]> => {
 		// warns of public items without docs (cargo.rego).
 		'crate-roots.json': {
 			roots: crateRoots(
-				JSON.parse(execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], { encoding: 'utf8' }))
+				JSON.parse(
+					execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], {
+						encoding: 'utf8',
+						maxBuffer: 1 << 28
+					})
+				)
 			)
 		}
 	};

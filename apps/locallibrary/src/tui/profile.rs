@@ -370,6 +370,7 @@ pub fn perform(app: &mut App, act: Act) {
         }
         Act::ProfileHideArtist => hide_artist(app),
         Act::ProfileAccount => super::account::press(app),
+        Act::ProfileSignOut => super::account::sign_out(app),
         _ => {}
     }
 }

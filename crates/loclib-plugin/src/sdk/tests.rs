@@ -1301,6 +1301,33 @@ fn prop_a_hook_writes_a_record_through_the_host(tc: TestCase) {
     s.stop();
 }
 
+/// For any file a hook uploads, of any type: it asks the host (`atmosphere/upload_blob`, its
+/// request as the host gets it) and answers what the host does, the blob as a record links to it,
+/// or its error, as it is.
+#[hegel::test(test_cases = 25)]
+fn prop_a_hook_uploads_a_blob_through_the_host(tc: TestCase) {
+    let mime = tc.draw(gs::sampled_from(vec!["audio/mp4".to_string(), "image/jpeg".into()]));
+    let upload = UploadBlob { path: absolute("scratch/set.m4a").into(), mime };
+    let asked = upload.clone();
+    let s = greeted(Hooks::new().on(move |_: RunCommand, host: &Host| host.upload_blob(&asked)));
+    let pending = s.host.send_request(method::RUN_COMMAND, &run("echo", json!({}), None)).unwrap();
+    let Incoming::Request(req) = s.next() else { panic!("not a callback") };
+    assert_eq!(req.method, method::ATMOSPHERE_UPLOAD_BLOB);
+    assert_eq!(req.params, serde_json::to_value(&upload).unwrap());
+    let answer = match tc.draw(gs::booleans()) {
+        true => Err(RpcError::failed("account", "not signed in to an Atmosphere account")),
+        false => Ok(json!({
+            "$type": "blob",
+            "ref": { "$link": "bafkreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm" },
+            "mimeType": upload.mime,
+            "size": tc.draw(gs::integers::<u32>()),
+        })),
+    };
+    s.host.respond(&req.id, answer.clone());
+    assert_eq!(pending.wait_timeout::<Value>(Duration::from_secs(10)).unwrap(), answer);
+    s.stop();
+}
+
 /// For any rows and items a hook sends in parts, around a fetch of any URL: the fetch reaches the
 /// host as its request, after the parts sent before it, and the parts reach the host's request in
 /// order, before its answer, which is what the host's fetch answered.

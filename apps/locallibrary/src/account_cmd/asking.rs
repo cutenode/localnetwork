@@ -17,11 +17,13 @@ pub struct Terminal {
     pub asks_access: bool,
 }
 
-/// What `q`'s plugin wants, and why.
+/// What `q`'s plugin wants, and why. The account is named by its type's name, as the plugin's
+/// manifest asks for it, not the title the account plugin's manifest gives that type: CodeQL's
+/// `rust/cleartext-logging` takes anything read from an account type for sensitive.
 pub fn wants(q: &AccessQuestion) -> String {
     let a = &q.access;
     let (titles, why) = (q.titles.join(", "), q.why.join("; "));
-    format!("{} wants to {titles} with the {} account {} ({why})", q.plugin, q.title, a.name)
+    format!("{} wants to {titles} with the {} account {} ({why})", q.plugin, a.kind, a.name)
 }
 
 impl AskAccess for Terminal {

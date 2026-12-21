@@ -1,0 +1,169 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The title."
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The artist, as one credit (`A feat. B`)."
+    },
+    "album": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The album's title."
+    },
+    "album_artist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The databases keep it with the album, so a track needs one (given here too, or its own)."
+    },
+    "genre": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The genre."
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The record label."
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The key, in any notation rekordbox shows."
+    },
+    "remixer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The remixer."
+    },
+    "original_artist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The original's artist, for a remix or a cover."
+    },
+    "composer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The composer."
+    },
+    "comment": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The comment tag."
+    },
+    "mix_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The mix's name (`Extended Mix`)."
+    },
+    "rating": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "0-5 stars."
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A colour name (`aqua`), rekordbox's number (1-8), or `none`."
+    },
+    "year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The release year."
+    },
+    "play_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "How many times it's been played."
+    },
+    "track_number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Its number on its album."
+    },
+    "disc_number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Its album's disc number."
+    },
+    "bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "1-999.99, kept to hundredths as rekordbox keeps it. The beat grid in the analysis files,\nwhich players count beats by, stays as it is."
+    },
+    "isrc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Like `GBDUW0000059`: two letters, three letters or digits, and seven digits."
+    },
+    "release_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`YYYY-MM-DD`."
+    }
+  },
+  "description": "New values for track details; fields left out stay as they are, and an empty name clears\nartist, album, genre, label, key and the like (an empty ISRC or release date clears it too)."
+}
