@@ -37,6 +37,23 @@
 						"ref": "#osm",
 						"description": "The place's OpenStreetMap element (ODbL). No two venues have the same one."
 					},
+					"capacity": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "About how many people it holds, named as com.cultureblocs.place.profile and town.laugh.db.venue name it."
+					},
+					"accessibility": {
+						"type": "string",
+						"maxLength": 10000,
+						"maxGraphemes": 1000,
+						"description": "Free text on getting in and around: step-free entry, an accessible toilet, a quiet room. Named as com.cultureblocs.place.profile names it."
+					},
+					"hours": {
+						"type": "string",
+						"maxLength": 5000,
+						"maxGraphemes": 500,
+						"description": "Free text opening hours, like 'Thu-Sat 23:00-late'. Named as com.cultureblocs.place.profile names it."
+					},
 					"sources": {
 						"type": "ref",
 						"ref": "#sources",
