@@ -11,12 +11,12 @@
     "description": {
       "type": "string"
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The backup it made before changing anything: putting it back takes it back."
+      "description": "The undo copy it made before changing anything: putting it back takes it back."
     },
     "player": {
       "anyOf": [

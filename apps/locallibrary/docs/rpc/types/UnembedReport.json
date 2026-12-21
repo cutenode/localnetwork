@@ -1,7 +1,7 @@
 {
   "type": "object",
   "properties": {
-    "backup": {
+    "undo_copy": {
       "type": "string"
     },
     "restored": {
@@ -19,7 +19,7 @@
     }
   },
   "required": [
-    "backup",
+    "undo_copy",
     "restored",
     "skipped"
   ],

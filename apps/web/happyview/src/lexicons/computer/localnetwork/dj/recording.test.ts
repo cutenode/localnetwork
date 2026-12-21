@@ -12,6 +12,14 @@ const AUDIO = {
 
 const createdAt = '2026-10-01T00:00:00.000Z';
 
+/** What a recording says about itself besides its audio. */
+const ABOUT = {
+	title: 'Warehouse, 2026-10-03',
+	artist: 'Ada',
+	imageUrl: 'https://images.test/warehouse.jpg',
+	downloadPolicy: 'ask'
+};
+
 /** Delivers a recording at `rkey`; answers with what was kept. */
 const record = async (rkey: string, fields: JsonObject) =>
 	(await deliver(RECORDING, 'did:plc:anyone', rkey, fields)).kept;
@@ -19,12 +27,8 @@ const record = async (rkey: string, fields: JsonObject) =>
 describe('dj.recording record script', () => {
 	it("should keep every account's recordings with only what the site plays them by", async () => {
 		expect(
-			await record('3kept', { audioBlob: AUDIO, duration: 7_200, createdAt, title: 'not in the lexicon' })
-		).toEqual({
-			audioBlob: AUDIO,
-			duration: 7_200,
-			createdAt
-		});
+			await record('3kept', { audioBlob: AUDIO, duration: 7_200, ...ABOUT, createdAt, album: 'not in the lexicon' })
+		).toEqual({ audioBlob: AUDIO, duration: 7_200, ...ABOUT, createdAt });
 	});
 
 	it('should leave out a length that is not a positive whole number of seconds', async () => {
@@ -39,6 +43,21 @@ describe('dj.recording record script', () => {
 			{ audioBlob: AUDIO, createdAt },
 			{ audioBlob: AUDIO, createdAt }
 		]);
+	});
+
+	it('should leave out a title, artist, cover or download policy that is not text the lexicon takes', async () => {
+		// Act
+		const kept = await record('3mistyped', {
+			audioBlob: AUDIO,
+			title: 't'.repeat(257),
+			artist: 7,
+			imageUrl: { href: ABOUT.imageUrl },
+			downloadPolicy: 'd'.repeat(65),
+			createdAt
+		});
+
+		// Assert
+		expect(kept).toEqual({ audioBlob: AUDIO, createdAt });
 	});
 
 	it('should skip a recording without an audio blob', async () => {
@@ -83,11 +102,24 @@ describe('dj.recording record script', () => {
 		const kept = await property(
 			521,
 			RECORDING,
-			() => ({ audioBlob: AUDIO, duration: 3_600, createdAt }),
+			() => ({ audioBlob: AUDIO, duration: 3_600, ...ABOUT, createdAt }),
 			{ authors: ['did:plc:ada', 'did:plc:bea'], rkeys: ['3kprop1', '3kprop2'] },
 			(stored, given) =>
 				expect(
-					mistyped(stored, given, { audioBlob: 'object', duration: 'integer', createdAt: 'string' }, ['audioBlob'])
+					mistyped(
+						stored,
+						given,
+						{
+							audioBlob: 'object',
+							duration: 'integer',
+							title: 'string',
+							artist: 'string',
+							imageUrl: 'string',
+							downloadPolicy: 'string',
+							createdAt: 'string'
+						},
+						['audioBlob']
+					)
 				).toEqual([])
 		);
 

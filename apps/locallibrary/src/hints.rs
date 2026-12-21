@@ -3,7 +3,7 @@
 //! and actions that name RPC methods and parameters); this turns those into commands and flags.
 //! And after saving drives that came back with new sessions, what makes sets of them.
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, JobReport, StepKind};
 use locallibrary::command_line::word as quote;
 use locallibrary::error::{Action, Detail};
@@ -32,9 +32,9 @@ pub fn new_sessions(n: usize) {
 }
 
 /// How many history lists the snapshots `saved` (ids, with their parents') hold that their
-/// parents don't, every one for a library's first: the sessions saving them added. One that
+/// parents don't, every one for an export's first: the sessions saving them added. One that
 /// can't be read adds none: it's only for a hint.
-pub fn saved_sessions(store: &Store, saved: impl IntoIterator<Item = (String, Option<String>)>) -> usize {
+pub fn saved_sessions(vault: &Vault, saved: impl IntoIterator<Item = (String, Option<String>)>) -> usize {
     saved
         .into_iter()
         .filter_map(|(id, parent)| {
@@ -43,20 +43,20 @@ pub fn saved_sessions(store: &Store, saved: impl IntoIterator<Item = (String, Op
                 since: parent.map(|p| format!("snapshot:{p}")),
                 limit: Some(0),
             };
-            let stats = api::play_stats(Some(store), &req).ok()?;
+            let stats = api::play_stats(Some(vault), &req).ok()?;
             Some(stats.since.map_or(stats.history_lists, |s| s.new_histories.len()))
         })
         .sum()
 }
 
 /// [`saved_sessions`] of the snapshots a job's pull step saved.
-pub fn job_sessions(store: &Store, r: &JobReport) -> usize {
+pub fn job_sessions(vault: &Vault, r: &JobReport) -> usize {
     let saved = r.steps.iter().filter(|s| s.step == StepKind::Pull).flat_map(|s| &s.reports).filter_map(|p| {
         let s = &p["snapshot"];
         let id = s["id"].as_str().filter(|_| p["up_to_date"] != true)?;
         Some((id.to_string(), s["parents"][0].as_str().map(String::from)))
     });
-    saved_sessions(store, saved)
+    saved_sessions(vault, saved)
 }
 
 /// The command (or flags) an action stands for.
@@ -87,7 +87,7 @@ fn command(a: &Action) -> Option<String> {
         }
         "drive.retire" if yes("undo") => format!("locallibrary drive retire {} --undo", p("drive")?),
         "drive.reidentify.apply" => format!("locallibrary drive reidentify {}", p("drive")?),
-        "snapshot.label" if yes("remove") => format!("locallibrary store unlabel {}", p("label")?),
+        "snapshot.label" if yes("remove") => format!("locallibrary vault unlabel {}", p("label")?),
         "convert.plan" => {
             let to = p("to")?.replace('_', "");
             let to = if to == "devicelibrary" { "device-library".to_string() } else { to };
@@ -133,12 +133,12 @@ fn command(a: &Action) -> Option<String> {
         }
         "settings.schema" => "locallibrary settings schema".into(),
         "settings.import.plan" => "locallibrary settings import <DRIVE>".into(),
-        "library.list" => "locallibrary export ls".into(),
+        "export.list" => "locallibrary export ls".into(),
         _ => return None,
     })
 }
 
-/// The flags for parameters added to the request that failed: `--force`, `--library <LIBRARY>`.
+/// The flags for parameters added to the request that failed: `--force`, `--export <EXPORT>`.
 fn flags(params: &Map<String, Value>) -> Option<String> {
     let flags: Vec<String> = params
         .iter()

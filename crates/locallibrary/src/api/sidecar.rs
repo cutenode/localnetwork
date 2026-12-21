@@ -52,9 +52,9 @@ pub struct Initialized {
     /// The sidecar's version.
     pub version: String,
     /// Features a client can check for: `progress`, `progress.scope`, `cancel`, `jobs.list`,
-    /// `shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, and `account` when the
-    /// sidecar was built with the Atmosphere account (the `account.*` and `*.publish.*` methods,
-    /// and `settings.import_published.*`).
+    /// `shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, `prep.pack` (`prep.plan`
+    /// takes `check_only` and `pack`), and `account` when the sidecar was built with the Atmosphere
+    /// account (the `account.*` and `*.publish.*` methods, and `settings.import_published.*`).
     pub capabilities: Vec<String>,
     /// Every method's name (`rpc.describe` says more about each).
     pub methods: Vec<String>,
@@ -100,10 +100,10 @@ pub struct JobInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Subscribe {
-    /// Event kinds (`drive.attached`) or groups (`drive`, `store`, `job`, `watch`); empty: all.
+    /// Event kinds (`drive.attached`) or groups (`drive`, `vault`, `job`, `watch`); empty: all.
     #[serde(default)]
     pub kinds: Vec<String>,
-    /// How often drives and the store are looked at, in milliseconds (at least 100; default
+    /// How often drives and the vault are looked at, in milliseconds (at least 100; default
     /// 1000).
     #[serde(default)]
     pub interval_ms: Option<u64>,
@@ -127,7 +127,7 @@ pub struct Unsubscribed {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartWatch {
-    /// Pull drives that hold changes the store lacks.
+    /// Pull drives that hold changes the vault lacks.
     #[serde(default)]
     pub pull: bool,
     /// Then sync the rest of the drive's group from it.
@@ -170,7 +170,7 @@ pub struct Shutdown {
     pub cancel: bool,
 }
 
-/// `store.gc` with a request (rather than a `plan_id`).
+/// `vault.gc` with a request (rather than a `plan_id`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GcRequest {
@@ -269,11 +269,11 @@ pub struct ProgressParams {
     pub event: ProgressEvent,
 }
 
-/// A `serve` notification's parameters: what `store.serve` is doing.
+/// A `serve` notification's parameters: what `vault.serve` is doing.
 #[cfg(feature = "peers")]
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ServeParams {
-    /// The `store.serve` request it's about.
+    /// The `vault.serve` request it's about.
     #[schemars(with = "Option<RequestId>")]
     pub id: Value,
     pub event: crate::peers::ServeEvent,
@@ -282,7 +282,7 @@ pub struct ServeParams {
 // The plugin protocol's: a plugin sends the same events.
 pub use loclib_plugin::{ProgressEvent, Progressed, StepInfo, StepStarted, StepTag};
 
-/// An `event` notification's parameters: drives and the store (after `events.subscribe`),
+/// An `event` notification's parameters: drives and the vault (after `events.subscribe`),
 /// requests starting and finishing, what `watch.start` does, and what plugins tell the user.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]

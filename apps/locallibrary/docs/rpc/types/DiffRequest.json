@@ -4,7 +4,7 @@
   "properties": {
     "left": {
       "type": "string",
-      "description": "A library (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
+      "description": "An export (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
     },
     "right": {
       "type": "string"

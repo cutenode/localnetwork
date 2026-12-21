@@ -73,7 +73,7 @@ mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
 pub use restore::{Restored, restore};
-pub use share::FileBefore;
+pub use share::{AnalysisStamp, FileBefore, analysis_stamps_at};
 pub use sync::{sync_on, sync_on_at};
 
 /// The rekordbox versions a write lays the collection out for: 7.2.18, watched setting a hot cue
@@ -840,6 +840,13 @@ impl<'c> Edit<'c> {
         &self.now
     }
 
+    /// `localUpdateCount` as the write found it. A write that stamps anything leaves the count
+    /// past it with [`Edit::now`] as its `updated_at` ([`counted_at`]), so `master.db` holding
+    /// both says this write swapped in, even when its rows read as they did.
+    pub fn counted_from(&self) -> i64 {
+        self.stamp.was
+    }
+
     /// Writes the count back: the last stamp handed out, which is never less than it was nor than
     /// any stamp already in the database (with no stamp handed out, a count some script left below
     /// a stamp is raised to it). A count kept as text in `str_1` is raised there too. Answers it
@@ -965,6 +972,18 @@ pub fn track_values_at(path: &Path, key: &str, track_ids: &[&str], columns: &[&s
         }
     }
     Ok(out)
+}
+
+/// The `master.db` at `path`'s `localUpdateCount` and that row's `updated_at` (read as
+/// [`super::open`] reads it), writing nothing; `None` when it has no single count with a time.
+pub fn counted_at(path: &Path, key: &str) -> Result<Option<(i64, String)>> {
+    let dir = crate::scratch::folder()?;
+    let (db, _) = super::open_copy(path, key, &dir, false)?;
+    let sql = |e: rusqlite::Error| Error::parse(path, e);
+    let Some(count) = Stamp::count(&db.conn).map_err(sql)? else { return Ok(None) };
+    const AT: &str = "SELECT CAST(updated_at AS TEXT) FROM agentRegistry WHERE registry_id = 'localUpdateCount'";
+    let at: Option<String> = db.conn.query_row(AT, [], |r| r.get(0)).map_err(sql)?;
+    Ok(at.map(|at| (count, at)))
 }
 
 /// What [`Edit::update_track`] replaced on a track: each column it set, with what it held.

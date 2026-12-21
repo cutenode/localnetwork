@@ -232,18 +232,18 @@ fn playlists_below<'a>(lib: &'a Library, folder: &Playlist) -> Vec<(&'a Playlist
 }
 
 /// What to write for `playlist` (a playlist, or a folder: one file per playlist with `split`,
-/// otherwise every track below it once), or the whole library (named `library_name`) when it's
+/// otherwise every track below it once), or the whole library (named `export_name`) when it's
 /// `None`.
 pub fn select<'a>(
     lib: &'a Library,
     playlist: Option<&str>,
     split: bool,
-    library_name: &str,
+    export_name: &str,
 ) -> Result<Vec<Selection<'a>>> {
     let Some(query) = playlist else {
         return Ok(vec![Selection {
-            name: library_name.to_string(),
-            file: PathBuf::from(paths::sanitize_component(library_name)),
+            name: export_name.to_string(),
+            file: PathBuf::from(paths::sanitize_component(export_name)),
             tracks: lib.tracks.iter().collect(),
         }]);
     };

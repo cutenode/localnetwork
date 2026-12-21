@@ -4,7 +4,7 @@
   "properties": {
     "destination": {
       "type": "string",
-      "description": "Whose good copies are fetched into the store first."
+      "description": "Whose good copies are fetched into the vault first."
     },
     "drive": {
       "type": "string"

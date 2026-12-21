@@ -4,8 +4,10 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
-import type { EventPageView } from '#lib/events.ts';
+import { type EventPageView, SAVE_MAX_BYTES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import EventPage from './EventPage.svelte';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
@@ -36,7 +38,8 @@ const event: EventPageView = {
 	lineup: [
 		{ name: 'Crew', href: null, value: '/act/3crew/crew', start: '23:00', end: '02:00' },
 		{ name: '@dj.test', href: '/@dj.test', value: 'dj.test' }
-	]
+	],
+	media: []
 };
 
 const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };
@@ -45,6 +48,13 @@ const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };
 const timeZones = ['UTC', 'Europe/Berlin', 'Europe/London'];
 
 const link = 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening?t=secret';
+
+/** A public event's metadata, which its page shares. */
+const meta = {
+	...PAGE_META,
+	title: 'Winter Opening',
+	url: 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening'
+};
 
 /** One of the party's hosts, signed in, on the event's page, with what a test stands in for the app's navigation. */
 const host = {
@@ -71,17 +81,17 @@ function answering(result: ActionResult) {
 	const sent: { action: string; body: FormData }[] = [];
 
 	const enhance: NonNullable<ComponentProps<typeof EventPage>['enhance']> = (form, submit) => {
-		const send = async (event: SubmitEvent) => {
-			event.preventDefault();
+		const send = async (submitEvent: SubmitEvent) => {
+			submitEvent.preventDefault();
 			const action = new URL(form.action);
-			const body = new FormData(form, event.submitter);
+			const body = new FormData(form, submitEvent.submitter);
 			let cancelled = false;
 
 			const callback = await submit?.({
 				action,
 				formData: body,
 				formElement: form,
-				submitter: event.submitter,
+				submitter: submitEvent.submitter,
 				cancel: () => (cancelled = true),
 				controller: new AbortController()
 			});
@@ -92,7 +102,7 @@ function answering(result: ActionResult) {
 			await callback?.({ action, formData: body, formElement: form, update: async () => {}, result: result as never });
 		};
 
-		const listener = (event: SubmitEvent) => void send(event);
+		const listener = (submitEvent: SubmitEvent) => void send(submitEvent);
 		form.addEventListener('submit', listener);
 
 		return { destroy: () => form.removeEventListener('submit', listener) };
@@ -248,8 +258,8 @@ describe('EventPage', () => {
 		await expect.element(page.getByLabelText('Ends')).toHaveValue('06:00');
 		expect(page.getByLabelText('Time zone').elements()).toHaveLength(0);
 
-		const values = (name: string) =>
-			[...document.querySelectorAll<HTMLInputElement>(`input[name=${name}]`)].map((field) => field.value);
+		const values = (field: string) =>
+			[...document.querySelectorAll<HTMLInputElement>(`input[name=${field}]`)].map((input) => input.value);
 
 		expect(values('performer')).toEqual(['/act/3crew/crew', 'dj.test']);
 		expect(values('setStart')).toEqual(['23:00', '']);
@@ -260,6 +270,20 @@ describe('EventPage', () => {
 
 		const order = [...document.querySelectorAll('h2')].map((heading) => heading.textContent);
 		expect(order.indexOf('Where')).toBeLessThan(order.indexOf('When'));
+	});
+
+	it('draws its link preview, cover and all, in the colors picked for it', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		await render(EventPage, { ...host, event: { ...event, cardColors: own }, status: 'listed', editing: true });
+
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Background')).toHaveValue(own.background);
+		const cover = () => document.querySelector<HTMLImageElement>('img[src^="data:image/png"]')?.src;
+		await expect.poll(cover).toBeTruthy();
+		const owned = cover();
+
+		await page.getByLabelText('Card colors').selectOptions('From its name');
+		await expect.poll(cover).not.toBe(owned);
 	});
 
 	it('puts the times on a time zone of their own once there is no venue, and counts that as a change', async () => {
@@ -332,6 +356,139 @@ describe('EventPage', () => {
 		await expect.element(bar()).toMatchTextContent(/Unsaved changes/);
 		await page.getByRole('button', { name: 'Add to lineup' }).click();
 		expect(page.getByRole('combobox', { name: 'Performer' }).elements()).toHaveLength(2);
+	});
+
+	describe('images', () => {
+		// A 1x1 PNG, so each image draws without a server.
+		const src =
+			'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+		const pictured: EventPageView = {
+			...event,
+			media: [
+				{
+					cid: 'bafyflyer',
+					src,
+					role: 'flyer',
+					alt: 'The flyer: Winter Opening in white on black',
+					width: 1080,
+					height: 1350
+				},
+				{ cid: 'bafythumb', src, role: 'thumbnail', alt: '' }
+			]
+		};
+
+		it('shows each whole at its own shape, with its alt text, and a decorative one to no screen reader', async () => {
+			await render(EventPage, { event: pictured, party, status: 'listed', version: 'bafyreiopened' });
+
+			const flyer = page.getByRole('img', { name: 'The flyer: Winter Opening in white on black' });
+			await expect.element(flyer).toHaveAttribute('width', '1080');
+			await expect.element(flyer).toHaveAttribute('height', '1350');
+			expect(page.getByRole('heading', { name: 'Images' }).elements()).toHaveLength(1);
+			// Both draw, and only the flyer is named.
+			expect(document.querySelectorAll('li > img')).toHaveLength(2);
+			expect(page.getByRole('listitem').getByRole('img').elements()).toHaveLength(1);
+		});
+
+		it('edits them as rows: role, alt text or decorative, added and removed as a change', async () => {
+			await render(EventPage, { ...host, event: pictured, status: 'listed', editing: true });
+			await editorReady();
+
+			const alts = page.getByRole('textbox', { name: 'Alt text' });
+			await expect.element(alts.first()).toHaveValue('The flyer: Winter Opening in white on black');
+			await expect.element(page.getByRole('combobox', { name: 'Shown as' }).last()).toHaveValue('thumbnail');
+			await expect.element(page.getByRole('checkbox', { name: 'Decorative, no alt text' }).last()).toBeChecked();
+			await expect.element(alts.last()).toHaveAttribute('readonly');
+
+			await page.getByRole('button', { name: 'Remove image' }).last().click();
+			expect(alts.elements()).toHaveLength(1);
+			await expect.element(bar()).toMatchTextContent(/Unsaved changes/);
+
+			const file = new File([Uint8Array.from(atob(src.split(',')[1]), (char) => char.charCodeAt(0))], 'flyer.png', {
+				type: 'image/png'
+			});
+
+			await page.getByRole('button', { name: 'Add image' }).click();
+			await userEvent.upload(page.getByLabelText('Image', { exact: true }), file);
+
+			// The new one shows before it's saved.
+			expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(1);
+		});
+
+		it('says why a save refused one, under them', async () => {
+			const form = {
+				error: 'Describe the image, or mark it decorative',
+				reauth: false,
+				field: { name: 'mediaAlt', row: 0 }
+			};
+
+			await render(EventPage, { ...host, event: pictured, status: 'listed', editing: true, form });
+
+			await expect
+				.element(page.getByRole('textbox', { name: 'Alt text' }).first())
+				.toHaveAccessibleDescription('Describe the image, or mark it decorative');
+		});
+
+		describe('over what one save can send', () => {
+			/** Picks a file of `bytes` in the last image row, set in place: sending tens of MB to the test driver is slow. */
+			const pick = (bytes: number) => {
+				const input = page.getByLabelText('Image', { exact: true }).last().element();
+				const files = new DataTransfer();
+				files.items.add(new File([new Uint8Array(bytes)], 'flyer.png', { type: 'image/png' }));
+				// SAFETY: the Image field is a file input.
+				(input as HTMLInputElement).files = files.files;
+				// A browser sends both as a file is picked: the editor counts changes from `input`.
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+				input.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+
+			const saveButton = () => page.getByRole('button', { name: 'Save' });
+
+			it('holds the save back, saying why, until enough images are taken out', async () => {
+				const server = answering({ type: 'success', status: 200, location: host.url.pathname });
+				await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed', editing: true });
+				await editorReady();
+
+				pick(SAVE_MAX_BYTES - 1024);
+				await page.getByRole('button', { name: 'Add image' }).click();
+				pick(2048);
+
+				await expect.element(page.getByRole('alert')).toHaveTextContent(SAVE_TOO_LARGE);
+				await expect
+					.element(page.getByLabelText('Image', { exact: true }).last())
+					.toHaveAccessibleDescription(SAVE_TOO_LARGE);
+				await saveButton().click();
+				expect(server.sent).toEqual([]);
+
+				await page.getByRole('button', { name: 'Remove image' }).last().click();
+				expect(page.getByRole('alert').elements()).toHaveLength(0);
+				await saveButton().click();
+				await expect.poll(() => server.sent).toHaveLength(1);
+			});
+
+			it('says why when the server refused one that got through anyway', async () => {
+				const server = answering({
+					type: 'failure',
+					status: 413,
+					location: host.url.pathname,
+					data: { error: SAVE_TOO_LARGE, reauth: false }
+				});
+
+				await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed', editing: true });
+				await editorReady();
+				await userEvent.fill(name(), 'Winter Opening II');
+				await saveButton().click();
+
+				await expect.element(bar()).toMatchTextContent(new RegExp(`Couldn't save ${SAVE_TOO_LARGE}`));
+			});
+		});
+
+		it('starts an event without any on one empty row', async () => {
+			await render(EventPage, { ...host, event, status: 'listed', editing: true });
+
+			await expect.element(page.getByLabelText('Image', { exact: true })).toBeInTheDocument();
+			expect(page.getByRole('heading', { name: 'Images' }).elements()).toHaveLength(1);
+		});
 	});
 
 	it('draws an event being made empty, as a draft that needs a name, a venue and a date', async () => {
@@ -450,6 +607,25 @@ describe('EventPage', () => {
 		expect(page.getByText("This is a draft. Only the party's people can see it.").elements()).toHaveLength(0);
 	});
 
+	it('shares a public event on Bluesky beside its tickets, and never a private one', async () => {
+		const screen = await render(EventPage, { event, party, status: 'listed', version: 'bafyreiopened', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
+		await screen.unmount();
+		// Its people see the private event with its link, which the page's metadata never carries, and still no way to share.
+		await render(EventPage, {
+			...host,
+			event: { ...event, audience: 'private' },
+			link,
+			status: 'private',
+			meta: { ...meta, noindex: true }
+		});
+
+		await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+		expect(shareLink().elements()).toHaveLength(0);
+	});
+
 	it('takes typing in the name once the editor is ready', async () => {
 		await render(EventPage, { ...host, event, status: 'listed', editing: true });
 		await editorReady();
@@ -485,6 +661,16 @@ describe('Going and Interested', () => {
 		await expect.poll(() => server.sent.map(({ body }) => body.get('answer'))).toEqual(['interested', '']);
 		expect(server.sent[0].action).toMatch(/\?\/rsvp$/);
 		expect(page.getByRole('alert').elements()).toHaveLength(0);
+	});
+
+	it('puts Share on Bluesky after them', async () => {
+		await render(EventPage, { ...guest, event, rsvp, status: 'listed', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		// In the answers' row, after Tickets.
+		expect(shareLink().element().previousElementSibling?.textContent).toBe('Tickets');
+		expect(document.getElementById('rsvp')?.contains(shareLink().element())).toBe(true);
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
 	});
 
 	it('shows them without a ticket link when there is none', async () => {

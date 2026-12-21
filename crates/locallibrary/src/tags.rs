@@ -7,8 +7,11 @@
 //! `exportLibrary.db` (`myTag`, `myTag_content`). Row ids differ between the two, so categories
 //! and tags are matched by name and tracks by file path. Reading reports where the two disagree.
 //! An edit changes both, keeps the ids of a category or tag the same in both where it can, and
-//! reads both back before either is written. The databases are backed up first (see
-//! [`crate::backup`]), so `locallibrary undo` takes an edit back.
+//! reads both back before either is written. The databases are kept in an undo copy first (see
+//! [`crate::undo_copy`]), so `locallibrary undo` takes an edit back.
+//!
+//! A drive's snapshot in the vault is read the same way (`by_track_in_snapshot`), so the
+//! personal space keeps each track's tags with its prep.
 //!
 //! A drive with `export.pdb` but no `exportExt.pdb` only has its OneLibrary tags edited, with a
 //! warning: only `collection export` creates `exportExt.pdb` (see `new_ext`).
@@ -37,6 +40,7 @@ use crate::onelibrary::open_plus;
 use crate::paths;
 use crate::pdb;
 use crate::progress::{Ctx, Phase};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 /// rekordbox's My Tag has four categories (columns), which can be renamed but not added to...
@@ -221,7 +225,7 @@ pub struct TagReport {
     /// The databases written.
     pub databases: Vec<Source>,
     pub tracks_changed: usize,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -476,9 +480,9 @@ pub(crate) fn guard_ext<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     })
 }
 
-fn read_ext(device: &Device, library: &Library) -> Result<Db> {
-    let path = device.path(paths::EXPORT_EXT_PDB);
-    let bytes = crate::fsutil::read(&path).at(&path)?;
+/// `exportExt.pdb` (its path and bytes, or the error reading them), against `library`'s tracks.
+fn read_ext(read: Result<(PathBuf, Vec<u8>)>, library: &Library) -> Result<Db> {
+    let (path, bytes) = read?;
     let db = parse_ext(bytes.clone(), &path)?;
     Ok(Db::new(Source::ExportExt, ext_tree(&db, library), library.clone(), Handle::Ext(bytes)))
 }
@@ -496,23 +500,59 @@ fn open(device: &Device) -> Result<Opened> {
     }
     let mut warnings = Vec::new();
     let has_pdb = device.has_device_library();
-    let has_ext = device.path(paths::EXPORT_EXT_PDB).is_file();
     let pdb_library = has_pdb.then(|| pdb::read_library(&device.path(paths::EXPORT_PDB))).transpose()?;
+    let path = device.path(paths::EXPORT_EXT_PDB);
+    let ext = path.is_file().then(|| crate::fsutil::read(&path).at(&path).map(|bytes| (path, bytes)));
+    let plus = open_plus(device, has_pdb, &mut warnings)?;
+    opened(pdb_library, ext, plus, warnings)
+}
+
+/// [`open`] for an export's snapshot in the vault: its databases as the drive held them then.
+fn open_snapshot(vault: &Vault, snapshot: &Snapshot) -> Result<Opened> {
+    let object = |key: &str| crate::compare::snapshot_object(vault, snapshot, key);
+    let pdb_library = match object(paths::EXPORT_PDB)? {
+        Some((path, bytes)) => Some(pdb::into_library(pdb::parse_database(bytes, &path)?)),
+        None => None,
+    };
+    let ext = object(paths::EXPORT_EXT_PDB).transpose();
+    // An unreadable OneLibrary beside export.pdb is left out, as `Databases::from_snapshot` leaves it.
+    let plus = match object(paths::LIBRARY_PLUS_DB)? {
+        None => None,
+        Some((_, db)) => {
+            let wal = object(paths::LIBRARY_PLUS_WAL)?.map(|(_, b)| b);
+            match OneLibrary::from_encrypted(&db, wal.as_deref()).and_then(|one| Ok((one.library()?, one))) {
+                Ok(x) => Some(x),
+                Err(_) if pdb_library.is_some() => None,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    };
+    opened(pdb_library, ext, plus, Vec::new())
+}
+
+/// The My Tag databases beside `export.pdb`'s library (`pdb_library`): `exportExt.pdb` (`ext`,
+/// read or not) and OneLibrary (`plus`), as a drive or a snapshot holds them.
+fn opened(
+    pdb_library: Option<Library>,
+    ext: Option<Result<(PathBuf, Vec<u8>)>>,
+    plus: Option<(Library, OneLibrary)>,
+    mut warnings: Vec<String>,
+) -> Result<Opened> {
+    let (has_pdb, has_ext) = (pdb_library.is_some(), ext.is_some());
     let mut dbs = Vec::new();
     let mut ext_error = None;
-    match &pdb_library {
-        Some(library) if has_ext => match read_ext(device, library) {
+    match (&pdb_library, ext) {
+        (Some(library), Some(read)) => match read_ext(read, library) {
             Ok(db) => dbs.push(db),
             Err(e) => ext_error = Some(e),
         },
-        Some(_) => {}
-        None if has_ext => warnings.push(
+        (None, Some(_)) => warnings.push(
             "exportExt.pdb is left alone: its tags point at export.pdb's tracks, and the drive has no export.pdb"
                 .to_string(),
         ),
-        None => {}
+        (_, None) => {}
     }
-    if let Some((library, one)) = open_plus(device, has_pdb, &mut warnings)? {
+    if let Some((library, one)) = plus {
         let tree = plus_tree(&one, &library)?;
         dbs.push(Db::new(Source::OneLibrary, tree, library, Handle::Plus(Box::new(one))));
     }
@@ -593,7 +633,7 @@ fn merged(dbs: &[Db]) -> Vec<MergedCategory> {
 }
 
 /// Where two databases' My Tags disagree. Tracks only one database lists aren't counted (that's
-/// a difference between the libraries, which `info` reports).
+/// a difference between the exports, which `info` reports).
 fn differences(dbs: &[Db]) -> Vec<String> {
     let [a, b] = dbs else { return Vec::new() };
     let (an, bn) = (a.file(), b.file());
@@ -778,8 +818,17 @@ impl TagsByTrack {
 
 /// Every tagged track's tags (see [`TagsByTrack`]).
 pub fn by_track(device: &Device) -> Result<TagsByTrack> {
-    let opened = open(device)?;
-    let tagged = tagged_rows(&opened)?;
+    tags_by_track(&open(device)?)
+}
+
+/// [`by_track`] for an export's snapshot in the vault, by the ids of its main library
+/// (`Databases::from_snapshot`'s primary).
+pub fn by_track_in_snapshot(vault: &Vault, snapshot: &Snapshot) -> Result<TagsByTrack> {
+    tags_by_track(&open_snapshot(vault, snapshot)?)
+}
+
+fn tags_by_track(opened: &Opened) -> Result<TagsByTrack> {
+    let tagged = tagged_rows(opened)?;
     let listed: FxHashSet<String> = opened.primary.tracks.iter().map(|t| paths::file_key(&t.file_path)).collect();
     let mut out = TagsByTrack::default();
     for c in merged(&opened.dbs) {
@@ -1274,7 +1323,7 @@ pub fn apply(plan: &TagPlan, device: &mut Device, ctx: &Ctx<'_>) -> Result<TagRe
     apply_locked(plan, device, Some((&edit, &changes)), ctx)
 }
 
-/// Make an edit of a plan's, under the backup the plan made (see [`crate::edit::apply`]).
+/// Make an edit of a plan's, under the undo copy the plan made (see [`crate::edit::apply`]).
 /// Replaying (not `strict`), one that no longer applies is skipped with a warning; an error is a
 /// failure while writing.
 pub(crate) fn replay(device: &mut Device, change: &TagChange, strict: bool, ctx: &Ctx<'_>) -> Result<Replayed> {
@@ -1297,7 +1346,7 @@ pub(crate) fn replay(device: &mut Device, change: &TagChange, strict: bool, ctx:
 }
 
 /// [`apply`] with the drive locked already. With `journal` (the edit as recorded, and what it
-/// did), the drive is backed up first and the edit recorded; a replay has backed it up already.
+/// did), an undo copy is kept first and the edit recorded; a replay has kept one already.
 fn apply_locked(
     plan: &TagPlan,
     device: &mut Device,
@@ -1320,7 +1369,7 @@ fn apply_locked(
     ctx.check()?;
 
     // 1. Both databases edited and read back before anything on the drive changes (a failure
-    // here leaves no backup and no interrupted operation).
+    // here leaves no undo copy and no interrupted operation).
     ctx.phase_start(Phase::Write, work.len() as u64, 0);
     let failed = "edited database failed verification; drive left unchanged";
     let mut edited = NewDatabases::default();
@@ -1346,18 +1395,18 @@ fn apply_locked(
     }
     ctx.phase_end(Phase::Write);
 
-    // 2. Back up, swap the databases in, record the new state (and the edit).
+    // 2. Keep an undo copy, swap the databases in, record the new state (and the edit).
     let description = format!("My Tags: {} {}", plan.action, plan.tag);
     let mut opts = Options::new(LineageOp::Edit, description);
     if journal.is_some() {
-        opts = opts.backup("before editing My Tags");
+        opts = opts.undo_copy("before editing My Tags");
     }
     opts.journal = journal;
     let done = commit::commit(device, Changes { databases: edited, ..Default::default() }, opts, ctx)?;
     Ok(TagReport {
         databases: plan.databases.clone(),
         tracks_changed: plan.tracks.len(),
-        backup: done.backup,
+        undo_copy: done.undo_copy,
         fingerprint: done.fingerprint,
     })
 }
@@ -1728,4 +1777,4 @@ pub(crate) fn remap_ext(bytes: Vec<u8>, old: Option<&Library>, new: &Library) ->
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

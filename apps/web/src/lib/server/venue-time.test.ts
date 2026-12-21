@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { atVenue, isTimeZone, nightEnd, nightsSince, venuePlace, venueTime, zoneOf } from './venue-time';
+import {
+	atVenue,
+	clockMinutes,
+	clockTime,
+	isTimeZone,
+	nightEnd,
+	nightsSince,
+	venuePlace,
+	venueTime,
+	zoneOf
+} from './venue-time';
 
 const BERLIN = zoneOf({ latE6: 52_520_000, lngE6: 13_405_000 });
 
@@ -64,6 +74,34 @@ describe('nightEnd', () => {
 		expect(nightEnd('2026-11-07T22:00:00Z', BERLIN)).toBe('2026-11-08T06:00:00+01:00');
 		// Berlin's clocks go back at 03:00 on 25 October 2026.
 		expect(nightEnd('2026-10-24T23:00:00+02:00', BERLIN)).toBe('2026-10-25T06:00:00+01:00');
+	});
+
+	it("ends at the venue's own time, which moves an event across the boundary", () => {
+		// 1:00 on Saturday 7 November: Friday's night with the default, Saturday's once nights end at midnight.
+		expect(nightEnd('2026-11-07T01:00:00+01:00', BERLIN)).toBe('2026-11-07T06:00:00+01:00');
+		expect(nightEnd('2026-11-07T01:00:00+01:00', BERLIN, 0)).toBe('2026-11-08T00:00:00+01:00');
+		expect(nightEnd('2026-11-07T05:00:00+01:00', BERLIN, 4 * 60 + 30)).toBe('2026-11-08T04:30:00+01:00');
+		expect(nightEnd('2026-11-07T11:00:00+01:00', BERLIN, 12 * 60)).toBe('2026-11-07T12:00:00+01:00');
+	});
+
+	it("keeps the venue's time across a clock change", () => {
+		// New York's clocks go forward at 02:00 on 8 March 2026, so 4:00 that morning is on the new offset.
+		expect(nightEnd('2026-03-07T22:00:00-05:00', NEW_YORK, 4 * 60)).toBe('2026-03-08T04:00:00-04:00');
+	});
+});
+
+describe('clockMinutes and clockTime', () => {
+	it('turn a clock time into minutes after midnight and back', () => {
+		expect(clockMinutes('04:30')).toBe(270);
+		expect(clockMinutes('00:00')).toBe(0);
+		expect(clockTime(270)).toBe('04:30');
+		expect(clockTime(720)).toBe('12:00');
+	});
+
+	it('refuse anything that is not a clock time', () => {
+		expect(clockMinutes('24:00')).toBeNull();
+		expect(clockMinutes('4:30')).toBeNull();
+		expect(clockMinutes('')).toBeNull();
 	});
 });
 

@@ -46,14 +46,14 @@
           "type": "null"
         }
       ],
-      "description": "The target's state, saved in the store before packing (see [`PackPlan::unsaved`])."
+      "description": "The target's state, saved in the vault before packing (see [`PackPlan::unsaved`])."
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The backup of what the pack replaced: `locallibrary undo` puts its databases, analysis and\nartwork back. Tracks the pack removed have no audio in it (their audio is on the source),\nso taking back a pack that removed tracks needs `--force` (and leaves them without audio)\nor packing again with the old selection."
+      "description": "The undo copy of what the pack replaced: `locallibrary undo` puts its databases, analysis and\nartwork back. Tracks the pack removed have no audio in it (their audio is on the source),\nso taking back a pack that removed tracks needs `--force` (and leaves them without audio)\nor packing again with the old selection."
     }
   },
   "required": [
@@ -64,6 +64,6 @@
     "deleted_bytes",
     "fingerprint",
     "saved",
-    "backup"
+    "undo_copy"
   ]
 }

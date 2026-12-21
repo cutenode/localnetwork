@@ -1,4 +1,4 @@
-//! Setting up a new drive from what the store holds, or from another drive: what it's refused
+//! Setting up a new drive from what the vault holds, or from another drive: what it's refused
 //! for, what its plan says, and a check afterwards that finds what went wrong.
 
 use crate::common::{self, path};
@@ -10,7 +10,7 @@ use hegel::generators as gs;
 use locallibrary::api;
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::progress::{CancelToken, Ctx, Event, Progress, Scope};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths, player};
 
 /// Damages a library file on the new drive as its check begins.
@@ -29,9 +29,9 @@ fn provision(target: &std::path::Path) -> api::ProvisionRequest {
     serde_json::from_value(serde_json::json!({ "target": path(target) })).unwrap()
 }
 
-/// A store with no libraries, or two, can't say which library a new drive gets unless it's
+/// A vault with no exports, or two, can't say which export a new drive gets unless it's
 /// copied from a drive, and formatting is refused while the machine's disks are hidden. Copied
-/// from Loose, a drive with both databases in no library, with a name and colour for players, it
+/// from Loose, a drive with both databases in no export, with a name and colour for players, it
 /// gets Loose's library and players show the name; a file damaged before the check afterwards
 /// stops it there, failed, with everything before it done.
 #[hegel::test(test_cases = 4)]
@@ -42,20 +42,20 @@ fn prop_a_new_drive_is_set_up_from_a_drive_or_the_one_library(tc: TestCase) {
     let damaged = tc.draw(gs::booleans());
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let volumes = common::isolate(dir.path(), Some(store.root()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
     let ctx = Ctx::silent();
     let target = dunce_canonicalize(&common::blank(&volumes, "New"));
     let req = provision(&target);
-    let e = api::provision_plan(&store, &req, &ctx).map(|p| p.noop).unwrap_err();
-    assert!(matches!(&e, Error::NotFound(m) if m.contains("no libraries yet")), "{e}");
+    let e = api::provision_plan(&vault, &req, &ctx).map(|p| p.noop).unwrap_err();
+    assert!(matches!(&e, Error::NotFound(m) if m.contains("no exports yet")), "{e}");
     let formatted = api::ProvisionRequest { format: true, ..req.clone() };
-    let e = api::provision_plan(&store, &formatted, &ctx).map(|p| p.noop).unwrap_err();
+    let e = api::provision_plan(&vault, &formatted, &ctx).map(|p| p.noop).unwrap_err();
     assert!(e.to_string().contains("LOCALLIBRARY_VOLUMES"), "{e}");
-    store.create_library("Home").unwrap();
-    store.create_library("Club").unwrap();
-    let e = api::provision_plan(&store, &req, &ctx).map(|p| p.noop).unwrap_err();
-    assert!(e.to_string().contains("the store holds several libraries"), "{e}");
+    vault.create_export("Home").unwrap();
+    vault.create_export("Club").unwrap();
+    let e = api::provision_plan(&vault, &req, &ctx).map(|p| p.noop).unwrap_err();
+    assert!(e.to_string().contains("the vault holds several exports"), "{e}");
 
     let loose = common::demo_drive(&volumes, "Loose");
     common::add_onelibrary(&loose);
@@ -65,8 +65,8 @@ fn prop_a_new_drive_is_set_up_from_a_drive_or_the_one_library(tc: TestCase) {
         player_colour: colour,
         ..provision(&target)
     };
-    let plan = api::provision_plan(&store, &req, &ctx).unwrap();
-    assert_eq!(plan.plan.steps[1], "copy Loose's library onto it");
+    let plan = api::provision_plan(&vault, &req, &ctx).unwrap();
+    assert_eq!(plan.plan.steps[1], "copy Loose's export onto it");
     let players = name.is_some() || colour.is_some();
     assert_eq!(plan.plan.steps.contains(&"set the name and colour players show".to_string()), players);
     let damage = Damage(target.clone());
@@ -74,7 +74,7 @@ fn prop_a_new_drive_is_set_up_from_a_drive_or_the_one_library(tc: TestCase) {
         true => Ctx::new(&damage, CancelToken::new()),
         false => Ctx::silent(),
     };
-    let report = api::provision_apply(&store, &req, None, &ctx).unwrap();
+    let report = api::provision_apply(&vault, &req, None, &ctx).unwrap();
     assert!(report.copy.is_some());
     assert_eq!(report.player.is_some(), players);
     if players {
@@ -104,8 +104,8 @@ fn prop_a_new_drive_is_set_up_from_a_drive_or_the_one_library(tc: TestCase) {
     assert!(Device::open(&target).unwrap().id().is_some(), "adopted first");
 }
 
-/// A new drive set up from the store: a role that isn't one, or a library the store lacks, is
-/// refused before anything is written. Otherwise the plan writes the library's newest snapshot
+/// A new drive set up from the vault: a role that isn't one, or a library the vault lacks, is
+/// refused before anything is written. Otherwise the plan writes the export's newest snapshot
 /// (the only library's, or the one named in any case), then the My Settings profile when it holds
 /// any, the role, and a check and an eject when asked; applied, the drive holds the library with
 /// the settings and role, and an eject, which a folder can't take, stops it at the end.
@@ -113,7 +113,7 @@ fn prop_a_new_drive_is_set_up_from_a_drive_or_the_one_library(tc: TestCase) {
 #[hegel::explicit_test_case(role = Some("backup"), library = Some("main"), profile = true, verify = true, eject = true)]
 fn prop_a_new_drive_gets_the_newest_snapshot_pushed(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = crate::props_api_drives::saved_copy(dir.path());
+    let (vault, main) = crate::props_api_drives::saved_copy(dir.path());
     let target = dunce_canonicalize(&common::blank(main.parent().unwrap(), "New"));
     let role = tc.draw(gs::sampled_from(vec![None, Some("backup"), Some("headliner")]));
     let library = tc.draw(gs::sampled_from(vec![None, Some("main"), Some("Radio")]));
@@ -122,17 +122,17 @@ fn prop_a_new_drive_gets_the_newest_snapshot_pushed(tc: TestCase) {
     let eject = tc.draw(gs::booleans());
     if profile {
         let values = indexmap::IndexMap::from([("quantize".to_string(), "off".to_string())]);
-        api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+        api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     }
     let req = api::ProvisionRequest {
-        library: library.map(String::from),
+        export: library.map(String::from),
         role: role.map(String::from),
         verify,
         eject,
         ..provision(&target)
     };
     let ctx = Ctx::silent();
-    let plan = api::provision_plan(&store, &req, &ctx);
+    let plan = api::provision_plan(&vault, &req, &ctx);
     if role == Some("headliner") {
         assert!(matches!(plan, Err(Error::Invalid(_))), "not a role");
         return;
@@ -148,12 +148,12 @@ fn prop_a_new_drive_gets_the_newest_snapshot_pushed(tc: TestCase) {
     assert_eq!(has("mark it as a backup drive"), role.is_some(), "{steps:?}");
     assert_eq!((has("read every file back and check it"), has("eject it")), (verify, eject), "{steps:?}");
 
-    let report = api::provision_apply(&store, &req, None, &ctx).unwrap();
+    let report = api::provision_apply(&vault, &req, None, &ctx).unwrap();
     assert_eq!(report.settings.is_some(), profile);
     assert_eq!(report.verify.as_ref().map(|v| v.is_clean()), verify.then_some(true));
     assert_eq!(report.stopped.as_ref().map(|s| s.step.as_str()), eject.then_some("eject it"), "{:?}", report.stopped);
     assert_eq!(common::library(&target).tracks, common::library(&main).tracks);
     let id = Device::open(&target).unwrap().id().unwrap();
-    let recorded = store.drives().unwrap().shift_remove(&id).and_then(|r| r.role);
+    let recorded = vault.drives().unwrap().shift_remove(&id).and_then(|r| r.role);
     assert_eq!(recorded, role.map(|_| locallibrary::fleet::Role::Backup));
 }

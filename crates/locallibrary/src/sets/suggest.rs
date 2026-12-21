@@ -13,7 +13,7 @@ use crate::mix::report;
 use crate::model::normalize;
 use crate::paths;
 use crate::sets::{Session, Window};
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// Sessions that look like one set.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -42,17 +42,17 @@ const ONE_NIGHT: TimeDelta = TimeDelta::hours(36);
 const WHICH_NIGHT: &str = "locallibrary can't tell which night: pull after each gig, or run `watch --pull`";
 
 /// The sets `sessions` suggest, newest first: the ones in no set that the DJ didn't dismiss,
-/// grouped by night. Sessions saved in the store (or imported) go together when a pull first
+/// grouped by night. Sessions saved in the vault (or imported) go together when a pull first
 /// saved them together or when their windows overlap, and sessions only on `drives` per library
 /// (they were all recorded since the drives were last pulled), but only when what their windows
 /// span fits one night: wider windows say nothing about which night each session was (a first
 /// pull's lists could be from any time before it), so each long enough is a candidate of its own.
-/// With no store, there's no evidence from set drives or recordings.
-pub(crate) fn suggest(store: Option<&Store>, sessions: &[Session], drives: &[Device]) -> Result<Vec<Candidate>> {
+/// With no vault, there's no evidence from set drives or recordings.
+pub(crate) fn suggest(vault: Option<&Vault>, sessions: &[Session], drives: &[Device]) -> Result<Vec<Candidate>> {
     let open: Vec<&Session> = sessions.iter().filter(|s| s.sets.is_empty() && !s.dismissed).collect();
     let library: FxHashMap<String, String> = drives
         .iter()
-        .map(|d| (d.name(), d.state().and_then(|s| s.library_id).map_or_else(|| d.name(), |l| l.to_string())))
+        .map(|d| (d.name(), d.state().and_then(|s| s.export_id).map_or_else(|| d.name(), |l| l.to_string())))
         .collect();
     let unsaved = |s: &Session| s.first_seen_on.is_none() && !s.window.exact && !s.drives.is_empty();
     let together = |a: &Session, b: &Session| match (unsaved(a), unsaved(b)) {
@@ -83,14 +83,14 @@ pub(crate) fn suggest(store: Option<&Store>, sessions: &[Session], drives: &[Dev
         groups[g].push(s);
     }
 
-    let registry = store.map(Store::drives).transpose()?.unwrap_or_default();
+    let registry = vault.map(Vault::drives).transpose()?.unwrap_or_default();
     let set_drives: FxHashSet<String> =
         registry.into_values().filter(|r| r.role == Some(Role::Set)).map(|r| r.name).collect();
     // A report that can't be read is no evidence either way.
-    let recordings: Vec<(String, FxHashSet<String>)> = match store {
-        Some(store) => report::list(store.root())?
+    let recordings: Vec<(String, FxHashSet<String>)> = match vault {
+        Some(vault) => report::list(vault.root())?
             .into_iter()
-            .filter_map(|r| report::load(store.root(), &r.id).ok())
+            .filter_map(|r| report::load(vault.root(), &r.id).ok())
             .map(|r| (r.mix.title, r.plays.iter().map(|p| paths::file_key(&p.track.file_path)).collect()))
             .collect(),
         None => Vec::new(),

@@ -50,8 +50,8 @@ fn some_sessions(tc: &TestCase) -> Vec<Session> {
         .collect()
 }
 
-/// A store to suggest from: the tracks its recording heard, and the drive it takes to sets.
-type Suggesting = (Vec<u32>, Option<&'static str>, Store, tempfile::TempDir);
+/// A vault to suggest from: the tracks its recording heard, and the drive it takes to sets.
+type Suggesting = (Vec<u32>, Option<&'static str>, Vault, tempfile::TempDir);
 
 /// Stores to suggest from, made once (writing one takes a while): with no recording, and with
 /// a recording of tracks 1 to 3, or 2 to 6; with the Main drive one taken to sets, or none.
@@ -61,18 +61,18 @@ fn stores() -> &'static [Suggesting; 4] {
         [(vec![], None), (vec![1, 2, 3], None), (vec![2, 3, 4, 5, 6], None), (vec![], Some("Main"))].map(
             |(heard, set_drive)| {
                 let dir = tempfile::tempdir().unwrap();
-                let store = Store::open_or_init(dir.path().join("store")).unwrap();
+                let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
                 if !heard.is_empty() {
                     let plays: Vec<(u32, f64, f64)> = heard.iter().map(|&n| (n, f64::from(n) * 300.0, 0.9)).collect();
-                    report::save(&store, &mix_report(&plays)).unwrap();
+                    report::save(&vault, &mix_report(&plays)).unwrap();
                 }
                 if let Some(name) = set_drive {
                     let id = uuid::Uuid::from_u128(1);
-                    let mut record = crate::store::DriveRecord::new(id, name, dir.path().to_path_buf());
+                    let mut record = crate::vault::DriveRecord::new(id, name, dir.path().to_path_buf());
                     record.role = Some(crate::fleet::Role::Set);
-                    store.update_drives(|d| Ok(d.insert(id, record))).unwrap();
+                    vault.update_drives(|d| Ok(d.insert(id, record))).unwrap();
                 }
-                (heard, set_drive, store, dir)
+                (heard, set_drive, vault, dir)
             },
         )
     })
@@ -112,9 +112,9 @@ fn is_one_night(group: &[&Session]) -> bool {
 /// windows share, and they come newest first.
 #[hegel::test(test_cases = 150)]
 fn prop_suggestions_group_what_goes_together_and_score_the_evidence(tc: TestCase) {
-    let (heard, set_drive, store, _) = &stores()[tc.draw(gs::integers::<usize>().max_value(stores().len() - 1))];
+    let (heard, set_drive, vault, _) = &stores()[tc.draw(gs::integers::<usize>().max_value(stores().len() - 1))];
     let sessions = some_sessions(&tc);
-    let got = suggest(Some(store), &sessions, &[]).unwrap();
+    let got = suggest(Some(vault), &sessions, &[]).unwrap();
 
     let by_id = |id: &String| sessions.iter().find(|s| &s.id == id).unwrap();
     let is_open = |s: &Session| s.sets.is_empty() && !s.dismissed;

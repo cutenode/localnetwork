@@ -8,8 +8,10 @@
 	import ManageLink from '#lib/components/ManageLink.svelte';
 	import PerformerFacts, { performerFacts } from '#lib/components/PerformerFacts.svelte';
 	import ProfileTabs from '#lib/components/ProfileTabs.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
+	import { morphName } from '#lib/page-transitions.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import Tag from '#lib/ui/Tag.svelte';
 	import type { Viewer } from '#lib/types.ts';
@@ -27,6 +29,14 @@
 
 	const place = $derived(placeLabel(basics?.location));
 
+	// The header a DJ's card opens into, and the photo and name it grows into (PerformerCard names them the same), when
+	// there's a profile to match.
+	const morph = $derived(
+		data.profile
+			? { card: morphName('card', data.profile.uri), photo: morphName('photo', data.profile.uri), name: morphName('name', data.profile.uri) }
+			: undefined
+	);
+
 	// The cities a promoter books in that this app can name: another app's kind of place has no label.
 	const cities = $derived(promoter?.cities?.map(placeLabel).filter(Boolean) ?? []);
 
@@ -43,14 +53,15 @@
 {#snippet profilePage(visitor: boolean)}
 {@const viewer = visitor ? null : data.viewer}
 {@const inquire = inquires(viewer)}
-<div class="border-b border-line">
+<div class="border-b border-line" style:view-transition-name={morph?.card} style:view-transition-class="hero">
 	<div class="container-page flex flex-col gap-6 py-10 sm:py-14">
 		<div class="flex flex-col gap-5 sm:flex-row sm:items-end">
-			<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" />
+			<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" transition={morph?.photo} />
 			<div class="flex min-w-0 flex-1 flex-col gap-2">
-				<h1 class="text-title">{data.name}</h1>
+				<h1 class="w-fit text-title" style:view-transition-name={morph?.name} style:view-transition-class="text">{data.name}</h1>
 				{#if performer?.tagline}<p class="text-lede text-fg-soft sm:text-intro">{performer.tagline}</p>{/if}
 				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
+					{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}
 					<span class="break-all">{accountLabel(data.account)}</span>
 					{#if place}<span class="inline-flex items-center gap-1.5"><MapPin class="size-4" />{place}</span>{/if}
 					{#if data.pronouns}<span>{data.pronouns}</span>{/if}
@@ -64,7 +75,7 @@
 				{#each performer.genres as genre, index (index)}<li><Tag href="/djs?genres={encodeURIComponent(genre)}">{genre}</Tag></li>{/each}
 			</ul>
 		{/if}
-		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}</div>
+		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}<ShareOnBluesky meta={data.meta} /></div>
 	</div>
 </div>
 
@@ -110,6 +121,9 @@
 					{/each}
 				</ul>
 			</section>
+		{/if}
+		{#if performer}
+			<p class="px-1 text-small text-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
 		{/if}
 		{#if data.profile}
 			<section aria-labelledby="record" class="flex flex-col gap-1.5 px-1 text-caption text-fg-subtle">

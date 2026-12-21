@@ -15,22 +15,22 @@ use crate::tree::FileTree;
 
 /// The files only tracks matching `doomed` use (audio, analysis files, artwork), as drive keys
 /// with their sizes, plus audio outside `Contents/` that such tracks reference and that is left
-/// where it is. Files a remaining track in any of `libraries` still uses are never included
+/// where it is. Files a remaining track in any of `exports` still uses are never included
 /// (two rows can share one file, and the two databases share audio and analysis), nor are images
 /// OneLibrary's albums, playlists and hot cue bank lists use.
 pub(crate) fn removable_files(
     device: &Device,
-    libraries: &[&Library],
+    exports: &[&Library],
     plus: Option<&OneLibrary>,
     doomed: &dyn Fn(&Track) -> bool,
     ctx: &Ctx<'_>,
 ) -> Result<(IndexMap<String, u64>, IndexMap<String, String>)> {
     // Scan with every track either database references (audio outside Contents/ included).
     let everything =
-        Library { tracks: libraries.iter().flat_map(|l| l.tracks.iter().cloned()).collect(), ..Default::default() };
+        Library { tracks: exports.iter().flat_map(|l| l.tracks.iter().cloned()).collect(), ..Default::default() };
     let tree = device.scan(Some(&everything), ctx)?;
     let mut in_use: FxHashSet<String> = FxHashSet::default();
-    for t in libraries.iter().flat_map(|l| l.tracks.iter()).filter(|t| !doomed(t)) {
+    for t in exports.iter().flat_map(|l| l.tracks.iter()).filter(|t| !doomed(t)) {
         in_use.insert(paths::file_key(&t.file_path));
         for e in analysis_files(&t.analyze_path, &tree) {
             in_use.insert(fold(&e));
@@ -59,7 +59,7 @@ pub(crate) fn removable_files(
         }
     };
     let mut left_in_place = IndexMap::new();
-    for t in libraries.iter().flat_map(|l| l.tracks.iter()).filter(|t| doomed(t)) {
+    for t in exports.iter().flat_map(|l| l.tracks.iter()).filter(|t| doomed(t)) {
         let audio = paths::key(&t.file_path);
         if paths::classify(&audio).is_none() && tree.resolve(&audio).is_some() {
             left_in_place.insert(fold(&audio), t.file_path.clone());

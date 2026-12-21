@@ -1,6 +1,6 @@
 //! `doctor --fix-tempo`: doubling the beat grid of a track whose stored tempo an analysis of the
 //! audio hears as half the real one, and halving it where it hears double, as analysis edits
-//! ([`crate::analysis_edit`]): planned, backed up, journaled and undone like any other, with the
+//! ([`crate::analysis_edit`]): planned, with an undo copy, journaled and undone like any other, with the
 //! track's BPM set from the new grid. Only the `.DAT`'s grid (`PQTZ`) is doubled or halved; the
 //! `.EXT`'s extended grid (`PQT2`) isn't decoded, so it isn't rescaled (the edit takes it out, as
 //! with any new grid, and says so).

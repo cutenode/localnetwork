@@ -1,5 +1,5 @@
 //! A set or a mix for other DJ software: what the DJ played, as one playlist. The files point at
-//! the audio on the drive the user names, so the drive's library is read as a drive's export
+//! the audio on the drive the user names, so the drive's export is read as a drive's export
 //! reads it, then narrowed to that playlist.
 
 use loclib_model::{Library, Playlist, paths};

@@ -33,6 +33,9 @@ struct Drawn {
     waves: (usize, usize),
     bands: BandMode,
     phrases: usize,
+    /// The beat grid, by its length and first beat (when and which of the bar), which each grid
+    /// edit changes: the zoomed view's ruler is drawn from it, and the phrases move with it.
+    grid: (usize, Option<(u32, u16)>),
     cues: usize,
     looped: Option<(u32, u32)>,
     /// `del` waits for a pad: the hot cues are drawn red.
@@ -72,7 +75,7 @@ pub(super) fn draw_strip(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 /// `area` less a column at its left where `marked`, for a dim `~` beside what an analyzer put in
-/// (as on the library's keys and BPMs). Where the drive has its own the waveforms keep it.
+/// (as on the export's keys and BPMs). Where the drive has its own the waveforms keep it.
 pub(super) fn after_mark(area: Rect, marked: bool) -> Rect {
     let column = u16::from(marked).min(area.width);
     Rect { x: area.x + column, width: area.width - column, ..area }
@@ -97,6 +100,10 @@ pub(super) fn keep_waves(app: &mut App) {
         waves,
         bands: mode,
         phrases: now.map_or(0, |n| n.phrases.len()),
+        grid: now.map_or((0, None), |n| {
+            let beats = &n.analysis.beats;
+            (beats.len(), beats.first().map(|b| (b.time_ms, b.beat_number)))
+        }),
         cues: now.map_or(0, |n| n.analysis.cues.len()),
         looped: app.deck.looped.filter(|l| l.on).map(|l| (l.start as u32, l.end as u32)),
         deleting: app.deck.deleting,

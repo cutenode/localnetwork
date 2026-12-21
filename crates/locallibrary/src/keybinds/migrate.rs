@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::{Key, load, save};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Result, plugin};
 
 /// What a plugin's setting for the player's key to one of its commands was named with.
@@ -18,13 +18,13 @@ const KEYS: &str = "keys.";
 /// earlier plugin's has already (the first stays), or an action `keybinds.json` has keys for
 /// already. With no such settings it reads nothing else and writes nothing, so the player runs it
 /// at every start.
-pub fn plugin_keys(store: &Store) -> Result<Vec<String>> {
-    let mut found = plugin::all_saved_settings(store)?;
+pub fn plugin_keys(vault: &Vault) -> Result<Vec<String>> {
+    let mut found = plugin::all_saved_settings(vault)?;
     found.retain(|_, settings| settings.keys().any(|k| k.starts_with(KEYS)));
     if found.is_empty() {
         return Ok(Vec::new());
     }
-    let mut binds = load(store.root())?;
+    let mut binds = load(vault.root())?;
     let mut taken: Vec<Key> = binds.keys.values().flatten().filter_map(|k| Key::parse(k).ok()).collect();
     let mut dropped = Vec::new();
     let mut left: IndexMap<String, IndexMap<String, Value>> = IndexMap::new();
@@ -56,9 +56,9 @@ pub fn plugin_keys(store: &Store) -> Result<Vec<String>> {
         }
         left.insert(id, rest);
     }
-    save(store.root(), &binds)?;
+    save(vault.root(), &binds)?;
     for (id, rest) in &left {
-        plugin::save_settings(store, id, rest)?;
+        plugin::save_settings(vault, id, rest)?;
     }
     Ok(dropped)
 }

@@ -12,6 +12,7 @@ import report from './captures/locallibrary/report.png?enhanced&w=2560;1600;960'
 import reportPhone from './captures/locallibrary/report-phone.png?enhanced';
 import snapshots from './captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960';
 import snapshotsPhone from './captures/locallibrary/snapshots-phone.png?enhanced';
+import clip from './clips/locallibrary.mp4?url';
 import { changelogEntry, docSection, loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
@@ -54,6 +55,8 @@ export const locallibrary: Tool = {
 	pitch: 'A terminal app that keeps your rekordbox USB drives in sync, backed up and edited.',
 	summary:
 		'A command line tool and terminal player for DJs who export from rekordbox to a stick and play it on CDJs or XDJs. Every change shows its plan and asks first, and undo takes the last one back.',
+	// The player full screen, playing Knife Party's "Bonfire" into its bridge.
+	clip,
 	cues: [
 		{
 			name: 'Play',
@@ -70,7 +73,7 @@ export const locallibrary: Tool = {
 			capture: {
 				picture: drives,
 				phone: drivesPhone,
-				alt: "locallibrary's Drives view: the DEMO and DJ drives, and for DJ its tracks, free space, My Settings files and a store that's up to date"
+				alt: "locallibrary's Drives view: the DEMO and DJ drives, and for DJ its tracks, free space, My Settings files and a vault that's up to date"
 			}
 		},
 		{
@@ -183,9 +186,9 @@ Signing in asks who you are. Signing in from the player also asks to publish the
 		},
 		{
 			title: 'Publishing',
-			markdown: `The first time you publish, locallibrary asks for one more permission: to create, replace and delete eight kinds of record in your account, and to upload a set's recording. It can't touch anything else.
+			markdown: `The first time you publish, locallibrary asks for one more permission: to create, replace and delete eight kinds of record in your account, and to upload a set's recording. It can also keep your [personal space](docs/account.md#personal-space), if you turn it on, and share sets with your managers before you publish them. It can't touch anything else.
 
-- \`locallibrary sets publish\` writes a set: the day, venue, event and tracks in order. With \`--upload\` it uploads the set's recording too.
+- \`locallibrary sets publish\` writes a set: the day, venue, event and tracks in order. With \`--to atmosphere:recording\` it uploads the set's recording too.
 - \`locallibrary sets delete\` takes a set and its recording off your account.
 - \`locallibrary settings publish\` writes your My Settings.
 - \`locallibrary profile publish\` writes a rounded summary of how you play.

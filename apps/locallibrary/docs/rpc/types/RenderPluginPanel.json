@@ -11,7 +11,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "A library's name, or a drive's mount path, name or id prefix."
+      "description": "An export's name, or a drive's mount path, name or id prefix."
     },
     "track": {
       "type": "integer",

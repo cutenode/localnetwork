@@ -1,5 +1,6 @@
 import { isPlainObject } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
+import type { EventMedia } from '#lib/types.ts';
 
 export const GEO = 'community.lexicon.location.geo';
 
@@ -21,6 +22,8 @@ export type CalendarNight = {
 	locations: JsonObject[];
 	/** Its links, the ticket link (named TICKETS) first. */
 	uris: { uri: string; name: string }[];
+	/** Its pictures (`#media`), which a show never has. */
+	media?: EventMedia[];
 	createdAt: string;
 };
 
@@ -28,10 +31,10 @@ export type CalendarNight = {
  * The `community.lexicon.calendar.event` for `night`, in person, over `base` (the event as it is now, when another
  * calendar app may have added to it) so what it added stays. The end is replaced, and gone when `night` has none. Of
  * the links, this app's ticket link is replaced (or dropped) and other apps' links follow `night`'s, without repeating
- * one of them. A description is only ever added, since a show never writes one.
+ * one of them. A description and pictures are only ever added, since a show never writes them.
  */
 export function calendarEvent(night: CalendarNight, base: JsonObject | null = null): CalendarEvent {
-	const { endsAt, description, uris, ...rest } = night;
+	const { endsAt, description, uris, media, ...rest } = night;
 	const event: CalendarEvent = { ...base, ...rest, mode: 'community.lexicon.calendar.event#inperson' };
 
 	const added = (Array.isArray(base?.uris) ? base.uris : []).filter(
@@ -48,6 +51,8 @@ export function calendarEvent(night: CalendarNight, base: JsonObject | null = nu
 	if (links.length) event.uris = links;
 
 	if (description) event.description = description;
+
+	if (media) event.media = media;
 
 	return event;
 }

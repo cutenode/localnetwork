@@ -1,3 +1,4 @@
+import { TID } from '@atproto/common-web';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Capability } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
@@ -5,14 +6,14 @@ import { type EventPageView, type LineupEntry, RSVP_ANSWERS } from '#lib/events.
 import { accountLabel, profileHref } from '#lib/format.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { venueClock } from '#lib/shows.ts';
-import { eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
+import { eventImagePath, eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
 import type { EventCredit, Viewer } from '#lib/types.ts';
-import { spaceRecordUri } from './atproto/spaces';
+import { parseSpaceUri, spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
-import { eventValues, parseEventForm, zoneChoice } from './forms/event';
+import { eventValues, parseEventForm, readEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
 import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
-import { pageMeta } from './meta';
+import { eventMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
 import { type EventView, venueZone, ZoneChangeError } from './services/events';
@@ -42,7 +43,11 @@ export async function findEvent(
 	token: string | null
 ): Promise<EventView | null> {
 	const { events, core } = locals.app;
-	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rest.split('/')[0]);
+	const rkey = rest.split('/')[0];
+
+	// An event's key is a TID, so the party's own name never sends a read to its space.
+	if (!TID.is(rkey)) return null;
+	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rkey);
 	const event = await events.get(uri);
 
 	if (!event || inside) return event;
@@ -85,24 +90,30 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 		return { name: unclaimed.name, href: path, value: path, ...times };
 	}
 
-	const act = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
+	const listedAct = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
 
-	if (act?.kind === 'act') {
-		const { name } = act.act.basics;
+	if (listedAct?.kind === 'act') {
+		const { name } = listedAct.act.basics;
 
-		return { name, href: null, value: spacePagePath('act', act.skey, name), ...times };
+		return { name, href: null, value: spacePagePath('act', listedAct.skey, name), ...times };
 	}
 
 	// Whoever it named has left the site, and the event's service won't save them again, so their row is empty.
 	return { name: 'Someone no longer here', href: null, value: '', ...times };
 }
 
-/** The event as its page draws it, without its link token. */
-async function eventView(
+/**
+ * The event as its page (and its card) draws it, without its link token. Its pictures are served through it, with
+ * `token`, the one the page was opened with, so a private event's stay behind its link.
+ */
+export async function eventView(
 	app: Locals['app'],
-	{ rkey, record, venue, standing, neverConfirmed }: EventView
+	{ space, rkey, record, venue, standing, neverConfirmed }: EventView,
+	token: string | null
 ): Promise<EventPageView> {
-	const { name, description, startsAt, endsAt, tickets, status } = record;
+	const { name, description, startsAt, endsAt, tickets, status, cardColors } = record;
+	// SAFETY: events are only read from a party space under the root.
+	const party = parseSpaceUri(space)!.skey;
 
 	return {
 		name,
@@ -111,13 +122,21 @@ async function eventView(
 		endsAt,
 		tickets,
 		status,
+		cardColors,
 		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),
 		timeZone: (venue ? venueZone(venue) : record.timeZone) ?? null,
 		confirmed: standing.confirmed,
 		neverConfirmed,
-		lineup: await Promise.all((record.lineup ?? []).map((credit) => lineupEntry(app, credit)))
+		lineup: await Promise.all((record.lineup ?? []).map((credit) => lineupEntry(app, credit))),
+		media: (record.media ?? []).map(({ content, role, alt, aspect_ratio }) => ({
+			cid: content.ref.$link,
+			src: eventImagePath(party, rkey, content.ref.$link, token),
+			role,
+			alt: alt ?? '',
+			...aspect_ratio
+		}))
 	};
 }
 
@@ -147,12 +166,9 @@ export async function eventPage(
 	if (isPrivate || locals.viewer) event.setHeaders({ 'cache-control': 'no-store', vary: 'Cookie' });
 	else cacheBriefly(event, 60, context.can ?? []);
 
-	const meta = pageMeta(locals.app.config.publicUrl, {
-		title: record.name,
-		description: record.description ?? `${record.name}, a night by ${party.basics.name}.`,
-		path,
-		noindex: isPrivate || !record.publishedAt
-	});
+	const view = await eventView(locals.app, shown, url.searchParams.get(LINK_TOKEN));
+	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
+	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
 
 	const editing = await openEditor(locals, url, context, record.name);
 
@@ -162,7 +178,7 @@ export async function eventPage(
 		timeZones: editing ? TIME_ZONES : [],
 		version: shown.cid,
 		status,
-		event: await eventView(locals.app, shown),
+		event: view,
 		party: {
 			name: party.basics.name,
 			href: spacePagePath('party', party.skey, party.basics.name),
@@ -199,7 +215,9 @@ type ActionEvent = { locals: Locals; request: Request; url: URL };
 export async function saveEvent(event: ActionEvent, shown: EventView) {
 	const { locals, request, url } = event;
 	const viewer = requireViewer(locals, url);
-	const form = await request.formData();
+	const form = await readEventForm(request, locals.log);
+
+	if (!(form instanceof FormData)) return form;
 	let asked: ZoneChangeError | undefined;
 
 	const result = await savePage(

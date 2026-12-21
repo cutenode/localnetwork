@@ -1,4 +1,5 @@
 import type { JsonValue } from '@atproto/lex-json';
+import { HappyViewSession, importJwk } from '@happyview/oauth-client-node';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION } from '#lib/nsid.ts';
@@ -130,6 +131,38 @@ describe('HappyViewClient', () => {
 		expect(happyView.requests).toHaveLength(1);
 	});
 
+	it("sends admin calls through an admin's session, signed with its DPoP key, and directory queries without it", async () => {
+		const happyView = serving([]);
+		const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+
+		const session = new HappyViewSession({
+			did: 'did:plc:admin',
+			dpopKey: await importJwk(await crypto.subtle.exportKey('jwk', pair.privateKey)),
+			accessToken: 'session-token',
+			clientKey: 'hvc_hpy',
+			instanceUrl: URL_BASE,
+			fetch: happyView.fetch
+		});
+
+		const client = new HappyViewClient({ url: URL_BASE, session, fetch: happyView.fetch });
+
+		expect(client.admin).toBe(true);
+		await client.putScript({ id: 'record.index:computer.localnetwork.show', body: 'export default {}' });
+		await client.query('getShows', { uris: [] }).catch(() => undefined);
+
+		const [admin, query] = happyView.requests;
+		const proof = JSON.parse(Buffer.from(admin.headers.get('dpop')!.split('.')[1], 'base64url').toString());
+
+		expect(admin.headers.get('authorization')).toBe('DPoP session-token');
+		expect(proof).toMatchObject({ htm: 'POST', htu: `${URL_BASE}/admin/scripts` });
+		expect(await admin.json()).toEqual({
+			id: 'record.index:computer.localnetwork.show',
+			body: 'export default {}',
+			script_type: 'typescript'
+		});
+		expect([query.headers.get('authorization'), query.headers.get('dpop')]).toEqual([null, null]);
+	});
+
 	it('names its API client on directory queries, and only there', async () => {
 		const happyView = serving([]);
 		const client = { key: 'hvc_key', secret: 'hvs_secret' };
@@ -197,7 +230,7 @@ describe('HappyViewClient', () => {
 		});
 
 		const dids = Array.from({ length: 1_001 }, (_, i) => `did:plc:account${i}`);
-		const jobs = await client.backfill(COLLECTION.djSet, dids);
+		const jobs = (await client.backfill(COLLECTION.djSet, dids)) ?? [];
 
 		expect(asked.map((chunk) => chunk.length)).toEqual([500, 500, 1]);
 		expect(read).toEqual(dids);
@@ -211,15 +244,26 @@ describe('HappyViewClient', () => {
 		expect(asked).toHaveLength(3);
 	});
 
-	it('says a re-read HappyView completed without reading any account was skipped, and stops waiting for it', async () => {
-		const hv = new FakeHappyView('did:plc:root');
-		hv.repo = () => [];
-		hv.skipsAccounts = true;
-		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hv.fetch });
+	it('answers null for a re-read of accounts HappyView refuses, since it backfills the collection as a whole', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		const hosted = serving(
+			{ error: 'computer.localnetwork.listing.profile is backfilled as a whole, not per account' },
+			400
+		);
 
-		const [job] = await client.backfill(COLLECTION.djSet, ['did:plc:dj']);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hosted.fetch });
+		const dids = Array.from({ length: 501 }, (_, i) => `did:plc:account${i}`);
 
-		expect(await client.awaitBackfill(job, 60_000)).toBe('skipped');
+		expect(await client.backfill(COLLECTION.listingProfile, dids)).toBeNull();
+		// The first refusal answers for the rest, which are of the same collection.
+		expect(hosted.requests).toHaveLength(1);
+	});
+
+	it('still fails a re-read of accounts HappyView refuses for any other reason', async () => {
+		const unindexed = serving({ error: 'computer.localnetwork.listing.profile is not indexed here' }, 400);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: unindexed.fetch });
+
+		await expect(client.backfill(COLLECTION.listingProfile, ['did:plc:root'])).rejects.toMatchObject({ status: 400 });
 	});
 
 	it('saves dashboard scripts as TypeScript, and deletes scripts and lexicons by their escaped id', async () => {

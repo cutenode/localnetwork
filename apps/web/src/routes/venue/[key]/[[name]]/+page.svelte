@@ -1,18 +1,19 @@
 <script lang="ts">
 	import { Map as MapIcon, MapPin } from '@lucide/svelte';
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
+	import { addressLabel } from '#lib/venues.ts';
 	import type { PageProps } from './$types';
 
 	let { data, params }: PageProps = $props();
 
 	const venue = $derived(data.venue);
 
-	/** Its street, then city, region and country, as much as is known. */
-	const address = $derived([venue.address.street, venue.address.locality, venue.address.region, venue.address.country].filter(Boolean).join(', '));
+	const address = $derived(addressLabel(venue.address));
 
 	const map = $derived(venue.geo && `https://www.openstreetmap.org/?mlat=${venue.geo.latitude}&mlon=${venue.geo.longitude}#map=17/${venue.geo.latitude}/${venue.geo.longitude}`);
 </script>
@@ -32,6 +33,7 @@
 				<p class="text-small text-muted">Place data: {#each data.credits as dataset, index (dataset)}{#if index}{'; '}{/if}<DatasetCredit {dataset} />{/each}</p>
 			{/if}
 		</div>
+		<ShareOnBluesky meta={data.meta} class="self-start sm:self-auto" />
 	</div>
 </div>
 

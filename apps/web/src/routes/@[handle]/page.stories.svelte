@@ -122,6 +122,9 @@
 
 	const followState = (followers: number, following = false) => Promise.resolve({ followers, following });
 
+	/** Neon's page once they play as Nightshift, which heads it and names their cards. */
+	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift' };
+
 	/** Neon's page with the booking facts a promoter checks first, which lead the page on a phone. */
 	const withFacts = {
 		...data(fan, followState(13), true),
@@ -186,6 +189,10 @@
 </Story>
 
 <Story name="Listed DJ on a phone" asChild globals={phone}>{@render page(data(fan, followState(13), true))}</Story>
+
+<Story name="DJ with an alias" asChild>{@render page(aliased)}</Story>
+
+<Story name="DJ with an alias on a phone" asChild globals={phone}>{@render page(aliased)}</Story>
 
 <Story
 	name="Booking facts first on a phone"

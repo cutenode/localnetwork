@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its latest snapshot."
+    },
+    "mounted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where its clones that are plugged in are mounted (each is in `mounted`), by role: the\nprimary first."
+    },
+    "offline": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KnownDrive"
+      },
+      "description": "Its registered clones that aren't plugged in (retired ones with `retired`)."
+    },
+    "identical": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether its clones plugged in hold the same export: `None` with fewer than two, or when\none couldn't be compared with the vault."
+    },
+    "unsaved": {
+      "type": "boolean",
+      "description": "Whether a clone plugged in holds changes the vault doesn't have (it's newer than the latest\nsnapshot, or diverged from it)."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "head",
+    "mounted",
+    "offline",
+    "identical",
+    "unsaved"
+  ],
+  "description": "An export and its clones, the drives holding it: those plugged in, and those that aren't."
+}

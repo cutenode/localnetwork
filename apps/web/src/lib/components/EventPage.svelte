@@ -7,30 +7,41 @@
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover, groundOf, INK } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
+	import type { PageMeta } from '#lib/meta.ts';
+	import EventCard from '#lib/og/cards/EventCard.svelte';
+	import { coverUrl } from '#lib/og/cover-pixels.ts';
+	import { cardLook } from '#lib/og/pixels.ts';
+	import { CARD } from '#lib/og/style.ts';
 	import { EVENT_STATUS, showHours, venueClock, venueDay } from '#lib/shows.ts';
 	import { spacePagePath } from '#lib/space-paths.ts';
+	import type { CardColors } from '#lib/types.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import FormMessage from './FormMessage.svelte';
 	import RsvpButtons from './RsvpButtons.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 	import VenuePicker from './VenuePicker.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
+	import CardColorsField from './form/CardColorsField.svelte';
+	import EventMediaFields from './form/EventMediaFields.svelte';
 	import LineupFields from './form/LineupFields.svelte';
 
 	/**
-	 * An event's page, built in place like its party's: its name, night, venue, party, lineup, tickets and what it's
-	 * about, and whether the venue has confirmed it (or never did, for its people). In edit mode the same layout has each
+	 * An event's page, built in place like its party's: its name, night, venue, party, lineup, tickets, images and what
+	 * it's about, and whether the venue has confirmed it (or never did, for its people). In edit mode the same layout has each
 	 * part as its field. Times are on the venue's clock, or until there's a venue, on a time zone picked with them; a
 	 * save that would move them onto another clock comes back asking whether to keep them as entered or at the same
 	 * moments (`view.choice`). An event being made has no `event` yet and draws every field empty. Its people with
 	 * events.manage also get, outside edit mode, a private event's `link` to share or reset, and a way to cancel it. While
-	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets.
+	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets. A public one's `meta` gives it Share
+	 * on Bluesky.
 	 */
 	let {
 		event = null,
 		party,
 		link = null,
 		rsvp = null,
+		meta,
 		timeZone = 'UTC',
 		timeZones = [],
 		...edit
@@ -42,6 +53,8 @@
 		link?: string | null;
 		/** Its Going and Interested, while it takes answers. */
 		rsvp?: RsvpState | null;
+		/** The page's metadata, which Share on Bluesky posts; an event being made has none. */
+		meta?: PageMeta;
 		/** The time zone an event being made starts on, until it has a venue. */
 		timeZone?: string;
 		/** The time zones a draft without a venue can be on, sent while editing. */
@@ -52,8 +65,10 @@
 
 	const name = $derived(event?.name ?? 'New event');
 
-	/** Its generated cover, seeded from its record key; one being made gets a stand-in until it's saved. */
-	const cover = $derived(defaultCover(event?.rkey ?? 'new'));
+	/** What its generated cover is seeded from: its record key, or a stand-in until one being made is saved. */
+	const coverKey = $derived(event?.rkey ?? 'new');
+
+	const cover = $derived(defaultCover(coverKey));
 
 	/** Whether its night carries its year: once it's in another year than this one, past or coming. */
 	const otherYear = $derived(!!event?.startsAt && event.startsAt.slice(0, 4) !== String(new Date().getFullYear()));
@@ -67,6 +82,17 @@
 	const zones = $derived(timeZones.includes(clock) ? timeZones : [clock, ...timeZones]);
 
 	const isCancelled = $derived(event?.status === EVENT_STATUS.cancelled);
+
+	/** Its link preview drawn in `colors`, as eventCard and eventCardProps draw it but for its lineup's pictures. */
+	const previewCard = (colors: CardColors | null) => ({
+		name,
+		party: party.name,
+		night: event?.startsAt ? nightLabel(asShowDate(event.startsAt)) : '',
+		place: venue && [venue.name, venue.locality].filter(Boolean).join(', '),
+		cancelled: isCancelled,
+		cover: { src: coverUrl(coverKey, CARD.width, CARD.height, colors), ground: cardLook(colors)?.ground ?? groundOf(cover) },
+		lineup: (event?.lineup ?? []).filter((entry) => entry.value).map((entry) => ({ name: entry.name, avatar: null }))
+	});
 
 	const isPublished = $derived(edit.status !== 'draft');
 
@@ -161,13 +187,14 @@
 								{#each [event.venue && (event.venue.locality ?? event.venue.country), event.startsAt && showHours({ startsAt: event.startsAt, endsAt: event.endsAt }), event.startsAt && !event.venue && clock].filter(Boolean) as part, index (index)}{#if index}{', '}{/if}<span>{part}</span>{/each}
 							</p>
 						</div>
-						{#snippet tickets()}
+						{#snippet actions()}
 							{#if event?.tickets && !isCancelled}<a class="btn-primary self-start sm:self-auto" href={webHref(event.tickets)} rel="noopener noreferrer nofollow" target="_blank">Tickets<ExternalLink aria-hidden="true" class="size-4" /></a>{/if}
+							<ShareOnBluesky {meta} class="self-start sm:self-auto" />
 						{/snippet}
 						{#if rsvp}
-							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render tickets()}</RsvpButtons>
+							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render actions()}</RsvpButtons>
 						{:else}
-							{@render tickets()}
+							{@render actions()}
 						{/if}
 					</div>
 				{/if}
@@ -214,9 +241,19 @@
 						<h2 id="{id}-lineup" class="section-title">Lineup</h2>
 						<LineupFields saved={event?.lineup} error={view.error('performer')} readonly={view.busy} party={party.space ?? null} />
 					</section>
+					<section aria-labelledby="{id}-media" class="card flex flex-col gap-3 p-5">
+						<h2 id="{id}-media" class="section-title">Images</h2>
+						<EventMediaFields saved={event?.media} error={view.error('mediaAlt')} readonly={view.busy} />
+					</section>
 					<section aria-labelledby="{id}-tickets" class="card flex flex-col gap-3 p-5">
 						<h2 id="{id}-tickets" class="section-title">Tickets</h2>
 						<input type="url" name="tickets" class="input" maxlength="2000" placeholder="https://" aria-label="Ticket link" value={view.value('tickets', event?.tickets ?? '')} readonly={view.busy} />
+					</section>
+					<section aria-labelledby="{id}-card" class="card flex flex-col gap-3 p-5">
+						<h2 id="{id}-card" class="section-title">Link preview</h2>
+						<CardColorsField name={coverKey} saved={event?.cardColors}>
+							{#snippet preview(colors)}<EventCard {...previewCard(colors)} />{/snippet}
+						</CardColorsField>
 					</section>
 					<section aria-labelledby="{id}-audience" class="card flex flex-col gap-3 p-5">
 						<h2 id="{id}-audience" class="section-title">Who can see it</h2>
@@ -244,6 +281,17 @@
 										{#if entry.href}<a class="link text-emphasis font-medium" href={entry.href}>{entry.name}</a>{:else}<span class="text-emphasis font-medium">{entry.name}</span>{/if}
 										{#if entry.start}<span class="shrink-0 font-mono text-small text-muted">{entry.end ? `${entry.start} to ${entry.end}` : entry.start}</span>{/if}
 									</li>
+								{/each}
+							</ul>
+						</section>
+					{/if}
+					{#if event.media.length}
+						<!-- Each at its own shape, so a portrait flyer shows whole. -->
+						<section aria-labelledby="{id}-media" class="flex flex-col gap-3">
+							<h2 id="{id}-media" class="section-title">Images</h2>
+							<ul class="grid items-start gap-4 sm:grid-cols-2">
+								{#each event.media as picture, index (index)}
+									<li><img src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} loading="lazy" class="h-auto w-full rounded-sm" /></li>
 								{/each}
 							</ul>
 						</section>

@@ -107,7 +107,9 @@ export const NEON_DJ = {
 	sets: DEMO_DJ_SETS.map((set, i) => ({
 		...djSetSchema.parse(set),
 		uri: `at://${NEON.did}/computer.localnetwork.dj.set/${i}`
-	}))
+	})),
+	picks: null,
+	playlists: []
 };
 
 /** NEON_DJ's first set, under Recent sets, linking its page. */

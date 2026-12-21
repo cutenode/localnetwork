@@ -15,7 +15,7 @@ use super::blobs::Scratch;
 use super::process::{Live, Slot};
 use crate::Result;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 
 impl Plugins {
     /// Every panel, with its plugin's id, in the order the app gave the plugins.
@@ -31,13 +31,13 @@ impl Plugins {
         panel: &str,
         drive: &str,
         track: u32,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<View> {
         let slot = self.slot(plugin)?;
         slot.declared("panel", panel, &slot.manifest.contributes.panels, |p| &p.name)?;
         let context = Context { drive: Some(drive.into()), tracks: vec![track], ..Context::default() };
-        let (context, _, _given) = slot.context(context, store)?;
+        let (context, _, _given) = slot.context(context, vault)?;
         let render = RenderPanel { panel: panel.into(), context };
         let read = |answer: Value, scratch: &Scratch, live: &Live| {
             let view = slot.view(panel, answer, scratch, live)?;
@@ -46,7 +46,7 @@ impl Plugins {
                 false => Ok(view),
             }
         };
-        slot.call_with(method::RENDER_PANEL, &render, store, ctx, &|_| {}, read)
+        slot.call_with(method::RENDER_PANEL, &render, vault, ctx, &|_| {}, read)
     }
 }
 

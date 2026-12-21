@@ -116,63 +116,74 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
     let bands = edit.analysis.waveform.as_ref().map(analysis_edit::given_bands).transpose().map_err(invalid)?;
     let made = RefCell::new(None);
     let written = masterdb_write::write(target, |e| {
-        let t = track(e, track_id)?;
-        let mut before = AnalysisBefore { track_id: track_id.to_string(), ..AnalysisBefore::default() };
-        let exts = ["DAT", "EXT", "2EX"];
-        let mut files = [None, None, None];
-        for (file, ext) in files.iter_mut().zip(exts) {
-            *file = e.read_analysis_file(track_id, ext)?;
-        }
-        let mut warnings = Vec::new();
-        // The collection's cues are in djmdCue, not in its analysis files: a moved grid is
-        // weighed against those.
-        let have = cues(e, track_id)?;
-        if edit.analysis.beats.is_some() || edit.analysis.phrases.is_some() || bands.is_some() {
-            let (changed, warned) =
-                analysis_edit::rewrite_files(&t, files.clone(), have.clone(), &edit.analysis, bands.as_ref())
-                    .map_err(invalid)?;
-            warnings = warned;
-            for (ext, bytes) in changed {
-                let i = exts.iter().position(|x| *x == ext).expect("a file rewrite_files names");
-                before.files.extend(e.replace_analysis_file(track_id, &ext, &bytes)?);
-                files[i] = Some(bytes);
-            }
-        }
-
-        let mut values: Vec<(&str, Value)> = Vec::new();
-        if let Some(bpm) = edit.analysis.tempo() {
-            values.push(("BPM", Value::Integer((bpm * 100.0).round() as i64)));
-        }
-        if let Some(name) = &edit.key {
-            values.push(("KeyID", Value::Text(key_id(e, track_id, name)?)));
-        }
-        // Only what differs from what the track has: a value written again is a change all the same.
-        values.retain(|(column, value)| stored(e, track_id, column).as_ref() != Some(value));
-        if !values.is_empty() {
-            before.track = Some(e.update_track(track_id, &values)?);
-            before.left.track = Some(e.track_values(track_id, &values.iter().map(|(c, _)| *c).collect::<Vec<_>>())?);
-        }
-
-        if let Some(auto) = edit.cues {
-            // Cues are placed on the grid, but the grid and key don't depend on them: cues that
-            // can't be placed are left out with a warning, unless they're all the save is. Both
-            // refuse before writing anything.
-            match place_cues(e, track_id, &t, &have, &files, auto) {
-                Ok((cues, said)) => {
-                    before.left.cue_rows = cues.is_some().then(|| e.cues_before(track_id)).transpose()?.map(|c| c.rows);
-                    before.cues = cues;
-                    warnings.extend(said);
-                }
-                Err(Error::Invalid(why)) if !(edit.analysis.is_empty() && edit.key.is_none()) => {
-                    warnings.push(format!("{}'s cues weren't placed ({why}): the rest is saved", t.display_name()));
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        made.replace(Some((before.clone(), warnings.clone())));
-        Ok((before, warnings))
+        let out = save_in(e, track_id, edit, bands.as_ref())?;
+        made.replace(Some(out.clone()));
+        Ok(out)
     });
     saved(written, made.into_inner())
+}
+
+/// [`save`]'s change to the track `track_id`, made in the write `e` (with `bands`, the edit's
+/// waveform read): what it replaced, and what to warn of.
+pub(crate) fn save_in(
+    e: &mut Edit<'_>,
+    track_id: &str,
+    edit: &CollectionAnalysis,
+    bands: Option<&anlz::Bands>,
+) -> Result<(AnalysisBefore, Vec<String>)> {
+    let t = track(e, track_id)?;
+    let mut before = AnalysisBefore { track_id: track_id.to_string(), ..AnalysisBefore::default() };
+    let exts = ["DAT", "EXT", "2EX"];
+    let mut files = [None, None, None];
+    for (file, ext) in files.iter_mut().zip(exts) {
+        *file = e.read_analysis_file(track_id, ext)?;
+    }
+    let mut warnings = Vec::new();
+    // The collection's cues are in djmdCue, not in its analysis files: a moved grid is
+    // weighed against those.
+    let have = cues(e, track_id)?;
+    if edit.analysis.beats.is_some() || edit.analysis.phrases.is_some() || bands.is_some() {
+        let (changed, warned) =
+            analysis_edit::rewrite_files(&t, files.clone(), have.clone(), &edit.analysis, bands).map_err(invalid)?;
+        warnings = warned;
+        for (ext, bytes) in changed {
+            let i = exts.iter().position(|x| *x == ext).expect("a file rewrite_files names");
+            before.files.extend(e.replace_analysis_file(track_id, &ext, &bytes)?);
+            files[i] = Some(bytes);
+        }
+    }
+
+    let mut values: Vec<(&str, Value)> = Vec::new();
+    if let Some(bpm) = edit.analysis.tempo() {
+        values.push(("BPM", Value::Integer((bpm * 100.0).round() as i64)));
+    }
+    if let Some(name) = &edit.key {
+        values.push(("KeyID", Value::Text(key_id(e, track_id, name)?)));
+    }
+    // Only what differs from what the track has: a value written again is a change all the same.
+    values.retain(|(column, value)| stored(e, track_id, column).as_ref() != Some(value));
+    if !values.is_empty() {
+        before.track = Some(e.update_track(track_id, &values)?);
+        before.left.track = Some(e.track_values(track_id, &values.iter().map(|(c, _)| *c).collect::<Vec<_>>())?);
+    }
+
+    if let Some(auto) = edit.cues {
+        // Cues are placed on the grid, but the grid and key don't depend on them: cues that
+        // can't be placed are left out with a warning, unless they're all the save is. Both
+        // refuse before writing anything.
+        match place_cues(e, track_id, &t, &have, &files, auto) {
+            Ok((cues, said)) => {
+                before.left.cue_rows = cues.is_some().then(|| e.cues_before(track_id)).transpose()?.map(|c| c.rows);
+                before.cues = cues;
+                warnings.extend(said);
+            }
+            Err(Error::Invalid(why)) if !(edit.analysis.is_empty() && edit.key.is_none()) => {
+                warnings.push(format!("{}'s cues weren't placed ({why}): the rest is saved", t.display_name()));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((before, warnings))
 }
 
 /// A write's answer as a [`Saved`], with `made` what its edit answered. One whose analysis files
@@ -205,33 +216,39 @@ fn saved(
 /// track's tempo, key or cues aren't what the save left (rekordbox changed them since), as a file
 /// analysed again since is.
 pub fn undo(target: &Target, before: &AnalysisBefore) -> Result<Saved> {
-    let id = before.track_id.as_str();
     let made = RefCell::new(None);
     let written = masterdb_write::write(target, |e| {
-        let track_now = before.left.track.as_ref().map(|t| e.track_values(id, &names(t))).transpose()?;
-        let cues_now = before.left.cue_rows.as_ref().map(|_| e.cues_before(id)).transpose()?.map(|c| c.rows);
-        if track_now != before.left.track || cues_now != before.left.cue_rows {
-            return Err(Error::Refused(Refusal::Odd(format!(
-                "track {id}'s tempo, key or cues aren't what the save left: rekordbox changed them since, and undo \
-                 would throw that away"
-            ))));
-        }
-        let mut now = AnalysisBefore { track_id: id.to_string(), ..AnalysisBefore::default() };
-        for file in &before.files {
-            now.files.extend(e.restore_analysis_file(file)?);
-        }
-        if let Some(track) = &before.track {
-            now.track = Some(e.restore_track(track)?);
-            now.left.track = Some(e.track_values(id, &names(track))?);
-        }
-        if let Some(cues) = &before.cues {
-            now.cues = Some(e.restore_cues(cues)?);
-            now.left.cue_rows = Some(e.cues_before(id)?.rows);
-        }
+        let now = undo_in(e, before)?;
         made.replace(Some((now.clone(), Vec::new())));
         Ok((now, Vec::new()))
     });
     saved(written, made.into_inner())
+}
+
+/// [`undo`]'s change, made in the write `e`: what it replaced in turn.
+pub(crate) fn undo_in(e: &mut Edit<'_>, before: &AnalysisBefore) -> Result<AnalysisBefore> {
+    let id = before.track_id.as_str();
+    let track_now = before.left.track.as_ref().map(|t| e.track_values(id, &names(t))).transpose()?;
+    let cues_now = before.left.cue_rows.as_ref().map(|_| e.cues_before(id)).transpose()?.map(|c| c.rows);
+    if track_now != before.left.track || cues_now != before.left.cue_rows {
+        return Err(Error::Refused(Refusal::Odd(format!(
+            "track {id}'s tempo, key or cues aren't what the save left: rekordbox changed them since, and undo \
+             would throw that away"
+        ))));
+    }
+    let mut now = AnalysisBefore { track_id: id.to_string(), ..AnalysisBefore::default() };
+    for file in &before.files {
+        now.files.extend(e.restore_analysis_file(file)?);
+    }
+    if let Some(track) = &before.track {
+        now.track = Some(e.restore_track(track)?);
+        now.left.track = Some(e.track_values(id, &names(track))?);
+    }
+    if let Some(cues) = &before.cues {
+        now.cues = Some(e.restore_cues(cues)?);
+        now.left.cue_rows = Some(e.cues_before(id)?.rows);
+    }
+    Ok(now)
 }
 
 /// Places `auto`'s cues on `t` among the cues it `has`, on the grid and phrases of its analysis

@@ -322,7 +322,7 @@ fn a_whole_file_a_cut_off_write_left_is_copied_again_not_taken_as_it_is() {
 }
 
 /// Regression: a track whose audio rekordbox left outside `Contents/` was copied over whatever the
-/// target had at that path, though only the target's own library is scanned there: a file of the
+/// target had at that path, though only the target's own export is scanned there: a file of the
 /// DJ's was lost. Now the sync refuses, unless it's the same file.
 #[test]
 fn sync_never_overwrites_the_djs_own_files_outside_contents() {
@@ -440,7 +440,7 @@ fn a_sync_over_a_library_forgets_the_edits_recorded_for_it() {
 #[test]
 fn a_drive_a_sync_was_cut_off_on_is_finished_before_anything_else() {
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut a = Device::open_export(common::demo_drive(dir.path(), "A")).unwrap();
     let b_root = common::demo_drive(dir.path(), "B");
     let mut b = Device::open_export(&b_root).unwrap();
@@ -451,7 +451,7 @@ fn a_drive_a_sync_was_cut_off_on_is_finished_before_anything_else() {
     let edits = [locallibrary::edit::Edit::CreatePlaylist { path: "Mine".into(), folder: false }];
     let plan = locallibrary::edit::plan(&b, &edits, &Default::default(), &Ctx::silent()).unwrap();
     interrupted(locallibrary::edit::apply(&plan, &mut b, &Ctx::silent()).unwrap_err());
-    interrupted(sync::pull(&store, &mut b, &sync::PullOptions::default(), &Ctx::silent()).unwrap_err());
+    interrupted(sync::pull(&vault, &mut b, &sync::PullOptions::default(), &Ctx::silent()).unwrap_err());
     let merge = locallibrary::merge::plan(&b, &a, &Default::default(), &Ctx::silent());
     interrupted(merge.unwrap_err());
     assert!(Device::open(&b_root).unwrap().state().unwrap().pending.is_some(), "the marker stays");

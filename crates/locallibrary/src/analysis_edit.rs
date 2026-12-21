@@ -1,6 +1,6 @@
 //! Writing a track's beat grid, phrases and waveform into its analysis files, with
 //! [`crate::anlz`]'s writers: an edit ([`crate::edit::Edit::SetAnalysis`]) made as a cue edit is,
-//! backed up first and journaled, so `undo` takes it back and `edits replay` makes it again after
+//! with an undo copy and a journal entry, so `undo` takes it back and `edits replay` makes it again after
 //! rekordbox exports to the drive. The journal names a waveform staged on the drive by its hash
 //! (`.locallibrary/waveforms/<hash>.bands`).
 //!
@@ -166,7 +166,7 @@ fn read(device: &Device, t: &Track) -> Result<Files> {
 }
 
 /// The analysis files an analysis edit of the track of the audio file `file` (a device path) may
-/// rewrite, as keys: what the backup made before it copies.
+/// rewrite, as keys: what the undo copy made before it copies.
 pub(crate) fn analysis_files(device: &Device, library: &Library, file: &str) -> Vec<String> {
     let keys = track(library, file).and_then(keys).into_iter().flatten();
     keys.filter(|k| device.checked_path(k).is_ok_and(|p| p.is_file())).collect()
@@ -195,6 +195,16 @@ fn nearest_beat(grid: &[Beat], ms: f64) -> u16 {
     let off = |i: usize| (beat_time(grid, i) - ms).abs();
     let i = if after > 0 && off(after - 1) <= off(after) { after - 1 } else { after };
     u16::try_from(i + 1).unwrap_or(u16::MAX)
+}
+
+/// The phrases `s` (counted on the beats of `old`) on the grid `new`, as a grid written over
+/// `old` leaves them: each beat moved to the new one nearest its time. `None` when none are left.
+/// For drawing a grid moved by hand before it's written.
+pub fn phrases_moved(s: &SongStructure, old: &[Beat], new: &[Beat]) -> Option<SongStructure> {
+    if old.is_empty() || new.is_empty() {
+        return None;
+    }
+    phrases_on(s, old, new, "").0
 }
 
 /// The phrases `s` (counted on the beats of `old`) on the grid `new` instead, each beat moved to
@@ -493,7 +503,7 @@ pub(crate) fn fits(device: &Device, t: &Track, a: &NewAnalysis, bands: Option<&B
 }
 
 /// Make an analysis edit of a plan's on the track of `file` (a device path), its waveform staged
-/// (from `staged`, else the drive's copy), under the backup and lock the plan took (see
+/// (from `staged`, else the drive's copy), under the undo copy and lock the plan took (see
 /// [`crate::edit::apply`]). The waveform is staged first, for the journal entry to name.
 /// Replaying (not `strict`), one that no longer applies is skipped with a warning; an error is a
 /// failure while writing.

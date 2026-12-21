@@ -57,6 +57,19 @@ describe('PerformerTeams', () => {
 		]);
 	});
 
+	it("starts a DJ's backstage with their space, before any draft, for them and who manages their press kits", async () => {
+		await listedDj(t, ADMIN, ADA, { name: 'Ada' });
+		const { draftSpace } = await t.teams.ensureDjSpace(await t.viewer(ADA), ADA);
+		const access = () => Object.fromEntries(t.net.spaces.get(draftSpace!)?.members ?? []);
+
+		expect(access()).toEqual({ [ADA]: { read: true, write: true } });
+
+		const space = (await t.performerRegistry.forDj(ADA))!.space;
+		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: BO, role: 'manager' });
+
+		expect(access()).toEqual({ [ADA]: { read: true, write: true }, [BO]: { read: true, write: true } });
+	});
+
 	it("doesn't start a DJ's space for anyone else, or before their profile has the performer section", async () => {
 		await listedDj(t, ADMIN, ADA, { name: 'Ada' });
 

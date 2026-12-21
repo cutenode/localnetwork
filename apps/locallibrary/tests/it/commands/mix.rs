@@ -176,28 +176,28 @@ fn several_recordings_are_written_into_a_folder() {
     assert!(written[0].starts_with("friday_") && written[1].starts_with("saturday_"), "{written:?}");
 }
 
-/// `store index-limit` sets the largest index `mix` keeps for a drive: under it, the drive keeps
+/// `vault index-limit` sets the largest index `mix` keeps for a drive: under it, the drive keeps
 /// none (and the one it kept goes), back at the default it keeps one again. The limit goes out
-/// with the store's settings.
+/// with the vault's settings.
 #[test]
 fn the_index_limit_decides_whether_a_drives_index_is_kept() {
     let env = Env::ascii();
     let drive = env.demo("Demo");
-    let indexes = || std::fs::read_dir(env.store.join("cache/fingerprints/index")).map_or(0, Iterator::count);
-    let shown = env.ok(&["store", "index-limit"]);
+    let indexes = || std::fs::read_dir(env.vault.join("cache/fingerprints/index")).map_or(0, Iterator::count);
+    let shown = env.ok(&["vault", "index-limit"]);
     assert_eq!(shown.trim(), "fingerprint indexes are kept up to 512 MiB a drive (the default)");
     env.ok(&["mix", "--drive", path(&drive)]);
     assert_eq!(indexes(), 1);
 
-    assert_eq!(env.ok(&["store", "index-limit", "0"]).trim(), "v fingerprint indexes aren't kept");
+    assert_eq!(env.ok(&["vault", "index-limit", "0"]).trim(), "v fingerprint indexes aren't kept");
     let out = env.ok(&["mix", "--drive", path(&drive)]);
     assert_eq!(indexes(), 0, "{out}");
     assert_eq!(env.json(&["settings", "export"])["mix"], serde_json::json!({ "index_limit_mib": 0 }));
 
-    env.ok(&["store", "index-limit", "default"]);
+    env.ok(&["vault", "index-limit", "default"]);
     env.ok(&["mix", "--drive", path(&drive)]);
     assert_eq!(indexes(), 1);
-    assert_eq!(env.json(&["store", "index-limit"])["default"], true);
+    assert_eq!(env.json(&["vault", "index-limit"])["default"], true);
 }
 
 #[test]
@@ -250,15 +250,15 @@ fn the_report_plays_the_audio_given() {
 }
 
 /// A dry run of a plugin's format lists what the run itself then writes. It writes none of it, keeps
-/// no report and makes no store where there's none, with nothing left of the one it used instead.
+/// no report and makes no vault where there's none, with nothing left of the one it used instead.
 #[test]
-fn a_mixs_dry_run_keeps_no_report_and_makes_no_store() {
+fn a_mixs_dry_run_keeps_no_report_and_makes_no_vault() {
     let env = Env::ascii();
     let (drive, recording) = drive_and_recording(&env);
     let (out, temp) = (env.outside("traktor"), env.outside("temp"));
     std::fs::create_dir(&temp).unwrap();
     let left = || std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
-    let reports = || std::fs::read_dir(env.store.join("reports")).map_or(0, Iterator::count);
+    let reports = || std::fs::read_dir(env.vault.join("reports")).map_or(0, Iterator::count);
     let args = ["mix", "export", path(&recording), "--drive", path(&drive), "--format", "traktor", "-o", path(&out)];
     let dry_run = || {
         let mut c = env.command();
@@ -276,9 +276,9 @@ fn a_mixs_dry_run_keeps_no_report_and_makes_no_store() {
     };
 
     let without = dry_run();
-    assert!(!env.store.exists() && left().is_empty(), "{:?}", left());
+    assert!(!env.vault.exists() && left().is_empty(), "{:?}", left());
     env.ok(&["mix", path(&recording), "--drive", path(&drive)]);
-    assert!(env.store.join("store.json").is_file(), "there's a store now");
+    assert!(env.vault.join("vault.json").is_file(), "there's a vault now");
     let with = dry_run();
     assert_eq!((reports(), left()), (0, Vec::new()));
 
@@ -290,9 +290,9 @@ fn a_mixs_dry_run_keeps_no_report_and_makes_no_store() {
     }
 }
 
-/// The store a dry run used where there's none goes too when what it was for can't be planned.
+/// The vault a dry run used where there's none goes too when what it was for can't be planned.
 #[test]
-fn a_mixs_dry_run_that_fails_leaves_no_store() {
+fn a_mixs_dry_run_that_fails_leaves_no_vault() {
     let env = Env::ascii();
     let (drive, recording) = drive_and_recording(&env);
     let (out, temp) = (env.outside("traktor"), env.outside("temp"));
@@ -304,7 +304,7 @@ fn a_mixs_dry_run_that_fails_leaves_no_store() {
     let said = String::from_utf8(run.stderr).unwrap();
     assert!(!run.status.success() && said.contains("no_such_option"), "{said}");
     let left: Vec<_> = std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect();
-    assert!(left.is_empty() && !env.store.exists(), "{left:?}");
+    assert!(left.is_empty() && !env.vault.exists(), "{left:?}");
 }
 
 #[test]

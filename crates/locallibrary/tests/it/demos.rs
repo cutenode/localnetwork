@@ -6,27 +6,33 @@ use crate::common;
 use std::fs;
 use std::path::Path;
 
-use locallibrary::api::{self, DriveRef, LibraryCache, LibraryRequest, UndoRequest};
+use locallibrary::api::{self, DriveContentsRequest, DriveRef, LibraryCache, UndoRequest};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions, EditPlan};
 use locallibrary::onelibrary;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::tags::TagChange;
-use locallibrary::{Error, backup, paths};
+use locallibrary::{Error, paths, undo_copy};
 use loclib_plugin::{Incoming, OpPlan, PROTOCOL_VERSION, Peer, RpcError, method};
 use rekordbox_pdb::{Database, NewTrack, PdbEditor};
 use serde_json::{Value, json};
 
 pub const SAMPLES: &str = "/Contents/rekordbox/GROOVE CIRCUIT FACTORY SAMPLES";
 
-/// What the demos plugin's `clean` plans on the drive at `root`, as the host plans it.
+/// What the demos plugin's `clean` plans on the drive at `root`, as the host plans it, the user
+/// having agreed to `library:delete-without-undo-copy`.
 pub fn clean_plan(root: &Path) -> EditPlan {
     try_clean_plan(root).unwrap()
 }
 
 /// [`clean_plan`], or why the plugin or the host couldn't plan it.
 pub fn try_clean_plan(root: &Path) -> Result<EditPlan, String> {
+    clean_plan_agreed(root, true)
+}
+
+/// [`try_clean_plan`], with `library:delete-without-undo-copy` agreed to or not.
+fn clean_plan_agreed(root: &Path, agreed: bool) -> Result<EditPlan, String> {
     let (plugin_in, to_plugin) = std::io::pipe().unwrap();
     let (from_plugin, plugin_out) = std::io::pipe().unwrap();
     let served = std::thread::spawn(move || locallibrary_plugin_demos::serve(plugin_in, plugin_out));
@@ -40,7 +46,8 @@ pub fn try_clean_plan(root: &Path) -> Result<EditPlan, String> {
     });
     let hello = json!({ "protocol": PROTOCOL_VERSION, "host": { "name": "locallibrary", "version": "0.1.0" } });
     host.request::<_, Value>(method::HELLO, &hello).unwrap();
-    let op = json!({ "operation": "clean", "context": { "drive": common::path(root) } });
+    let agreed: Vec<&str> = if agreed { vec!["library:delete-without-undo-copy"] } else { Vec::new() };
+    let op = json!({ "operation": "clean", "context": { "drive": common::path(root), "agreed": agreed } });
     let plan: Result<OpPlan, RpcError> = host.request(method::PLAN_OP, &op);
     host.close();
     served.join().unwrap();
@@ -56,10 +63,10 @@ pub fn try_clean_plan(root: &Path) -> Result<EditPlan, String> {
 
 /// The library read the plugin may make, as the host answers it.
 fn read(method: &str, params: Value) -> Result<Value, RpcError> {
-    assert_eq!(method, "drive.library", "the only read it makes");
-    let req: LibraryRequest = serde_json::from_value(params).unwrap();
+    assert_eq!(method, "drive.contents", "the only read it makes");
+    let req: DriveContentsRequest = serde_json::from_value(params).unwrap();
     let page =
-        api::drive_library_cached(LibraryCache::none(), &req).map_err(|e| RpcError::failed("io", e.to_string()))?;
+        api::drive_contents_cached(LibraryCache::none(), &req).map_err(|e| RpcError::failed("io", e.to_string()))?;
     Ok(serde_json::to_value(page).unwrap())
 }
 
@@ -100,7 +107,7 @@ fn export(root: &Path, artist: &str, title: &str, album: Option<&str>, file: &st
 
 /// The demo tracks go from both databases with their entries, files and the album and genre
 /// only they used (entries renumbered without gaps); the DJ's track by rekordbox, its artist and
-/// its files stay; undoing brings the tracks back, without the files the backup left out.
+/// its files stay; undoing brings the tracks back, without the files the undo copy left out.
 #[test]
 fn demo_tracks_go_from_both_databases_and_come_back_on_undo_without_their_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -164,7 +171,7 @@ fn demo_tracks_go_from_both_databases_and_come_back_on_undo_without_their_files(
     assert!(clean_plan(&root).is_noop(), "nothing left to remove");
 
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     for lib in [common::library(&root), common::plus_library(&root)] {
         assert_eq!(lib.tracks.len(), 16);
         for t in &lib.tracks {
@@ -196,7 +203,7 @@ fn files_below(dir: &Path) -> Vec<String> {
     found
 }
 
-/// A clean's backup holds the databases: it names the files it left out, and none of them is
+/// A clean's undo copy holds the databases: it names the files it left out, and none of them is
 /// anywhere in it. The plan says what undo can't do before anything is deleted.
 #[test]
 fn a_clean_backs_up_only_the_databases() {
@@ -204,21 +211,36 @@ fn a_clean_backs_up_only_the_databases() {
     let root = drive_with_sample(dir.path());
     let (plan, report) = clean(&root);
     assert_eq!(plan.files.len(), 3, "audio, .DAT and .EXT: {:?}", plan.files);
-    assert_eq!(plan.unbacked, plan.files);
+    assert_eq!(plan.without_undo_copy, plan.files);
     assert_eq!(plan.changes, ["delete 1 track(s) (rekordbox's next export brings their files back, undo can't)"]);
 
     let d = Device::open_export(&root).unwrap();
-    let b = backup::list(&d).unwrap().remove(0);
-    assert_eq!(Some(&b.id), report.backup.as_ref());
+    let b = undo_copy::list(&d).unwrap().remove(0);
+    assert_eq!(Some(&b.id), report.undo_copy.as_ref());
     assert_eq!(b.audio, 0);
     assert!(b.files.iter().all(|f| paths::DATABASE_FILES.contains(&f.as_str())), "{:?}", b.files);
-    assert_eq!(b.unbacked, plan.files);
-    let held = files_below(&backup::dir(&d, &b.id));
+    assert_eq!(b.without_undo_copy, plan.files);
+    let held = files_below(&undo_copy::dir(&d, &b.id));
     assert!(!held.iter().any(|f| f.contains("GROOVE") || f.contains("P0AA")), "{held:?}");
 }
 
+/// Until the user agrees to `library:delete-without-undo-copy`, a clean deletes the demo tracks
+/// as any delete does: its undo copy keeps their files, and undoing brings them back.
+#[test]
+fn a_clean_keeps_the_files_in_its_undo_copy_until_the_user_agrees() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = drive_with_sample(dir.path());
+    let plan = clean_plan_agreed(&root, false).unwrap();
+    assert_eq!(plan.files.len(), 3, "audio, .DAT and .EXT: {:?}", plan.files);
+    assert!(plan.without_undo_copy.is_empty(), "{:?}", plan.without_undo_copy);
+    let report = edit::apply(&plan, &mut Device::open_export(&root).unwrap(), &Ctx::silent()).unwrap();
+    let mut d = Device::open_export(&root).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
+    assert!(d.path(&paths::key(&format!("{SAMPLES}/House1.wav"))).is_file(), "undo brought the file back");
+}
+
 /// A sample too big for the drive to copy doesn't stop a clean: its plan counts only the
-/// databases. The same tracks deleted the usual way are backed up, so that plan doesn't fit.
+/// databases. The same tracks deleted the usual way are kept in an undo copy, so that plan doesn't fit.
 #[test]
 fn a_clean_runs_on_a_drive_too_full_to_copy_the_samples() {
     let dir = tempfile::tempdir().unwrap();
@@ -249,7 +271,7 @@ fn a_clean_runs_on_a_drive_too_full_to_copy_the_samples() {
 }
 
 /// Undoing a clean needs no force: the plan names the tracks that come back without their audio,
-/// and stepping back past it to an older backup does too. Nothing brings the files back, and a
+/// and stepping back past it to an older undo copy does too. Nothing brings the files back, and a
 /// clean takes the tracks away again.
 #[test]
 fn undoing_a_clean_says_what_it_cant_restore() {
@@ -258,22 +280,22 @@ fn undoing_a_clean_says_what_it_cant_restore() {
     common::apply(&root, &[Edit::CreatePlaylist { path: "Before".into(), folder: false }]);
     let (plan, _) = clean(&root);
     let name = "rekordbox - House 1";
-    let undo = || UndoRequest { drive: Some(common::path(&root)), backup: None, force: false };
+    let undo = || UndoRequest { drive: Some(common::path(&root)), undo_copy: None, force: false };
 
     let planned = api::undo_plan(&undo()).unwrap();
-    assert_eq!(planned.plan.unbacked_audio, [name]);
+    assert_eq!(planned.plan.audio_without_undo_copy, [name]);
     assert!(planned.plan.missing_audio.is_empty(), "{:?}", planned.plan.missing_audio);
     let warned = format!(
-        "1 track(s) come back without their audio until rekordbox's next export (e.g. {name}): it isn't in any backup"
+        "1 track(s) come back without their audio until rekordbox's next export (e.g. {name}): it isn't in any undo copy"
     );
     assert_eq!(planned.warnings, [warned]);
     planned.apply(None, &Ctx::silent()).unwrap();
     assert!(plan.files.iter().all(|f| !paths::to_fs(&root, f).exists()), "{:?}", plan.files);
 
-    // The backup before the clean lists the track too.
+    // The undo copy before the clean lists the track too.
     let older = api::undo_plan(&undo()).unwrap();
     assert_eq!(
-        (older.plan.unbacked_audio.as_slice(), older.plan.missing_audio.len()),
+        (older.plan.audio_without_undo_copy.as_slice(), older.plan.missing_audio.len()),
         ([name.to_string()].as_slice(), 0)
     );
     older.apply(None, &Ctx::silent()).unwrap();
@@ -285,20 +307,20 @@ fn undoing_a_clean_says_what_it_cant_restore() {
     assert!(!common::library(&root).tracks.iter().any(|t| t.file_path.starts_with(SAMPLES)));
 }
 
-/// `edit.plan` and `edit.apply` take no `delete_unbacked`, whatever the drive: nothing changes.
+/// `edit.plan` and `edit.apply` take no `delete_without_undo_copy`, whatever the drive: nothing changes.
 #[test]
-fn edit_plan_refuses_delete_unbacked() {
+fn edit_plan_refuses_delete_without_undo_copy() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive_with_sample(dir.path());
     let file = format!("{SAMPLES}/House1.wav");
     let tracks = TrackSelector::paths([file.clone()]);
     let req = api::EditRequest {
         drive: common::path(&root),
-        edits: vec![Edit::DeleteUnbacked { tracks }],
+        edits: vec![Edit::DeleteWithoutUndoCopy { tracks }],
         options: EditOptions::default(),
     };
     let before = common::Before::take(&root);
-    let said = "delete_unbacked is only for plugins with the library:delete-unbacked capability";
+    let said = "delete_without_undo_copy is only for plugins with the library:delete-without-undo-copy capability";
     let planned = api::edit_plan(&req, &Ctx::silent()).map(drop).unwrap_err();
     assert!(planned.to_string().contains(said), "{planned}");
     let applied = api::edit_apply(&req, &Ctx::silent()).map(drop).unwrap_err();
@@ -308,39 +330,39 @@ fn edit_plan_refuses_delete_unbacked() {
 }
 
 /// A clean is recorded as it was made, so replaying it after an export leaves the audio out of
-/// that backup too, also when a My Tag edit makes the plan one of steps.
+/// that undo copy too, also when a My Tag edit makes the plan one of steps.
 #[test]
-fn replaying_a_clean_leaves_the_audio_out_of_its_backup_too() {
+fn replaying_a_clean_leaves_the_audio_out_of_its_undo_copy_too() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive_with_sample(dir.path());
     let file = format!("{SAMPLES}/House1.wav");
     let (_, report) = clean(&root);
     let d = Device::open_export(&root).unwrap();
     let recorded = edit::journal::list(&d).unwrap();
-    let one = recorded.iter().find(|e| e.backup == report.backup).unwrap();
-    assert!(matches!(one.edits.as_slice(), [Edit::DeleteUnbacked { .. }]), "{:?}", one.edits);
+    let one = recorded.iter().find(|e| e.undo_copy == report.undo_copy).unwrap();
+    assert!(matches!(one.edits.as_slice(), [Edit::DeleteWithoutUndoCopy { .. }]), "{:?}", one.edits);
     let stored: Value = serde_json::from_slice(&fs::read(d.state_dir().join("edits.json")).unwrap()).unwrap();
     assert_eq!(stored["version"], 5);
 
     export(&root, "rekordbox", "House 1", None, &file, 1);
     let replay = api::edits_replay_apply(&DriveRef { drive: common::path(&root) }, &Ctx::silent()).unwrap();
-    assert!(replay.backup.is_some());
+    assert!(replay.undo_copy.is_some());
     let d = Device::open_export(&root).unwrap();
-    let b = backup::list(&d).unwrap().remove(0);
-    assert_eq!((b.id.as_str(), b.audio, b.unbacked.len()), (replay.backup.as_deref().unwrap(), 0, 3));
+    let b = undo_copy::list(&d).unwrap().remove(0);
+    assert_eq!((b.id.as_str(), b.audio, b.without_undo_copy.len()), (replay.undo_copy.as_deref().unwrap(), 0, 3));
     assert!(!paths::to_fs(&root, &paths::key(&file)).exists());
 
     export(&root, "rekordbox", "House 1", None, &file, 1);
     common::add_onelibrary(&root);
     let keeper = d.library().unwrap().tracks[0].file_path.clone();
     let tag = Edit::MyTag(TagChange::Add { tag: "Genre/Deep".into(), tracks: vec![keeper] });
-    let delete = Edit::DeleteUnbacked { tracks: TrackSelector::paths([file.clone()]) };
+    let delete = Edit::DeleteWithoutUndoCopy { tracks: TrackSelector::paths([file.clone()]) };
     let mut d = Device::open_export(&root).unwrap();
     let plan = edit::plan(&d, &[tag, delete], &EditOptions::default(), &Ctx::silent()).unwrap();
-    assert_eq!(plan.unbacked.len(), 3, "{:?}", plan.unbacked);
+    assert_eq!(plan.without_undo_copy.len(), 3, "{:?}", plan.without_undo_copy);
     let report = edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
-    let b = backup::list(&d).unwrap().remove(0);
-    assert_eq!((Some(&b.id), b.audio, &b.unbacked), (report.backup.as_ref(), 0, &plan.unbacked));
+    let b = undo_copy::list(&d).unwrap().remove(0);
+    assert_eq!((Some(&b.id), b.audio, &b.without_undo_copy), (report.undo_copy.as_ref(), 0, &plan.without_undo_copy));
     assert!(!paths::to_fs(&root, &paths::key(&file)).exists());
 }
 

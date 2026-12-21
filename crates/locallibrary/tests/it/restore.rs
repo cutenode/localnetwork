@@ -1,4 +1,4 @@
-//! Restoring one playlist or folder from a stored snapshot or a drive backup.
+//! Restoring one playlist or folder from a stored snapshot or a drive undo copy.
 
 mod back;
 mod refusals;
@@ -14,9 +14,9 @@ use locallibrary::edit::{self, Edit};
 use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
-use locallibrary::{Error, Library, backup, paths, pdb};
+use locallibrary::vault::Vault;
+use locallibrary::{Error, Library, paths, pdb, undo_copy};
 
 fn pdb_library(root: &Path) -> Library {
     pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap()
@@ -86,10 +86,10 @@ fn drive_with_gigs(dir: &Path) -> std::path::PathBuf {
 fn a_deleted_playlist_comes_back_from_the_newest_snapshot_that_has_it() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive_with_gigs(dir.path());
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let ctx = Ctx::silent();
     let mut d = Device::open_export(&root).unwrap();
-    let pulled = sync::pull(&store, &mut d, &PullOptions::default(), &ctx).unwrap().snapshot.unwrap();
+    let pulled = sync::pull(&vault, &mut d, &PullOptions::default(), &ctx).unwrap().snapshot.unwrap();
     let before = files(&pdb_library(&root), "Shows/Friday");
     assert_eq!(before.len(), 5);
 
@@ -104,12 +104,12 @@ fn a_deleted_playlist_comes_back_from_the_newest_snapshot_that_has_it() {
     );
     let mut d = Device::open_export(&root).unwrap();
     let opts = PullOptions { force: true, ..Default::default() };
-    let newer = sync::pull(&store, &mut d, &opts, &ctx).unwrap().snapshot.unwrap();
+    let newer = sync::pull(&vault, &mut d, &opts, &ctx).unwrap().snapshot.unwrap();
     assert_ne!(newer.id, pulled.id);
 
-    let preview = api::playlist_restore_plan(Some(&store), &request(&root, "Friday"), &ctx).unwrap();
+    let preview = api::playlist_restore_plan(Some(&vault), &request(&root, "Friday"), &ctx).unwrap();
     match &preview.source {
-        RestoreSource::Snapshot { snapshot, library } => {
+        RestoreSource::Snapshot { snapshot, export: library } => {
             assert_eq!(snapshot.id, pulled.id, "the newer snapshot doesn't have it");
             assert_eq!(library.as_deref(), Some("Main"));
         }
@@ -121,8 +121,8 @@ fn a_deleted_playlist_comes_back_from_the_newest_snapshot_that_has_it() {
     assert_eq!((preview.missing[0].position, preview.missing[0].file.as_str()), (2, before[1].as_str()));
     assert_eq!(preview.plan.plan.playlists_created, ["Shows/Friday"]);
 
-    let report = api::playlist_restore_apply(Some(&store), &request(&root, "Shows/Friday"), &ctx).unwrap();
-    assert!(report.backup.is_some());
+    let report = api::playlist_restore_apply(Some(&vault), &request(&root, "Shows/Friday"), &ctx).unwrap();
+    assert!(report.undo_copy.is_some());
     let want: Vec<String> = before.iter().filter(|f| **f != before[1]).cloned().collect();
     for lib in [pdb_library(&root), common::plus_library(&root)] {
         assert_eq!(files(&lib, "Shows/Friday"), want);
@@ -139,20 +139,20 @@ fn a_deleted_playlist_comes_back_from_the_newest_snapshot_that_has_it() {
             .any(|e| matches!(e, Edit::SetEntries { playlist, create: true, .. } if playlist == "Shows/Friday"))
     );
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert!(pdb_library(&root).find_playlist("Shows/Friday").is_none());
 
     // Restoring what's already there changes nothing; a given snapshot is used as given.
-    api::playlist_restore_apply(Some(&store), &request(&root, "Shows/Friday"), &ctx).unwrap();
+    api::playlist_restore_apply(Some(&vault), &request(&root, "Shows/Friday"), &ctx).unwrap();
     let mut req = request(&root, "Shows/Friday");
     req.from = Some(pulled.short_id.clone());
-    assert!(api::playlist_restore_plan(Some(&store), &req, &ctx).unwrap().noop);
+    assert!(api::playlist_restore_plan(Some(&vault), &req, &ctx).unwrap().noop);
     req.from = Some(newer.short_id.clone());
-    assert!(matches!(api::playlist_restore_plan(Some(&store), &req, &ctx), Err(Error::NotFound(_))));
+    assert!(matches!(api::playlist_restore_plan(Some(&vault), &req, &ctx), Err(Error::NotFound(_))));
 }
 
 #[test]
-fn a_folder_comes_back_from_a_backup() {
+fn a_folder_comes_back_from_an_undo_copy() {
     let dir = tempfile::tempdir().unwrap();
     let root = drive_with_gigs(dir.path());
     let ctx = Ctx::silent();
@@ -162,7 +162,7 @@ fn a_folder_comes_back_from_a_backup() {
 
     // The folder goes, and a playlist of the drive's own is made in its place.
     apply(&root, &[Edit::DeletePlaylist { playlist: "Shows".into(), with_tracks: false }]);
-    let deleted = backup::list(&Device::open_export(&root).unwrap()).unwrap().remove(0);
+    let deleted = undo_copy::list(&Device::open_export(&root).unwrap()).unwrap().remove(0);
     let first = lib.tracks[0].id;
     apply(
         &root,
@@ -175,12 +175,12 @@ fn a_folder_comes_back_from_a_backup() {
         }],
     );
 
-    // No store: a backup has to be named.
+    // No vault: an undo copy has to be named.
     assert!(api::playlist_restore_plan(None, &request(&root, "Shows"), &ctx).is_err());
     let mut req = request(&root, "Shows");
     req.from = Some(deleted.id.clone());
     let preview = api::playlist_restore_plan(None, &req, &ctx).unwrap();
-    assert!(matches!(&preview.source, RestoreSource::Backup { backup } if backup.id == deleted.id));
+    assert!(matches!(&preview.source, RestoreSource::UndoCopy { undo_copy } if undo_copy.id == deleted.id));
     assert!(preview.folder);
     assert_eq!(preview.playlists, 3);
     assert!(preview.missing.is_empty());
@@ -231,7 +231,7 @@ fn undo_shows_the_files_and_the_journal_entries_it_takes_back() {
     assert_eq!(plan.journal.len(), 1);
     plan.apply(None, &Ctx::silent()).unwrap();
     assert!(edit::journal::list(&Device::open(&root).unwrap()).unwrap().is_empty());
-    // Undoing again steps back to the change before, and there's none, so the same backup
+    // Undoing again steps back to the change before, and there's none, so the same undo copy
     // doesn't go back again.
     let again = api::undo_plan(&undo).unwrap_err();
     assert!(matches!(again, Error::NotFound(_)), "{again}");
@@ -250,7 +250,7 @@ fn undo_refuses_a_drive_that_changed_since_and_backs_up_what_it_replaces() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     apply(&root, &[Edit::CreatePlaylist { path: "First".into(), folder: false }]);
-    let edited = backup::list(&Device::open(&root).unwrap()).unwrap().remove(0);
+    let edited = undo_copy::list(&Device::open(&root).unwrap()).unwrap().remove(0);
     // Players record a set's history on the drive afterwards.
     common::add_history(&root, "HISTORY 001", &[1, 2]);
     let with_history = std::fs::read(root.join(paths::EXPORT_PDB)).unwrap();
@@ -259,23 +259,23 @@ fn undo_refuses_a_drive_that_changed_since_and_backs_up_what_it_replaces() {
     assert_eq!(err.reason(), Some(Reason::ChangedSince), "{err}");
     assert!(err.to_string().contains(paths::EXPORT_PDB), "{err}");
     let mut d = Device::open(&root).unwrap();
-    assert!(backup::restore(&mut d, None, false).is_err(), "restoring checks it too");
+    assert!(undo_copy::restore(&mut d, None, false).is_err(), "restoring checks it too");
 
-    // Forced, the plan names the history list it drops, and what it replaces is backed up first.
+    // Forced, the plan names the history list it drops, and what it replaces is kept in an undo copy first.
     let plan = api::undo_plan(&api::UndoRequest { force: true, ..undo_request(&root) }).unwrap();
-    assert_eq!(plan.backup.id, edited.id);
+    assert_eq!(plan.undo_copy.id, edited.id);
     assert_eq!(plan.history_lists, ["HISTORY 001"]);
     plan.apply(None, &Ctx::silent()).unwrap();
     assert!(pdb_library(&root).history.is_empty());
     let d = Device::open(&root).unwrap();
-    let taken = backup::list(&d).unwrap().remove(0);
+    let taken = undo_copy::list(&d).unwrap().remove(0);
     assert_eq!(taken.undoes.as_deref(), Some(edited.id.as_str()));
-    assert_eq!(std::fs::read(backup::dir(&d, &taken.id).join(paths::EXPORT_PDB)).unwrap(), with_history);
+    assert_eq!(std::fs::read(undo_copy::dir(&d, &taken.id).join(paths::EXPORT_PDB)).unwrap(), with_history);
 
-    // That backup puts the history back (a redo); `undo` passes it by.
+    // That undo copy puts the history back (a redo); `undo` passes it by.
     assert!(matches!(api::undo_plan(&undo_request(&root)), Err(Error::NotFound(_))));
     let mut d = Device::open(&root).unwrap();
-    backup::restore(&mut d, Some(&taken.id), false).unwrap();
+    undo_copy::restore(&mut d, Some(&taken.id), false).unwrap();
     assert_eq!(std::fs::read(root.join(paths::EXPORT_PDB)).unwrap(), with_history);
 }
 
@@ -332,38 +332,38 @@ fn what_can_be_undone_is_listed_for_the_drives_that_have_something() {
 }
 
 #[test]
-fn backups_go_in_the_order_they_were_made_on_the_drive() {
+fn undo_copies_go_in_the_order_they_were_made_on_the_drive() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     apply(&root, &[Edit::CreatePlaylist { path: "First".into(), folder: false }]);
     let d = Device::open(&root).unwrap();
-    let first = backup::list(&d).unwrap().remove(0);
-    // Ten backups made by an earlier version on a computer whose clock is years ahead.
+    let first = undo_copy::list(&d).unwrap().remove(0);
+    // Ten undo copies made by an earlier version on a computer whose clock is years ahead.
     for i in 0..10 {
-        let to = backup::dir(&d, &format!("20300101T00000{i}.000Z"));
-        common::copy_dir(&backup::dir(&d, &first.id), &to);
+        let to = undo_copy::dir(&d, &format!("20300101T00000{i}.000Z"));
+        common::copy_dir(&undo_copy::dir(&d, &first.id), &to);
         let mut info: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(to.join("backup.json")).unwrap()).unwrap();
+            serde_json::from_slice(&std::fs::read(to.join("undo-copy.json")).unwrap()).unwrap();
         info["created"] = format!("2030-01-01T00:00:0{i}Z").into();
         info.as_object_mut().unwrap().remove("seq");
-        std::fs::write(to.join("backup.json"), serde_json::to_vec(&info).unwrap()).unwrap();
+        std::fs::write(to.join("undo-copy.json"), serde_json::to_vec(&info).unwrap()).unwrap();
     }
     apply(&root, &[Edit::CreatePlaylist { path: "Second".into(), folder: false }]);
     let d = Device::open(&root).unwrap();
-    let backups = backup::list(&d).unwrap();
-    let second = &backups[0];
+    let undo_copies = undo_copy::list(&d).unwrap();
+    let second = &undo_copies[0];
     assert_eq!(second.reason, "before editing");
-    assert_eq!(backups.len(), backup::KEEP, "{:?}", backups.iter().map(|b| &b.id).collect::<Vec<_>>());
-    assert_eq!(api::undo_plan(&undo_request(&root)).unwrap().backup.id, second.id);
+    assert_eq!(undo_copies.len(), undo_copy::KEEP, "{:?}", undo_copies.iter().map(|b| &b.id).collect::<Vec<_>>());
+    assert_eq!(api::undo_plan(&undo_request(&root)).unwrap().undo_copy.id, second.id);
 
-    // The second edit was made on a computer whose clock is behind: putting the first backup
+    // The second edit was made on a computer whose clock is behind: putting the first undo copy
     // back still takes it off the journal.
     let journal = d.state_dir().join("edits.json");
     let mut entries: serde_json::Value = serde_json::from_slice(&std::fs::read(&journal).unwrap()).unwrap();
     entries["entries"][1]["at"] = "2020-01-01T00:00:00Z".into();
     std::fs::write(&journal, serde_json::to_vec(&entries).unwrap()).unwrap();
     let mut d = Device::open(&root).unwrap();
-    backup::restore(&mut d, Some(&first.id), false).unwrap();
+    undo_copy::restore(&mut d, Some(&first.id), false).unwrap();
     assert!(edit::journal::list(&d).unwrap().is_empty());
 }
 
@@ -408,7 +408,7 @@ fn a_file_back_where_a_change_removed_one_is_told_without_reading_it() {
     assert!(err.to_string().contains(&key), "{err}");
 }
 
-/// The undo plan knows a backed-up file by the hash its backup recorded, and reads only the
+/// The undo plan knows a file in an undo copy by the hash its undo copy recorded, and reads only the
 /// drive's: a track put back by hand as it was doesn't change.
 #[cfg(unix)]
 #[test]
@@ -422,25 +422,25 @@ fn undo_knows_a_backed_up_file_by_its_recorded_hash() {
     apply(&root, &[Edit::DeleteTracks { tracks: ids(&[track.id]), keep_files: false }]);
     std::fs::write(&audio, bytes).unwrap();
     let d = Device::open(&root).unwrap();
-    unreadable(&paths::to_fs(&backup::dir(&d, &backup::list(&d).unwrap()[0].id), &key));
+    unreadable(&paths::to_fs(&undo_copy::dir(&d, &undo_copy::list(&d).unwrap()[0].id), &key));
 
     let plan = api::undo_plan(&api::UndoRequest { force: true, ..undo_request(&root) }).unwrap();
     assert!(!plan.files.iter().any(|f| f.path == key), "{:?}", plan.files);
 }
 
 #[test]
-fn backups_holding_audio_outlast_small_edits() {
+fn undo_copies_holding_audio_outlast_small_edits() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     let track = pdb_library(&root).tracks[0].id;
     apply(&root, &[Edit::DeleteTracks { tracks: ids(&[track]), keep_files: false }]);
-    for i in 0..=backup::KEEP {
+    for i in 0..=undo_copy::KEEP {
         apply(&root, &[Edit::CreatePlaylist { path: format!("P{i}"), folder: false }]);
     }
-    let backups = backup::list(&Device::open(&root).unwrap()).unwrap();
-    let audio: Vec<&backup::BackupInfo> = backups.iter().filter(|b| b.audio > 0).collect();
+    let undo_copies = undo_copy::list(&Device::open(&root).unwrap()).unwrap();
+    let audio: Vec<&undo_copy::UndoCopyInfo> = undo_copies.iter().filter(|b| b.audio > 0).collect();
     assert_eq!(audio.len(), 1, "the only copy of the deleted track is kept");
-    assert_eq!(backups.len(), backup::KEEP + 1);
+    assert_eq!(undo_copies.len(), undo_copy::KEEP + 1);
 }
 
 #[test]
@@ -449,11 +449,11 @@ fn an_interrupted_edit_refuses_other_edits_and_undo_takes_it_back() {
     let root = common::bigger_drive(dir.path(), "Main");
     let original = playlist_names(&root);
     apply(&root, &[Edit::CreatePlaylist { path: "First".into(), folder: false }]);
-    // As if it was cut off after its swap: the drive still marked, and the backup not told what
+    // As if it was cut off after its swap: the drive still marked, and the undo copy not told what
     // the edit left.
     let mut d = Device::open(&root).unwrap();
-    let made = backup::list(&d).unwrap().remove(0);
-    let json = backup::dir(&d, &made.id).join("backup.json");
+    let made = undo_copy::list(&d).unwrap().remove(0);
+    let json = undo_copy::dir(&d, &made.id).join("undo-copy.json");
     let mut info: serde_json::Value = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
     info.as_object_mut().unwrap().remove("after");
     std::fs::write(&json, serde_json::to_vec(&info).unwrap()).unwrap();
@@ -464,19 +464,19 @@ fn an_interrupted_edit_refuses_other_edits_and_undo_takes_it_back() {
     let plan = edit::plan(&d, &edits, &edit::EditOptions::default(), &Ctx::silent()).unwrap();
     let err = edit::apply(&plan, &mut d, &Ctx::silent()).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::Interrupted), "{err}");
-    assert_eq!(backup::list(&d).unwrap().len(), 1, "the refused edit's backup went again");
+    assert_eq!(undo_copy::list(&d).unwrap().len(), 1, "the refused edit's undo copy went again");
 
     let plan = api::undo_plan(&undo_request(&root)).unwrap();
-    assert_eq!(plan.backup.id, made.id);
+    assert_eq!(plan.undo_copy.id, made.id);
     plan.apply(None, &Ctx::silent()).unwrap();
     assert_eq!(playlist_names(&root), original);
     assert!(Device::open(&root).unwrap().state().unwrap().pending.is_none());
 }
 
-/// A write in place that made no backup (an update file, a repair, an earlier version's edit)
+/// A write in place that made no undo copy (an update file, a repair, an earlier version's edit)
 /// can't be put back: the next change finishes it instead of being refused for good.
 #[test]
-fn a_change_cut_off_without_a_backup_is_finished_by_the_next() {
+fn a_change_cut_off_without_an_undo_copy_is_finished_by_the_next() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     let mut d = Device::open(&root).unwrap();
@@ -490,8 +490,8 @@ fn a_change_cut_off_without_a_backup_is_finished_by_the_next() {
     assert!(Device::open(&root).unwrap().state().unwrap().pending.is_none());
 }
 
-/// An undo cut off part way leaves the drive marked with the backup it took first: `undo` then
-/// puts that back, as the marker says, though it's an undo's own backup.
+/// An undo cut off part way leaves the drive marked with the undo copy it took first: `undo` then
+/// puts that back, as the marker says, though it's an undo's own undo copy.
 #[test]
 fn an_interrupted_undo_is_taken_back_by_undo() {
     let dir = tempfile::tempdir().unwrap();
@@ -499,19 +499,19 @@ fn an_interrupted_undo_is_taken_back_by_undo() {
     apply(&root, &[Edit::CreatePlaylist { path: "First".into(), folder: false }]);
     let edited = playlist_names(&root);
     api::undo_apply(&undo_request(&root), &Ctx::silent()).unwrap();
-    // As if that undo was cut off after its swap: still marked, and its backup not told what the
+    // As if that undo was cut off after its swap: still marked, and its undo copy not told what the
     // undo left.
     let mut d = Device::open(&root).unwrap();
-    let taken = backup::list(&d).unwrap().remove(0);
+    let taken = undo_copy::list(&d).unwrap().remove(0);
     assert!(taken.undoes.is_some());
-    let json = backup::dir(&d, &taken.id).join("backup.json");
+    let json = undo_copy::dir(&d, &taken.id).join("undo-copy.json");
     let mut info: serde_json::Value = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
     info.as_object_mut().unwrap().remove("after");
     std::fs::write(&json, serde_json::to_vec(&info).unwrap()).unwrap();
-    d.begin(LineageOp::Restore, "restore backup", Some(taken.id.clone())).unwrap();
+    d.begin(LineageOp::Restore, "restore undo copy", Some(taken.id.clone())).unwrap();
 
     let plan = api::undo_plan(&undo_request(&root)).unwrap();
-    assert_eq!(plan.backup.id, taken.id);
+    assert_eq!(plan.undo_copy.id, taken.id);
     plan.apply(None, &Ctx::silent()).unwrap();
     assert_eq!(playlist_names(&root), edited);
     assert!(Device::open(&root).unwrap().state().unwrap().pending.is_none());
@@ -533,15 +533,15 @@ fn a_playlist_only_onelibrary_had_comes_back() {
     }
     std::fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
     let want = files(&common::plus_library(&root), "Booth");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let ctx = Ctx::silent();
     let mut d = Device::open_export(&root).unwrap();
-    sync::pull(&store, &mut d, &PullOptions::default(), &ctx).unwrap();
+    sync::pull(&vault, &mut d, &PullOptions::default(), &ctx).unwrap();
     std::fs::write(root.join(paths::LIBRARY_PLUS_DB), &without).unwrap();
 
-    let preview = api::playlist_restore_plan(Some(&store), &request(&root, "Booth"), &ctx).unwrap();
+    let preview = api::playlist_restore_plan(Some(&vault), &request(&root, "Booth"), &ctx).unwrap();
     assert_eq!(preview.plan.plan.playlists_created, ["Booth"]);
-    api::playlist_restore_apply(Some(&store), &request(&root, "Booth"), &ctx).unwrap();
+    api::playlist_restore_apply(Some(&vault), &request(&root, "Booth"), &ctx).unwrap();
     for lib in [pdb_library(&root), common::plus_library(&root)] {
         assert_eq!(files(&lib, "Booth"), want);
     }
@@ -581,13 +581,13 @@ fn a_restored_playlist_has_the_entries_either_database_had() {
     std::fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
     let want = files(&common::plus_library(&root), "Shows/Warmup");
     assert_eq!(want.len(), files(&pdb, "Shows/Warmup").len() + 1);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let ctx = Ctx::silent();
     let mut d = Device::open_export(&root).unwrap();
-    sync::pull(&store, &mut d, &PullOptions::default(), &ctx).unwrap();
+    sync::pull(&vault, &mut d, &PullOptions::default(), &ctx).unwrap();
     apply(&root, &[Edit::DeletePlaylist { playlist: "Shows/Warmup".into(), with_tracks: false }]);
 
-    api::playlist_restore_apply(Some(&store), &request(&root, "Shows/Warmup"), &ctx).unwrap();
+    api::playlist_restore_apply(Some(&vault), &request(&root, "Shows/Warmup"), &ctx).unwrap();
     for lib in [pdb_library(&root), common::plus_library(&root)] {
         assert_eq!(files(&lib, "Shows/Warmup"), want);
     }

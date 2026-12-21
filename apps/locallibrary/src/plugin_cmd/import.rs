@@ -47,7 +47,7 @@ fn formats() -> PossibleValuesParser {
 }
 
 /// Plans the import, shows it, and asks before making it.
-pub fn import(args: ImportArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn import(args: ImportArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let plugins = crate::plugins::host()?;
     let all = plugins.manifests().flat_map(|m| m.contributes.importers.iter().map(move |i| (m.id.as_str(), i)));
     let all: Vec<(&str, &Importer)> = all.collect();
@@ -64,13 +64,13 @@ pub fn import(args: ImportArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
         }
     };
     let options = super::options("format", importer.options.as_ref(), &args.options)?;
-    let drive = crate::jobs_cmd::drive_or_default(args.drive, store_path, "import")?;
-    // Sessions are kept in the store, made for them if there's none yet.
-    let store = match importer.provides.contains(&ImportKind::Sessions) {
-        true => Some(crate::open_store(store_path)?),
-        false => crate::diff_cmd::existing_store(store_path)?,
+    let drive = crate::jobs_cmd::drive_or_default(args.drive, vault_path, "import")?;
+    // Sessions are kept in the vault, made for them if there's none yet.
+    let vault = match importer.provides.contains(&ImportKind::Sessions) {
+        true => Some(crate::open_vault(vault_path)?),
+        false => crate::diff_cmd::existing_vault(vault_path)?,
     };
-    let plan = plugins.import_plan(plugin, &importer.format, &file, &drive, options, store.as_ref(), ctx)?;
+    let plan = plugins.import_plan(plugin, &importer.format, &file, &drive, options, vault.as_ref(), ctx)?;
     if !out.json {
         render(&plan);
     }
@@ -80,7 +80,7 @@ pub fn import(args: ImportArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
     if let Some(o) = out.decide_on(&plan, args.dry_run, "Import it?")? {
         return Ok(out.not_applied(&plan, o));
     }
-    let report = plan.apply(store.as_ref(), ctx)?;
+    let report = plan.apply(vault.as_ref(), ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         if let Some(r) = &report.edits {
             crate::edit_cmd::render_report(r, &drive);

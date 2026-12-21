@@ -22,6 +22,10 @@ export const COLLECTION = {
 	djProfile: `${NS}.dj.profile`,
 	/** A DJ's set, written by locallibrary to the DJ's own repo. */
 	djSet: `${NS}.dj.set`,
+	/** A DJ's Picks, written by locallibrary to the DJ's own repo. */
+	djPicks: `${NS}.dj.picks`,
+	/** A playlist a DJ shares, written by locallibrary to the DJ's own repo. */
+	djPlaylist: `${NS}.dj.playlist`,
 	/** A DJ set's recording, uploaded by locallibrary to the DJ's own repo, which a set's `recording` can point at. */
 	djRecording: `${NS}.dj.recording`,
 	/** A DJ's rekordbox settings, written by locallibrary to the DJ's own repo. */
@@ -39,6 +43,8 @@ export const COLLECTION = {
 	/** A show a DJ announced, in their own repo beside its calendar event. */
 	show: `${NS}.show`,
 	follow: `${NS}.follow`,
+	/** What one of a group's roles can do here, keyed by the role's ID, in Local Network's space under the group. */
+	role: `${NS}.role`,
 	/** Someone in a performer's, party's or venue's space, with their role and capabilities. */
 	person: `${NS}.people.person`,
 	invite: `${NS}.people.invite`,
@@ -144,6 +150,18 @@ export const SPACE_TYPE = {
 } as const;
 
 export type SpaceType = (typeof SPACE_TYPE)[keyof typeof SPACE_TYPE];
+
+/** The Atmosphere groups spaces and records the site reads, as lexicons/network.json pins them (ADR 0022). */
+export const ATGRP = {
+	/** A group's public face, at the key `self`. */
+	meta: 'org.atgrp.meta',
+	/** A group's roster and roles, readable by its members, at the key `self`. */
+	members: 'org.atgrp.members',
+	/** A member's roles, keyed by the member's DID, in the members space. */
+	membership: 'org.atgrp.membership',
+	/** A role and its group-wide grants, keyed by role ID, in the members space. */
+	role: 'org.atgrp.role'
+} as const;
 
 /** Space keys for the singleton spaces anchored on the root account. */
 export const ROOT_SPACE_KEY = 'main' as const;

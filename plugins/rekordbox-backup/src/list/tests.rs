@@ -35,8 +35,8 @@ fn backups_are_found_newest_first() {
     assert!(find(&dir.path().join("none")).is_empty());
 }
 
-/// The numbers an earlier backup of the same library has for the roots, from the newest that
-/// has any; another library's are never taken.
+/// The numbers an earlier backup of the same export has for the roots, from the newest that
+/// has any; another export's are never taken.
 #[test]
 fn root_numbers_come_from_an_earlier_backup_of_the_library() {
     let dir = tempfile::tempdir().unwrap();

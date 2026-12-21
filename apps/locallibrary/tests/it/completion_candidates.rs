@@ -1,5 +1,5 @@
 //! What Tab offers for each kind of argument (`COMPLETE=fish locallibrary -- ...`): what's on
-//! the mounted drives, what's in the store, and what locallibrary itself knows.
+//! the mounted drives, what's in the vault, and what locallibrary itself knows.
 
 use std::process::Command;
 
@@ -46,12 +46,12 @@ fn what_is_on_the_drives_completes() {
 }
 
 #[test]
-fn what_is_in_the_store_completes() {
+fn what_is_in_the_vault_completes() {
     let env = with_a_drive();
-    assert!(complete(&env, &["pull", "--library", ""]).is_empty(), "no store yet");
+    assert!(complete(&env, &["pull", "--export", ""]).is_empty(), "no vault yet");
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
-    env.ok(&["pull", "Main", "--library", "Club", "--new-library"]);
-    assert_eq!(offered(&complete(&env, &["pull", "--library", ""]), "Club"), Some(""));
+    env.ok(&["pull", "Main", "--export", "Club", "--new-export"]);
+    assert_eq!(offered(&complete(&env, &["pull", "--export", ""]), "Club"), Some(""));
 
     // Sessions by their short id, then the set made of one.
     let sessions = complete(&env, &["sets", "new", "--from", ""]);
@@ -62,7 +62,7 @@ fn what_is_in_the_store_completes() {
     let sets = complete(&env, &["sets", "edit", ""]);
     assert!(offered(&sets, set_id).is_some_and(|d| d.contains("Friday")), "{sets:?}");
 
-    // A drive the store knows that isn't plugged in.
+    // A drive the vault knows that isn't plugged in.
     std::fs::rename(env.volumes.join("A"), env.outside("A")).unwrap();
     let drives = complete(&env, &["sync", ""]);
     assert_eq!(offered(&drives, "Main"), Some("not mounted"), "{drives:?}");
@@ -93,22 +93,22 @@ fn the_script_runs_the_binary_the_shell_found() {
     let mut by_name = Command::new("locallibrary");
     by_name
         .env("PATH", exe.parent().unwrap())
-        .env("LOCALLIBRARY_STORE", &env.store)
+        .env("LOCALLIBRARY_VAULT", &env.vault)
         .env("LOCALLIBRARY_VOLUMES", &env.volumes);
     let found = script(&mut by_name);
     assert!(found.contains("locallibrary") && !found.contains(exe.to_str().unwrap()), "{found}");
 }
 
-/// Where a library's name is taken, Tab offers the store's libraries beside the drives; an
+/// Where an export's name is taken, Tab offers the vault's exports beside the drives; an
 /// argument about one particular drive offers drives only.
 #[test]
 fn libraries_complete_where_a_library_is_taken() {
     let env = with_a_drive();
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
-    env.ok(&["pull", "Main", "--library", "Club", "--new-library"]);
+    env.ok(&["pull", "Main", "--export", "Club", "--new-export"]);
     for words in [&["playlist", "new", ""][..], &["sync", ""], &["mix", "--drive", ""]] {
         let offers = complete(&env, words);
-        assert_eq!(offered(&offers, "Club"), Some("library"), "{words:?}: {offers:?}");
+        assert_eq!(offered(&offers, "Club"), Some("export"), "{words:?}: {offers:?}");
         assert!(offered(&offers, "Main").is_some(), "{words:?}: {offers:?}");
     }
     for words in [&["drive", "rename", ""][..], &["settings", "set", "quantize=off", "--drive", ""]] {

@@ -13,7 +13,7 @@
         "$ref": "#/$defs/Failure"
       }
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -24,7 +24,7 @@
   "required": [
     "embedded",
     "failed",
-    "backup"
+    "undo_copy"
   ],
   "description": "What embedding art into files did."
 }

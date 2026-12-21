@@ -17,8 +17,8 @@ pub(super) fn who(subject: &str) -> Value {
     json!({ "sub": subject, "email": format!("{subject}@mock.example") })
 }
 
-/// `store copy` to echo's store destination.
-const COPY: [&str; 4] = ["store", "copy", "--to", "echo:folder"];
+/// `vault copy` to echo's vault destination.
+const COPY: [&str; 4] = ["vault", "copy", "--to", "echo:folder"];
 
 impl Mock {
     /// What `args` exits with, and prints to stdout and stderr.
@@ -41,11 +41,11 @@ impl Mock {
         (out.status.code().unwrap(), said(out.stdout), said(out.stderr))
     }
 
-    /// What's in the files of the store but its secrets.
+    /// What's in the files of the vault but its secrets.
     fn kept_but_secrets(&self) -> String {
-        let secrets = self.env.store.join("secrets");
+        let secrets = self.env.vault.join("secrets");
         let files =
-            crate::support::Env::files_in(&self.env.store).into_iter().filter(|(p, _)| !p.starts_with(&secrets));
+            crate::support::Env::files_in(&self.env.vault).into_iter().filter(|(p, _)| !p.starts_with(&secrets));
         files.map(|(_, b)| String::from_utf8_lossy(&b).into_owned()).collect()
     }
 
@@ -174,7 +174,7 @@ fn an_account_is_signed_in_listed_and_signed_out_on_the_command_line() {
 /// stdin, a line each: it says where to get them and which, sends nothing to the service nor the
 /// browser anywhere, and is listed with the access it gave. Too few lines, or a key the host
 /// refuses, end the sign-in with what the host says and keep nothing. No key is printed or kept
-/// in the store but in its secrets.
+/// in the vault but in its secrets.
 #[test]
 fn a_keys_account_is_signed_in_from_stdin_listed_and_never_shown() {
     let m = Mock::keyed();
@@ -520,7 +520,7 @@ enum Using {
     /// [`COPY`] with `--yes`, in a terminal.
     #[cfg(unix)]
     Yes,
-    /// `plugins.store.copy` in the sidecar.
+    /// `plugins.vault.copy` in the sidecar.
     Sidecar,
 }
 
@@ -532,7 +532,7 @@ enum Using {
 #[hegel::test(test_cases = 6)]
 fn prop_a_destination_without_access_asks_only_where_it_can(tc: TestCase) {
     let m = Mock::new();
-    locallibrary::Store::open_or_init(&m.env.store).unwrap();
+    locallibrary::Vault::open_or_init(&m.env.vault).unwrap();
     let signed_in = tc.draw(gs::integers::<usize>().max_value(2));
     for subject in &PEOPLE[..signed_in] {
         assert_eq!(m.sign_in(subject, &[]).0, 0);
@@ -554,7 +554,7 @@ fn prop_a_destination_without_access_asks_only_where_it_can(tc: TestCase) {
     let (error, said) = match using {
         Using::Sidecar => {
             let mut s = Rpc::start(m.command());
-            let e = s.call(1, "plugins.store.copy", json!({ "destination": "echo:folder" }));
+            let e = s.call(1, "plugins.vault.copy", json!({ "destination": "echo:folder" }));
             (e["error"]["data"].clone(), e.to_string())
         }
         Using::Json => {
@@ -605,14 +605,14 @@ fn prop_a_destination_without_access_asks_only_where_it_can(tc: TestCase) {
 #[test]
 fn a_destination_without_access_asks_which_account_in_a_terminal() {
     let m = Mock::new();
-    locallibrary::Store::open_or_init(&m.env.store).unwrap();
+    locallibrary::Vault::open_or_init(&m.env.vault).unwrap();
     let (code, out, err) = m.typed(&COPY, "1\n", "a");
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("? Which Mock account may Echo use, to read? Tests\n    1. Sign in\n"), "{err}");
     assert!(out.starts_with("✓ Echo uses the Mock account a@mock.example\n"), "{out}");
 
     let m = Mock::new();
-    locallibrary::Store::open_or_init(&m.env.store).unwrap();
+    locallibrary::Vault::open_or_init(&m.env.vault).unwrap();
     for subject in PEOPLE {
         assert_eq!(m.sign_in(subject, &[]).0, 0);
     }
@@ -633,7 +633,7 @@ fn a_destination_without_access_asks_which_account_in_a_terminal() {
     let back = "✓ Restored access: echo (default) · read\n✓ Echo uses the Mock account b@mock.example\n";
     assert!(out.starts_with(back), "{out}");
     // Its access lacking what echo needs, it's offered giving it.
-    let file = m.env.store.join("accounts.json");
+    let file = m.env.vault.join("accounts.json");
     let mut kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     kept["accesses"][0]["scopes"] = json!([]);
     std::fs::write(&file, kept.to_string()).unwrap();
@@ -674,7 +674,7 @@ enum Keeping {
     LostTokens,
     /// Echo's access to it lacks `read`.
     Ungiven,
-    /// The service's grant lacks `read`.
+    /// What the service gave lacks `read`.
     Ungranted,
     /// Its tokens run out within the hour, and nothing refreshes them.
     Expiring,
@@ -725,13 +725,13 @@ fn prop_a_destination_asks_once_about_what_keeps_its_account_from_use(tc: TestCa
         (s.refreshless, s.expires_in, s.refresh_expires_in) = (false, Some(3600), None);
     }
     let without = |pointer: &str| {
-        let file = m.env.store.join("accounts.json");
+        let file = m.env.vault.join("accounts.json");
         let mut kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         *kept.pointer_mut(pointer).unwrap() = json!([]);
         std::fs::write(&file, kept.to_string()).unwrap();
     };
     match keeping {
-        Keeping::LostTokens => std::fs::remove_file(m.env.store.join("secrets").join("accounts.json")).unwrap(),
+        Keeping::LostTokens => std::fs::remove_file(m.env.vault.join("secrets").join("accounts.json")).unwrap(),
         Keeping::Ungiven => without("/accesses/0/scopes"),
         Keeping::Ungranted => without("/accounts/0/scopes"),
         Keeping::Expiring | Keeping::SigningOutSoon => {}
@@ -779,21 +779,20 @@ enum Asked {
     Piped,
 }
 
-/// For echo given access to a mock account for `read` alone, the service having granted `write`
+/// For echo given access to a mock account for `read` alone, the service having given `write`
 /// too or not: its `ensure` asking for `write` asks in a terminal whether echo may (to sign in
-/// again first when the account wasn't granted it), and answers as the user says, a no remembered
+/// again first when the account wasn't given it), and answers as the user says, a no remembered
 /// so it isn't asked again; with `--json`, `--yes` or no terminal nothing's asked, and it fails
 /// offering to give echo `write` or sign in again allowing it.
 #[cfg(unix)]
 #[hegel::test(test_cases = 6)]
 fn prop_a_plugin_wanting_more_of_an_account_asks_only_in_a_terminal(tc: TestCase) {
     let m = Mock::new();
-    let granted = tc.draw(gs::booleans());
-    let grants =
-        |scopes: &[&str]| m.state.lock().unwrap().grants = Some(scopes.iter().map(|s| s.to_string()).collect());
-    grants(if granted { &["read", "write"] } else { &["read"] });
+    let given = tc.draw(gs::booleans());
+    let gives = |scopes: &[&str]| m.state.lock().unwrap().gives = Some(scopes.iter().map(|s| s.to_string()).collect());
+    gives(if given { &["read", "write"] } else { &["read"] });
     assert_eq!(m.sign_in("a", &["--for", "echo"]).0, 0);
-    grants(&["read", "write"]);
+    gives(&["read", "write"]);
     let asked = tc.draw(gs::sampled_from(vec![
         Asked::Terminal(true),
         Asked::Terminal(false),
@@ -808,11 +807,11 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_only_in_a_terminal(tc: TestCase
         Asked::Yes => m.run(&[&["--yes"][..], &ensure].concat()),
         Asked::Piped => m.run(&ensure),
     };
-    let said = format!("{asked:?}, granted {granted}: {out}{err}");
+    let said = format!("{asked:?}, given {given}: {out}{err}");
     let Asked::Terminal(yes) = asked else {
         assert!(!err.contains("? Echo wants"), "asked: {said}");
         assert_eq!(code, 1, "{said}");
-        let more = match granted {
+        let more = match given {
             true => "Allow write with a@mock.example: locallibrary plugin access echo --give a --scope write",
             false => "Sign in again as a@mock.example, allowing write: locallibrary account mock:a sign-in --with",
         };
@@ -827,12 +826,14 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_only_in_a_terminal(tc: TestCase
         return;
     };
     assert_eq!(code, 0, "{said}");
-    let allow = if granted { "Allow it?" } else { "Sign in again to allow it?" };
-    let question = format!("? Echo wants to write with the Mock account a@mock.example (More). {allow} [y/N]");
+    let allow = if given { "Allow it?" } else { "Sign in again to allow it?" };
+    let question = format!("? Echo wants to write with the mock account a@mock.example (More). {allow} [y/N]");
     assert!(err.contains(&question), "{said}");
+    // Named by its type's name, never the title the account plugin gives it (CodeQL alert 431).
+    assert!(!err.contains("Mock account"), "{said}");
     let answer: Value = serde_json::from_str(&out).unwrap();
-    let (granting, declining) = if yes { (json!(["write"]), json!([])) } else { (json!([]), json!(["write"])) };
-    assert_eq!((&answer["granted"], &answer["declined"]), (&granting, &declining), "{said}");
+    let (allowing, declining) = if yes { (json!(["write"]), json!([])) } else { (json!([]), json!(["write"])) };
+    assert_eq!((&answer["allowed"], &answer["declined"]), (&allowing, &declining), "{said}");
     let (_, listed, _) = m.run(&["plugin", "access", "echo"]);
     let has = if yes { "read, write" } else { "read" };
     assert!(listed.contains(&format!("a@mock.example (default) · {has}")), "{listed}");
@@ -935,7 +936,7 @@ fn echo_accesses(m: &Mock, two: bool) -> Value {
     answered
 }
 
-/// For one account plugin providing the type or two, a service that says what it granted (maybe
+/// For one account plugin providing the type or two, a service that says what it gave (maybe
 /// not what echo can do without) or not, revokes or not and whose tokens are refreshed, last an
 /// hour or last, accounts named by subject, name or TYPE:SUBJECT, and `--json` or not: signing in
 /// for echo (saying what the service declined) and not, again as a kept account (the browser
@@ -1013,13 +1014,13 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
     let b_with = tc.draw(gs::sampled_from(providers));
     let same_name = tc.draw(gs::booleans());
     let instead = tc.draw(gs::booleans());
-    // Whether the service grants what echo's optional `write` asks, which a is signed in for.
+    // Whether the service gives what echo's optional `write` asks, which a is signed in for.
     let grants_write = tc.draw(gs::booleans());
-    let granted = if grants_write || unscoped { "read write" } else { "read" };
+    let given = if grants_write || unscoped { "read write" } else { "read" };
     {
         let mut s = m.state.lock().unwrap();
         s.unscoped = unscoped;
-        s.grants = Some(granted.split(' ').map(String::from).collect());
+        s.gives = Some(given.split(' ').map(String::from).collect());
         s.refreshless = !refreshed;
         s.expires_in = (!matches!(lasting, Lasting::Ever)).then_some(3600);
         s.refresh_expires_in = matches!(lasting, Lasting::RunsOut).then_some(129_600);
@@ -1029,7 +1030,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
         false => format!("Mock account {}", k.name),
     };
 
-    // Before there's a store: echo has no access, and the account plugin asks for none and says
+    // Before there's a vault: echo has no access, and the account plugin asks for none and says
     // what it provides; an account plugin isn't served.
     let none = "mock: Tests\n  no access: `locallibrary account mock sign-in --for echo` gives it one\n";
     assert_eq!(m.run(&["plugin", "access", "echo"]).1, none);
@@ -1158,9 +1159,9 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
             ),
             false => String::new(),
         };
-        // What the service granted, or when it doesn't say, what was asked.
+        // What the service gave, or when it doesn't say, what was asked.
         let allowed = joined(&account["scopes"], " ");
-        assert_eq!(allowed == granted, !unscoped, "{allowed}");
+        assert_eq!(allowed == given, !unscoped, "{allowed}");
         let access = match one["accesses"].as_array().unwrap().is_empty() {
             true => "",
             false => "  access: echo (default)\n",
@@ -1240,7 +1241,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
 fn prop_a_destination_asks_for_any_account_in_a_terminal(tc: TestCase) {
     let two = tc.draw(gs::booleans());
     let (m, providers) = providing(two, true);
-    locallibrary::Store::open_or_init(&m.env.store).unwrap();
+    locallibrary::Vault::open_or_init(&m.env.vault).unwrap();
     let signed_in = &PEOPLE[..tc.draw(gs::integers::<usize>().max_value(PEOPLE.len()))];
     let mut offered: Vec<(String, Option<&str>)> = Vec::new();
     for subject in signed_in {

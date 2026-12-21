@@ -1,4 +1,4 @@
-import { CamelCasePlugin, Kysely, sql, SqliteDialect } from 'kysely';
+import { CamelCasePlugin, type Insertable, Kysely, sql, SqliteDialect } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
@@ -146,6 +146,24 @@ describe('database', () => {
 		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
 			{ did: 'did:plc:mod', permissions: '["flags"]' }
 		]);
+	});
+
+	it('keeps no table of events or venue approvals, which are read from their spaces', async () => {
+		db = await openDatabase(':memory:');
+
+		const kept = async () =>
+			(await sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table'`.execute(db!)).rows
+				.map(({ name }) => name)
+				.filter((name) => name === 'event' || name === 'venue_approval')
+				.toSorted();
+
+		expect(await kept()).toEqual([]);
+
+		// Put them back as 021 made them, and run 033 on its own.
+		await migrations['021_events'].up(db);
+		expect(await kept()).toEqual(['event', 'venue_approval']);
+		await migrations['033_no_events'].up(db);
+		expect(await kept()).toEqual([]);
 	});
 
 	it("drops the performer table's slug and keeps its rows", async () => {
@@ -357,6 +375,92 @@ describe('database', () => {
 
 			expect(left.filter((column) => !PUBLIC.test(column))).toEqual(['audit_copy.record']);
 		});
+	});
+
+	it('sends again the audit copies refused for naming the space as the alpha did, and no other failed ones', async () => {
+		db = await openDatabase(':memory:');
+
+		const alphaRef =
+			'Invalid space-ref (got "at://did:plc:root/space/computer.localnetwork.space.audit/main") at $.space';
+
+		const later = '2999-01-01T00:00:00.000Z';
+
+		const entry = (seq: number, copies: Partial<Database['auditEntry']>): Insertable<Database['auditEntry']> => ({
+			id: `e${seq}`,
+			seq,
+			actorDid: 'did:plc:alice',
+			action: 'profile.save',
+			summary: 'Updated their profile',
+			outcome: 'success',
+			via: 'web',
+			createdAt: '2026-11-25T00:00:00.000Z',
+			prevHash: '',
+			hash: `h${seq}`,
+			rootStatus: 'written',
+			rootAttempts: 0,
+			rootError: null,
+			actorStatus: 'written',
+			actorAttempts: 0,
+			actorError: null,
+			nextAttemptAt: null,
+			...copies
+		});
+
+		await db
+			.insertInto('auditEntry')
+			.values([
+				entry(1, { rootStatus: 'failed', rootAttempts: 12, rootError: alphaRef }),
+				entry(2, { actorStatus: 'failed', actorAttempts: 12, actorError: alphaRef }),
+				// Its root copy still waits for a later try, which this one's moves up.
+				entry(3, {
+					rootStatus: 'pending',
+					rootAttempts: 4,
+					actorStatus: 'failed',
+					actorError: alphaRef,
+					nextAttemptAt: later
+				}),
+				entry(4, { rootStatus: 'failed', rootAttempts: 12, rootError: 'getBlob: HTTP 502' }),
+				entry(5, { rootStatus: 'failed', rootError: 'Root copy in the repo does not match this entry' })
+			])
+			.execute();
+
+		const before = Date.now();
+		await migrations['036_audit_space_ref_retry'].up(db);
+		const rows = await db.selectFrom('auditEntry').selectAll().orderBy('seq').execute();
+
+		/** Each copy's status, tries and error, root then actor. */
+		const copies = rows.map((row) => [
+			[row.rootStatus, row.rootAttempts, row.rootError],
+			[row.actorStatus, row.actorAttempts, row.actorError]
+		]);
+
+		expect(copies).toEqual([
+			[
+				['pending', 0, null],
+				['written', 0, null]
+			],
+			[
+				['written', 0, null],
+				['pending', 0, null]
+			],
+			[
+				['pending', 4, null],
+				['pending', 0, null]
+			],
+			[
+				['failed', 12, 'getBlob: HTTP 502'],
+				['written', 0, null]
+			],
+			[
+				['failed', 0, 'Root copy in the repo does not match this entry'],
+				['written', 0, null]
+			]
+		]);
+
+		const due = rows.slice(0, 3).map(({ nextAttemptAt }) => Date.parse(nextAttemptAt ?? ''));
+
+		expect(due.every((at) => at >= before && at <= Date.now())).toBe(true);
+		expect(rows.slice(3).map(({ nextAttemptAt }) => nextAttemptAt)).toEqual([null, null]);
 	});
 
 	it('maps camelCase columns, binary values, and booleans', async () => {

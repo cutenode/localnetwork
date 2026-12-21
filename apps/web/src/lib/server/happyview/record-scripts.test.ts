@@ -63,7 +63,7 @@ const KEPT_AS_WRITTEN = new Set<string>([
 
 /** The fields the other scripts keep as written when they keep them at all, which the same places say. */
 const FIELDS_AS_WRITTEN = new Map<string, string[]>([
-	[COLLECTION.djSet, ['tracks', 'playedWith', 'links', 'recording', 'sources', 'location']],
+	[COLLECTION.djSet, ['tracks', 'playedWith', 'playedAs', 'links', 'recording', 'sources', 'location']],
 	[COLLECTION.djRecording, ['audioBlob']]
 ]);
 
@@ -563,7 +563,7 @@ async function fullRecord(hv: FakeHappyView, collection: string): Promise<JsonOb
 const SKIPPED_FOR = new Map<string, string[]>([
 	[COLLECTION.listing, ['bad managers']],
 	[`${COLLECTION.performer}.unclaimed`, ['bad claimedBy', 'bad createdAt', 'bad updatedAt']],
-	[COLLECTION.profile, ['bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
+	[COLLECTION.profile, ['bad alias', 'bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
 ]);
 
 describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {

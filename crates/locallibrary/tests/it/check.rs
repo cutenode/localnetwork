@@ -10,8 +10,8 @@ use locallibrary::check::{CheckOptions, CheckReport, Level, PlayersFrom};
 use locallibrary::device::{Device, LineageOp};
 use locallibrary::doctor::{DoctorOptions, Problem, Section};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
@@ -27,27 +27,27 @@ fn level(r: &CheckReport, drive: &str, check: &str) -> Level {
 #[test]
 fn ready_drives_pass_and_problems_are_named() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::bigger_drive(dir.path(), "A");
     common::add_history(&a, "HISTORY 001", &[1, 2]);
     let b = dir.path().join("B");
     common::copy_dir(&a, &b);
     let mut da = Device::open_export(&a).unwrap();
-    sync::pull(&store, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
     let check = |players: &[&str]| {
         let req = CheckRequest {
             drives: vec![a.display().to_string(), b.display().to_string()],
             options: CheckOptions { players: players.iter().map(|p| p.to_string()).collect(), ..Default::default() },
         };
-        api::check(Some(&store), &req, &Ctx::silent()).unwrap()
+        api::check(Some(&vault), &req, &Ctx::silent()).unwrap()
     };
 
     let r = check(&["CDJ-2000NXS2"]);
     assert_eq!(r.drives, ["A", "B"]);
     assert_eq!(r.problems, 0, "{r:#?}");
     assert!(r.ok());
-    assert_eq!(level(&r, "B", "same_library"), Level::Info);
-    // B is a copy of what the store holds for A: its history is safe too.
+    assert_eq!(level(&r, "B", "same_export"), Level::Info);
+    // B is a copy of what the vault holds for A: its history is safe too.
     assert_eq!(level(&r, "A", "history"), Level::Info);
     assert_eq!(level(&r, "B", "history"), Level::Info);
     assert_eq!(level(&r, "A", "interrupted"), Level::Info);
@@ -60,7 +60,7 @@ fn ready_drives_pass_and_problems_are_named() {
     assert!(r.items[..first].iter().all(|i| i.drive == "A"), "grouped by drive");
 
     // Now: B gets a new export, loses an audio file and has an interrupted sync; A's history
-    // grows past the store, and a CDJ-3000X needs OneLibrary.
+    // grows past the vault, and a CDJ-3000X needs OneLibrary.
     common::export_new_track(&b, "New", "Track");
     let lib = locallibrary::pdb::read_library(&b.join(paths::EXPORT_PDB)).unwrap();
     fs::remove_file(paths::to_fs(&b, &paths::key(&lib.track(2).unwrap().file_path))).unwrap();
@@ -69,11 +69,11 @@ fn ready_drives_pass_and_problems_are_named() {
 
     let r = check(&["CDJ-3000X"]);
     assert!(!r.ok());
-    assert_eq!(level(&r, "B", "same_library"), Level::Problem);
+    assert_eq!(level(&r, "B", "same_export"), Level::Problem);
     assert_eq!(level(&r, "B", "files"), Level::Problem);
     assert_eq!(level(&r, "B", "interrupted"), Level::Problem);
     assert_eq!(level(&r, "A", "history"), Level::Warning);
-    // B changed since the pull, but its only history list is in the store.
+    // B changed since the pull, but its only history list is in the vault.
     assert_eq!(level(&r, "B", "history"), Level::Info);
     assert_eq!(level(&r, "A", "players"), Level::Problem);
     let msg = &r.items.iter().find(|i| i.drive == "B" && i.check == "files").unwrap().message;
@@ -187,35 +187,35 @@ fn track_formats_against_players() {
 #[test]
 fn remembered_players_and_drives_with_one_database() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::bigger_drive(dir.path(), "A");
     let mut da = Device::open_export(&a).unwrap();
-    sync::pull(&store, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
     let req = CheckRequest { drives: vec![a.display().to_string()], options: CheckOptions::default() };
 
     // No models anywhere: a drive with only export.pdb is a warning, not "ready" without a word.
-    let r = api::check(Some(&store), &req, &Ctx::silent()).unwrap();
+    let r = api::check(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(level(&r, "A", "players"), Level::Warning);
     let msg = &r.items.iter().find(|i| i.check == "players").unwrap().message;
     assert!(msg.contains("CDJ-3000X"), "{msg}");
     assert_eq!(r.players[0].from, PlayersFrom::None);
 
-    // Remembered for every library...
-    api::players_set(&store, &SetPlayers { models: vec!["cdj-2000nxs2".into()], library: None }).unwrap();
-    let r = api::check(Some(&store), &req, &Ctx::silent()).unwrap();
+    // Remembered for every export...
+    api::players_set(&vault, &SetPlayers { models: vec!["cdj-2000nxs2".into()], export: None }).unwrap();
+    let r = api::check(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(r.players[0].from, PlayersFrom::Default);
     assert_eq!(r.players[0].models, ["CDJ-2000NXS2"]);
     assert_eq!(level(&r, "A", "players"), Level::Info);
     assert_eq!(level(&r, "A", "formats"), Level::Info);
 
-    // ...and for the drive's own library, which wins.
-    let library = store.libraries().unwrap().remove(0);
-    let set = SetPlayers { models: vec!["CDJ-3000X".into(), "CDJ-3000".into()], library: Some(library.name.clone()) };
-    let shown = api::players_set(&store, &set).unwrap();
-    assert_eq!(shown.libraries[0].name.as_deref(), Some(library.name.as_str()));
-    let r = api::check(Some(&store), &req, &Ctx::silent()).unwrap();
-    assert_eq!(r.players[0].from, PlayersFrom::Library);
-    assert_eq!(r.players[0].library.as_deref(), Some(library.name.as_str()));
+    // ...and for the drive's own export, which wins.
+    let library = vault.exports().unwrap().remove(0);
+    let set = SetPlayers { models: vec!["CDJ-3000X".into(), "CDJ-3000".into()], export: Some(library.name.clone()) };
+    let shown = api::players_set(&vault, &set).unwrap();
+    assert_eq!(shown.exports[0].name.as_deref(), Some(library.name.as_str()));
+    let r = api::check(Some(&vault), &req, &Ctx::silent()).unwrap();
+    assert_eq!(r.players[0].from, PlayersFrom::Export);
+    assert_eq!(r.players[0].export.as_deref(), Some(library.name.as_str()));
     assert_eq!(level(&r, "A", "players"), Level::Problem, "the CDJ-3000X needs OneLibrary");
 
     // --players wins over what's remembered.
@@ -223,20 +223,20 @@ fn remembered_players_and_drives_with_one_database() {
         options: CheckOptions { players: vec!["CDJ-3000".into()], ..Default::default() },
         ..req.clone()
     };
-    assert_eq!(api::check(Some(&store), &given, &Ctx::silent()).unwrap().players[0].from, PlayersFrom::Given);
+    assert_eq!(api::check(Some(&vault), &given, &Ctx::silent()).unwrap().players[0].from, PlayersFrom::Given);
 
-    let unknown = SetPlayers { models: vec!["CDJ-9999".into()], library: None };
-    assert!(matches!(api::players_set(&store, &unknown), Err(Error::Invalid(_))));
-    let clear = ClearPlayers { library: Some(library.name.clone()) };
-    let plan = api::players_clear_plan(Some(&store), &clear).unwrap();
+    let unknown = SetPlayers { models: vec!["CDJ-9999".into()], export: None };
+    assert!(matches!(api::players_set(&vault, &unknown), Err(Error::Invalid(_))));
+    let clear = ClearPlayers { export: Some(library.name.clone()) };
+    let plan = api::players_clear_plan(Some(&vault), &clear).unwrap();
     assert_eq!((plan.from.as_slice(), plan.to.is_empty()), (&["CDJ-3000X".to_string(), "CDJ-3000".into()][..], true));
     // Remembered differently since the plan: it's stale.
-    api::players_set(&store, &SetPlayers { models: vec!["CDJ-3000".into()], library: None }).unwrap();
-    assert!(matches!(plan.apply(Some(&store), &Ctx::silent()), Err(Error::StalePlan(_))));
-    let cleared = api::players_clear(&store, &clear).unwrap();
-    assert!(cleared.libraries.is_empty());
+    api::players_set(&vault, &SetPlayers { models: vec!["CDJ-3000".into()], export: None }).unwrap();
+    assert!(matches!(plan.apply(Some(&vault), &Ctx::silent()), Err(Error::StalePlan(_))));
+    let cleared = api::players_clear(&vault, &clear).unwrap();
+    assert!(cleared.exports.is_empty());
     assert_eq!(cleared.default, ["CDJ-3000"]);
-    assert!(api::players_clear_plan(Some(&store), &clear).unwrap().noop);
+    assert!(api::players_clear_plan(Some(&vault), &clear).unwrap().noop);
 }
 
 #[test]

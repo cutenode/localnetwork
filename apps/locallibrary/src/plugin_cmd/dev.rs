@@ -27,7 +27,7 @@ struct Checked {
     id: Option<String>,
     version: Option<String>,
     /// What it asks to be able to do, and why it says it needs to.
-    capabilities: Vec<plugins::Granted>,
+    capabilities: Vec<plugins::CapabilityInfo>,
     /// The account types it asks for, with the scopes and why.
     accounts: Vec<AccountNeed>,
     /// How often it may ask each server, and whose rule that is.
@@ -43,7 +43,7 @@ struct Checked {
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
 /// `--dev-plugin` would run it: its manifest by a third party's rules and beside the plugins
-/// locallibrary ships, listing every rule it breaks, then the program started without a store,
+/// locallibrary ships, listing every rule it breaks, then the program started without a vault,
 /// given nothing (every callback refused, see [`Options::isolated`]), to shake hands. An account
 /// plugin is its manifest alone, which needs no program and nothing starts. Keys its manifest has
 /// that locallibrary doesn't know are warnings, since a newer locallibrary's may be among them.
@@ -79,7 +79,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
     let mut checked = Checked {
         id: Some(m.id.clone()),
         version: Some(m.version.clone()),
-        capabilities: plugins::Granted::all(&m),
+        capabilities: plugins::CapabilityInfo::all(&m),
         accounts: m.accounts.clone(),
         net: m.net.clone(),
         features: Vec::new(),
@@ -113,7 +113,7 @@ fn render(c: &Checked) {
         say!("{} {problem}", style("✗").red().bold());
     }
     for capability in &c.capabilities {
-        say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));
+        say!("  {} {}  {}", dim(capability.may()), capability.means, dim(&capability.reason));
     }
     for need in &c.accounts {
         say!("  {} {} accounts ({})  {}", dim("asks for"), need.name, need.scopes.join(", "), dim(&need.reason));

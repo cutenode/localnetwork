@@ -83,7 +83,7 @@
       "items": {
         "type": "string"
       },
-      "description": "The models the DJ plays on, as the store remembers them (`players.json`): what `check`\nchecks drives against."
+      "description": "The models the DJ plays on, as the vault remembers them (`players.json`): what `check`\nchecks drives against."
     },
     "style": {
       "anyOf": [
@@ -94,7 +94,7 @@
           "type": "null"
         }
       ],
-      "description": "`None` when no drive has My Settings files and the store has no settings profile."
+      "description": "`None` when no drive has My Settings files and the vault has no settings profile."
     },
     "warnings": {
       "type": "array",

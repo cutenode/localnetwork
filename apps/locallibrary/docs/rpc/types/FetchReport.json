@@ -3,12 +3,12 @@
   "properties": {
     "peer": {
       "type": "string",
-      "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's store\ndestination (`<plugin>:<destination>`)."
+      "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's vault\ndestination (`<plugin>:<destination>`)."
     },
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/FetchedLibrary"
+        "$ref": "#/$defs/FetchedExport"
       }
     },
     "snapshots": {
@@ -20,7 +20,7 @@
       "type": "integer",
       "format": "uint",
       "minimum": 0,
-      "description": "Stored files copied, and the store had already."
+      "description": "Stored files copied, and the vault had already."
     },
     "bytes": {
       "type": "integer",
@@ -38,7 +38,7 @@
   },
   "required": [
     "peer",
-    "libraries",
+    "exports",
     "snapshots",
     "files",
     "bytes",

@@ -1,5 +1,5 @@
 //! Audio files from this computer (or another drive) copied onto a drive along with an edit,
-//! under its one backup: what [`crate::relocate`] and [`crate::upgrade`] share. Finding them in
+//! under its one undo copy: what [`crate::relocate`] and [`crate::upgrade`] share. Finding them in
 //! folders, the space they need, and writing them.
 
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ pub(crate) struct Found {
 }
 
 /// The audio files players list in `folder` and below it. OS clutter, locallibrary's own folders
-/// (a drive's backups hold audio too) and the files of `device`'s own library are left out: a
+/// (a drive's undo copies hold audio too) and the files of `device`'s own library are left out: a
 /// folder that is (or holds) the drive offers only what its library doesn't use.
 pub(crate) fn audio_files(folder: &Path, device: &Device, ctx: &Ctx<'_>) -> Result<Vec<Found>> {
     if !folder.is_dir() {
@@ -60,7 +60,7 @@ pub(crate) struct Incoming {
 /// The space an edit that copies files onto a drive needs there.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Space {
-    /// The copies, the backup and the new databases.
+    /// The copies, the undo copy and the new databases.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -82,7 +82,7 @@ pub(crate) fn space(
     let fits = free_space.is_none_or(|f| needed_bytes <= f);
     if !fits {
         warnings.push(format!(
-            "the copies, backup and new databases need about {needed_bytes} bytes but only {} are free on the drive",
+            "the copies, undo copy and new databases need about {needed_bytes} bytes but only {} are free on the drive",
             free_space.unwrap_or(0)
         ));
     }
@@ -90,7 +90,7 @@ pub(crate) fn space(
 }
 
 /// Make `edit` on `device`, copying `incoming` onto it (with their modification times) under the
-/// same backup; refused when it doesn't fit.
+/// same undo copy; refused when it doesn't fit.
 pub(crate) fn apply(
     edit: &EditPlan,
     space: Space,

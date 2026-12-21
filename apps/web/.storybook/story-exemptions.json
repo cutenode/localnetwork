@@ -13,12 +13,14 @@
 		"components/edit/LeaveDialog.svelte": "edit/EditBar.stories.svelte draws it in its Leaving with changes stories, through EditBarFrame",
 		"components/edit/SaveToast.svelte": "edit/EditBar.stories.svelte draws it in its Saved, Published and Discarded stories, through EditBarFrame",
 		"components/epk/EpkCards.svelte": "profile-tabs/stories/PressKits.stories.svelte draws it, as the Press kits tab's panel",
+		"components/form/MixSetField.svelte": "form/PerformerFields.stories.svelte draws it on every mix row, and routes/@[handle]/mixes/[n]/page.stories.svelte while a mix is edited",
 		"components/home/BookingHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in every story not named Social",
 		"components/home/EventCard.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the Social stories with shows",
 		"components/home/SocialHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the stories named Social",
 		"components/tools/CommandChoices.svelte": "routes/tools/page.stories.svelte draws it through the real tool page, with each choice picked, in the locallibrary with its installers stories",
 		"components/DatasetCredit.svelte": "routes/venue/[key]/[[name]]/page.stories.svelte draws it for every dataset in its Credits its datasets stories",
 		"tui/Cast.svelte": "the tui/*.stories.svelte stories that move draw it, through TuiStory",
-		"tui/Terminal.svelte": "every still in tui/*.stories.svelte draws it, through TuiStory"
+		"tui/Terminal.svelte": "every still in tui/*.stories.svelte draws it, through TuiStory",
+		"components/look/LookPreview.svelte": "look/LookEditor.stories.svelte draws it in every story, at desktop and phone widths, dark and light"
 	}
 }

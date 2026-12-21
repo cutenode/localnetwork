@@ -13,19 +13,19 @@ fn a_write_is_taken_back_whole_and_can_be_put_back() {
     lib.set(2, 3000);
     let after = std::fs::read(&lib.db).unwrap();
 
-    let plan = api::collection_restore_plan(&lib.store, &lib.reference(), None).unwrap();
+    let plan = api::collection_restore_plan(&lib.vault, &lib.reference(), None).unwrap();
     assert_eq!(plan.writes, ["set hot cue C on 1 track(s)"]);
     assert!(plan.warnings[0].contains("its change counter goes back"), "{:?}", plan.warnings);
     assert_eq!(std::fs::read(&lib.db).unwrap(), after, "a plan changes nothing");
 
-    let report = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let report = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(std::fs::read(&lib.db).unwrap(), before);
     assert_eq!(lib.cues(), cues);
-    assert!(api::collection_undo_plan(&lib.store, &lib.reference()).unwrap().noop, "nothing left to undo");
+    assert!(api::collection_undo_plan(&lib.vault, &lib.reference()).unwrap().noop, "nothing left to undo");
 
-    let redo = api::collection_restore_plan(&lib.store, &lib.reference(), Some(&report.redo)).unwrap();
+    let redo = api::collection_restore_plan(&lib.vault, &lib.reference(), Some(&report.redo)).unwrap();
     assert!(redo.writes.is_empty(), "{:?}", redo.writes);
-    redo.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    redo.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(std::fs::read(&lib.db).unwrap(), after);
 }
 
@@ -35,9 +35,9 @@ fn it_is_refused_while_rekordbox_runs() {
     let lib = Lib::new(&writable());
     lib.set(2, 3000);
     let now = std::fs::read(&lib.db).unwrap();
-    let plan = api::collection_restore_plan(&lib.store, &lib.reference(), None).unwrap();
+    let plan = api::collection_restore_plan(&lib.vault, &lib.reference(), None).unwrap();
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("rekordbox is open"), "{e}");
     assert_eq!(std::fs::read(&lib.db).unwrap(), now);
 }
@@ -50,15 +50,15 @@ fn a_backup_goes_by_a_unique_prefix_of_its_id() {
     lib.set(2, 3000);
     lib.set(3, 4000);
     let r = lib.reference();
-    let all = crate::collection_write::restore::backups(&lib.store, &canonical(&lib.db));
+    let all = crate::collection_write::restore::backups(&lib.vault, &canonical(&lib.db));
     let ids = [all[0].0.clone(), all[1].0.clone()];
     let n = ids[0].chars().zip(ids[1].chars()).take_while(|(a, b)| a == b).count();
-    let e = api::collection_restore_plan(&lib.store, &r, Some(&ids[0][..n])).unwrap_err();
+    let e = api::collection_restore_plan(&lib.vault, &r, Some(&ids[0][..n])).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::ChooseChange), "{e}");
     assert!(e.to_string().contains(&ids[0]) && e.to_string().contains(&ids[1]), "{e}");
-    let older = api::collection_restore_plan(&lib.store, &r, Some(&ids[1][..=n])).unwrap();
+    let older = api::collection_restore_plan(&lib.vault, &r, Some(&ids[1][..=n])).unwrap();
     assert_eq!((older.plan.id.as_str(), older.writes.len()), (ids[1].as_str(), 2));
-    let e = api::collection_restore_plan(&lib.store, &r, Some("1999")).unwrap_err();
+    let e = api::collection_restore_plan(&lib.vault, &r, Some("1999")).unwrap_err();
     assert!(e.to_string().contains("backup 1999 of rekordbox's collection"), "{e}");
 }
 
@@ -66,7 +66,7 @@ fn a_backup_goes_by_a_unique_prefix_of_its_id() {
 #[test]
 fn a_write_that_went_wrong_names_the_command() {
     use loclib_rekordbox_db::Error as E;
-    let backup = PathBuf::from("/store/collection/backups/x/master.2026-12-16T133109.772Z.db");
+    let backup = PathBuf::from("/vault/collection/backups/x/master.2026-12-16T133109.772Z.db");
     let command = "locallibrary collection restore 2026-12-16T133109.772Z";
     let partly = E::PartlyWritten {
         backup: backup.clone(),

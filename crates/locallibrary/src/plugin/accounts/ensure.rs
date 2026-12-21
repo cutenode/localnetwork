@@ -1,8 +1,8 @@
 //! Which of an account's scopes a plugin may use (`accounts/ensure`), each of them one its manifest
-//! asks for: those its access has and the account was granted what they ask; not those the user
+//! asks for: those its access has and the account was given what they ask; not those the user
 //! (or the service) declined for the access before; and the rest as the user says, asked by the
 //! front end (see [`AskAccess`]). Allowed, the access is given them, signing in again first when
-//! the account wasn't granted what they ask; declined, the access remembers it, and the plugin
+//! the account wasn't given what they ask; declined, the access remembers it, and the plugin
 //! isn't asked about them again until the user gives them. Where nobody can be asked, it fails as
 //! `scope`, `needs` naming them, which passed on says how to give them. Without an access of the
 //! type (signing out of its account removes it) it fails as a request would (`access`). Never a
@@ -24,7 +24,7 @@ use crate::plugin::RecordWrite;
 use crate::plugin::callbacks::{for_plugin, known_roots};
 use crate::plugin::process::{Live, Plugin};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// What a plugin asks to use of an account it has access to, for the user to allow.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,14 +33,12 @@ pub struct AccessQuestion {
     pub plugin: String,
     /// Its access to the account.
     pub access: Access,
-    /// The account type's title.
-    pub title: String,
     /// The scopes it asks for, by name, and their titles.
     pub scopes: Vec<String>,
     pub titles: Vec<String>,
     /// Why it asks for them, as its manifest says.
     pub why: Vec<String>,
-    /// Allowing them signs in again first: the account wasn't granted what they ask. Never for an
+    /// Allowing them signs in again first: the account wasn't given what they ask. Never for an
     /// account signed in to with keys, whose scopes ask the service for nothing.
     pub sign_in: bool,
 }
@@ -69,11 +67,11 @@ pub trait AskAccess: Send + Sync {
     }
 }
 
-/// Where the scopes a plugin asks about stand, as the store has them now.
+/// Where the scopes a plugin asks about stand, as the vault has them now.
 struct Standing {
     /// The account plugin that signed in the access's account.
     with: Arc<Plugin>,
-    granted: Vec<String>,
+    usable: Vec<String>,
     declined: Vec<String>,
     /// The others, for the user to allow.
     question: AccessQuestion,
@@ -92,7 +90,7 @@ impl Plugin {
             now = self.standing(live, need, &req)?;
         }
         let declined = now.declined.into_iter().chain(now.question.scopes).collect();
-        Ok(serde_json::to_value(Ensured { granted: now.granted, declined }).expect("an answer is JSON"))
+        Ok(serde_json::to_value(Ensured { allowed: now.usable, declined }).expect("an answer is JSON"))
     }
 
     /// Where the scopes `req` asks about stand (see [`Standing`]).
@@ -102,7 +100,7 @@ impl Plugin {
                 let asks = t.scopes.get(name).map(|s| &s.asks);
                 asks.is_some_and(|asks| asks.iter().all(|x| k.scopes.contains(x)))
             };
-            let (granted, rest): (Vec<String>, Vec<String>) =
+            let (usable, rest): (Vec<String>, Vec<String>) =
                 req.scopes.iter().cloned().partition(|s| a.scopes.contains(s) && serviced(s));
             let (declined, open): (Vec<String>, Vec<String>) = rest.into_iter().partition(|s| a.declined.contains(s));
             let titles = open.iter().map(|s| t.scopes.get(s).map_or(s, |s| &s.title).clone()).collect();
@@ -115,13 +113,12 @@ impl Plugin {
             let question = AccessQuestion {
                 plugin: self.manifest.name.clone(),
                 access: a.clone(),
-                title: t.title.clone(),
                 sign_in: !open.iter().all(serviced),
                 scopes: open,
                 titles,
                 why,
             };
-            Ok(Standing { with: with.clone(), granted, declined, question })
+            Ok(Standing { with: with.clone(), usable, declined, question })
         })
     }
 
@@ -130,28 +127,28 @@ impl Plugin {
     /// Fails as the module's docs say when nobody can be asked.
     fn ask(&self, live: &Live, need: &AccountNeed, s: Standing, ctx: &Ctx<'_>) -> Result<(), RpcError> {
         let Standing { with, question: q, .. } = s;
-        let store = live.store.as_ref().expect("an access is to an account a store keeps");
+        let vault = live.vault.as_ref().expect("an access is to an account a vault keeps");
         let asked = self.host.options.ask.as_ref().and_then(|ask| Some((ask, ask.allow(&q)?)));
         let Some((ask, allowed)) = asked else { return Err(unasked(need, &q)) };
         let (id, scopes) = (&q.access.id, &q.scopes);
-        let external = |e: Error| for_plugin(RpcFailure::from(e), &known_roots(Some(store), &self.given()));
+        let external = |e: Error| for_plugin(RpcFailure::from(e), &known_roots(Some(vault), &self.given()));
         if !allowed {
-            return remember(store, id, |a| a.more(&[], scopes)).map_err(external);
+            return remember(vault, id, |a| a.more(&[], scopes)).map_err(external);
         }
         if !q.sign_in {
-            return remember(store, id, |a| a.more(scopes, &[])).map_err(external);
+            return remember(vault, id, |a| a.more(scopes, &[])).map_err(external);
         }
         let account = &q.access.account.subject;
         let start =
-            with.begin_sign_in(&q.access.kind, Some(self), Some(account), scopes, None, store).map_err(external)?;
+            with.begin_sign_in(&q.access.kind, Some(self), Some(account), scopes, None, vault).map_err(external)?;
         ask.sign_in(&start.url);
         self.host.finish_sign_in(&start.id, PENDING_LIMIT, ctx).map(drop).map_err(external)
     }
 }
 
-/// Changes the access `id` in `store` with `f`.
-fn remember(store: &Store, id: &str, f: impl FnMut(&mut Access)) -> crate::Result<()> {
-    kept::update(store, |book| {
+/// Changes the access `id` in `vault` with `f`.
+fn remember(vault: &Vault, id: &str, f: impl FnMut(&mut Access)) -> crate::Result<()> {
+    kept::update(vault, |book| {
         book.accesses.iter_mut().filter(|a| a.id == id).for_each(f);
         Ok(())
     })

@@ -14,16 +14,18 @@
 //! * The browser round trip: [`begin_login`] returns the URL to open; [`finish_login`] waits for
 //!   the redirect on a 127.0.0.1 port, and [`finish_login_with_url`] takes the redirect address
 //!   pasted by hand when the browser runs on another computer.
-//! * Storage (see [`store`]): the DPoP key and refresh token in the OS keychain, or with
+//! * Storage (see [`session_store`]): the DPoP key and refresh token in the OS keychain, or with
 //!   [`Storage::File`] in a file only the user can read; the rest in `atmosphere.json`.
 //! * A lock, so the CLI and a running sidecar never spend the same single-use refresh token.
 //! * The network (`net`): servers found from a handle or DID are only reached at public https
 //!   addresses, and answers are read up to a limit.
 //! * Records ([`repo`]): writing the record types locallibrary publishes ([`lexicon`]), and
 //!   deleting a set's and its recording's, with the session, which needs the [`PUBLISH_SCOPES`]
-//!   ([`PUBLISH_SET`] grants them), and uploading a set's recording, which needs
+//!   ([`PUBLISH_SET`] includes them), and uploading a set's recording, which needs
 //!   [`UPLOAD_SCOPE`]. The player's sign-in asks only to publish its keys ([`player_scopes`]).
 //!   Reading anyone's needs no session, and goes through Local Network's directory ([`directory`]).
+//! * The DJ's personal space ([`personal_space`]), on their data server, which publishing's
+//!   permission set grants too.
 //! * Bug reports ([`bug_report`]), posted from the account to userinput.app, which need
 //!   [`REPORT_SCOPE`].
 //! * Asking Local Network's website about feature flags ([`flags`]), which targeting them at an
@@ -38,9 +40,10 @@ pub mod flags;
 mod identity;
 pub mod lexicon;
 mod net;
+pub mod personal_space;
 pub mod publishing;
 pub mod repo;
-pub mod store;
+pub mod session_store;
 pub mod teal;
 
 use rustc_hash::FxHashMap;
@@ -68,7 +71,7 @@ use serde::{Deserialize, Serialize};
 use crate::callback;
 pub use crate::callback::{CALLBACK_PATH, CallbackQuery, LONGEST_LOGIN_WAIT, span};
 use identity::{Resolver, resolver};
-use store::{AccountFile, LocalStore};
+use session_store::{AccountFile, LocalStore};
 
 use crate::error::{Action, Reason};
 use crate::export::one_line;
@@ -91,7 +94,7 @@ pub const CLIENT_ID: &str = "https://locallibrary.localnetwork.computer/oauth-cl
 /// method with `aud=*` as `rpc:<nsid>` (`scopes.rs:2450`), which servers can't read: they need
 /// `aud` (`RpcPermission.fromString` returns null). With two it keeps `rpc?aud=*&lxm=…&lxm=…`,
 /// which they can. A lone `aud=did:web:x#y` isn't an option either: servers hand it back as `%23`,
-/// jacquard's scope parser doesn't percent-decode (`scopes.rs:2679`), and a granted scope it can't
+/// jacquard's scope parser doesn't percent-decode (`scopes.rs:2679`), and a scope given it can't
 /// read makes sign-in fail (`net`'s `readable_scopes`). This is jacquard's own spelling, which the
 /// hosted document lists and sign-in looks for word for word: a test pins it, so an upgrade that
 /// changes it fails.
@@ -103,14 +106,14 @@ pub const FLAGS_SCOPE: &str =
 pub const DEFAULT_SCOPES: [&str; 2] = ["atproto", FLAGS_SCOPE];
 
 /// The permission set publishing asks for (as `include:<nsid>`), a Lexicon in the repo's
-/// `lexicons/`. Servers show its title and detail when the DJ approves and grant the
-/// [`PUBLISH_SCOPES`] it lists in its place, so granted scopes never name it. They look it up at
+/// `lexicons/`. Servers show its title and detail when the DJ approves and give the
+/// [`PUBLISH_SCOPES`] it lists in its place, so the scopes given never name it. They look it up at
 /// sign-in and on every refresh, so it has to be published first. It sits directly under
-/// `computer.localnetwork` because a set only grants records under its own NSID's group, and
+/// `computer.localnetwork` because a set only covers records under its own NSID's group, and
 /// locallibrary's are under both `computer.localnetwork.dj` and `computer.localnetwork.locallibrary`.
 pub const PUBLISH_SET: &str = "computer.localnetwork.locallibraryPublishing";
 
-/// What publishing needs besides `atproto`, and what [`PUBLISH_SET`] grants: to create, replace
+/// What publishing needs besides `atproto`, and what [`PUBLISH_SET`] includes: to create, replace
 /// and delete the record types locallibrary writes (see [`lexicon`]), and nothing else in the
 /// account, and to have Local Network's directory read them again ([`directory::request_index`],
 /// a service token for that one method). `sets delete` unpublishes a set and its recording, and
@@ -118,7 +121,7 @@ pub const PUBLISH_SET: &str = "computer.localnetwork.locallibraryPublishing";
 /// set again. A server writes all three actions as the bare `repo:<nsid>`. The set lists
 /// each record type on its own because servers write a permission for several as
 /// `repo?collection=…`, which jacquard can't read. A set may only name `*` as an `rpc` permission's
-/// audience: servers grant `rpc:…?aud=*`, which jacquard (and so the session's
+/// audience: servers give `rpc:…?aud=*`, which jacquard (and so the session's
 /// [`AccountInfo::scopes`]) writes as `rpc:…`. Signing in only asks for them when the DJ publishes
 /// (`account login --publish`, or a publish command that signs in again).
 pub const PUBLISH_SCOPES: [&str; 9] = [
@@ -146,7 +149,7 @@ pub fn player_scopes() -> Vec<String> {
 }
 
 /// What uploading a set's recording needs besides [`PUBLISH_SCOPES`]: to upload audio files to the
-/// account, and no other kind of file. A permission set can't grant uploads, so publishing asks for
+/// account, and no other kind of file. A permission set can't include uploads, so publishing asks for
 /// it on its own.
 pub const UPLOAD_SCOPE: &str = "blob:audio/*";
 
@@ -163,40 +166,40 @@ pub fn publish_scopes() -> Vec<String> {
 /// `locallibrary bug` asks for it, signing in again when the session doesn't have it.
 pub const REPORT_SCOPE: &str = "repo:app.userinput.discussion?action=create";
 
-/// Whether the account's granted scopes (the server's, with [`PUBLISH_SET`] already replaced by
-/// what it grants) include each of `needed`. `transition:generic`, the old all-or-nothing scope
+/// Whether the scopes the account was given (the server's, with [`PUBLISH_SET`] already replaced by
+/// what it includes) include each of `needed`. `transition:generic`, the old all-or-nothing scope
 /// (an app password's powers), includes them all.
-fn grants<E>(info: &AccountInfo, needed: impl IntoIterator<Item = std::result::Result<Scope<SmolStr>, E>>) -> bool {
-    let Ok(granted) = Scopes::new(SmolStr::new(info.scopes.join(" "))) else { return false };
+fn allows<E>(info: &AccountInfo, needed: impl IntoIterator<Item = std::result::Result<Scope<SmolStr>, E>>) -> bool {
+    let Ok(given) = Scopes::new(SmolStr::new(info.scopes.join(" "))) else { return false };
     let mut needed = needed.into_iter();
-    granted.grants(&Scope::transition_generic()) || needed.all(|s| s.is_ok_and(|s| granted.grants(&s)))
+    given.grants(&Scope::transition_generic()) || needed.all(|s| s.is_ok_and(|s| given.grants(&s)))
 }
 
 /// The scope a session needs to write (create and replace) records of `collection`, when the
-/// account's granted scopes don't include it. `None`: it may write them.
+/// scopes the account was given don't include it. `None`: it may write them.
 pub fn missing_scope(info: &AccountInfo, collection: &str) -> Option<String> {
-    let writes = grants(info, [Scope::repo_create(collection), Scope::repo_update(collection)]);
+    let writes = allows(info, [Scope::repo_create(collection), Scope::repo_update(collection)]);
     (!writes).then(|| format!("repo:{collection}?action=create&action=update"))
 }
 
 /// Whether the session may create records of `collection` (not necessarily replace them).
 pub fn may_create(info: &AccountInfo, collection: &str) -> bool {
-    grants(info, [Scope::repo_create(collection)])
+    allows(info, [Scope::repo_create(collection)])
 }
 
 /// Whether the session may upload a file of the type `mime` (`audio/mp4`).
 pub fn may_upload(info: &AccountInfo, mime: &str) -> bool {
-    grants(info, [Scope::parse(&format!("blob:{mime}"))])
+    allows(info, [Scope::parse(&format!("blob:{mime}"))])
 }
 
 /// Whether the session may delete records of `collection`.
 pub fn may_delete(info: &AccountInfo, collection: &str) -> bool {
-    grants(info, [Scope::repo_delete(collection)])
+    allows(info, [Scope::repo_delete(collection)])
 }
 
 /// What signing `info`'s account in again asks for, so the session keeps what it may do now:
 /// [`DEFAULT_SCOPES`], publishing ([`PUBLISH_SET`]) when it may publish (any of the record types
-/// but the player's keys: a session from before the set granted one more still publishes the
+/// but the player's keys: a session from before the set included one more still publishes the
 /// rest), else [`KEYBINDS_SCOPE`] when it may publish keys (the player's sign-in),
 /// [`REPORT_SCOPE`] when it may file bug reports, and [`teal::PLAY_SCOPE`] when it may write
 /// teal.fm plays. Add what the new sign-in is for.
@@ -264,7 +267,7 @@ pub struct AccountInfo {
     pub pds: String,
     /// Where it signed in: the PDS, or an entryway such as `https://bsky.social`.
     pub auth_server: String,
-    /// What was granted.
+    /// What was given.
     pub scopes: Vec<String>,
     pub signed_in_at: DateTime<Utc>,
     /// The latest a session can last on Bluesky's servers; sign in again before then.
@@ -384,8 +387,8 @@ fn client_config(
     })
 }
 
-fn oauth(store: LocalStore, config: AtprotoClientMetadata<SmolStr>, public_only: bool) -> Result<Oauth> {
-    Ok(OAuthClient::new_from_resolver(store, resolver(public_only)?, ClientData { keyset: None, config }))
+fn oauth(sessions: LocalStore, config: AtprotoClientMetadata<SmolStr>, public_only: bool) -> Result<Oauth> {
+    Ok(OAuthClient::new_from_resolver(sessions, resolver(public_only)?, ClientData { keyset: None, config }))
 }
 
 /// The handle the account's server has for the session's account, checked by that server
@@ -488,9 +491,9 @@ pub fn begin_login(root: &Path, input: &str, options: &LoginOptions) -> Result<L
         ));
     }
     if options.storage == Storage::Keychain
-        && let Err(e) = keyring::Entry::store_status()
+        && let Err(e) = session_store::keychain_usable()
     {
-        return Err(store::no_keychain(e));
+        return Err(session_store::no_keychain(e));
     }
     let requested: Vec<String> = if options.scopes.is_empty() {
         DEFAULT_SCOPES.iter().map(|s| s.to_string()).collect()
@@ -515,8 +518,8 @@ pub fn begin_login(root: &Path, input: &str, options: &LoginOptions) -> Result<L
     };
     let (listener, redirect_uri) = callback::bind(0)?;
     let config = client_config(&client, &redirect_uri, scopes(&requested)?)?;
-    let store = LocalStore::new(root, options.storage, client.clone(), redirect_uri.clone(), requested.clone());
-    let oauth = oauth(store, config, true)?;
+    let sessions = LocalStore::new(root, options.storage, client.clone(), redirect_uri.clone(), requested.clone());
+    let oauth = oauth(sessions, config, true)?;
     let url = block_on(oauth.start_auth(&input, AuthorizeOptions::default())).map_err(oauth_error)?;
     let (url, server) = sign_in_page(&url)?;
     let id = uuid::Uuid::new_v4().simple().to_string();
@@ -614,8 +617,8 @@ fn check_document(doc: &serde_json::Value, client_id: &str, requested: &[String]
 /// show the browser how it went.
 pub fn finish_login(id: &str, timeout: Duration, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     let pending = take_pending(id)?;
-    let store = pending.oauth.registry.store.clone();
-    let request = callback::wait(&pending.listener, timeout, ctx, |state| store.expects(state))?;
+    let sessions = pending.oauth.registry.store.clone();
+    let request = callback::wait(&pending.listener, timeout, ctx, |state| sessions.expects(state))?;
     match complete(&pending, &request.query) {
         Ok(info) => {
             request.respond(true, &format!("Signed in with your Atmosphere account as {}.", info.name()));
@@ -658,7 +661,7 @@ fn complete(p: &Pending, q: &CallbackQuery) -> Result<AccountInfo> {
     }
     let code =
         q.code.as_deref().ok_or_else(|| Error::Account("the browser came back without a sign-in code".into()))?;
-    let _lock = store::lock(&p.root)?;
+    let _lock = session_store::lock(&p.root)?;
     let params = CallbackParams {
         code: code.to_smolstr(),
         state: q.state.as_deref().map(ToSmolStr::to_smolstr),
@@ -707,7 +710,7 @@ fn restore(root: &Path) -> Result<Session> {
     let file = AccountFile::load(root)?;
     let account = file.account.ok_or_else(not_signed_in)?;
     let config = client_config(&account.info.client, &account.redirect_uri, scopes(&account.requested_scopes)?)?;
-    let store = LocalStore::new(
+    let sessions = LocalStore::new(
         root,
         account.info.storage,
         account.info.client.clone(),
@@ -715,7 +718,7 @@ fn restore(root: &Path) -> Result<Session> {
         account.requested_scopes.clone(),
     );
     // The signed-in account's own servers, whatever their addresses.
-    let oauth = oauth(store, config, false)?;
+    let oauth = oauth(sessions, config, false)?;
     let did: Did = Did::new_owned(account.info.did.clone()).map_err(|e| Error::Account(format!("stored DID: {e}")))?;
     match block_on(oauth.restore(&did, &account.session_id)) {
         Ok(session) => Ok(session),
@@ -745,7 +748,7 @@ fn forget(root: &Path) -> Result<Option<String>> {
     let mut why = None;
     let all = account.iter().map(|a| (a.info.storage, a.info.did.clone())).chain(std::mem::take(&mut file.left_behind));
     for (storage, did) in all.collect::<Vec<_>>() {
-        if let Err(e) = store::delete_secrets(root, storage, &did) {
+        if let Err(e) = session_store::delete_secrets(root, storage, &did) {
             why = Some(e.to_string());
             file.leave_behind(storage, &did);
         }
@@ -761,7 +764,7 @@ pub fn check(root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     ctx.check()?;
     // Nothing to check: don't create the folder for a lock.
     status(root)?.ok_or_else(not_signed_in)?;
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     let session = restore(root)?;
     let handle = server_handle(&session)?;
     let mut file = AccountFile::load(root)?;
@@ -793,7 +796,7 @@ pub fn logout(root: &Path) -> Result<LogoutReport> {
     if file.account.is_none() && file.left_behind.is_empty() {
         return Ok(LogoutReport { account: None, revoked: false, left_behind: None });
     }
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     // Read first: a session that has ended is removed while it's restored.
     let account = status(root)?;
     let revoked = account.is_some()

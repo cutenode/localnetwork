@@ -33,12 +33,17 @@
     {
       "type": "string",
       "const": "pull",
-      "description": "Save drives in the store (`pull`)."
+      "description": "Save drives in the vault (`pull`)."
     },
     {
       "type": "string",
       "const": "sync",
-      "description": "Copy the newest library onto the other drives (`sync`)."
+      "description": "Copy the newest export onto the other drives (`sync`)."
+    },
+    {
+      "type": "string",
+      "const": "pack",
+      "description": "Pack a set onto its drive (`pack`)."
     },
     {
       "type": "string",

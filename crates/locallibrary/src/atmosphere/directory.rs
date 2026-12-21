@@ -21,8 +21,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::store::{self, AccountFile, AccountLock};
-use super::{AccountInfo, block_on, grants, net, restore};
+use super::session_store::{self, AccountFile, AccountLock};
+use super::{AccountInfo, allows, block_on, net, restore};
 use crate::atmosphere::repo::at_uri;
 use crate::error::Reason;
 use crate::export::one_line;
@@ -46,8 +46,6 @@ pub const REQUEST_INDEX: &str = "computer.localnetwork.directory.requestIndex";
 const GET_RECORDS: &str = "computer.localnetwork.directory.getRecords";
 
 const LIST_RECORDS: &str = "computer.localnetwork.directory.listRecords";
-
-const SEARCH_PROJECTS: &str = "computer.localnetwork.directory.searchProjects";
 
 thread_local! {
     /// Where this thread finds both of them instead (`testing::directory_on_this_thread`).
@@ -91,41 +89,27 @@ pub struct Fetched {
 /// directory hasn't read it since.
 pub fn get_record(did: &str, collection: &str, rkey: &str) -> Result<Option<Fetched>> {
     let uri = at_uri(did, collection, rkey);
-    let body = query(GET_RECORDS, &[("uris", &uri)], &uri, "records")?;
-    Ok(views(&body, "records", "value").into_iter().find(|r| r.uri == uri))
+    let body = query(GET_RECORDS, &[("uris", &uri)], &uri)?;
+    Ok(views(&body).into_iter().find(|r| r.uri == uri))
 }
 
-/// Every record of `collection` in `did`'s repository, as Local Network's directory has them,
-/// last first: none when it has none.
-pub fn list_records(did: &str, collection: &str) -> Result<Vec<Fetched>> {
-    let what = format!("{did}'s {collection} records");
-    pages(LIST_RECORDS, &[("actor", did), ("collection", collection), ("limit", "100")], &what, "records", "value")
-}
-
-/// Every project on Local Network that `did` manages, active or not, as the directory has them:
-/// each one's `value` is its `computer.localnetwork.project` record, managers and all.
-pub fn projects_managed(did: &str) -> Result<Vec<Fetched>> {
-    let what = format!("the projects {did} manages");
-    let params = [("manager", did), ("includeInactive", "true"), ("sort", "recent"), ("limit", "60")];
-    pages(SEARCH_PROJECTS, &params, &what, "projects", "record")
-}
-
-/// The most pages [`pages`] reads: a directory that never stops answering with another page
-/// can't keep a command waiting.
+/// The most pages [`list_records`] reads: a directory that never stops answering with another
+/// page can't keep a command waiting.
 const MOST_PAGES: usize = 100;
 
-/// Every page the directory's `method` answers `params` with, following its cursor, as
-/// [`views`] reads each.
-fn pages(method: &str, params: &[(&str, &str)], what: &str, list: &str, value: &str) -> Result<Vec<Fetched>> {
+/// Every record of `collection` in `did`'s repository, as Local Network's directory has them,
+/// last first: none when it has none. Follows the directory's cursor page by page.
+pub fn list_records(did: &str, collection: &str) -> Result<Vec<Fetched>> {
+    let what = format!("{did}'s {collection} records");
     let mut all = Vec::new();
     let mut cursor: Option<String> = None;
     for _ in 0..MOST_PAGES {
         let body = {
-            let mut asked = params.to_vec();
+            let mut asked = vec![("actor", did), ("collection", collection), ("limit", "100")];
             asked.extend(cursor.as_deref().map(|c| ("cursor", c)));
-            query(method, &asked, what, list)?
+            query(LIST_RECORDS, &asked, &what)?
         };
-        let page = views(&body, list, value);
+        let page = views(&body);
         let next = body["cursor"].as_str().filter(|c| !page.is_empty() && Some(*c) != cursor.as_deref());
         all.extend(page);
         match next {
@@ -136,19 +120,19 @@ fn pages(method: &str, params: &[(&str, &str)], what: &str, list: &str, value: &
     Ok(all)
 }
 
-/// The views in `body`'s `list`, each with its record in `value`. A view without its version
-/// can't be replaced safely (a write names the version it replaces), so it isn't one.
-fn views(body: &Value, list: &str, value: &str) -> Vec<Fetched> {
+/// The views in `body`'s `records`. A view without its version can't be replaced safely (a write
+/// names the version it replaces), so it isn't one.
+fn views(body: &Value) -> Vec<Fetched> {
     let fetched = |r: &Value| -> Option<Fetched> {
         let (uri, cid) = (r["uri"].as_str()?, r["cid"].as_str()?);
-        r[value].is_object().then(|| Fetched { uri: uri.to_string(), cid: one_line(cid), value: r[value].clone() })
+        r["value"].is_object().then(|| Fetched { uri: uri.to_string(), cid: one_line(cid), value: r["value"].clone() })
     };
-    body[list].as_array().into_iter().flatten().filter_map(fetched).collect()
+    body["records"].as_array().into_iter().flatten().filter_map(fetched).collect()
 }
 
-/// What the directory's `method` answers `params` with: an object holding its views in `list`.
-/// `what` names them in an error.
-fn query(method: &str, params: &[(&str, &str)], what: &str, list: &str) -> Result<Value> {
+/// What the directory's `method` answers `params` with: an object holding its views in
+/// `records`. `what` names them in an error.
+fn query(method: &str, params: &[(&str, &str)], what: &str) -> Result<Value> {
     let base = happyview();
     let unreachable =
         |e: net::NetError| Error::Account(one_line(&format!("couldn't reach Local Network's directory ({e})")));
@@ -164,7 +148,7 @@ fn query(method: &str, params: &[(&str, &str)], what: &str, list: &str) -> Resul
         let status = response.status();
         let bytes = net::body(response).await.map_err(unreachable)?;
         let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-        if status.is_success() && body[list].is_array() {
+        if status.is_success() && body["records"].is_array() {
             return Ok(body);
         }
         let why = match (body["error"].as_str(), body["message"].as_str()) {
@@ -204,10 +188,10 @@ pub fn request_index(root: &Path, info: &AccountInfo) -> Result<Option<String>> 
     }
     let website = website();
     let Some(aud) = service_did(&website) else { return note(&format!("{website:?} isn't a URL")) };
-    if !grants(info, [Scope::rpc(REQUEST_INDEX)]) {
+    if !allows(info, [Scope::rpc(REQUEST_INDEX)]) {
         return note("the session doesn't allow it: sign in again, allowing publishing");
     }
-    let token = store::lock(root).and_then(|lock| service_token(&lock, root, &aud, REQUEST_INDEX));
+    let token = session_store::lock(root).and_then(|lock| service_token(&lock, root, &aud, REQUEST_INDEX));
     let token = match token {
         Ok(token) => token,
         Err(e) if e.reason() == Some(Reason::SessionEnded) => return Err(e),
@@ -218,7 +202,7 @@ pub fn request_index(root: &Path, info: &AccountInfo) -> Result<Option<String>> 
         Ok(false) => return note("it's still reading them"),
         Err(why) => return note(&why),
     }
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     let mut file = AccountFile::load(root)?;
     if !file.indexed.contains(&info.did) {
         file.indexed.push(info.did.clone());

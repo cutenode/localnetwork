@@ -33,7 +33,7 @@
         }
       ]
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -54,7 +54,7 @@
     "tracks_changed",
     "files_written",
     "onelibrary",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ]
 }

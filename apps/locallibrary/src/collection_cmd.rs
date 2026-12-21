@@ -27,7 +27,7 @@ use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, wa
     after_help = "Reads rekordbox 6/7's master.db (~/Library/Pioneer/rekordbox on macOS, %APPDATA%\\Pioneer\\rekordbox \
 on Windows) from a decrypted copy in a temporary folder: reading changes and locks nothing of rekordbox's, and rekordbox \
 can stay open. Cue edits (`locallibrary cues set collection ...`), repair, apply, undo and restore write it only once \
-rekordbox and its agent have quit, over a backup kept in the store, and never while Cloud Library Sync is on. LOCALLIBRARY_MASTERDB \
+rekordbox and its agent have quit, over a backup kept in the vault, and never while Cloud Library Sync is on. LOCALLIBRARY_MASTERDB \
 names another master.db and LOCALLIBRARY_MASTERDB_KEY another key. A debug build reads only the master.db --db or \
 LOCALLIBRARY_MASTERDB names."
 )]
@@ -72,13 +72,13 @@ pub enum CollectionCommand {
     #[command(
         after_help = "Tracks Cloud Library Sync keeps in Dropbox or Google Drive are read from there (online-only \
 files are downloaded). Exporting again copies only what changed. A folder exported to is a drive like any other: \
-`locallibrary pull FOLDER` saves it in the store, and `export push` writes it to a USB drive.
+`locallibrary pull FOLDER` saves it in the vault, and `export push` writes it to a USB drive.
 
 With --from, a plugin reads the library instead (`locallibrary plugin info` lists their sources): only audio files in \
-the folders you --grant it are copied, and cues and beat grids it brings are written to new analysis files.",
+the folders you give it with --folder are copied, and cues and beat grids it brings are written to new analysis files.",
         after_long_help = "Examples:
   locallibrary collection export /Volumes/USB
-  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --grant ~/Music"
+  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --folder ~/Music"
     )]
     Export {
         /// The drive or folder to write to (a folder: its path)
@@ -89,8 +89,8 @@ the folders you --grant it are copied, and cues and beat grids it brings are wri
         /// Export everything, whatever it was exported with last
         #[arg(long)]
         all: bool,
-        /// Replace a library on it that wasn't exported from the collection, or files on a drive with no
-        /// library
+        /// Replace an export on it that wasn't exported from the collection, or files on a drive with no
+        /// export
         #[arg(long)]
         replace: bool,
         /// Show the plan without changing anything
@@ -100,8 +100,8 @@ the folders you --grant it are copied, and cues and beat grids it brings are wri
         #[arg(long, value_name = "PLUGIN:SOURCE")]
         from: Option<String>,
         /// With --from: a folder the plugin may read files in (repeatable)
-        #[arg(long = "grant", value_name = "FOLDER", requires = "from")]
-        grants: Vec<PathBuf>,
+        #[arg(long = "folder", value_name = "FOLDER", requires = "from")]
+        folders: Vec<PathBuf>,
         /// With --from: an option for the source, like key=value (repeatable; `locallibrary plugin
         /// info` shows them)
         #[arg(long = "option", value_name = "KEY=VALUE", requires = "from")]
@@ -154,7 +154,7 @@ the folders you --grant it are copied, and cues and beat grids it brings are wri
     },
 }
 
-pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: CollectionArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let req = api::CollectionRef { db: args.db, key: args.key };
     match args.command.unwrap_or(CollectionCommand::Info) {
         CollectionCommand::Info => {
@@ -193,7 +193,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             let c = api::open_collection(&req)?;
             out.emit_paged(&c.library.playlists, |_| crate::render::playlist_tree(&c.library));
         }
-        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, grants, options } => {
+        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, folders, options } => {
             let export = CollectionExportOptions { playlists, all, replace, overwrite_archive: false, queue: None };
             locallibrary::op::allow_measuring(out.will_decide(dry_run));
             let plan = match from {
@@ -201,8 +201,8 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
                     bail!("--db and --key are for rekordbox's collection, not --from")
                 }
                 Some(from) => {
-                    let existing = crate::diff_cmd::existing_store(store)?;
-                    let req = from_source(&from, &grants, &options, drive.clone(), export)?;
+                    let existing = crate::diff_cmd::existing_vault(vault)?;
+                    let req = from_source(&from, &folders, &options, drive.clone(), export)?;
                     crate::plugins::host()?.plan_source_export(&req, existing.as_ref(), ctx)?
                 }
                 None => {
@@ -210,7 +210,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
                     api::collection_export_plan(&req, ctx)?
                 }
             };
-            return write(plan, &drive, dry_run, store, out, ctx);
+            return write(plan, &drive, dry_run, vault, out, ctx);
         }
         CollectionCommand::Repair { create_missing, dry_run } => {
             let plan = api::collection_repair_plan(&req, create_missing)?;
@@ -229,10 +229,10 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             if let Some(o) = out.decide_on(&plan, dry_run, "Rewrite these cue lists?")? {
                 return Ok(out.not_applied(&plan, o));
             }
-            return apply(&plan, crate::open_store(store).ok().as_ref(), &out, ctx, written);
+            return apply(&plan, crate::open_vault(vault).ok().as_ref(), &out, ctx, written);
         }
         CollectionCommand::Apply { dry_run } => {
-            let s = crate::open_store(store)?;
+            let s = crate::open_vault(vault)?;
             let plan = api::collection_apply_plan(&s, &req)?;
             if plan.noop {
                 return Ok(out.nothing(&plan, "no edits of rekordbox's collection are waiting"));
@@ -248,7 +248,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             return apply(&plan, Some(&s), &out, ctx, written);
         }
         CollectionCommand::Undo { dry_run } => {
-            let s = crate::open_store(store)?;
+            let s = crate::open_vault(vault)?;
             let plan = api::collection_undo_plan(&s, &req)?;
             if plan.noop {
                 return Ok(out.nothing(&plan, "nothing to undo in rekordbox's collection"));
@@ -262,7 +262,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             return apply(&plan, Some(&s), &out, ctx, undone);
         }
         CollectionCommand::Restore { id, dry_run } => {
-            let s = crate::open_store(store)?;
+            let s = crate::open_vault(vault)?;
             let plan = api::collection_restore_plan(&s, &req, id.as_deref())?;
             if !out.json {
                 output::summary(&plan.summary, &plan.warnings);
@@ -273,7 +273,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             return apply(&plan, Some(&s), &out, ctx, restored);
         }
         CollectionCommand::Staged => {
-            let s = crate::open_store(store)?;
+            let s = crate::open_vault(vault)?;
             let waiting = api::collection_staged(&s, &req)?;
             out.emit(&waiting, |w| {
                 if w.is_empty() {
@@ -292,13 +292,13 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             return Ok(ExitCode::SUCCESS);
         }
         CollectionCommand::Drop { id } => {
-            let s = crate::open_store(store)?;
+            let s = crate::open_vault(vault)?;
             let dropped = api::collection_drop(&s, &req, &id, ctx)?;
             out.emit(&dropped, |d| ok(format!("dropped {d}: it was never written")));
             return Ok(ExitCode::SUCCESS);
         }
         CollectionCommand::Diff { drive, playlist } => {
-            let drive = crate::jobs_cmd::drive_or_default(drive, store, "compare")?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault, "compare")?;
             let d = api::collection_diff(&api::CollectionDiffRequest { collection: req, drive, playlist })?;
             out.emit_paged(&d, |d| {
                 say!(
@@ -326,12 +326,12 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
 /// Apply `plan` (a write of the collection), and say what came of it with `said`.
 pub(crate) fn apply<P: Operation<Request = ()> + serde::Serialize>(
     plan: &Planned<P>,
-    store: Option<&locallibrary::Store>,
+    vault: Option<&locallibrary::Vault>,
     out: &Output,
     ctx: &Ctx<'_>,
     said: fn(&P::Report),
 ) -> Result<ExitCode> {
-    let report = plan.apply(store, ctx)?;
+    let report = plan.apply(vault, ctx)?;
     Ok(out.applied(plan, &report, Outcome::Applied, || said(&report)))
 }
 
@@ -368,10 +368,10 @@ pub(crate) fn written(w: &CollectionWrite) {
 }
 
 /// Building `drive` from `from`, a plugin's library source (`PLUGIN:SOURCE`), reading the folders
-/// `grants` (made absolute) with the source's `--option`s.
+/// `folders` (made absolute) with the source's `--option`s.
 fn from_source(
     from: &str,
-    grants: &[PathBuf],
+    folders: &[PathBuf],
     options: &[String],
     drive: String,
     export: CollectionExportOptions,
@@ -380,8 +380,8 @@ fn from_source(
     let declared = crate::plugins::host()?.manifest(plugin)?.contributes.sources.iter().find(|s| s.name == source);
     let declared = declared.with_context(|| format!("the {plugin} plugin has no library source {source:?}"))?;
     let options = crate::plugin_cmd::options("source", declared.options.as_ref(), options)?;
-    let grants = grants.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
-    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, grants, drive, export })
+    let folders = folders.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
+    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export })
 }
 
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.
@@ -389,7 +389,7 @@ fn write(
     plan: Planned<CollectionExportPlan, CollectionExportOptions>,
     drive: &str,
     dry_run: bool,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
@@ -432,9 +432,9 @@ fn write(
             warn(w);
         }
     }
-    let question = match (plan.replaces_library, &plan.source) {
-        (true, None) => format!("Replace the library on {} with the collection?", plan.target),
-        (true, Some(source)) => format!("Replace the library on {} with {source}?", plan.target),
+    let question = match (plan.replaces_export, &plan.source) {
+        (true, None) => format!("Replace the export on {} with the collection?", plan.target),
+        (true, Some(source)) => format!("Replace the export on {} with {source}?", plan.target),
         (false, _) => format!("Export to {}?", plan.target),
     };
     if let Some(o) = out.decide(dry_run, &question) {
@@ -444,7 +444,7 @@ fn write(
         }
         return Ok(out.not_applied(&plan, o));
     }
-    let report = plan.apply(crate::open_store(store).ok().as_ref(), ctx)?;
+    let report = plan.apply(crate::open_vault(vault).ok().as_ref(), ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         if let Some(s) = &report.saved {
             ok(format!("saved snapshot {} ({})", s.short_id, s.message.as_deref().unwrap_or("")));
@@ -458,11 +458,11 @@ fn write(
             report.deleted
         ));
         output::hint(format!(
-            "Save it in the store with: {}",
+            "Save it in the vault with: {}",
             locallibrary(&["pull", &plan.target_root.to_string_lossy()])
         ));
-        if let Some(b) = &report.backup {
-            output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", drive])));
+        if let Some(b) = &report.undo_copy {
+            output::hint(format!("undo with: {} (undo copy {b})", locallibrary(&["undo", drive])));
         }
     }))
 }

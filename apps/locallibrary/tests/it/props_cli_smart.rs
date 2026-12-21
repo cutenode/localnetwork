@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::support::Env;
 
-/// Rule-based playlists, each for every library or for library A only: `smart apply` given no
+/// Rule-based playlists, each for every export or for library A only: `smart apply` given no
 /// drive plans library A's drive (every rule is for it) and the club drive, which is in no
 /// library, only when a rule is for every library; a drive no rule is for is left out, not an
 /// error. With no rule at all, there's nothing to apply.

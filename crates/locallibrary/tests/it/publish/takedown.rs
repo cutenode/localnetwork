@@ -16,7 +16,7 @@ const OWN: [(OwnRecord, &str, &str); 2] =
 fn the_profile_and_my_settings_are_taken_down() {
     let pds = network_with_flags_off();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     for (record, _, _) in OWN {
         let signed_out = api::own_unpublish_plan(&root, record).unwrap();
         assert!(signed_out.account.is_none() && signed_out.noop, "{record:?}");

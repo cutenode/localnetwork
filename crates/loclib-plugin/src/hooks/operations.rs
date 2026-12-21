@@ -68,7 +68,7 @@ impl<'de> Deserialize<'de> for OpAnswer {
 }
 
 /// An operation's plan: edits for the host to plan as one `edit.plan` (one confirmation, one
-/// backup, applied together), confirm and apply itself. A plugin never writes to a drive.
+/// undo copy, applied together), confirm and apply itself. A plugin never writes to a drive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OpPlan {
     /// One line on what it would do, for the confirmation.
@@ -114,8 +114,8 @@ pub struct Operation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
     /// Its own place on the command line, rather than `locallibrary <plugin> <name>`: a
-    /// top-level command (`import`), or one in a group of the host's (`playlist import`).
-    /// Built-in plugins only.
+    /// top-level command (`clean`), or one in a group of the host's (`playlist import`). One
+    /// starting with `export` or `import` is refused: those are a noun's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cli: Option<String>,
 }

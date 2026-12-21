@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { expect, it } from 'vitest';
 import { isUnlisted } from '#lib/server/http.ts';
+import { PUBLIC_PAGES } from '../../tests/e2e/public-pages.ts';
 
 const ROUTES = import.meta.dirname;
 
@@ -37,6 +38,10 @@ it('gives every public page a server load that returns its metadata', () => {
 	});
 
 	expect(withoutMeta).toEqual([]);
+});
+
+it('gives the end-to-end test every public page to fetch the card of, or why the seed has none', () => {
+	expect(Object.keys(PUBLIC_PAGES).toSorted()).toEqual(publicPages.toSorted());
 });
 
 it("never waits on streamed data in a head, which crawlers don't run", () => {

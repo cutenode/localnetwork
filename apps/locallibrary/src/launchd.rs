@@ -42,8 +42,8 @@ fn launchctl(args: &[&OsStr]) -> Result<String, String> {
     }
 }
 
-/// Where the copy and the jobs' definitions are kept: beside the store's default folder, not in
-/// it, as a store is only made in a folder that holds nothing else.
+/// Where the copy and the jobs' definitions are kept: beside the vault's default folder, not in
+/// it, as a vault is only made in a folder that holds nothing else.
 fn home() -> Option<PathBuf> {
     directories::ProjectDirs::from("", "", "locallibrary-launchd").map(|d| d.data_dir().to_path_buf())
 }
@@ -191,15 +191,9 @@ pub(crate) fn clean_copy() -> Result<PathBuf, String> {
     copy_of(&exe, &home().ok_or("no folder for the copy")?)
 }
 
-/// How a launchd job writes the copy: `cat` writes the bytes alone, and as launchd started it,
-/// the file carries no provenance (`cp` would copy the attribute). Each job writes a part of its
-/// own and renames it into place, so two commands making the copy at once never share a file.
-const COPY_SCRIPT: &str =
-    r#"umask 077 && /bin/cat "$1" > "$2.$$.part" && /bin/chmod 700 "$2.$$.part" && /bin/mv -f "$2.$$.part" "$2""#;
-
-/// [`clean_copy`] of `exe`, kept in `home`.
+/// [`clean_copy`] of `exe`, kept in `home`, written by a job of its own (`autostart::COPY_SCRIPT`).
 fn copy_of(exe: &Path, home: &Path) -> Result<PathBuf, String> {
-    copy_with(exe, home, COPY_SCRIPT)
+    copy_with(exe, home, crate::autostart::COPY_SCRIPT)
 }
 
 /// [`copy_of`], the copy written by `script` (`sh -c`, given `exe` and the copy's path).

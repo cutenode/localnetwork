@@ -15,7 +15,7 @@
     },
     "force": {
       "type": "boolean",
-      "description": "Delete lists the store hasn't kept (`locallibrary pull` keeps them).",
+      "description": "Delete lists the vault hasn't kept (`locallibrary pull` keeps them).",
       "default": false
     },
     "overwrite_archive": {

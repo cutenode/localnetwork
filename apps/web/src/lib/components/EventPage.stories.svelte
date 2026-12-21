@@ -4,13 +4,14 @@
 	import { capabilitiesFor } from '#lib/capabilities.ts';
 	import type { EventPageView } from '#lib/events.ts';
 	import { EVENT_STATUS } from '#lib/shows.ts';
+	import { EVENT_PICTURES } from '#lib/testing/event-pictures.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { desktop, phone, tablet } from '#lib/testing/viewports.ts';
 	import EventPage from './EventPage.svelte';
 
 	/**
 	 * An event's page, built in place: as a visitor sees it while it waits for the venue and once it's confirmed,
-	 * cancelled, from another year (its night with its year), private with its link for its people, in edit mode, asking how its times move to another clock, and
+	 * with its images, cancelled, from another year (its night with its year), private with its link for its people, in edit mode, asking how its times move to another clock, and
 	 * empty as it's made, on its own time zone; and its Going and Interested, answered, signed out, and asking a session
 	 * from before RSVPs to sign in again. Each at 1280px in the dark palette and at 390px in the light one, and that last
 	 * at a tablet's 834px too, where its notice goes under the title.
@@ -51,7 +52,8 @@
 			{ name: 'Crew', href: null, value: '/act/3crew/crew', start: '23:00', end: '02:00' },
 			{ name: '@neon.test', href: '/@neon.test', value: 'neon.test', start: '02:00', end: '04:00' },
 			{ name: '@sam.test', href: '/@sam.test', value: 'sam.test', start: '04:00' }
-		]
+		],
+		media: []
 	};
 
 	const owner = {
@@ -64,6 +66,9 @@
 	const waiting = { ...harness, event, status: 'listed' as const };
 
 	const confirmed = { ...harness, event: { ...event, confirmed: true }, status: 'listed' as const };
+
+	/** Confirmed, with a host's flyer, header and decorative thumbnail, each whole at its own shape. */
+	const pictured = { ...confirmed, event: { ...confirmed.event, media: EVENT_PICTURES } };
 
 	/** Last year's, whose night carries its year. */
 	const lastYear = { ...harness, event: { ...event, startsAt: '2025-12-05T23:00:00+01:00', endsAt: '2025-12-06T06:00:00+01:00', confirmed: true }, status: 'listed' as const };
@@ -139,6 +144,10 @@
 <Story name="Confirmed" args={confirmed} globals={desktop} play={shows('Confirmed')} />
 
 <Story name="Confirmed, phone, light" args={confirmed} globals={phone} beforeEach={light} play={shows('Confirmed')} />
+
+<Story name="With images" args={pictured} globals={desktop} play={shows('Images')} />
+
+<Story name="With images, phone, light" args={pictured} globals={phone} beforeEach={light} play={shows('Images')} />
 
 <Story name="From another year" args={lastYear} globals={desktop} play={shows('Fri 5 Dec 2025')} />
 

@@ -10,7 +10,7 @@
           "type": "null"
         }
       ],
-      "description": "Its library state is a stored snapshot."
+      "description": "Its export state is a stored snapshot."
     },
     "drive_by_content": {
       "anyOf": [

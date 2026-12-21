@@ -67,7 +67,7 @@ fn an_empty_pad_sets_a_hot_cue_on_the_beat_and_del_takes_it_off() {
     wait(&mut app, settled);
     assert!(on_drive(&app).contains(&(letter.clone(), 1_100)), "{:?}", on_drive(&app));
     assert_eq!(last_message(&app), format!("hot cue {letter} · u undo"));
-    assert!(app.last_backup.is_some(), "u takes it back");
+    assert!(app.last_undo_copy.is_some(), "u takes it back");
 
     // del, then the pad: the letters turn red while it waits for one.
     key(&mut app, KeyCode::Delete);
@@ -327,4 +327,27 @@ fn a_cue_set_leaves_the_others_in_their_order() {
     app.pending_seek = None;
     press(&mut app, "3");
     assert_eq!(app.pending_seek, Some(Duration::from_millis(1)));
+}
+
+/// A pad's cue waits while a grid is being saved, so neither's result is taken for the other's.
+#[test]
+fn a_cue_waits_for_the_grid_being_saved() {
+    let (mut app, _dir) = playing(TrackAnalysis::default());
+    let now = app.now.as_ref().unwrap();
+    app.grid_saving = Some(super::super::grid_edit::GridEdit {
+        root: now.root.clone(),
+        file: now.track.file_path.clone(),
+        id: now.track.id,
+        name: String::new(),
+        before: Vec::new(),
+        structure: None,
+        bpm: 0.0,
+        beats: Vec::new(),
+    });
+    press(&mut app, "f1");
+    assert!(app.cue_saving.is_none() && app.job.is_none(), "waits its turn");
+    assert_eq!(app.cue_saves.len(), 1);
+    app.grid_saving = None;
+    app.next_cue_save();
+    assert!(app.cue_saves.is_empty(), "taken once the grid's saved");
 }

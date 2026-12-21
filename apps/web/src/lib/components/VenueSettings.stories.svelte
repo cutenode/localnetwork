@@ -17,12 +17,12 @@
 	];
 </script>
 
-<Story name="Owner, nobody blocked" args={{ place, approval: 'open', can: owner, blocks: [] }} />
+<Story name="Owner, nobody blocked" args={{ place, approval: 'open', nightEnds: '06:00', can: owner, blocks: [] }} />
 
-<Story name="Owner, with blocks" args={{ place, approval: 'approval', can: owner, blocks }} />
+<Story name="Owner, with blocks" args={{ place, approval: 'approval', nightEnds: '04:30', can: owner, blocks }} />
 
-<Story name="Blocks only" args={{ place, approval: 'open', can: { edit: false, block: true }, blocks }} />
+<Story name="Blocks only" args={{ place, approval: 'open', nightEnds: '06:00', can: { edit: false, block: true }, blocks }} />
 
-<Story name="Block refused" args={{ place, approval: 'open', can: owner, blocks: [], values: { kind: 'profile', name: 'nobody.test' } }} />
+<Story name="Block refused" args={{ place, approval: 'open', nightEnds: '06:00', can: owner, blocks: [], values: { kind: 'profile', name: 'nobody.test' } }} />
 
-<Story name="Phone, with blocks" args={{ place, approval: 'approval', can: owner, blocks }} globals={phone} />
+<Story name="Phone, with blocks" args={{ place, approval: 'approval', nightEnds: '06:00', can: owner, blocks }} globals={phone} />

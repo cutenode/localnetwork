@@ -1,7 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repo root, which holds the pnpm workspace and lockfile:
 #   docker build -f apps/web/Dockerfile .
-# Pinned by digest, so every build starts from the same image until Dependabot (.github/dependabot.yml)
+# ffmpeg encodes the link-preview clips (src/lib/server/og/clips.ts): a static build, of which the runtime takes only
+# the binary, rather than Debian's package and the shared libraries it pulls in.
+FROM mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 AS ffmpeg
+
+# Images are pinned by digest, so every build starts from the same one until Dependabot (.github/dependabot.yml)
 # moves the digest to the tag's newer one.
 FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
 # Debian's security updates, which the Node image can go weeks without (LOC-1364). A build with a layer
@@ -36,6 +40,10 @@ RUN pnpm --filter localnetwork build
 # Its own step, so a failure's log is its own; the build stage's layers never ship.
 # hadolint ignore=DL3059
 RUN pnpm --filter localnetwork deploy --prod --ignore-scripts /prod
+# The link-preview cards read about 48 MiB of their font packages' 305 (the four Noto CJK packages are 269 of that), so
+# only those files ship. src/lib/server/og/fonts.ts lists them, and a missing one fails the build here.
+# hadolint ignore=DL3059
+RUN node apps/web/scripts/og-fonts.ts /prod
 
 FROM base AS runtime
 # Forms carry photos (press kit photos up to 5 MB each) and tracklists; adapter-node allows 512 KB by default.
@@ -50,6 +58,7 @@ ENV ADDRESS_HEADER=x-real-ip
 COPY --from=build --chown=node:node /prod/package.json ./
 COPY --from=build --chown=node:node /prod/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/web/build ./build
+COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
 # scripts/db-backup.ts and what it imports, which plain Node runs from source, for restoring a
 # backup over `railway ssh` (README.md, Backups).
 COPY --from=build --chown=node:node /app/apps/web/scripts/db-backup.ts ./scripts/

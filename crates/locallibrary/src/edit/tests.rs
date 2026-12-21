@@ -569,7 +569,7 @@ fn resolve_all(start: &Library, edits: &[Edit], lenient: bool) -> Result<(Librar
 }
 
 /// What the journal keeps of an edit redoes it: its recorded form, made on the library the edit
-/// was made on, gives the same library, and so does replaying that leniently.
+/// was made on, gives the same export, and so does replaying that leniently.
 #[hegel::test(test_cases = 400)]
 fn prop_an_edits_recorded_form_redoes_it(tc: hegel::TestCase) {
     use hegel::generators as gs;

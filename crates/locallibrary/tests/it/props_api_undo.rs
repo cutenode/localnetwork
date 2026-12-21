@@ -10,13 +10,13 @@ use locallibrary::edit::Edit;
 use locallibrary::paths;
 use locallibrary::progress::Ctx;
 
-/// The demo export, edited (a playlist made, which keeps a backup), then maybe exported to again,
+/// The demo export, edited (a playlist made, which keeps an undo copy), then maybe exported to again,
 /// played on (a history list) and given a OneLibrary database: undoing the edit, forced as the
-/// drive changed since, puts export.pdb back, removes the database the backup didn't have, and
+/// drive changed since, puts export.pdb back, removes the database the undo copy didn't have, and
 /// warns of the history list it drops; the library is then as it was before the edit.
 #[hegel::test(test_cases = 6)]
 #[hegel::explicit_test_case(exported = true, played = true, onelibrary = true)]
-fn prop_undoing_puts_back_the_backup_and_says_what_goes(tc: TestCase) {
+fn prop_undoing_puts_back_the_undo_copy_and_says_what_goes(tc: TestCase) {
     let exported = tc.draw(gs::booleans());
     let played = tc.draw(gs::booleans());
     let onelibrary = tc.draw(gs::booleans());
@@ -36,7 +36,7 @@ fn prop_undoing_puts_back_the_backup_and_says_what_goes(tc: TestCase) {
     if onelibrary {
         common::add_onelibrary(&root);
     }
-    let req = UndoRequest { drive: Some(path(&root)), backup: None, force: true };
+    let req = UndoRequest { drive: Some(path(&root)), undo_copy: None, force: true };
     let plan = api::undo_plan(&req).unwrap();
     let change = |key: &str| plan.plan.files.iter().find(|f| f.path == key).map(|f| f.change);
     assert_eq!(change(paths::EXPORT_PDB), Some("replaced"));
@@ -47,5 +47,5 @@ fn prop_undoing_puts_back_the_backup_and_says_what_goes(tc: TestCase) {
     plan.apply(None, &Ctx::silent()).unwrap();
     let after = common::library(&root);
     assert_eq!((after.tracks, after.playlists), (before.tracks, before.playlists));
-    assert!(!root.join(paths::LIBRARY_PLUS_DB).exists(), "only what the backup had");
+    assert!(!root.join(paths::LIBRARY_PLUS_DB).exists(), "only what the undo copy had");
 }

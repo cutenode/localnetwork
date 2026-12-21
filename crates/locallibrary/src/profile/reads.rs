@@ -1,5 +1,5 @@
 //! What the profile reads in a track's analysis file (its phrases' mood, how many cues of each
-//! kind it has), kept in `<store>/cache/profile` so the next profile reads none of the files
+//! kind it has), kept in `<vault>/cache/profile` so the next profile reads none of the files
 //! again: a stored file by its contents, a file on a drive by its path, size and modification
 //! time.
 

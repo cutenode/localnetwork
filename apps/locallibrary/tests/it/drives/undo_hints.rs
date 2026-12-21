@@ -35,14 +35,14 @@ fn the_list_marks_what_needs_force() {
     let third = newest(&env, path(&main));
     assert!(!env.ok(&["undo", "--list"]).contains("needs --force"));
 
-    // A backup in between gone: going back past it needs forcing, the newest doesn't.
-    let backups = main.join(".locallibrary/backups");
+    // An undo copy in between gone: going back past it needs forcing, the newest doesn't.
+    let undo_copies = main.join(".locallibrary/undo-copies");
     let kept = env.outside("kept");
-    std::fs::rename(backups.join(&second), &kept).unwrap();
+    std::fs::rename(undo_copies.join(&second), &kept).unwrap();
     let out = env.ok(&["undo", "--list"]);
     assert!(line(&out, &first).ends_with("(needs --force: changes made since are gone)"), "{out}");
     assert!(!line(&out, &third).contains("needs --force"), "{out}");
-    std::fs::rename(&kept, backups.join(&second)).unwrap();
+    std::fs::rename(&kept, undo_copies.join(&second)).unwrap();
 
     // The drive changed another way since: every change needs forcing, and `undo ID` refuses.
     let mut ed = PdbEditor::from_file(main.join(PDB)).unwrap();
@@ -54,7 +54,7 @@ fn the_list_marks_what_needs_force() {
     }
     let v = env.json(&["undo", "--list"]);
     assert!(v["changes"].as_array().unwrap().iter().all(|c| c["force"] == "the drive changed since"), "{v}");
-    assert!(env.fails(1, &["undo", &first, "--dry-run"]).contains("changed since backup"));
+    assert!(env.fails(1, &["undo", &first, "--dry-run"]).contains("changed since undo copy"));
     env.ok(&["undo", &first, "--dry-run", "--force"]);
 }
 
@@ -106,9 +106,9 @@ fn a_change_goes_by_a_unique_prefix_of_its_id() {
     assert_eq!(std::fs::read(main.join(PDB)).unwrap(), db, "nothing changed");
 
     let out = env.ok(&["drive", "restore", d, "--playlist", "First", "--from", &second[..=n], "--dry-run"]);
-    assert!(line(&out, "Restoring First from backup").contains(&second), "{out}");
+    assert!(line(&out, "Restoring First from undo copy").contains(&second), "{out}");
     let v = env.json(&["undo", &first[..=n], "--dry-run"]);
-    assert_eq!(v["plan"]["backup"]["id"], first.as_str(), "{v}");
+    assert_eq!(v["plan"]["undo_copy"]["id"], first.as_str(), "{v}");
     env.ok(&["--yes", "undo", &first[..=n]]);
     let playlists = env.ok(&["playlist", "ls", d]);
     assert!(!playlists.contains("First") && !playlists.contains("Second"), "{playlists}");
@@ -135,7 +135,7 @@ fn an_art_undo_names_the_later_embed_in_its_way() {
 
     let first_only = &first[..=n];
     let v = env.json(&["art", "unembed", "--from", first_only, "--dry-run"]);
-    assert_eq!((&v["plan"]["backup"]["id"], &v["plan"]["later"]), (&json!(first), &json!([second])), "{v}");
+    assert_eq!((&v["plan"]["undo_copy"]["id"], &v["plan"]["later"]), (&json!(first), &json!([second])), "{v}");
     let why = format!("changed since, by the art embedded as {second}: undo that first");
     assert_eq!(v["plan"]["skipped"][0][1], why.as_str(), "{v}");
     let out = env.ok(&["undo", first_only, "--dry-run"]);

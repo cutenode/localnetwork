@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{all_written, backups_of, canonical, lock, prune_backups, recover, remember, store_for, target, written};
+use super::{all_written, backups_of, canonical, lock, prune_backups, recover, remember, target, vault_for, written};
 use crate::error::Reason;
 use crate::op::{Operation, Planned, Touched};
 use crate::prefix::by_prefix;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb::write as mw;
 
@@ -55,8 +55,8 @@ pub(crate) fn restore_command(backup: &Path) -> String {
 }
 
 /// The backups of the collection at `db`, newest first, by id.
-pub(super) fn backups(store: &Store, db: &Path) -> Vec<(String, PathBuf)> {
-    let dir = backups_of(store, db);
+pub(super) fn backups(vault: &Vault, db: &Path) -> Vec<(String, PathBuf)> {
+    let dir = backups_of(vault, db);
     let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(&dir)
         .into_iter()
         .flatten()
@@ -70,9 +70,9 @@ pub(super) fn backups(store: &Store, db: &Path) -> Vec<(String, PathBuf)> {
 
 /// Plan putting the collection at `db` back as backup `id` (or a unique prefix of it) holds it,
 /// else as the latest does.
-pub fn restore_plan(store: &Store, db: &Path, key: &str, id: Option<&str>) -> Result<Planned<CollectionRestorePlan>> {
+pub fn restore_plan(vault: &Vault, db: &Path, key: &str, id: Option<&str>) -> Result<Planned<CollectionRestorePlan>> {
     let db = &canonical(db);
-    let all = backups(store, db);
+    let all = backups(vault, db);
     let found = match id {
         Some(given) => by_prefix(all, given, |(id, _)| id.as_str()),
         None => all.into_iter().take(1).collect(),
@@ -93,11 +93,11 @@ pub fn restore_plan(store: &Store, db: &Path, key: &str, id: Option<&str>) -> Re
             let what = id.map_or("a backup of rekordbox's collection".into(), |id| {
                 format!("backup {id} of rekordbox's collection")
             });
-            let dir = backups_of(store, db);
+            let dir = backups_of(vault, db);
             return Err(Error::NotFound(format!("{what} in {} (a write made here keeps one)", dir.display())));
         }
     };
-    let taken_back = written(store, db)?.into_iter().rev().filter(|w| w.backup >= backup && !w.undone);
+    let taken_back = written(vault, db)?.into_iter().rev().filter(|w| w.backup >= backup && !w.undone);
     let writes: Vec<String> = taken_back.map(|w| w.what).collect();
     let files = walk_count(&PathBuf::from(format!("{}.share", backup.display())));
     let mut summary =
@@ -129,19 +129,19 @@ impl Operation for CollectionRestorePlan {
     type Request = ();
     type Report = CollectionRestoreReport;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionRestoreReport> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectionRestoreReport> {
         let p = &planned.plan;
-        let store = store_for(store)?;
-        let _lock = lock(&store, ctx)?;
-        recover(&store, &p.db, &p.key)?;
-        let restored = mw::restore(&target(&store, &p.db, &p.key), &p.backup)?;
+        let vault = vault_for(vault)?;
+        let _lock = lock(&vault, ctx)?;
+        recover(&vault, &p.db, &p.key)?;
+        let restored = mw::restore(&target(&vault, &p.db, &p.key), &p.backup)?;
         // The writes it took back are no one's to undo now.
-        let mut all = all_written(&store)?;
+        let mut all = all_written(&vault)?;
         for w in all.iter_mut().filter(|w| w.db == p.db && w.backup >= p.backup) {
             w.undone = true;
         }
-        remember(&store, all)?;
-        prune_backups(&store, &p.db)?;
+        remember(&vault, all)?;
+        prune_backups(&vault, &p.db)?;
         let redo = backup_id(&restored.backup).unwrap_or_default().to_string();
         Ok(CollectionRestoreReport { redo, files: restored.files })
     }

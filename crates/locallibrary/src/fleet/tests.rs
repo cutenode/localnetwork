@@ -4,7 +4,7 @@ fn snap(fp: u8, id: &str) -> SnapshotInfo {
     SnapshotInfo {
         id: Hash::of(id.as_bytes()),
         short_id: id.into(),
-        library_id: Uuid::nil(),
+        export_id: Uuid::nil(),
         parents: vec![],
         created: Utc::now(),
         message: None,

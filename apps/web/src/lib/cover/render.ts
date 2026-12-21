@@ -22,7 +22,7 @@ type Draw = (g: CanvasRenderingContext2D, w: number, h: number, look: Look) => v
 type Look = { seed: number; c1: string; c2: string; c3: string; ptr: Pointer | null };
 
 /** rekordbox's eight track colors, in rekordbox's order. */
-const TRACK = Object.values(colors.trackColors);
+export const TRACK = Object.values(colors.trackColors);
 
 // SAFETY: the keys of colors.trackColors are exactly TrackColor, which is defined as those keys.
 const NAMES = Object.keys(colors.trackColors) as TrackColor[];
@@ -82,7 +82,7 @@ export function defaultCover(rkey: string, trackColors?: TrackColor[]): CoverSpe
 }
 
 /** The cover's three colors: the two it was given, or a pair its seed picks, and a third a few steps around from the first. */
-function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
+export function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
 	const pair = PAIRS[seed % PAIRS.length];
 	const [first, second] = [given[0] ? NAMES.indexOf(given[0]) : pair[0], given[1] ? NAMES.indexOf(given[1]) : pair[1]];
 
@@ -177,8 +177,8 @@ function glow(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2,
 	g.globalAlpha = 1;
 }
 
-// An 8x8 ordered-dither threshold map.
-const BAYER8 = (() => {
+/** An 8x8 ordered-dither threshold map, 0 to 1 a cell, row by row. */
+export const BAYER8 = (() => {
 	const m = [
 		[0, 2],
 		[3, 1]
@@ -398,18 +398,22 @@ const DRAW: Record<CoverStyle, Draw> = {
 	spectrum
 };
 
-/** Draws `spec` into `g` across `w` by `h` (in the context's own units), on its ground, leaning toward `ptr` if given. */
+/**
+ * Draws `spec` into `g` across `w` by `h` (in the context's own units), on its ground, leaning toward `ptr` if given.
+ * `own` is a ground and three colors to draw in instead of the spec's, as a card's owner picked them (og/pixels.ts).
+ */
 export function drawCover(
 	g: CanvasRenderingContext2D,
 	w: number,
 	h: number,
 	spec: CoverSpec,
-	ptr: Pointer | null = null
+	ptr: Pointer | null = null,
+	own: { ground: string; colors: [string, string, string] } | null = null
 ) {
-	const [c1, c2, c3] = palette(spec.seed, spec.colors);
+	const [c1, c2, c3] = own?.colors ?? palette(spec.seed, spec.colors);
 	g.globalAlpha = 1;
 	g.globalCompositeOperation = 'source-over';
-	g.fillStyle = groundOf(spec);
+	g.fillStyle = own?.ground ?? groundOf(spec);
 	g.fillRect(0, 0, w, h);
 	g.imageSmoothingEnabled = false;
 	DRAW[spec.style](g, w, h, { seed: spec.seed, c1, c2, c3, ptr });

@@ -42,6 +42,7 @@ dist = true
 [package.metadata.cargo-shear]
 ignored = [
     "locallibrary-plugin-archive",
+    "locallibrary-plugin-atmosphere",
     "locallibrary-plugin-coverart",
     "locallibrary-plugin-demos",
     "locallibrary-plugin-discogs",
@@ -70,7 +71,7 @@ default = ["account", "tui", "playback", "peers"]
 # HTTP client, TLS, the async runtime and the keychain are plugins' too, and `peers` and `tui` each
 # bring more of the dependencies than this does.
 account = ["locallibrary-core/account"]
-# `store serve` and `store fetch`: copying snapshots between computers over the network.
+# `vault serve` and `vault fetch`: copying snapshots between computers over the network.
 peers = ["locallibrary-core/peers"]
 # The interactive player (`locallibrary tui`, and `locallibrary` on its own in a terminal).
 tui = ["dep:ratatui", "dep:rodio", "dep:loclib-waveform", "dep:crossterm", "dep:terminal-colorsaurus", "dep:terminal-trx", "dep:ratatui-image", "dep:image", "dep:tachyonfx", "dep:loclib-aup"]
@@ -153,6 +154,8 @@ loclib-aup = { workspace = true, optional = true }
 loclib-model.workspace = true
 loclib-drive-speed.workspace = true
 loclib-rekordbox-db.workspace = true
+locallibrary-plugin-atmosphere = { version = "0.1.0", path = "../../plugins/atmosphere" }
+blake3.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # Only for `use-dev-tty`: the player's input read with poll(2) rather than mio (ratatui brings the

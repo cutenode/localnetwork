@@ -52,18 +52,18 @@ impl OwnRecord {
 
 /// Taking down the account's `record`: what's published there now, and whether the session may
 /// delete it. Planned signed out, it can only say nothing can be taken down.
-pub fn own_unpublish_plan(store_root: &Path, record: OwnRecord) -> Result<PlannedUnpublish> {
-    let plan = publish::unpublish_plan(store_root, record.collection(), "self")?;
-    Ok(planned_unpublish(record.operation(), record.what(), store_root, plan))
+pub fn own_unpublish_plan(vault_root: &Path, record: OwnRecord) -> Result<PlannedUnpublish> {
+    let plan = publish::unpublish_plan(vault_root, record.collection(), "self")?;
+    Ok(planned_unpublish(record.operation(), record.what(), vault_root, plan))
 }
 
 /// Take down the account's `record` (planned and taken down in one go). Keys taken down stay off
 /// the account: the player no longer publishes them after a change.
-pub fn own_unpublish_apply(store_root: &Path, record: OwnRecord) -> Result<Unpublished> {
-    let plan = own_unpublish_plan(store_root, record)?;
+pub fn own_unpublish_apply(vault_root: &Path, record: OwnRecord) -> Result<Unpublished> {
+    let plan = own_unpublish_plan(vault_root, record)?;
     let taken = publish::unpublish(plan.request(), &plan)?;
     if record == OwnRecord::Keys {
-        keybinds::keep_off(store_root, true)?;
+        keybinds::keep_off(vault_root, true)?;
     }
     Ok(taken)
 }
@@ -72,7 +72,7 @@ pub fn own_unpublish_apply(store_root: &Path, record: OwnRecord) -> Result<Unpub
 pub(super) fn planned_unpublish(
     operation: &'static str,
     what: &str,
-    store_root: &Path,
+    vault_root: &Path,
     plan: UnpublishPlan,
 ) -> PlannedUnpublish {
     let mut warnings = Vec::new();
@@ -100,7 +100,7 @@ pub(super) fn planned_unpublish(
         });
     }
     let signed_in = plan.account.is_some();
-    Planned::new(operation, plan, store_root.to_path_buf())
+    Planned::new(operation, plan, vault_root.to_path_buf())
         .summary(vec![line])
         .warnings(warnings)
         .noop(!signed_in)

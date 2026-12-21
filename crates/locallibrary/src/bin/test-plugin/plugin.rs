@@ -10,7 +10,7 @@ pub mod echo;
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -34,7 +34,7 @@ pub struct Test {
 /// takes from any request.
 pub static PARTIALS: AtomicBool = AtomicBool::new(false);
 
-/// Whether its store destination answers what the host refuses: a stored file it wasn't asked
+/// Whether its vault destination answers what the host refuses: a stored file it wasn't asked
 /// about, and files that aren't in the scratch folder (its `misbehave` setting).
 fn misbehaves(context: &Context) -> bool {
     context.settings.get("misbehave") == Some(&Value::Bool(true))
@@ -275,13 +275,20 @@ impl Test {
             let text = choice.questions().map(|q| p[&q.param].to_string()).collect::<Vec<_>>().join(" ");
             return Ok(serde_json::to_value(View::Text { title: None, text }).expect("a view is JSON"));
         }
+        write_blobs(&req.context, p)?;
         if let Some(method) = p["call"].as_str() {
-            return Ok(match host.call::<_, Value>(method, &p["params"]) {
+            let mut called = p["params"].clone();
+            // A file uploaded by a name that isn't absolute is one written in the scratch folder.
+            if method == loclib_plugin::method::ATMOSPHERE_UPLOAD_BLOB
+                && let Some(name) = called["path"].as_str().filter(|n| !Path::new(n).is_absolute())
+            {
+                called["path"] = json!(req.context.scratch.clone().unwrap_or_default().join(name));
+            }
+            return Ok(match host.call::<_, Value>(method, &called) {
                 Ok(result) => json!({ "result": result }),
                 Err(error) => json!({ "error": error }),
             });
         }
-        write_blobs(&req.context, p)?;
         if p["fetch"].is_object() {
             let mut fetch: Fetch = params(p["fetch"].clone())?;
             in_scratch(&req.context, &mut fetch);
@@ -557,7 +564,7 @@ fn serve_service(req: StartService, host: &Host) -> Result<(), RpcError> {
     }
 }
 
-/// Any source: the files in its folders granted (and below), but `.json` files, each a track with
+/// Any source: the files in its folders chosen (and below), but `.json` files, each a track with
 /// what the `.json` file named after it (`a.wav.json`) gives besides its path, once the files that
 /// file's `blobs` give are in the scratch folder; and the playlists a folder's `playlists.json`
 /// gives (`{"Sets/Friday": ["a.wav"]}`, files by their path in the folder). Its options: `also`,

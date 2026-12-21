@@ -1,6 +1,8 @@
 // paths: fuzz/fuzz_targets/challenge.rs
 // paths: fuzz/seeds/challenge/**
 // paths: crates/locallibrary/src/plugin/net/challenge.rs
+// coverage: crates/locallibrary/src/plugin/net/challenge.rs
+// floor: lines 99 regions 99
 //! What a server refusing a plugin's request says in its `WWW-Authenticate` headers and body: the
 //! challenge parser, and whether that refusal is for scopes the token lacks.
 //!

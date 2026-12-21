@@ -427,13 +427,13 @@ fn prop_a_set_found_to_edit_is_the_one_found_to_read(tc: TestCase) {
     assert_eq!(editing, found, "{query:?}");
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    assert!(SetBook::load(&store).unwrap().sets.is_empty());
-    book.save(&store).unwrap();
-    assert_eq!(SetBook::load(&store).unwrap().sets.len(), 3);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    assert!(SetBook::load(&vault).unwrap().sets.is_empty());
+    book.save(&vault).unwrap();
+    assert_eq!(SetBook::load(&vault).unwrap().sets.len(), 3);
     let garbage = tc.draw(gs::sampled_from(vec!["", "not json", "{\"sets\": 3}"]));
-    std::fs::write(store.root().join(SETS_FILE), garbage).unwrap();
-    assert!(SetBook::load(&store).is_err(), "{garbage:?}");
+    std::fs::write(vault.root().join(SETS_FILE), garbage).unwrap();
+    assert!(SetBook::load(&vault).is_err(), "{garbage:?}");
 }
 
 /// Sessions of drawn lists, some of them sharing a name: a session is found by its whole id and

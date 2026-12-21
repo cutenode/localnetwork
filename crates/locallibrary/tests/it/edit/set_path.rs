@@ -1,18 +1,18 @@
 //! Pointing a track at another file (`Edit::SetPath`): one row per file, the format code from
-//! the path in both databases, sizes past 4 GiB, and replays that keep journal order and back up
-//! what they rewrite.
+//! the path in both databases, sizes past 4 GiB, and replays that keep journal order and keep an
+//! undo copy of what they rewrite.
 
 use crate::common;
 
 use std::fs;
 use std::path::Path;
 
-use locallibrary::backup;
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::model::AudioFile;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
+use locallibrary::undo_copy;
 use locallibrary::{anlz, paths, pdb};
 use rekordbox_pdb::PdbEditor;
 
@@ -93,7 +93,7 @@ fn rekordcrate_row(root: &Path, name: &str) -> String {
 }
 
 /// A replay makes a recorded pointing and the cue edits around it in the order they were
-/// recorded, backs up the analysis files the pointing rewrites (so undo puts them back), and
+/// recorded, keeps an undo copy of the analysis files the pointing rewrites (so undo puts them back), and
 /// shifts the cues once however often it runs.
 #[test]
 fn a_replay_keeps_order_and_backs_up_what_it_rewrites() {
@@ -140,7 +140,7 @@ fn a_replay_keeps_order_and_backs_up_what_it_rewrites() {
     let report = replay(&mut d);
     assert_eq!(cues(&root), [9_974, 30_000], "{:?}", report.warnings);
     // Undoing it puts the analysis file back as it was; replaying again moves the cues once.
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert_eq!(cues(&root), [10_000]);
     replay(&mut d);
     assert_eq!(cues(&root), [9_974, 30_000]);

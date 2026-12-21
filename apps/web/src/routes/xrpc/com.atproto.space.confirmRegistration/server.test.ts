@@ -15,6 +15,13 @@ const TOKEN = 'registered-token';
 /** A syncer that registered SPACE with TOKEN, and nothing else. */
 const syncer = { isRegistered: async (space: string, token: string) => space === SPACE && token === TOKEN };
 
+const GROUP_SPACE = 'at:space/did:plc:act/org.atgrp.members/self';
+
+/** Group spaces read through their sessions, of which GROUP_SPACE was registered with its own token. */
+const groupNotices = {
+	isRegistered: async (space: string, token: string) => space === GROUP_SPACE && token === 'group-token'
+};
+
 /** What the endpoint logged, through `log`. */
 let logged: WrittenLine[];
 
@@ -27,7 +34,7 @@ beforeEach(() => {
 /** Posts `body` to the endpoint, and returns its status and answer. */
 async function confirm(body: string) {
 	const response = await callRoute(POST, {
-		app: { syncer },
+		app: { syncer, groupNotices },
 		request: new Request('https://localnetwork.test/xrpc/com.atproto.space.confirmRegistration', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -43,6 +50,15 @@ it('echoes the challenge for the token it registered the space with', async () =
 	const body = JSON.stringify({ space: SPACE, token: TOKEN, challenge: 'abc123' });
 
 	expect(await confirm(body)).toEqual({ status: 200, body: { challenge: 'abc123' } });
+});
+
+it('echoes the challenge for a group space read registered', async () => {
+	const body = JSON.stringify({ space: GROUP_SPACE, token: 'group-token', challenge: 'abc123' });
+
+	expect(await confirm(body)).toEqual({ status: 200, body: { challenge: 'abc123' } });
+	expect(await confirm(JSON.stringify({ space: GROUP_SPACE, token: TOKEN, challenge: 'abc123' }))).toMatchObject({
+		status: 401
+	});
 });
 
 it('refuses a token it did not register the space with, or a space it did not register', async () => {

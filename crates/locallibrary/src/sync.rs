@@ -1,4 +1,4 @@
-//! Mirroring library files between drives and store snapshots.
+//! Mirroring library files between drives and vault snapshots.
 //!
 //! A sync is two steps: [`plan`] computes exactly which files to copy and delete (cheap, no
 //! writes, suitable for a confirmation dialog), and [`sync_drive_to_drive`] (or [`push`]) carries
@@ -18,7 +18,7 @@
 //! Until step 2 the old database still finds every file it references (a file the sync
 //! *changed* may already hold its new contents); after it, the new database finds all of its
 //! files. With `delete_first`, stale files go before step 1 while the old database may still
-//! use them, so it is taken off the drive first: the drive holds no library until step 2, rather
+//! use them, so it is taken off the drive first: the drive holds no export until step 2, rather
 //! than one missing some of its files. An interruption leaves a playable drive (or, with
 //! `delete_first`, one with no library) and a `pending` marker so the next run can report it. A
 //! file whose data never reached the disk (a pulled plug) can't carry its source's modification
@@ -54,14 +54,14 @@ use crate::fsutil;
 use crate::hash::Hash;
 use crate::paths::{self, FileClass, fold};
 use crate::progress::{Ctx, Event, Phase, Scope};
-use crate::store::{Snapshot, SnapshotSource, Store};
 use crate::tree::{FileEntry, FileTree};
+use crate::vault::{Snapshot, SnapshotSource, Vault};
 use crate::{Error, Result};
 
 /// Where files come from.
 pub enum Source<'a> {
     Drive { device: &'a Device, tree: &'a FileTree },
-    Snapshot { store: &'a Store, snapshot: &'a Snapshot },
+    Snapshot { vault: &'a Vault, snapshot: &'a Snapshot },
 }
 
 impl Source<'_> {
@@ -82,9 +82,9 @@ impl Source<'_> {
     fn fs_path(&self, e: &FileEntry) -> Result<PathBuf> {
         match self {
             Source::Drive { tree, .. } => Ok(tree.fs_path(&e.path)),
-            Source::Snapshot { store, .. } => {
+            Source::Snapshot { vault, .. } => {
                 let h = e.hash.ok_or_else(|| Error::invalid(format!("{} has no hash", e.path)))?;
-                Ok(store.object_path(&h))
+                Ok(vault.object_path(&h))
             }
         }
     }
@@ -99,7 +99,7 @@ pub struct SyncOptions {
     pub verify: bool,
     /// Free space by deleting stale files *before* copying. Needed when the target is nearly
     /// full. The target's old databases go first (they may use the stale files), so if
-    /// interrupted the drive holds no library until the next sync finishes the job.
+    /// interrupted the drive holds no export until the next sync finishes the job.
     pub delete_first: bool,
 }
 
@@ -256,7 +256,7 @@ fn is_database_file(key: &str) -> bool {
 /// Whether `apply` takes the target's databases off the drive before it deletes anything: with
 /// `delete_first`, stale files are deleted before the new ones are copied, while the old
 /// databases may still use them. Each database file the source has is then copied, changed or
-/// not, and the drive holds no library until they go in, rather than one missing its files.
+/// not, and the drive holds no export until they go in, rather than one missing its files.
 fn takes_library_off_first(opts: &SyncOptions, deletes: &[PlannedDelete]) -> bool {
     opts.delete_first && deletes.iter().any(|d| d.class != FileClass::Database)
 }
@@ -288,11 +288,11 @@ fn alias_after_copy(target: &Device, copied: Hash, ctx: &Ctx<'_>) -> Result<Opti
 }
 
 /// What a sync or push leaves its target holding: the source's history, ending with `entry`
-/// (whose `op` says which it is), and the store library it belongs to.
+/// (whose `op` says which it is), and the vault export it belongs to.
 struct Holds<'a> {
     lineage: &'a [LineageEntry],
     entry: LineageEntry,
-    library_id: Option<uuid::Uuid>,
+    export_id: Option<uuid::Uuid>,
 }
 
 /// Copy a library onto `target` (locked by the caller) as `plan` says, and record what it holds
@@ -300,7 +300,7 @@ struct Holds<'a> {
 /// whole library now. When its databases changed, its recorded edits become the source drive's,
 /// which go with the library (a snapshot has none: they're forgotten, made to the library the
 /// copy replaced). Once the copy is done, recording it isn't cancellable.
-fn copy_library(
+fn copy_export(
     plan: &SyncPlan,
     source: &Source<'_>,
     target: &mut Device,
@@ -324,8 +324,8 @@ fn copy_library(
     let state = target.state_mut()?;
     state.alias = alias;
     state.inherit_with(holds.lineage, holds.entry);
-    if holds.library_id.is_some() {
-        state.library_id = holds.library_id;
+    if holds.export_id.is_some() {
+        state.export_id = holds.export_id;
     }
     target.finish(None, ctx)?;
     Ok(report)
@@ -438,7 +438,7 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
     // Only files under PIONEER/ and Contents/ are ever deleted. Audio the database references
     // elsewhere on the drive is copied when missing, never removed. With deletes off
     // (`--keep-extra`) the target's other files stay, but not database files the source lacks:
-    // the target's library is the source's, or players would read an old database beside it.
+    // the target's export is the source's, or players would read an old database beside it.
     for t in target_tree.library_entries() {
         let managed = paths::classify(&t.path).is_some_and(FileClass::is_library) && paths::is_safe_key(&t.path);
         if managed && (opts.delete || is_database_file(&t.path)) && !source_folds.contains(&fold(&t.path)) {
@@ -477,8 +477,8 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
     // Database files last, OneLibrary's WAL after its database; deletes of database files (e.g.
     // exportLibrary.db disappearing) too.
     plan.copies.sort_by_key(|c| (c.class == FileClass::Database, c.path.clone()));
-    if let Source::Snapshot { store, snapshot } = source {
-        check_stored(store, snapshot, &plan.copies)?;
+    if let Source::Snapshot { vault, snapshot } = source {
+        check_stored(vault, snapshot, &plan.copies)?;
     }
     if plan.copies.iter().any(|c| is_library_plus(&c.path)) {
         plan.warnings.extend(crate::player::no_name_note(target));
@@ -510,21 +510,21 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
     Ok(plan)
 }
 
-/// Refuse a plan that copies a file the store has lost: found while copying, it would stop the
+/// Refuse a plan that copies a file the vault has lost: found while copying, it would stop the
 /// push part way, the drive changed and marked as being written. Named by track where the
 /// snapshot's databases can still be read, otherwise by file.
-fn check_stored(store: &Store, snapshot: &Snapshot, copies: &[PlannedCopy]) -> Result<()> {
+fn check_stored(vault: &Vault, snapshot: &Snapshot, copies: &[PlannedCopy]) -> Result<()> {
     let mut missing = Vec::new();
     for c in copies {
         let h = c.hash.ok_or_else(|| Error::invalid(format!("{} has no hash", c.path)))?;
-        if !store.has_object(&h) {
+        if !vault.has_object(&h) {
             missing.push(c.path.as_str());
         }
     }
     if missing.is_empty() {
         return Ok(());
     }
-    let library = crate::doctor::Databases::from_snapshot(store, snapshot).ok().map(|db| db.everything());
+    let library = crate::doctor::Databases::from_snapshot(vault, snapshot).ok().map(|db| db.everything());
     let mut names = indexmap::IndexSet::new();
     for key in &missing {
         let tracks = library.as_ref().map(|l| crate::scrub::affected(l, std::iter::once(*key)).0).unwrap_or_default();
@@ -536,7 +536,7 @@ fn check_stored(store: &Store, snapshot: &Snapshot, copies: &[PlannedCopy]) -> R
     let shown: Vec<&str> = names.iter().take(3).map(String::as_str).collect();
     let more = if names.len() > 3 { format!(" and {} more", names.len() - 3) } else { String::new() };
     Err(Error::NotFound(format!(
-        "{}{more} in the store: snapshot {} lists {} it no longer holds (see `store verify`)",
+        "{}{more} in the vault: snapshot {} lists {} it no longer holds (see `vault verify`)",
         shown.join(", "),
         snapshot.id.short(),
         if missing.len() == 1 { "a file" } else { "files" },
@@ -565,7 +565,7 @@ enum Outside {
     Same,
     /// Written by a run cut off on this drive (see [`cut_off_since`]), with this size: copied again.
     Ours(u64),
-    /// A file of the DJ's that the target's library doesn't use: never overwritten.
+    /// A file of the DJ's that the target's export doesn't use: never overwritten.
     Theirs,
 }
 
@@ -693,7 +693,7 @@ fn apply(
     ctx.phase_start(Phase::Copy, plan.copies.len() as u64, plan.copy_bytes);
     let noted = |c: &&PlannedCopy| (c.target_key.clone().unwrap_or_else(|| c.path.clone()), c.size, c.mtime);
     crate::writing::note(target, file_copies.iter().map(noted))?;
-    let (written, stopped) = crate::library_write::copy_each(
+    let (written, stopped) = crate::export_write::copy_each(
         &file_copies,
         |c| c.size,
         |c| Ok((copy_one(c, &by_key, source, target, ctx)?, c.size)),
@@ -753,7 +753,7 @@ fn apply(
 
 /// Take the target's databases off the drive before `delete_first` deletes files they may use:
 /// each one the plan replaces (`replaced`) or removes (`removed`), OneLibrary's WAL and its index
-/// before its database. Until the new ones go in, the drive holds no library.
+/// before its database. Until the new ones go in, the drive holds no export.
 fn take_off_databases(
     target: &Device,
     replaced: &[&PlannedCopy],
@@ -976,7 +976,7 @@ fn sync_pair(
     source.save_state()?;
     let source_id = source.id();
     let source_lineage = source.state().map(|s| s.lineage.clone()).unwrap_or_default();
-    let library_id = source.state().and_then(|s| s.library_id);
+    let export_id = source.state().and_then(|s| s.export_id);
 
     let holds = Holds {
         lineage: &source_lineage,
@@ -988,9 +988,9 @@ fn sync_pair(
             source: source_id,
             tracks,
         },
-        library_id,
+        export_id,
     };
-    copy_library(&plan, &Source::Drive { device: source, tree: &src_tree }, target, opts, holds, ctx)
+    copy_export(&plan, &Source::Drive { device: source, tree: &src_tree }, target, opts, holds, ctx)
 }
 
 /// Forwards one target's events during a parallel sync: its file names and warnings carry the
@@ -1087,7 +1087,7 @@ fn sync_many(
     source.save_state()?;
     let source_id = source.id();
     let lineage = source.state().map(|s| s.lineage.clone()).unwrap_or_default();
-    let library_id = source.state().and_then(|s| s.library_id);
+    let export_id = source.state().and_then(|s| s.export_id);
     let source: &Device = source;
     let src = Source::Drive { device: source, tree: &src_tree };
 
@@ -1130,9 +1130,9 @@ fn sync_many(
                 source: source_id,
                 tracks,
             },
-            library_id,
+            export_id,
         };
-        copy_library(&plan, &src, t, opts, holds, &tctx)
+        copy_export(&plan, &src, t, opts, holds, &tctx)
     });
     let results = results
         .into_iter()
@@ -1147,15 +1147,15 @@ fn sync_many(
     Ok(results)
 }
 
-// -- store <-> drive ------------------------------------------------------------------------
+// -- vault <-> drive ------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default)]
 pub struct PullOptions {
-    /// Library name to pull into (created if missing). Defaults to the drive's linked library,
-    /// else a new library named after the drive.
-    pub library: Option<String>,
+    /// Export name to pull into (created if missing). Defaults to the drive's linked library,
+    /// else a new export named after the drive.
+    pub export: Option<String>,
     pub message: Option<String>,
-    /// Record the drive's state on top of the library head even if it isn't a descendant, and
+    /// Record the drive's state on top of the export's head even if it isn't a descendant, and
     /// pull a drive whose last write didn't finish (packing saves a drive's state this way before
     /// it replaces it).
     pub force: bool,
@@ -1163,48 +1163,48 @@ pub struct PullOptions {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PullReport {
-    pub library: String,
-    pub library_id: uuid::Uuid,
-    pub snapshot: Option<crate::store::SnapshotInfo>,
+    pub export: String,
+    pub export_id: uuid::Uuid,
+    pub snapshot: Option<crate::vault::SnapshotInfo>,
     pub up_to_date: bool,
     pub imported_files: usize,
     pub imported_bytes: u64,
     /// Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write
-    /// where the volume can (with [`crate::store::prefs::StorePrefs::copy_on_write`] on); the rest
+    /// where the volume can (with [`crate::vault::prefs::VaultPrefs::copy_on_write`] on); the rest
     /// were copied from the drive.
     pub from_collection: usize,
     pub reused_files: usize,
 }
 
-/// Snapshot a drive into the store.
-pub fn pull(store: &Store, device: &mut Device, opts: &PullOptions, ctx: &Ctx<'_>) -> Result<PullReport> {
-    pull_into(store, device, opts, None, ctx)
+/// Snapshot a drive into the vault.
+pub fn pull(vault: &Vault, device: &mut Device, opts: &PullOptions, ctx: &Ctx<'_>) -> Result<PullReport> {
+    pull_into(vault, device, opts, None, ctx)
 }
 
-/// Snapshot a drive the library has moved on from, beside the library's head rather than on
+/// Snapshot a drive the library has moved on from, beside the export's head rather than on
 /// top of it: the snapshot's parent is `parent` (the last state the drive shared with the
 /// library) and the head stays where it is. A drive back from a set after a newer export was
-/// pulled keeps its history lists and cues in the store this way, while the newest library
+/// pulled keeps its history lists and cues in the vault this way, while the newest export
 /// stays the one `push` writes. A drive whose state is saved already (its lineage says so) is
 /// up to date. `opts.force` only lets it pull a drive whose last write didn't finish.
 pub fn pull_beside(
-    store: &Store,
+    vault: &Vault,
     device: &mut Device,
     opts: &PullOptions,
     parent: Hash,
     ctx: &Ctx<'_>,
 ) -> Result<PullReport> {
-    pull_into(store, device, opts, Some(parent), ctx)
+    pull_into(vault, device, opts, Some(parent), ctx)
 }
 
 fn pull_into(
-    store: &Store,
+    vault: &Vault,
     device: &mut Device,
     opts: &PullOptions,
     beside: Option<Hash>,
     ctx: &Ctx<'_>,
 ) -> Result<PullReport> {
-    let _lock = store.lock()?;
+    let _lock = vault.lock()?;
     let _drive_lock = device.lock()?;
     device.reload_state()?;
     if !opts.force {
@@ -1220,30 +1220,30 @@ fn pull_into(
     let mut tree = scanned.tree;
 
     // Resolve the target library.
-    let linked = device.state().and_then(|s| s.library_id);
-    let lib = match (&opts.library, linked) {
-        (Some(name), _) => match store.find_library(name)? {
+    let linked = device.state().and_then(|s| s.export_id);
+    let lib = match (&opts.export, linked) {
+        (Some(name), _) => match vault.find_export(name)? {
             Some(l) => l,
-            None => store.create_library(name)?,
+            None => vault.create_export(name)?,
         },
-        (None, Some(id)) => match store.library_by_id(id)? {
+        (None, Some(id)) => match vault.export_by_id(id)? {
             Some(l) => l,
-            None => store.create_library(&store.unused_library_name(&device.name())?)?,
+            None => vault.create_export(&vault.unused_export_name(&device.name())?)?,
         },
-        (None, None) => store.create_library(&store.unused_library_name(&device.name())?)?,
+        (None, None) => vault.create_export(&vault.unused_export_name(&device.name())?)?,
     };
 
-    // Relationship between the drive and the library head.
+    // Relationship between the drive and the export's head.
     if beside.is_some() {
         let saved = (device.state().and_then(|s| s.head()))
             .filter(|h| h.fingerprint == fp)
             .and_then(|h| h.snapshot)
-            .and_then(|id| store.load_snapshot(&id).ok())
-            .filter(|s| s.library_id == lib.id);
+            .and_then(|id| vault.load_snapshot(&id).ok())
+            .filter(|s| s.export_id == lib.id);
         if let Some(s) = saved {
             return Ok(PullReport {
-                library: lib.name.clone(),
-                library_id: lib.id,
+                export: lib.name.clone(),
+                export_id: lib.id,
                 snapshot: Some(s.info()),
                 up_to_date: true,
                 imported_files: 0,
@@ -1253,12 +1253,12 @@ fn pull_into(
             });
         }
     } else if let Some(head_id) = lib.head {
-        let head = store.load_snapshot(&head_id)?;
+        let head = vault.load_snapshot(&head_id)?;
         if head.fingerprint == fp || legacy.contains(&head.fingerprint) {
-            link_device(store, device, &lib, fp, Some(head_id), LineageOp::Pull, library.tracks.len())?;
+            link_device(vault, device, &lib, fp, Some(head_id), LineageOp::Pull, library.tracks.len())?;
             return Ok(PullReport {
-                library: lib.name.clone(),
-                library_id: lib.id,
+                export: lib.name.clone(),
+                export_id: lib.id,
                 snapshot: Some(head.info()),
                 up_to_date: true,
                 imported_files: 0,
@@ -1271,12 +1271,12 @@ fn pull_into(
         if !descends && !opts.force {
             let mut older = None;
             for fp in &recorded {
-                older = store.find_by_fingerprint(&lib, fp)?;
+                older = vault.find_by_fingerprint(&lib, fp)?;
                 if older.is_some() {
                     break;
                 }
             }
-            // Older when it's saved in the library, or the library's latest went through it
+            // Older when it's saved in the library, or the export's latest went through it
             // after every state the two share (as compare tells), saved or not.
             let lineage = device.state().map_or(&[][..], |s| &s.lineage[..]);
             let behind = older.is_some() || crate::device::has_held(&head.lineage, &recorded, lineage);
@@ -1284,7 +1284,7 @@ fn pull_into(
             let refused = if behind {
                 let named = older.as_ref().map(|s| format!(" (snapshot {})", s.short_id)).unwrap_or_default();
                 let older_than = Error::conflict(
-                    Reason::OlderThanStore,
+                    Reason::OlderThanVault,
                     format!(
                         "the drive holds an older state of {:?}{named}; push to update the drive, or force the pull to record it as the newest",
                         lib.name
@@ -1296,26 +1296,26 @@ fn pull_into(
                 }
                 .action(Action::call(
                     "push.plan",
-                    serde_json::json!({ "drive": drive, "library": lib.name }),
+                    serde_json::json!({ "drive": drive, "export": lib.name }),
                     format!("Update the drive from {:?}", lib.name),
                 ))
                 .action(Action::retry(serde_json::json!({ "force": true }), "Record it as the newest"))
             } else {
                 Error::conflict(
-                    Reason::DivergedFromStore,
+                    Reason::DivergedFromVault,
                     format!(
-                        "the drive's library has diverged from {:?} (or was never synced with it); force the pull to make it the newest state, pull into a different library, or merge",
+                        "the drive's export has diverged from {:?} (or was never synced with it); force the pull to make it the newest state, pull into a different export, or merge",
                         lib.name
                     ),
                 )
                 .action(Action::retry(serde_json::json!({ "force": true }), "Make it the newest state"))
-                .action(Action::retry(serde_json::json!({ "library": null }), "Pull into another library"))
+                .action(Action::retry(serde_json::json!({ "export": null }), "Pull into another export"))
             };
-            return Err(refused.with("drive", &drive).with("library", &lib.name));
+            return Err(refused.with("drive", &drive).with("export", &lib.name));
         }
     }
 
-    // Import every library file. Files with a cached hash that the store already has are not
+    // Import every library file. Files with a cached hash that the vault already has are not
     // read at all; everything else is read exactly once, hashing while copying.
     let mut index = device.load_index();
     for e in tree.entries.values_mut() {
@@ -1328,9 +1328,9 @@ fn pull_into(
     ctx.phase_start(Phase::Copy, keys.len() as u64, total);
     let mut report_import = (0usize, 0u64, 0usize);
     let mut imported = Vec::new();
-    // Only a pull with audio the store doesn't hold reads the collection, and only when the store
+    // Only a pull with audio the vault doesn't hold reads the collection, and only when the vault
     // is set to make copy-on-write copies of it.
-    let copy_on_write = crate::store::prefs::StorePrefs::load(store)?.copy_on_write;
+    let copy_on_write = crate::vault::prefs::VaultPrefs::load(vault)?.copy_on_write;
     let (mut twins, mut from_collection) = (None, 0);
     for key in &keys {
         ctx.check()?;
@@ -1338,18 +1338,18 @@ fn pull_into(
         let e = tree.entries.get_mut(key).expect("key from tree");
         ctx.emit(Event::Item { phase: Phase::Copy, path: key.clone(), bytes: e.size });
         let twin =
-            match copy_on_write && e.class == FileClass::Audio && !e.hash.is_some_and(|h| store.holds(&h, e.size)) {
-                true => twins.get_or_insert_with(|| crate::twins::Twins::of_collection(store)).of(&path, e, ctx)?,
+            match copy_on_write && e.class == FileClass::Audio && !e.hash.is_some_and(|h| vault.holds(&h, e.size)) {
+                true => twins.get_or_insert_with(|| crate::twins::Twins::of_collection(vault)).of(&path, e, ctx)?,
                 false => None,
             };
         // A file changed since it was read for the twins is imported as what it is now, and the
         // drive's file after it.
-        let (h, new) = match twin.map(|file| store.import_file(file, e.hash, ctx)).transpose()? {
+        let (h, new) = match twin.map(|file| vault.import_file(file, e.hash, ctx)).transpose()? {
             Some((h, new)) if Some(h) == e.hash => {
                 from_collection += usize::from(new);
                 (h, new)
             }
-            _ => store.import_file(&path, e.hash, ctx)?,
+            _ => vault.import_file(&path, e.hash, ctx)?,
         };
         e.hash = Some(h);
         index.record(e);
@@ -1361,7 +1361,7 @@ fn pull_into(
             report_import.2 += 1;
         }
     }
-    store.flush_objects(&imported)?;
+    vault.flush_objects(&imported)?;
     ctx.phase_end(Phase::Copy);
     device.save_index(&index)?;
     let entries: Vec<FileEntry> = tree.library_entries().cloned().collect();
@@ -1375,9 +1375,9 @@ fn pull_into(
         source: device.id(),
         tracks: library.tracks.len(),
     });
-    let snap = store.save_snapshot(Snapshot {
+    let snap = vault.save_snapshot(Snapshot {
         id: Hash::of(b""),
-        library_id: lib.id,
+        export_id: lib.id,
         parents: beside.or(lib.head).into_iter().collect(),
         created: Utc::now(),
         message: opts.message.clone(),
@@ -1388,12 +1388,12 @@ fn pull_into(
         files: entries,
     })?;
     if beside.is_none() {
-        store.set_head(lib.id, snap.id)?;
+        vault.set_head(lib.id, snap.id)?;
     }
-    link_device(store, device, &lib, fp, Some(snap.id), LineageOp::Pull, library.tracks.len())?;
+    link_device(vault, device, &lib, fp, Some(snap.id), LineageOp::Pull, library.tracks.len())?;
     Ok(PullReport {
-        library: lib.name.clone(),
-        library_id: lib.id,
+        export: lib.name.clone(),
+        export_id: lib.id,
         snapshot: Some(snap.info()),
         up_to_date: false,
         imported_files: report_import.0,
@@ -1404,16 +1404,16 @@ fn pull_into(
 }
 
 fn link_device(
-    store: &Store,
+    vault: &Vault,
     device: &mut Device,
-    lib: &crate::store::LibraryRecord,
+    lib: &crate::vault::ExportRecord,
     fp: Hash,
     snapshot: Option<Hash>,
     op: LineageOp,
     tracks: usize,
 ) -> Result<()> {
     let state = device.state_mut()?;
-    state.library_id = Some(lib.id);
+    state.export_id = Some(lib.id);
     state.record(LineageEntry { fingerprint: fp, at: Utc::now(), op, snapshot, source: None, tracks });
     if let Some(head) = state.lineage.last_mut()
         && head.fingerprint == fp
@@ -1422,32 +1422,32 @@ fn link_device(
         head.snapshot = snapshot;
     }
     device.save_state()?;
-    register_drive(store, device, Some(fp))
+    register_drive(vault, device, Some(fp))
 }
 
-/// Remember a drive in the store's registry. What the registry alone knows (role, logbook) is
+/// Remember a drive in the vault's registry. What the registry alone knows (role, logbook) is
 /// kept.
-pub fn register_drive(store: &Store, device: &Device, fp: Option<Hash>) -> Result<()> {
+pub fn register_drive(vault: &Vault, device: &Device, fp: Option<Hash>) -> Result<()> {
     let Some(state) = device.state() else { return Ok(()) };
     let capacity = fsutil::total_space(device.root());
-    store.update_drives(|drives| {
+    vault.update_drives(|drives| {
         // A primary that joins a library which already has one becomes a backup there: a library
         // has one primary, the drive rekordbox exports to.
-        let primary_taken = state.library_id.is_some()
+        let primary_taken = state.export_id.is_some()
             && drives.values().any(|r| {
                 r.id != state.id
-                    && r.library_id == state.library_id
+                    && r.export_id == state.export_id
                     && r.role == Some(crate::fleet::Role::Primary)
                     && r.log.retired.is_none()
             });
         let rec = drives
             .entry(state.id)
-            .or_insert_with(|| crate::store::DriveRecord::new(state.id, &state.name, device.root().to_path_buf()));
-        if rec.library_id != state.library_id && rec.role == Some(crate::fleet::Role::Primary) && primary_taken {
+            .or_insert_with(|| crate::vault::DriveRecord::new(state.id, &state.name, device.root().to_path_buf()));
+        if rec.export_id != state.export_id && rec.role == Some(crate::fleet::Role::Primary) && primary_taken {
             rec.role = Some(crate::fleet::Role::Backup);
         }
         rec.name = state.name.clone();
-        rec.library_id = state.library_id;
+        rec.export_id = state.export_id;
         rec.last_mount = device.root().to_path_buf();
         rec.last_seen = Utc::now();
         rec.last_fingerprint = fp.or_else(|| state.head().map(|h| h.fingerprint));
@@ -1462,43 +1462,43 @@ pub fn register_drive(store: &Store, device: &Device, fp: Option<Hash>) -> Resul
 
 #[derive(Debug, Clone, Default)]
 pub struct PushOptions {
-    pub library: Option<String>,
-    /// Push this snapshot instead of the library head.
+    pub export: Option<String>,
+    /// Push this snapshot instead of the export's head.
     pub snapshot: Option<String>,
-    /// Overwrite even if the drive holds changes the store doesn't know about.
+    /// Overwrite even if the drive holds changes the vault doesn't know about.
     pub force: bool,
     pub sync: SyncOptions,
 }
 
 /// Resolve which snapshot a push should write.
-pub fn resolve_push_snapshot(store: &Store, device: &Device, opts: &PushOptions) -> Result<Snapshot> {
+pub fn resolve_push_snapshot(vault: &Vault, device: &Device, opts: &PushOptions) -> Result<Snapshot> {
     if let Some(prefix) = &opts.snapshot {
-        return store.load_snapshot(&store.resolve_snapshot(prefix)?);
+        return vault.load_snapshot(&vault.resolve_snapshot(prefix)?);
     }
-    let lib = match (&opts.library, device.state().and_then(|s| s.library_id)) {
-        (Some(name), _) => store.find_library(name)?.ok_or_else(|| Error::NotFound(format!("library {name:?}")))?,
-        (None, Some(id)) => store.library_by_id(id)?.ok_or_else(|| Error::NotFound(format!("library {id}")))?,
+    let lib = match (&opts.export, device.state().and_then(|s| s.export_id)) {
+        (Some(name), _) => vault.find_export(name)?.ok_or_else(|| Error::NotFound(format!("export {name:?}")))?,
+        (None, Some(id)) => vault.export_by_id(id)?.ok_or_else(|| Error::NotFound(format!("export {id}")))?,
         (None, None) => {
-            let libs = store.libraries()?;
+            let libs = vault.exports()?;
             match libs.as_slice() {
                 [only] => only.clone(),
-                [] => return Err(Error::NotFound("the store has no libraries yet; pull a drive first".into())),
+                [] => return Err(Error::NotFound("the vault has no exports yet; pull a drive first".into())),
                 _ => {
-                    return Err(Error::invalid("the drive isn't linked to a library; choose one")
-                        .because(Reason::ChooseLibrary)
-                        .with("libraries", libs.iter().map(|l| &l.name).collect::<Vec<_>>())
-                        .action(Action::retry(serde_json::json!({ "library": null }), "Choose the library")));
+                    return Err(Error::invalid("the drive isn't linked to an export; choose one")
+                        .because(Reason::ChooseExport)
+                        .with("exports", libs.iter().map(|l| &l.name).collect::<Vec<_>>())
+                        .action(Action::retry(serde_json::json!({ "export": null }), "Choose the library")));
                 }
             }
         }
     };
-    let head = lib.head.ok_or_else(|| Error::NotFound(format!("library {:?} has no snapshots", lib.name)))?;
-    store.load_snapshot(&head)
+    let head = lib.head.ok_or_else(|| Error::NotFound(format!("export {:?} has no snapshots", lib.name)))?;
+    vault.load_snapshot(&head)
 }
 
 /// Plan writing a snapshot onto a drive. Returns the plan and the target tree.
 pub fn plan_push(
-    store: &Store,
+    vault: &Vault,
     snapshot: &Snapshot,
     device: &Device,
     opts: &PushOptions,
@@ -1507,23 +1507,23 @@ pub fn plan_push(
     let library = device.library().ok();
     let mut scanned = device.scan_fingerprinted(library.as_ref(), ctx)?;
     if !opts.force {
-        guard_unsaved_changes(store, device, &scanned.fingerprints().collect::<Vec<_>>(), snapshot)?;
+        guard_unsaved_changes(vault, device, &scanned.fingerprints().collect::<Vec<_>>(), snapshot)?;
     }
     if opts.sync.verify {
         let mut index = device.load_index();
         scanned.tree.ensure_hashes(&mut index, |e| e.class.is_library(), ctx)?;
         device.save_index(&index)?;
     }
-    plan(&Source::Snapshot { store, snapshot }, device, &scanned.tree, &opts.sync)
+    plan(&Source::Snapshot { vault, snapshot }, device, &scanned.tree, &opts.sync)
 }
 
-/// Refuse to overwrite a drive whose current library state isn't saved in the store.
+/// Refuse to overwrite a drive whose current export state isn't saved in the vault.
 ///
 /// The drive's own lineage isn't enough: merges, artwork edits and drive-to-drive syncs record
 /// new states there without snapshotting them. Only a state that exists as a snapshot is safe to
 /// overwrite, or one the snapshot written went through (the drive is behind it, as compare tells):
 /// its changes are all in the snapshot already.
-fn guard_unsaved_changes(store: &Store, device: &Device, fps: &[Hash], snapshot: &Snapshot) -> Result<()> {
+fn guard_unsaved_changes(vault: &Vault, device: &Device, fps: &[Hash], snapshot: &Snapshot) -> Result<()> {
     if fps.is_empty() {
         return Ok(()); // empty drive
     }
@@ -1536,13 +1536,13 @@ fn guard_unsaved_changes(store: &Store, device: &Device, fps: &[Hash], snapshot:
         .and_then(|s| s.head())
         .filter(|h| fps.contains(&h.fingerprint))
         .and_then(|h| h.snapshot)
-        .and_then(|id| store.load_snapshot(&id).ok())
+        .and_then(|id| vault.load_snapshot(&id).ok())
         .is_some_and(|s| fps.contains(&s.fingerprint));
-    let in_library = match store.library_by_id(snapshot.library_id)? {
+    let in_library = match vault.export_by_id(snapshot.export_id)? {
         Some(lib) => {
             let mut found = false;
             for fp in fps {
-                found |= store.find_by_fingerprint(&lib, fp)?.is_some();
+                found |= vault.find_by_fingerprint(&lib, fp)?.is_some();
             }
             found
         }
@@ -1555,50 +1555,50 @@ fn guard_unsaved_changes(store: &Store, device: &Device, fps: &[Hash], snapshot:
     Err(Error::conflict(
         Reason::NotSaved,
         format!(
-            "{} holds a library state that isn't saved in the store (a rekordbox export, merge or artwork change since the last pull?). \
+            "{} holds an export state that isn't saved in the vault (a rekordbox export, merge or artwork change since the last pull?). \
              Pull it first to keep it, or force the push to overwrite it",
             device.name()
         ),
     )
     .with("drive", &drive)
-    .action(Action::call("pull.apply", serde_json::json!({ "drive": drive }), format!("Pull {} into the store", device.name())))
+    .action(Action::call("pull.apply", serde_json::json!({ "drive": drive }), format!("Pull {} into the vault", device.name())))
     .action(Action::retry(serde_json::json!({ "force": true }), "Overwrite it")))
 }
 
 pub fn push(
-    store: &Store,
+    vault: &Vault,
     snapshot: &Snapshot,
     device: &mut Device,
     opts: &PushOptions,
     ctx: &Ctx<'_>,
 ) -> Result<SyncReport> {
-    push_snapshot(store, snapshot, device, opts, None, ctx)
+    push_snapshot(vault, snapshot, device, opts, None, ctx)
 }
 
 /// [`push`], refused with [`Error::StalePlan`] unless what it would copy and delete is what
 /// `confirmed` (the plan the user was shown) does.
 pub fn push_as_planned(
-    store: &Store,
+    vault: &Vault,
     snapshot: &Snapshot,
     device: &mut Device,
     opts: &PushOptions,
     confirmed: &SyncPlan,
     ctx: &Ctx<'_>,
 ) -> Result<SyncReport> {
-    push_snapshot(store, snapshot, device, opts, Some(confirmed), ctx)
+    push_snapshot(vault, snapshot, device, opts, Some(confirmed), ctx)
 }
 
 fn push_snapshot(
-    store: &Store,
+    vault: &Vault,
     snapshot: &Snapshot,
     device: &mut Device,
     opts: &PushOptions,
     confirmed: Option<&SyncPlan>,
     ctx: &Ctx<'_>,
 ) -> Result<SyncReport> {
-    let _lock = store.lock()?;
+    let _lock = vault.lock()?;
     let _drive_lock = crate::commit::lock(device, None)?;
-    let plan = plan_push(store, snapshot, device, opts, ctx)?;
+    let plan = plan_push(vault, snapshot, device, opts, ctx)?;
     plan.check_confirmed(confirmed)?;
     let holds = Holds {
         lineage: &snapshot.lineage,
@@ -1610,10 +1610,10 @@ fn push_snapshot(
             source: None,
             tracks: snapshot.summary.tracks,
         },
-        library_id: Some(snapshot.library_id),
+        export_id: Some(snapshot.export_id),
     };
-    let report = copy_library(&plan, &Source::Snapshot { store, snapshot }, device, &opts.sync, holds, ctx)?;
-    register_drive(store, device, Some(snapshot.fingerprint))?;
+    let report = copy_export(&plan, &Source::Snapshot { vault, snapshot }, device, &opts.sync, holds, ctx)?;
+    register_drive(vault, device, Some(snapshot.fingerprint))?;
     Ok(report)
 }
 

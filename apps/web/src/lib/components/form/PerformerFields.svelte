@@ -1,11 +1,16 @@
 <script lang="ts">
 	import { Plus } from '@lucide/svelte';
-	import { djSetLabel } from '#lib/format.ts';
+	import { setPickerValue } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
+	import { madeUpBands } from '#lib/mix/wave.ts';
+	import MixCard from '#lib/og/cards/MixCard.svelte';
+	import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix, StrongRef } from '#lib/types.ts';
+	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix } from '#lib/types.ts';
 	import GenreInput from '../GenreInput.svelte';
+	import CardColorsField from './CardColorsField.svelte';
 	import FormSection from './FormSection.svelte';
+	import MixSetField from './MixSetField.svelte';
 	import RemoveRow from './RemoveRow.svelte';
 
 	/**
@@ -41,53 +46,6 @@
 
 	let mixes = $state<(Mix & { key: number })[]>(initialMixes());
 
-	type Picker = { state: 'loading' } | { state: 'ready'; sets: DjSetView[] } | { state: 'error' };
-
-	let picker = $state<Picker>({ state: 'loading' });
-
-	$effect(() => {
-		if (!sets) return;
-		const pending = sets;
-		let current = true;
-		picker = { state: 'loading' };
-
-		void (async () => {
-			const next: Picker = await pending.then(
-				(found) => (found ? { state: 'ready', sets: found } : { state: 'error' }),
-				() => ({ state: 'error' })
-			);
-
-			if (current) picker = next;
-		})();
-
-		return () => (current = false);
-	});
-
-	/** A set's picker value: its URI and the CID of the version picked (read by setRef in forms/sections.ts). */
-	const setValue = (ref: StrongRef) => `${ref.uri} ${ref.cid}`;
-
-	/** The picker's choices for a mix linked to `linked`, which stays one even while sets load or can't. */
-	function setChoices(linked: StrongRef | undefined) {
-		const choices = picker.state === 'ready' ? picker.sets.map((set) => ({ value: setValue(set), label: djSetLabel(set) })) : [];
-
-		if (linked && !choices.some((choice) => choice.value === setValue(linked))) {
-			const latest = picker.state === 'ready' ? picker.sets.find((set) => set.uri === linked.uri) : undefined;
-			const label = latest ? `${djSetLabel(latest)} (earlier version)` : picker.state === 'ready' ? 'Linked set (no longer published)' : 'Linked set';
-			choices.unshift({ value: setValue(linked), label });
-		}
-
-		return choices;
-	}
-
-	const pickerStatus = $derived(
-		picker.state === 'loading' ? 'Loading sets…' : picker.state === 'error' ? "Couldn't load sets" : picker.sets.length === 0 ? 'No published sets yet' : null
-	);
-
-	function pickSet(mix: Mix, value: string) {
-		const [uri, cid] = value.split(' ');
-		mix.set = uri && cid ? { uri, cid } : undefined;
-	}
-
 	const v = (key: string) => String(values[key] ?? '');
 </script>
 
@@ -101,6 +59,9 @@
 		<GenreInput value={v('genres')} />
 		<p class="hint">Up to 12. Pick from suggestions so promoters searching for related sounds find you too.</p>
 	</div>
+	<CardColorsField name={values.name ?? ''} saved={values.cardColors}>
+		{#snippet preview(colors)}<PerformerCard name={values.name ?? ''} kind="DJ" city={values.city ?? ''} tags={v('genres').split(',').map((genre) => genre.trim()).filter(Boolean)} avatar={null} {colors} />{/snippet}
+	</CardColorsField>
 </FormSection>
 
 <FormSection title="Travel" description="How far you'll go for a booking.">
@@ -208,18 +169,15 @@
 					{/if}
 					<input type="file" name="mixTracklist" accept=".json,application/json" class="max-w-full text-small" aria-label="Tracklist for {mix.title || 'this mix'}" />
 				</div>
-				{#if sets}
-					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-1 text-body">
-						<label class="text-muted" for="mix-set-{mix.key}">Set (optional):</label>
-						<select id="mix-set-{mix.key}" class="input min-w-0 grow basis-56 truncate pr-10" name="mixSet" onchange={(event) => pickSet(mix, event.currentTarget.value)}>
-							<option value="" selected={!mix.set}>None</option>
-							{#each setChoices(mix.set) as choice (choice.value)}<option value={choice.value} selected={mix.set && choice.value === setValue(mix.set)}>{choice.label}</option>{/each}
-							{#if pickerStatus}<option disabled>{pickerStatus}</option>{/if}
-						</select>
+				<MixSetField {sets} value={setPickerValue(mix.set)} id="mix-set-{mix.key}" />
+				<details class="pl-1 text-body">
+					<summary class="cursor-pointer text-small text-muted">Card colors</summary>
+					<div class="pt-2">
+						<CardColorsField name={mix.title || 'Mix'} saved={mix.cardColors} prefix="mixCard" id="mix-card-{mix.key}">
+							{#snippet preview(colors)}<MixCard title={mix.title || 'Mix'} performer={values.name ?? ''} line="" cover={null} tracks={0} waveform={madeUpBands(528)} {colors} />{/snippet}
+						</CardColorsField>
 					</div>
-				{:else}
-					<input type="hidden" name="mixSet" value={mix.set ? setValue(mix.set) : ''} />
-				{/if}
+				</details>
 			</div>
 		{/each}
 		{#if mixes.length < 12}

@@ -17,7 +17,7 @@
     "players": {
       "type": "object",
       "additionalProperties": true,
-      "description": "The player models `check` uses: `default`, and `libraries`' own by library id.",
+      "description": "The player models `check` uses: `default`, and `exports`' own by export id.",
       "default": {}
     },
     "profile": {
@@ -38,10 +38,10 @@
       "description": "What's set for identifying mixes ([`MixPrefs`]): the largest fingerprint index kept.",
       "default": {}
     },
-    "store": {
+    "vault": {
       "type": "object",
       "additionalProperties": true,
-      "description": "What's set for the store ([`StorePrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
+      "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
       "default": {}
     },
     "plugin_host": {
@@ -53,7 +53,7 @@
     "plugins": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Each plugin's settings by its id, as it keeps them (`services.<name>` among them).",
+      "description": "Each plugin's own settings by its id, those that follow the user to another computer.",
       "default": {}
     },
     "keybinds": {
@@ -70,10 +70,10 @@
     "profile",
     "player",
     "mix",
-    "store",
+    "vault",
     "plugin_host",
     "plugins",
     "keybinds"
   ],
-  "description": "What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty\nmaps and lists left out."
+  "description": "What [`export`] writes and [`merge`] reads. Each section is as the vault keeps it, with empty\nmaps and lists left out."
 }

@@ -12,7 +12,7 @@ use locallibrary::device::{Device, LineageOp};
 use locallibrary::merge::{self, MergeOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::tags::{self, Edit, Source, TagReport};
-use locallibrary::{Error, backup, paths, pdb};
+use locallibrary::{Error, paths, pdb, undo_copy};
 use rekordbox_pdb::{ExtDatabase, ExtEditor, ExtTableType};
 
 /// Give a drive's OneLibrary the categories and tags its exportExt.pdb has (with the same ids),
@@ -179,7 +179,7 @@ fn edits_both_databases_and_can_be_undone() {
     assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
     let report = tags::apply(&plan, &mut d, &Ctx::silent()).unwrap();
     assert_eq!(report.databases, [Source::ExportExt, Source::OneLibrary]);
-    let first_backup = report.backup.clone().unwrap();
+    let first_undo_copy = report.undo_copy.clone().unwrap();
     let want = map(&[("Genre/Techno", &["Demo Track 1", "Demo Track 2"])]);
     assert_eq!(ext_tags(&root), want);
     assert_eq!(plus_tags(&root), want);
@@ -239,8 +239,8 @@ fn edits_both_databases_and_can_be_undone() {
     assert_eq!(ext_tags(&root).len(), 2);
     assert_eq!(plus_tags(&root).len(), 2);
 
-    // The first backup holds the databases as they were before any of this.
-    backup::restore(&mut d, Some(&first_backup), false).unwrap();
+    // The first undo copy holds the databases as they were before any of this.
+    undo_copy::restore(&mut d, Some(&first_undo_copy), false).unwrap();
     assert_eq!(fs::read(root.join(paths::EXPORT_EXT_PDB)).unwrap(), ext_before);
     assert!(plus_tags(&root).is_empty());
     assert!(tags::read(&d).unwrap().differences.is_empty());
@@ -322,7 +322,7 @@ fn prop_new_names_with_a_slash_are_refused(tc: hegel::TestCase) {
 }
 
 /// Regression: plan took a tag name too long for one exportExt.pdb row, and apply then failed
-/// after making a backup, leaving the drive marked as interrupted. A tag's row holds 3,999 ASCII
+/// after making an undo copy, leaving the drive marked as interrupted. A tag's row holds 3,999 ASCII
 /// characters, or 1,999 as UTF-16.
 #[test]
 fn a_tag_name_one_character_too_long_for_exportext_pdb_is_refused() {
@@ -339,7 +339,7 @@ fn a_tag_name_one_character_too_long_for_exportext_pdb_is_refused() {
     }
 }
 
-/// Regression: apply made its backup and marked the drive as interrupted before editing, so an
+/// Regression: apply made its undo copy and marked the drive as interrupted before editing, so an
 /// edit that then failed left both behind, with an error naming export.pdb. Here exportExt.pdb's
 /// table directory gives the link table the file header as its next free page: the file reads
 /// as it did, but the first link can't be added.
@@ -553,7 +553,7 @@ fn merge_brings_my_tags_into_both_databases() {
 
     // Undone with the merge.
     let mut d = Device::open_export(&dst).unwrap();
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert_eq!(fs::read(dst.join(paths::EXPORT_EXT_PDB)).unwrap(), ext_before);
     assert!(plus_tags(&dst).is_empty());
 }

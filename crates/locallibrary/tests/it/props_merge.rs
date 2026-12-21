@@ -1,4 +1,4 @@
-//! Merging one drawn drive's library into another's, with the options drawn: playlists in a
+//! Merging one drawn drive's export into another's, with the options drawn: playlists in a
 //! folder, by name or not at all, only some of them, history lists, matching by path or by
 //! details, and OneLibrary and artwork on either side. Nothing the target had is lost, every
 //! source track and entry chosen arrives (or is matched to one there), new tracks come with their
@@ -16,7 +16,7 @@ use hegel::generators as gs;
 use locallibrary::device::Device;
 use locallibrary::merge::{self, MatchMode, MergeOptions, PlaylistMode};
 use locallibrary::progress::Ctx;
-use locallibrary::{Library, backup, paths};
+use locallibrary::{Library, paths, undo_copy};
 
 /// Playlists by folded path, with the (folded) titles of their entries, a multiset.
 fn lists(lib: &Library) -> IndexMap<String, Vec<String>> {
@@ -138,7 +138,7 @@ fn prop_merging_loses_nothing_and_undoes_exactly(tc: TestCase) {
     let again = merge::plan(&src, &Device::open_export(&main).unwrap(), &opts, &Ctx::silent()).unwrap();
     assert!(again.new_tracks.is_empty(), "{:?}", again.new_tracks);
     // Undone: every file the target had is back as it was.
-    backup::restore(&mut dst, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut dst, report.undo_copy.as_deref(), false).unwrap();
     let back = common::drive_files(&main);
     for (key, bytes) in &before {
         assert_eq!(back.get(key), Some(bytes), "{key} isn't restored");

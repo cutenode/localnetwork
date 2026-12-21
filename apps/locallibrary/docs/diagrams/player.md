@@ -32,7 +32,7 @@ The player's five views and what crosses from one to another. `1` to `5` switch 
 flowchart TD
     library["Library<br/>sources (rekordbox's collection, drives),<br/>Browse (all tracks, playlists, categories),<br/>tracks, details, queue"]
     prepare["Prepare<br/>a checklist that gets a drive ready, and fixes"]
-    drives["Drives<br/>libraries, drives, snapshots, what players recorded"]
+    drives["Drives<br/>exports, drives, snapshots, what players recorded"]
     recordings["Recordings<br/>recorded sets and their tracks"]
     publish["localnetwork<br/>the DJ profile's sections that can be published,<br/>Atmosphere account"]
     drives -->|"enter opens a drive, or a<br/>list players recorded"| library
@@ -41,13 +41,13 @@ flowchart TD
     recordings -->|"show in library (in e) goes to a track"| library
     library -->|"go to the playing track (in :),<br/>playing a recording"| recordings
     library -->|"mark playlists to pack"| drives
-    library -->|"m marks, q plays next, a adds, t shows it"| crate["Queue (the crate)"]
-    crate -->|"save to drive (in e) saves its tracks<br/>on the open drive as a playlist"| crate
-    crate -->|"packed onto a drive"| drives
-    crate -->|"its tracks from rekordbox's collection added to a drive<br/>as a playlist, only those it lacks copied"| drives
+    library -->|"m marks, q plays next, a adds, t shows it"| queue["Queue"]
+    queue -->|"save to drive (in e) saves its tracks<br/>on the open drive as a playlist"| queue
+    queue -->|"packed onto a drive"| drives
+    queue -->|"its tracks from rekordbox's collection added to a drive<br/>as a playlist, only those it lacks copied"| drives
 ```
 
-Source: [`src/tui/app.rs`](../../src/tui/app.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/library.rs`](../../src/tui/app/library.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/panes.rs`](../../src/tui/app/panes.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/ui.rs`](../../src/tui/ui.rs), [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/profile.rs`](../../src/tui/profile.rs), [`src/tui/mix.rs`](../../src/tui/mix.rs), [`src/tui/crate_list.rs`](../../src/tui/crate_list.rs)
+Source: [`src/tui/app.rs`](../../src/tui/app.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/library.rs`](../../src/tui/app/library.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/panes.rs`](../../src/tui/app/panes.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/ui.rs`](../../src/tui/ui.rs), [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/profile.rs`](../../src/tui/profile.rs), [`src/tui/mix.rs`](../../src/tui/mix.rs), [`src/tui/queue_picks.rs`](../../src/tui/queue_picks.rs)
 
 ## First run
 
@@ -57,13 +57,13 @@ What someone new sees. Nothing is said about drives until the first read of them
 flowchart TD
     start["The player starts"] --> read["The drives read in the background"]
     read -->|"rekordbox on this computer"| collection["rekordbox's collection opens (cue edits only,<br/>written once rekordbox quits), read again when it saves"]
-    read -->|"last run's drive is here<br/>(not a copy of the collection)"| open["A library opens: last run's drive,<br/>else a library's lead clone, else the first"]
+    read -->|"last run's drive is here<br/>(not a copy of the collection)"| open["A library opens: last run's drive,<br/>else an export's lead clone, else the first"]
     read -->|"one with an export,<br/>and no rekordbox"| open
     read -->|"none, and no rekordbox"| empty["No rekordbox drive open:<br/>plug one in, or a next step"]
     empty -->|"plugged in"| open
     empty -->|"open a folder"| folder["Prompt: the folder holding an export"]
     folder --> open
-    empty -->|"browse snapshots,<br/>while the store has a library"| snapshots["Drives view, its snapshots"]
+    empty -->|"browse snapshots,<br/>while the vault has a library"| snapshots["Drives view, its snapshots"]
     empty -->|"sign in, until someone is"| publish["localnetwork view, typing the handle"]
     open & collection -->|"the first this version,<br/>unless the hints are off"| intro["The footer names enter, e, : and ?<br/>until a key or a click"]
 ```
@@ -91,7 +91,9 @@ flowchart TD
     lanes -->|"check, eject: the marked drives<br/>sync: the marked clones"| run
     run -->|"check"| report["Report: the results, kept as the check's state"]
     run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
-    run -->|"pack, bring back"| ask["Pick or Prompt: what, or where"]
+    run -->|"pack, from the drive<br/>sync copied from"| what["Pick: what goes on (playlists picked<br/>from the tree, or last time's), then the drive:<br/>never a clone sync takes"]
+    what --> plan
+    run -->|"bring back"| ask["Pick: what the newest snapshots hold,<br/>then which snapshot"]
     ask --> plan
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
@@ -200,7 +202,7 @@ sequenceDiagram
     Note over U,B: Plugins loaded after the drive opened:<br/>its analyzer fields read then (PluginsLoaded)
     B-->>U: Missing: tracks with no audio file
     B-->>U: Indexed: sort ranks, Browse's groups (counted in its menu)
-    B-->>U: Sets: the store's sets
+    B-->>U: Sets: the vault's sets
     B-->>U: Replay: edits an export replaced
     B-->>U: MyTags, Fields
     U->>B: The drives' status (opening Drives or Prepare, after a change,<br/>or for a step that needs it)
@@ -223,8 +225,12 @@ stateDiagram-v2
     state "Reading the drive again" as Reading
     state "Waiting for the drives' status" as Held
     state "Plan ready" as Ready
+    state "Picking what and where" as Picking
     [*] --> Idle
     Idle --> Planning: an action
+    Idle --> Picking: pack: what goes on,<br/>then the drive
+    Picking --> Planning: picked
+    Picking --> Idle: esc
     Idle --> Held: sync before the drives' status is read,<br/>or check and eject while it's being read
     Held --> Planning: the status read
     Planning --> Ready: a sync planned once<br/>its view was left
@@ -241,7 +247,8 @@ stateDiagram-v2
     Committed --> Reading: done, or failed
     Reading --> Idle
     Idle --> Planning: the next hot cue a pad set,<br/>waiting its turn
-    Committed --> Planning: a crate saved, now packed,<br/>the read not waited for
+    Committed --> Planning: a queue saved, now packed,<br/>the read not waited for
+    note right of Writing: a sync keeps the drive it copied from<br/>for the next pack, and a pack's drive goes tonight
 ```
 
 Source: [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs)
@@ -287,10 +294,10 @@ What each row of the Drives view is, and what `enter` and `e` do on it.
 
 ```mermaid
 flowchart TD
-    rows["Rows, in order: each library then its<br/>drives plugged in, then drives of no library"]
+    rows["Rows, in order: each library then its<br/>drives plugged in, then drives of no export"]
     rows --> library["A library"]
     rows --> drive["A drive"]
-    rows --> none["The heading of drives of no library"]
+    rows --> none["The heading of drives of no export"]
     library -->|enter| open["Opens its lead clone in the Library view"]
     library -->|e| clones["Sync its clones going tonight,<br/>check them for a set, eject them"]
     drive -->|enter| browse["Browses the drive"]
@@ -367,11 +374,11 @@ flowchart TD
     wont -->|"started with enter, or each track<br/>in turn has failed"| stopped
 ```
 
-Source: [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/crate_list.rs`](../../src/tui/crate_list.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/props.rs`](../../src/tui/app/props.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
+Source: [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/queue_picks.rs`](../../src/tui/queue_picks.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/props.rs`](../../src/tui/app/props.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
 
 ## Deck controls
 
-Hot cues, jumps and loops, as on a CDJ. Quantize (in `:`) is on until it's turned off.
+Hot cues, jumps and loops, as on a CDJ, and the beat grid moved by hand. Quantize (in `:`) is on until it's turned off.
 
 ```mermaid
 flowchart TD
@@ -393,9 +400,12 @@ flowchart TD
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping
     looping -->|"l, or a seek out of it"| left["Left, playing on"]
+    gridKey["g, in player mode: edit the beat grid"] --> grid["< >: nudge 1 ms, { }: bar 1 a beat over,<br/>| bar 1 at the playhead, x z: double or halve,<br/>drawn at once, phrases moving with it"]
+    grid -->|"r"| asWas["Put back as it was"]
+    grid -->|"g or esc"| saved
 ```
 
-Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
+Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/grid_edit.rs`](../../src/tui/grid_edit.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
 
 ## Output devices
 
@@ -463,7 +473,7 @@ What a plugin suggests, what it asks of an account, and the panels it adds to a 
 flowchart TD
     plugin["A plugin, as the player runs it,<br/>or the watch agent before"]
     plugin -->|"tells you something"| said["The status line, and messages (in :)"]
-    plugin -->|"suggests something"| kept["Kept in the store until it's<br/>reviewed or dismissed"]
+    plugin -->|"suggests something"| kept["Kept in the vault until it's<br/>reviewed or dismissed"]
     kept --> palette[": lists a review and a dismiss<br/>for each, the newest first"]
     palette -->|"dismiss"| gone["Forgotten"]
     palette -->|"review: forgotten, and started as you would"| what{"What it suggests"}
@@ -506,14 +516,14 @@ Source: [`src/tui/mix.rs`](../../src/tui/mix.rs), [`src/tui/app/background.rs`](
 
 ## What the player remembers
 
-What's saved between runs, and where it goes before there's a store.
+What's saved between runs, and where it goes before there's a vault.
 
 ```mermaid
 flowchart TD
     change["Something changes"] --> check["Checked every 2 s, and on quitting"]
     check --> has{"Where to?"}
-    has -->|"a store"| tui["tui.json in the store"]
-    has -->|"no store yet"| beside["STORE-player/tui.json,<br/>in a folder beside it"]
+    has -->|"a vault"| tui["tui.json in the vault"]
+    has -->|"no vault yet"| beside["VAULT-player/tui.json,<br/>in a folder beside it"]
     has -->|"inside the open drive (not rekordbox's<br/>collection, open at /), or its file can't be read"| none["Not saved"]
     tui --> where["Where it was: drive, list, view, volume, open panels,<br/>output, player mode, the queue and its picks, recordings and folders opened,<br/>queue and place, the version that last showed the intro"]
     beside --> where
@@ -526,4 +536,4 @@ flowchart TD
     record -->|"take down your published keys"| off["keybinds.unpublished beside it,<br/>until publish your keys"]
 ```
 
-Source: [`src/tui/state.rs`](../../src/tui/state.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`src/tui/keybinds.rs`](../../src/tui/keybinds.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)
+Source: [`src/tui/state.rs`](../../src/tui/state.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`crates/locallibrary/src/vault.rs`](../../../../crates/locallibrary/src/vault.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`src/tui/keybinds.rs`](../../src/tui/keybinds.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)

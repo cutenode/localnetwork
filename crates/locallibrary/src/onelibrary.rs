@@ -64,7 +64,7 @@ pub fn read_files(root: &Path) -> Result<(Vec<u8>, Option<Vec<u8>>)> {
     Ok((bytes, wal))
 }
 
-/// Open the OneLibrary database below any directory laid out like a drive (a drive, a backup).
+/// Open the OneLibrary database below any directory laid out like a drive (a drive, an undo copy).
 pub fn open_root(root: &Path) -> Result<OneLibrary> {
     let (db, wal) = read_files(root)?;
     Ok(OneLibrary::from_encrypted(&db, wal.as_deref())?)

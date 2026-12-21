@@ -49,7 +49,7 @@ fn undoing_art_found_for_a_track_whose_images_went_removes_them_again() {
     let r = artwork::apply_auto(&mut d, &plan, &Ctx::silent()).unwrap();
     assert_eq!((r.tracks_updated, r.artwork_rows_added), (1, 0), "replaced in place");
     assert!(images.iter().all(|k| d.path(k).is_file()));
-    locallibrary::backup::restore(&mut d, r.backup.as_deref(), false).unwrap();
+    locallibrary::undo_copy::restore(&mut d, r.undo_copy.as_deref(), false).unwrap();
     assert!(!images.iter().any(|k| d.path(k).exists()));
     assert_eq!(artwork::read_from_drive(&d, &d.library().unwrap(), 1).unwrap(), None);
 }
@@ -63,7 +63,7 @@ fn art_that_cant_be_used_changes_nothing() {
     let mut d = Device::open_export(&root).unwrap();
     let plan = artwork::plan_auto(&d, &d.library().unwrap());
     let r = artwork::apply_auto(&mut d, &plan, &Ctx::silent()).unwrap();
-    assert_eq!((r.tracks_updated, r.backup), (0, None));
+    assert_eq!((r.tracks_updated, r.undo_copy), (0, None));
 
     let album = d.path("Contents/[a]pendics.shuffle/Framed And Defamed");
     std::fs::write(album.join("cover.png"), b"not a picture").unwrap();

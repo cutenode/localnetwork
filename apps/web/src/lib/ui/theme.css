@@ -112,10 +112,21 @@
 	}
 }
 
-/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn): the old page holds still
-   under it, without the browser's own cross-fade. */
-::view-transition-old(root),
-::view-transition-new(root) {
+/* View transition names (routes/layout.css) count only while a transition runs. A named element is drawn on its own
+   layer, and Chromium draws the text on a layer without a background in grayscale instead of the sharper subpixel
+   antialiasing the rest of the page gets. */
+:root:not(:active-view-transition) * {
+	view-transition-name: none !important;
+}
+
+/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn, which sets data-sweeping while it
+   runs): the old page holds still under it, without the browser's own cross-fade. The whole page is one picture for it,
+   so the parts a navigation moves on their own (routes/layout.css) are swept with the rest. */
+[data-sweeping]::view-transition-old(root),
+[data-sweeping]::view-transition-new(root) {
 	animation: none;
 	mix-blend-mode: normal;
+}
+[data-sweeping] * {
+	view-transition-name: none !important;
 }

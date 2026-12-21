@@ -46,7 +46,7 @@ fn panel(app: &App) -> String {
 fn plugins_commands_are_in_the_palette() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     let (item, why) = entry(&app, "answer the params…");
     assert_eq!((item.detail.as_str(), why), ("Echo", Some("open a drive first")));
@@ -340,7 +340,7 @@ fn a_secret_typed_in_the_form_is_kept_apart() {
     });
     // SAFETY: as in `echo_plugin`, before the host reads its options.
     unsafe { std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file") };
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let texts = |f: &super::super::form::Form| f.fields.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     assert_eq!(texts(settings_form(&mut app)).last().map(String::as_str), Some(""));
     press(&mut app, "\t\t\t\t");
@@ -349,16 +349,16 @@ fn a_secret_typed_in_the_form_is_kept_apart() {
     press(&mut app, "hunter2\n");
     wait(&mut app, |a| a.job.is_none());
     let plugins = crate::plugins::host().unwrap();
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
-    assert!(plugins.secrets("echo", Some(&store)).unwrap()["token"], "{}", last_message(&app));
-    let settings = std::fs::read_to_string(app.store_root.join("plugins/echo/settings.json")).unwrap_or_default();
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
+    assert!(plugins.secrets("echo", Some(&vault)).unwrap()["token"], "{}", last_message(&app));
+    let settings = std::fs::read_to_string(app.vault_root.join("plugins/echo/settings.json")).unwrap_or_default();
     assert!(!settings.contains("hunter2"), "{settings}");
     // Open again: not filled in; saved empty, kept.
     assert_eq!(texts(settings_form(&mut app)).last().map(String::as_str), Some(""));
     press(&mut app, "\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "nothing changed");
-    assert!(plugins.secrets("echo", Some(&store)).unwrap()["token"]);
+    assert!(plugins.secrets("echo", Some(&vault)).unwrap()["token"]);
 }
 
 /// Each kind of view as a panel's lines: a list's details under their labels, a table aligned
@@ -413,7 +413,7 @@ fn operations_are_offered_where_they_can_run() {
         m["capabilities"].as_array_mut().unwrap().retain(|c| c["capability"] != "library:read");
         m["contributes"].as_object_mut().unwrap().remove("providers").expect("a provider");
     });
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "answer the params…").1, None);
     assert_eq!(entry(&app, "make a playlist…").1, Some("open a drive first"));
@@ -442,7 +442,7 @@ fn operations_are_offered_where_they_can_run() {
 
 /// An operation from the actions menu: its form starts with the marked tracks, it's planned in
 /// the background, its plan (the plugin's summary first) is confirmed as any edit is, applied
-/// with a backup, the drive read again, and `u` takes it back.
+/// with an undo copy, the drive read again, and `u` takes it back.
 #[test]
 fn an_operation_is_planned_confirmed_applied_and_undone() {
     let (dir, root) = demo_drive();
@@ -569,7 +569,7 @@ fn plugin_warnings_show_in_the_confirmation() {
 fn an_operation_without_a_drive_isnt_planned() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let manifest = crate::plugins::host().unwrap().manifest("echo").unwrap();
     let hook = Cli::Operation(&manifest.contributes.operations[0]);
     app.run_plugin(Run { plugin: "echo", hook, root: None, context: Context::default() }, json!({ "name": "x" }));
@@ -599,7 +599,7 @@ fn shown(app: &App) -> Vec<u32> {
 #[test]
 fn analyzers_run_from_the_palette_and_fill_their_columns() {
     let (_dir, _root) = demo_drive();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     echo_plugin(_dir.path());
     press(&mut app, ":");
     assert_eq!(entry(&app, "analyze all unanalyzed tracks: file size").1, Some("open a drive first"));
@@ -782,10 +782,10 @@ fn settings_form(app: &mut App) -> &super::super::form::Form {
 /// A plugin's settings are in the palette, with or without a drive, and open in a form as they're
 /// set now; saved, only what changed is kept, and one left empty goes back to its default.
 #[test]
-fn plugins_settings_are_a_form_kept_in_the_store() {
+fn plugins_settings_are_a_form_kept_in_the_vault() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "Echo plugin settings…").1, None);
     assert_eq!(entry(&app, "Cover art plugin settings…").0.detail, "Cover art");
@@ -821,16 +821,16 @@ fn plugins_settings_are_a_form_kept_in_the_store() {
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "Echo settings saved");
     let plugins = crate::plugins::host().unwrap();
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     let kept = || {
-        let store = locallibrary::Store::open(&store_root).unwrap();
-        plugins.settings("echo", Some(&store)).unwrap()
+        let vault = locallibrary::Vault::open(&vault_root).unwrap();
+        plugins.settings("echo", Some(&vault)).unwrap()
     };
     assert_eq!(
         serde_json::to_value(kept()).unwrap(),
         json!({ "greeting": "hi", "speed": 1.5, "loud": true, "mood": "wild" })
     );
-    let file = store_root.join("plugins/echo/settings.json");
+    let file = vault_root.join("plugins/echo/settings.json");
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(written, json!({ "greeting": "hi", "loud": true, "mood": "wild" }), "only what changed");
     // Open again: as set now. Nothing changed: nothing written.
@@ -854,15 +854,16 @@ fn plugins_settings_are_a_form_kept_in_the_store() {
 fn a_setting_of_the_wrong_kind_isnt_saved() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     settings_form(&mut app);
     press(&mut app, "\tfast\n");
     let Some(Modal::Form(f)) = &app.modal else { panic!("closed") };
     assert_eq!((f.selected, f.error.as_deref()), (1, Some("speed takes a number, not \"1.5fast\"")));
-    assert!(app.job.is_none() && !app.store_root.join("plugins").exists());
+    assert!(app.job.is_none() && !app.vault_root.join("plugins").exists());
 }
 
-/// Each kind of setting as the form's schema has it, with its title and default said.
+/// Each kind of setting as the form's schema has it, with its title and default said, and a
+/// folder the plugin may upload any file from saying so.
 #[test]
 fn settings_are_a_schema_of_their_kinds() {
     let setting = |key: &str, kind, default: Option<Value>, choices: &[&str]| Setting {
@@ -872,14 +873,18 @@ fn settings_are_a_schema_of_their_kinds() {
         default,
         choices: choices.iter().map(|c| c.to_string()).collect(),
     };
-    let schema = settings_schema(&[
-        setting("a", SettingType::String, Some(json!("x")), &[]),
-        setting("b", SettingType::Number, None, &[]),
-        setting("c", SettingType::Boolean, Some(json!(true)), &[]),
-        setting("d", SettingType::Enum, None, &["p", "q"]),
-        setting("e", SettingType::File, None, &[]),
-        setting("f", SettingType::Directory, None, &[]),
-    ]);
+    let schema = settings_schema(
+        &[
+            setting("a", SettingType::String, Some(json!("x")), &[]),
+            setting("b", SettingType::Number, None, &[]),
+            setting("c", SettingType::Boolean, Some(json!(true)), &[]),
+            setting("d", SettingType::Enum, None, &["p", "q"]),
+            setting("e", SettingType::File, None, &[]),
+            setting("f", SettingType::Directory, None, &[]),
+            setting("g", SettingType::Directory, None, &[]),
+        ],
+        &["g".to_string()],
+    );
     assert_eq!(
         schema["properties"],
         json!({
@@ -889,6 +894,7 @@ fn settings_are_a_schema_of_their_kinds() {
             "d": { "type": "string", "enum": ["p", "q"], "description": "D" },
             "e": { "type": "string", "x-path": true, "description": "E" },
             "f": { "type": "string", "x-path": true, "description": "F" },
+            "g": { "type": "string", "x-path": true, "description": "G: it may upload any file in that folder" },
         })
     );
 }
@@ -909,7 +915,7 @@ fn export_to(app: &mut App, to: &std::path::Path) {
 fn an_export_is_planned_confirmed_and_written() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "export for echo-m3u…").1, Some("open a drive first"));
     assert_eq!(entry(&app, "export for traktor…").0.detail, "Other DJ software");
@@ -1075,9 +1081,9 @@ fn a_secret_is_typed_unseen() {
         default: None,
         choices: Vec::new(),
     };
-    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret])), &Map::new(), For::Settings("echo"));
+    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret], &[])), &Map::new(), For::Settings("echo"));
     form.fields[0].text = "hunter2".into();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     app.modal = Some(Modal::Form(form));
     let s = screen(&mut app, 80, 24);
     assert!(s.contains("•••••••") && !s.contains("hunter2"), "{s}");
@@ -1091,9 +1097,9 @@ fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
     let mut app = app_on(&root);
     // Read from it, not the first analyzer installed with a key and BPM.
     crate::plugins::host().unwrap();
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     for role in [Role::Key, Role::Bpm] {
-        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+        locallibrary::fields::roles::choose(&vault, role, Some("echo.heard")).unwrap();
     }
     let l = app.loaded.as_mut().unwrap();
     let t = &mut std::sync::Arc::make_mut(&mut l.library).tracks[0];
@@ -1125,13 +1131,13 @@ fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() 
     std::fs::write(root.join(t.file_path.trim_start_matches('/')), json!({ "tone": "11B", "tempo": 93.5 }).to_string())
         .unwrap();
     // The plugins load, and the track is analysed, before the player hears they have.
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     let (drive, track) = (root.display().to_string(), [t.id]);
     let plugins = crate::plugins::host().unwrap();
-    plugins.analyze("echo", "heard", &drive, Some(&track), &store, &locallibrary::Ctx::silent()).unwrap();
+    plugins.analyze("echo", "heard", &drive, Some(&track), &vault, &locallibrary::Ctx::silent()).unwrap();
     // Read from it, not the first analyzer installed with a key and BPM.
     for role in [Role::Key, Role::Bpm] {
-        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+        locallibrary::fields::roles::choose(&vault, role, Some("echo.heard")).unwrap();
     }
     let s = screen(&mut app, 120, 30);
     assert!(!s.contains("~11B") && !s.contains("~93.5"), "not heard yet:\n{s}");
@@ -1179,7 +1185,7 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         assert_eq!((&a.key, a.bpm), (&key, b.bpm * 2.0));
     }
     // Without a drive open, it says so.
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "write keys and BPMs to the tracks: heard…").1, Some("open a drive first"));
 }
@@ -1203,24 +1209,24 @@ enum Opened {
     Folder,
 }
 
-/// The library shown with a drive as `at` says, its store in a folder of its own, and the drive
+/// The library shown with a drive as `at` says, its vault in a folder of its own, and the drive
 /// (taken out when it's dropped).
 #[hegel::test_helper]
 fn somewhere(tc: &TestCase) -> (Opened, App, Option<Plugged>, tempfile::TempDir) {
     plugins_once();
     let at = tc.draw(gs::sampled_from(&[Opened::Nowhere, Opened::Plugged, Opened::Plugged, Opened::Folder][..]));
-    let (mut app, store) = blank(Screen::Library);
+    let (mut app, vault) = blank(Screen::Library);
     if at == Opened::Nowhere {
-        return (at, app, None, store);
+        return (at, app, None, vault);
     }
     let drive = plugged();
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     app = app_on(&drive.0);
-    app.store_root = store_root;
+    app.vault_root = vault_root;
     if at == Opened::Folder {
         app.extra_roots.push(drive.0.clone());
     }
-    (at, app, Some(drive), store)
+    (at, app, Some(drive), vault)
 }
 
 /// Whether the palette's entry for `act` is a plugin's.
@@ -1307,7 +1313,7 @@ fn form_open(app: &App) -> (String, Vec<String>) {
 /// of it to the view it started in.
 #[hegel::test(test_cases = 20)]
 fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
-    let (at, mut app, drive, _store) = somewhere(&tc);
+    let (at, mut app, drive, _vault) = somewhere(&tc);
     // Every plugin here reads the drive, or reads only rekordbox's collection: its hooks need a
     // drive open (a folder opened by path too) but for its commands about the collection alone;
     // its settings and columns don't.
@@ -1410,7 +1416,7 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
 #[hegel::test(test_cases = 10)]
 fn prop_the_theme_chosen_last_is_drawn_and_kept(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
         press(&mut app, ":");
         let (items, acts) = palette(&app);
@@ -1498,7 +1504,7 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!((title, fields[0].as_str()), (i.title.clone(), READ_FROM));
             press(app, "\u{1b}");
         }
-        // The folders to grant, whether to replace, then the source's options.
+        // The folders to choose, whether to replace, then the source's options.
         Act::Source(p, s) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let s = m.contributes.sources.iter().find(|x| x.name == s).unwrap();
@@ -1507,11 +1513,14 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!(form_open(app), (s.title.clone(), fields));
             press(app, "\u{1b}");
         }
-        // Its settings, then its services' switches.
+        // Its settings, then its services' and schedules' switches and the capabilities it asks to
+        // be agreed to on their own.
         Act::PluginSettings(p) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let c = &m.contributes;
-            let services = c.services.iter().map(|s| format!("services.{}", s.name));
+            let agreed = m.capabilities.iter().filter(|c| c.agreed_apart()).map(|c| format!("capabilities.{c}"));
+            let schedules = c.schedules.iter().map(|s| format!("schedules.{}", s.name));
+            let services = c.services.iter().map(|s| format!("services.{}", s.name)).chain(schedules).chain(agreed);
             let keys: Vec<String> = c.settings.iter().map(|s| s.key.clone()).chain(services).collect();
             assert_eq!(form_open(app), (format!("{} settings", m.name), keys));
             press(app, "\u{1b}");
@@ -2098,7 +2107,7 @@ fn prop_an_operation_is_planned_applied_and_taken_back(tc: TestCase) {
 }
 
 /// Building a drive from a library source, chosen from the palette on a plugged-in drive, asks
-/// for the folders to grant, whether to replace its library, and the source's options: the
+/// for the folders to choose, whether to replace its library, and the source's options: the
 /// tracklist plugin's rekordbox XML file.
 #[test]
 fn a_library_source_asks_for_its_folders_and_options() {
@@ -2195,7 +2204,7 @@ fn prop_an_export_is_planned_then_written_or_left_be(tc: TestCase) {
 #[hegel::test(test_cases = 15)]
 fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let greeting = tc.draw(gs::sampled_from(&["", "hi", "日本 😹", "hello"][..]));
     let speed = tc.draw(gs::sampled_from(&["", "2", "0.5", "1.5", "-1", "fast"][..]));
     let loud = tc.draw(gs::booleans());
@@ -2219,7 +2228,7 @@ fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
             _ => {}
         }
     }
-    let file = app.store_root.join("plugins/echo/settings.json");
+    let file = app.vault_root.join("plugins/echo/settings.json");
     if tc.draw(gs::integers::<u8>().max_value(4)) == 0 {
         press(&mut app, "\u{1b}");
         assert!(app.modal.is_none() && app.job.is_none() && !file.exists());
@@ -2253,9 +2262,9 @@ fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
     let mut kept = defaults.as_object().unwrap().clone();
     kept.extend(given.clone());
     let plugins = crate::plugins::host().unwrap();
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
     assert_eq!(
-        serde_json::to_value(plugins.settings("echo", Some(&store)).unwrap()).unwrap(),
+        serde_json::to_value(plugins.settings("echo", Some(&vault)).unwrap()).unwrap(),
         Value::Object(kept.clone())
     );
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
@@ -2326,4 +2335,25 @@ fn a_running_analysis_is_in_the_job_list() {
     press(&mut app, "\n");
     assert!(app.job.is_none(), "cancelled");
     assert!(screen(&mut app, 120, 40).contains("Nothing's running."));
+}
+
+/// While a plugin listens for rekordbox's library (`events:collection`), the watcher of the
+/// player's drives follows the library too: writing it is an event.
+#[test]
+fn the_drives_watcher_follows_the_collection_while_a_plugin_listens() {
+    use super::super::app::testing::{also_asking, echo_plugin_with};
+    use locallibrary::watch::WatchEvent;
+
+    let dir = tempfile::tempdir().unwrap();
+    echo_plugin_with(dir.path(), |m| {
+        also_asking(m, &["events:collection"]);
+        m["contributes"]["events"] = json!([{ "on": ["collection.changed"] }]);
+    });
+    let master_db = dir.path().join("master.db");
+    // SAFETY: nextest runs each test in a process of its own, and this runs before the test
+    // starts a thread.
+    unsafe { std::env::set_var("LOCALLIBRARY_MASTERDB", &master_db) };
+    let mut watcher = crate::plugins::events::volume_watcher();
+    std::fs::write(&master_db, b"rekordbox's library").unwrap();
+    assert!(watcher.poll().contains(&WatchEvent::CollectionChanged));
 }

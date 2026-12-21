@@ -4,6 +4,9 @@
 // paths: crates/loclib-interop/src/traktor/**
 // paths: plugins/interop/src/traktor_read.rs
 // paths: crates/loclib-model/src/{analysis,harmony,model,paths}.rs
+// coverage: crates/loclib-interop/src/traktor/read.rs
+// coverage: plugins/interop/src/traktor_read.rs
+// floor: lines 67 regions 65
 //! Traktor's `collection.nml`: the reader, each track's file and the beat grid its grid markers
 //! lay down (what a library source takes), and what the interop plugin's import makes of it.
 

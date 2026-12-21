@@ -79,7 +79,7 @@ describe('verify', () => {
 });
 
 describe('steps.json', () => {
-	const read = (path: string): object => JSON.parse(readFileSync(join(import.meta.dirname, path), 'utf8'));
+	const read = (file: string): object => JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8'));
 
 	it('has a script in package.json that runs each list', () => {
 		const scripts = Object.keys(read('steps.json'));

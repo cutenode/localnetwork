@@ -9,7 +9,7 @@ passed_step := {"run": "exit 1"}
 base_step := {"id": "base", "uses": "./.github/actions/last-passed"}
 
 # The changes job's steps, filtering on `filter`.
-changes_steps(filter) := [base_step, {"uses": "dorny/paths-filter@abc", "with": {"base": "${{ steps.base.outputs.sha }}", "filters": filter}}]
+changes_steps(filter) := [{"uses": "actions/checkout@abc"}, base_step, {"uses": "dorny/paths-filter@abc", "with": {"base": "${{ steps.base.outputs.sha }}", "filters": filter}}]
 
 # A gated workflow whose changes job filters on `filter`.
 workflow(on, name, filter) := {

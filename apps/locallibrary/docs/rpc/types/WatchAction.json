@@ -26,7 +26,7 @@
           "type": "boolean",
           "description": "Whether it holds a rekordbox export (either database)."
         },
-        "library": {
+        "export": {
           "type": "string"
         }
       },
@@ -36,9 +36,9 @@
         "id",
         "name",
         "has_export",
-        "library"
+        "export"
       ],
-      "description": "The store holds the drive's state already."
+      "description": "The vault holds the drive's state already."
     },
     {
       "type": "object",
@@ -66,7 +66,7 @@
           "type": "boolean",
           "description": "Whether it holds a rekordbox export (either database)."
         },
-        "library": {
+        "export": {
           "type": "string"
         },
         "history_lists": {
@@ -74,11 +74,11 @@
           "items": {
             "type": "string"
           },
-          "description": "History lists the store lacks."
+          "description": "History lists the vault lacks."
         },
         "beside": {
           "type": "boolean",
-          "description": "It would be saved beside the library's newest snapshot (back from a set)."
+          "description": "It would be saved beside the export's newest snapshot (back from a set)."
         }
       },
       "required": [
@@ -87,11 +87,11 @@
         "id",
         "name",
         "has_export",
-        "library",
+        "export",
         "history_lists",
         "beside"
       ],
-      "description": "The drive holds a state the store lacks, and it wasn't pulled (watching without `pull`)."
+      "description": "The drive holds a state the vault lacks, and it wasn't pulled (watching without `pull`)."
     },
     {
       "type": "object",
@@ -119,7 +119,7 @@
           "type": "boolean",
           "description": "Whether it holds a rekordbox export (either database)."
         },
-        "library": {
+        "export": {
           "type": "string"
         },
         "snapshot": {
@@ -130,11 +130,11 @@
           "items": {
             "type": "string"
           },
-          "description": "History lists the store lacked."
+          "description": "History lists the vault lacked."
         },
         "beside": {
           "type": "boolean",
-          "description": "Saved beside the library's newest snapshot, which stays the newest."
+          "description": "Saved beside the export's newest snapshot, which stays the newest."
         }
       },
       "required": [
@@ -143,12 +143,12 @@
         "id",
         "name",
         "has_export",
-        "library",
+        "export",
         "snapshot",
         "history_lists",
         "beside"
       ],
-      "description": "The drive's state was pulled into the store as a new snapshot."
+      "description": "The drive's state was pulled into the vault as a new snapshot."
     },
     {
       "type": "object",
@@ -176,7 +176,7 @@
           "type": "boolean",
           "description": "Whether it holds a rekordbox export (either database)."
         },
-        "library": {
+        "export": {
           "type": "string"
         },
         "targets": {
@@ -192,10 +192,10 @@
         "id",
         "name",
         "has_export",
-        "library",
+        "export",
         "targets"
       ],
-      "description": "The library's other mounted drives were synced from this one."
+      "description": "The export's other mounted drives were synced from this one."
     },
     {
       "type": "object",
@@ -235,7 +235,7 @@
         "has_export",
         "reason"
       ],
-      "description": "Another operation holds the store or the drive: it's looked at again once that's done.\nSaid once per wait."
+      "description": "Another operation holds the vault or the drive: it's looked at again once that's done.\nSaid once per wait."
     },
     {
       "type": "object",

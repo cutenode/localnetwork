@@ -106,6 +106,25 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(env.fails(2, &["echo", "echo"]).contains("unrecognized subcommand 'echo'"));
 }
 
+/// A plugin given for the run is held to the rules of a plugin locallibrary ships: its command
+/// may have a place of its own on the command line, and it may ask for deleting without an undo
+/// copy (agreed to apart, so asking alone changes nothing, as the warning says).
+#[test]
+fn a_plugin_given_for_the_run_follows_the_same_rules() {
+    let env = Env::new();
+    let placed = crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["commands"][0]["cli"] = json!("say");
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "library:delete-without-undo-copy", "reason": "Tests." }));
+    });
+    let file = written(&env, "placed.json", &placed);
+    let r = run_given(&env, &file, &["--json", "say", "--params", r#"{"n": 3}"#]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["n"], 3, "{}", r.out);
+    let apart = "library:delete-without-undo-copy (Tests.), off until you agree to it on its own";
+    assert!(r.err.contains(apart), "{}", r.err);
+}
+
 /// A plugin given for the run is held to a third party's rules, and can't have the id of one
 /// locallibrary ships or clash with locallibrary: one that breaks any fails every command, saying
 /// why, and so does a flag without a program for a plugin that runs one, or a manifest that can't
@@ -119,17 +138,9 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         (file, r.err)
     };
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let (_, err) = fails("placed.json", &placed);
-    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
-               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
-    assert!(err.contains(why), "{err}");
-    let unbacked = crate::manifests::edited(&echo_plugin(), |m| {
-        let capabilities = m["capabilities"].as_array_mut().unwrap();
-        capabilities.push(json!({ "capability": "library:delete-unbacked", "reason": "Tests." }));
-    });
-    let (_, err) = fails("unbacked.json", &unbacked);
-    assert!(err.contains("capabilities[2]: only plugins locallibrary ships delete without a backup"), "{err}");
+    let unknown_flag = crate::manifests::edited(&echo_plugin(), |m| m["flag"] = json!("noSuchFlag"));
+    let (_, err) = fails("flagged.json", &unknown_flag);
+    assert!(err.contains("flag: \"noSuchFlag\" isn't a flag locallibrary knows"), "{err}");
     let (file, err) = fails("locallibrary-plugin.toml", "id = \"echo\"\n");
     let json = file.with_file_name("locallibrary-plugin.json");
     assert!(err.contains("is JSON") && err.contains(&json.display().to_string()), "{err}");
@@ -187,8 +198,9 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     // Each capability with what it lets the plugin do and the reason its manifest gives.
     let first = json!({
         "capability": "library:read",
-        "means": "read your libraries' tracks and playlists",
+        "means": "read your exports' tracks and playlists",
         "reason": "It reads a drive's tracks for its commands.",
+        "agreed_apart": false,
     });
     assert_eq!(checked["capabilities"][0], first, "{checked}");
 
@@ -203,11 +215,6 @@ fn plugin_check_says_whether_a_plugin_would_run() {
                      contributes.commands[0].title (\"Say it back\" in the program, \"Answer the params\" in the \
                      manifest): rebuild it after editing the manifest";
     assert_eq!(problems(&manifest, &retitled), json!([otherwise]));
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let placed = written(&env, "placed.json", &placed);
-    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
-               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
-    assert_eq!(problems(&placed, &placed), json!([why]));
     let blank = crate::manifests::edited(&echo_plugin(), |m| m["capabilities"][0]["reason"] = json!(" "));
     let blank = written(&env, "blank.json", &blank);
     assert_eq!(problems(&blank, &blank), json!(["the echo plugin's manifest: capabilities[0].reason: is empty"]));
@@ -399,6 +406,21 @@ fn plugin_check_lists_keys_the_manifest_has_that_locallibrary_doesnt_know() {
     assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["unknown"], json!([]), "{}", r.out);
 }
 
+/// `plugin check` tries the program whatever Local Network's flags say: a plugin naming a `flag`
+/// that's off, as every flag is with no vault to ask with, still passes.
+#[test]
+fn plugin_check_runs_a_plugin_whatever_its_flags_say() {
+    let env = Env::new();
+    let flagged = crate::manifests::edited(&echo_plugin(), |m| m["flag"] = json!("youtubeDestination"));
+    let manifest = written(&env, "flagged.json", &flagged);
+    let program = program();
+    let args: [&OsStr; 5] =
+        ["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+}
+
 /// `plugin check` lists the accounts a plugin asks for and the limits it keeps to each server,
 /// each with the reason its manifest gives, as it lists its capabilities.
 #[test]
@@ -423,4 +445,41 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
     assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
     assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
     assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
+}
+
+/// A plugin that reaches the network may upload any file in a folder chosen in its `directory`
+/// settings: `plugin list` says so in its text and its JSON, and so does
+/// choosing the folder. A plugin that can't reach the network says nothing of it.
+#[test]
+fn a_folder_a_plugin_may_upload_from_is_said_where_its_chosen() {
+    let env = Env::new();
+    let with = |net: bool| {
+        crate::manifests::edited(&echo_plugin(), |m| {
+            if net {
+                let capabilities = m["capabilities"].as_array_mut().unwrap();
+                capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
+            }
+            let settings = m["contributes"]["settings"].as_array_mut().unwrap();
+            settings.push(json!({ "key": "folder", "title": "Where to keep it", "type": "directory" }));
+        })
+    };
+    let said = "may upload any file in the folder you choose for folder";
+    let uploads = written(&env, "uploads.json", &with(true));
+    let r = run_given(&env, &uploads, &["plugin", "list"]);
+    assert!(r.out.contains(said), "{}", r.out);
+    let r = run_given(&env, &uploads, &["--json", "plugin", "list"]);
+    let listed: Value = serde_json::from_str(&r.out).unwrap();
+    let echo = listed["result"].as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    assert_eq!(echo["uploads_from"], json!(["folder"]), "{echo}");
+    let folder = env.outside("kept");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder.display().to_string();
+    let r = run_given(&env, &uploads, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(format!("{}{}", r.out, r.err).contains("it may upload any file in that folder"), "{}{}", r.out, r.err);
+
+    let offline = written(&env, "offline.json", &with(false));
+    let r = run_given(&env, &offline, &["plugin", "list"]);
+    assert!(!r.out.contains("may upload"), "{}", r.out);
+    let r = run_given(&env, &offline, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(!format!("{}{}", r.out, r.err).contains("may upload"), "{}{}", r.out, r.err);
 }

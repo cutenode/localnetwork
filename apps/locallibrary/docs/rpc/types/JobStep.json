@@ -23,7 +23,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What it will change, in a line each; the pull step also names the drives the store holds\nalready, which it leaves alone. A step after one that writes to the same drive is planned\non the drive as it is now, and planned again when it runs."
+      "description": "What it will change, in a line each; the pull step also names the drives the vault holds\nalready, which it leaves alone. A step after one that writes to the same drive is planned\non the drive as it is now, and planned again when it runs."
     },
     "warnings": {
       "type": "array",

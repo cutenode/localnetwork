@@ -28,10 +28,10 @@ How a mix links a set its DJ published, and what the page says afterwards. Happy
 
 ```mermaid
 flowchart TD
-  Form["The profile form"] --> Picker["Set picker: their own sets from HappyView,<br/>asked to re-read them every 10 minutes at most"]
+  Form["The profile form,<br/>or the mix page in edit mode"] --> Picker["Set picker: their own sets from HappyView,<br/>asked to re-read them every 10 minutes at most"]
   Picker --> Post["Form posts the set's URI and CID"]
   Post --> Save["Saving it checks each new link"]
-  Save -- "not a dj.set, someone else's,<br/>or HappyView lacks it" --> Unsaved["Error on the profile form"]
+  Save -- "not a dj.set, someone else's,<br/>or HappyView lacks it" --> Unsaved["Error on the form"]
   Save --> Pinned["The mix keeps a strongRef,<br/>pinning that version"]
   Pinned --> Page["The page looks it up with getSets"]
   Page -- "another CID" --> Changed["Says the set changed"]
@@ -40,11 +40,11 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/components/form/MixSetField.svelte`](../../src/lib/components/form/MixSetField.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
 
 ## DJ stats on a page
 
-How a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
+How a profile or Overview's locallibrary card gets the stats, recent sets, Picks and shared playlists DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
@@ -52,12 +52,15 @@ flowchart TD
   Fresh -- "yes" --> Now["Rendered with the page"]
   Fresh -- "no" --> Stream["Streamed in after the page"]
   Fresh -- "no, ?tab= in the URL" --> Waited["Fetched first,<br/>rendered with the page"]
-  Stream --> Stats["dj.profile from getRecords"]
+  Stream --> Stats["dj.profile and dj.picks<br/>from one getRecords"]
   Stream --> Sets["25 latest dj.set per account<br/>from listRecords"]
+  Stream --> Playlists["25 dj.playlist per account<br/>from listRecords"]
   Waited --> Stats
   Waited --> Sets
+  Waited --> Playlists
   Stats --> Cache["Kept in memory,<br/>200 accounts at most"]
   Sets --> Cache
+  Playlists --> Cache
 ```
 
 Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)

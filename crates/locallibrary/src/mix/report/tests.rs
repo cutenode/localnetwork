@@ -109,12 +109,12 @@ pub(crate) fn play(track: Track) -> Play {
 }
 
 #[test]
-fn reports_are_kept_in_the_store_and_listed() {
+fn reports_are_kept_in_the_vault_and_listed() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     assert!(list(root).unwrap().is_empty(), "no reports folder yet");
-    let store = Store::open_or_init(root).unwrap();
-    let id = save(&store, &report("Live at the Warehouse")).unwrap();
+    let vault = Vault::open_or_init(root).unwrap();
+    let id = save(&vault, &report("Live at the Warehouse")).unwrap();
     assert!(id.starts_with("live-at-the-warehouse_"), "{id}");
     // A page an older build wrote, on its own.
     std::fs::write(reports_dir(root).join("old-set.html"), "<html>").unwrap();
@@ -133,27 +133,27 @@ fn reports_are_kept_in_the_store_and_listed() {
     let back = load(root, &id).unwrap();
     assert_eq!((back.mix.title.as_str(), back.mix.kind), ("Live at the Warehouse", "audio"));
     assert!(matches!(load(root, "nope").unwrap_err().inner(), Error::NotFound(_)));
-    assert!(matches!(load(root, "../store").unwrap_err().inner(), Error::Invalid(_)));
+    assert!(matches!(load(root, "../vault").unwrap_err().inner(), Error::Invalid(_)));
 
     // Without the drive, the page has the report and no tracks' extras.
     let html = page(&back, None, None, &reports_dir(root).join("x.html"), &ProfilePrefs::default(), false);
     assert!(html.contains("<title>") && html.contains("Live at the Warehouse") && html.contains("\"extras\":[]"));
 }
 
-/// A report held for a dry run reads as a kept one does, in its own store alone, until it's let go.
+/// A report held for a dry run reads as a kept one does, in its own vault alone, until it's let go.
 #[test]
 fn an_unsaved_report_is_read_until_its_let_go() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let other = Store::open_or_init(dir.path().join("other")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let other = Vault::open_or_init(dir.path().join("other")).unwrap();
     let r = report("Held");
-    let held = unsaved(&store, &r).unwrap();
-    assert_eq!(load(store.root(), &held.id).unwrap().mix.path, r.mix.path);
+    let held = unsaved(&vault, &r).unwrap();
+    assert_eq!(load(vault.root(), &held.id).unwrap().mix.path, r.mix.path);
     assert!(matches!(load(other.root(), &held.id).unwrap_err().inner(), Error::NotFound(_)));
-    assert!(!reports_dir(store.root()).exists());
+    assert!(!reports_dir(vault.root()).exists());
     let id = held.id.clone();
     drop(held);
-    assert!(matches!(load(store.root(), &id).unwrap_err().inner(), Error::NotFound(_)));
+    assert!(matches!(load(vault.root(), &id).unwrap_err().inner(), Error::NotFound(_)));
 }
 
 /// A reports folder that can't be read is an error, not an empty list.
@@ -169,13 +169,13 @@ fn a_reports_folder_that_cant_be_read_says_so() {
 #[test]
 fn reports_of_mixes_with_one_title_are_kept_apart() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let (mut a, mut b) = (report("Friday"), report("friday!"));
     a.mix.path = "/mixes/club/REC001.WAV".into();
     b.mix.path = "/mixes/club/REC002.WAV".into();
-    let (ia, ib) = (save(&store, &a).unwrap(), save(&store, &b).unwrap());
+    let (ia, ib) = (save(&vault, &a).unwrap(), save(&vault, &b).unwrap());
     assert_ne!(ia, ib);
-    assert_eq!(save(&store, &a).unwrap(), ia);
+    assert_eq!(save(&vault, &a).unwrap(), ia);
     assert_eq!(list(dir.path()).unwrap().len(), 2);
     assert_eq!(load(dir.path(), &ia).unwrap().mix.path, a.mix.path);
     assert_eq!(list(dir.path()).unwrap().iter().find(|r| r.id == ib).unwrap().title, "friday!");
@@ -272,7 +272,7 @@ fn the_page_holds_only_what_it_shows() {
     // Played once the recording is put next to it.
     assert!(html.contains(r#""audio":"friday.wav","audioName":"friday.wav""#), "{html}");
 
-    // The store's own page, opened here, plays the recording where it is.
+    // The vault's own page, opened here, plays the recording where it is.
     let kept = page(&r, None, audio, Path::new("/r/x.html"), &prefs, false);
     assert!(kept.contains(r#""audio":"../Users/someone/Mixes/friday.wav""#));
 }
@@ -462,19 +462,19 @@ fn prop_a_project_plays_the_export_sharing_most_of_its_name(tc: TestCase) {
     assert_eq!(playable_audio(&mp3).as_deref(), Some(mp3.as_path()));
 }
 
-/// Any report kept in the store is listed with what it found and reads back as it was,
+/// Any report kept in the vault is listed with what it found and reads back as it was,
 /// by an id made only of what ids are made of; nothing else is an id. Without a readable
 /// reports folder, listing fails.
 #[hegel::test(test_cases = 20)]
 fn prop_kept_reports_read_back_and_list_what_they_found(tc: TestCase) {
     use loclib_model::test_util::track;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let mut r = report(&tc.draw(gs::text().max_size(30)));
     r.mix.path = PathBuf::from(format!("/mixes/{}.wav", tc.draw(gs::text().alphabet("ab ï#").max_size(8))));
     r.plays = (0..tc.draw(gs::integers::<u32>().max_value(4))).map(|i| play(track(i, "A", "B", "/C/d.mp3"))).collect();
     r.coverage = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(1.0));
-    let id = save(&store, &r).unwrap();
+    let id = save(&vault, &r).unwrap();
     assert_eq!(id, super::id(&r));
     assert!(id.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'), "{id}");
     let back = load(dir.path(), &id).unwrap();

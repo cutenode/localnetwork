@@ -9,7 +9,7 @@
       ],
       "format": "uint",
       "minimum": 0,
-      "description": "Keep each library's newest N snapshots.",
+      "description": "Keep each export's newest N snapshots.",
       "default": null
     },
     "keep_daily": {
@@ -32,12 +32,12 @@
       "description": "Keep the newest snapshot of each of the last N weeks that have one.",
       "default": null
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Only this library (name or id) [default: every library].",
+      "description": "Only this export (name or id) [default: every export].",
       "default": null
     },
     "dry_run": {

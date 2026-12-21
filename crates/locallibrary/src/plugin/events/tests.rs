@@ -18,7 +18,7 @@ fn notice(plugin: &str, suggests: Suggestion) -> PluginNotice {
 #[hegel::test(test_cases = 50)]
 fn prop_a_suggestion_keeps_what_wasnt_suggested_before(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let tracks = || gs::vecs(gs::integers::<u32>().min_value(1).max_value(6)).max_size(4);
     let changes: Vec<(bool, Vec<u32>)> =
         tc.draw(gs::vecs(gs::tuples!(gs::booleans(), tracks())).max_size(MAX_SUGGESTED - 1));
@@ -27,8 +27,8 @@ fn prop_a_suggestion_keeps_what_wasnt_suggested_before(tc: hegel::TestCase) {
     for (keep, tracks) in changes {
         let n = notice("echo", analyze(tracks.clone()));
         match keep {
-            true => keep_suggested(&store, &n).unwrap(),
-            false => forget_suggested(&store, &n).unwrap(),
+            true => keep_suggested(&vault, &n).unwrap(),
+            false => forget_suggested(&vault, &n).unwrap(),
         };
         every |= tracks.is_empty();
         had.extend(tracks);
@@ -39,8 +39,8 @@ fn prop_a_suggestion_keeps_what_wasnt_suggested_before(tc: hegel::TestCase) {
         true => (!every).then(|| analyze(Vec::new())),
         false => (!every && !new.is_empty()).then(|| analyze(new)),
     };
-    assert_eq!(unseen(&store, "echo", analyze(asked.clone())).unwrap(), expected);
-    assert_eq!(unseen(&store, "other", analyze(asked.clone())).unwrap(), Some(analyze(asked)));
+    assert_eq!(unseen(&vault, "echo", analyze(asked.clone())).unwrap(), expected);
+    assert_eq!(unseen(&vault, "other", analyze(asked.clone())).unwrap(), Some(analyze(asked)));
 }
 
 /// An operation reviewed or dismissed, or waiting, is none when suggested again; with other params
@@ -48,13 +48,13 @@ fn prop_a_suggestion_keeps_what_wasnt_suggested_before(tc: hegel::TestCase) {
 #[test]
 fn an_operation_suggested_before_is_none() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let op = |name: &str| Suggestion::Operation(Suggested { name: "playlist".into(), params: json!({ "name": name }) });
-    keep_suggested(&store, &notice("echo", op("a"))).unwrap();
-    forget_suggested(&store, &notice("echo", op("b"))).unwrap();
-    assert_eq!(unseen(&store, "echo", op("a")).unwrap(), None);
-    assert_eq!(unseen(&store, "echo", op("b")).unwrap(), None);
-    assert_eq!(unseen(&store, "echo", op("c")).unwrap(), Some(op("c")));
+    keep_suggested(&vault, &notice("echo", op("a"))).unwrap();
+    forget_suggested(&vault, &notice("echo", op("b"))).unwrap();
+    assert_eq!(unseen(&vault, "echo", op("a")).unwrap(), None);
+    assert_eq!(unseen(&vault, "echo", op("b")).unwrap(), None);
+    assert_eq!(unseen(&vault, "echo", op("c")).unwrap(), Some(op("c")));
 }
 
 /// What's remembered of one action is one entry, its tracks added up, the newest last; past
@@ -62,20 +62,20 @@ fn an_operation_suggested_before_is_none() {
 #[test]
 fn what_was_seen_is_one_entry_an_action_the_newest_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
-    forget_suggested(&store, &notice("echo", analyze(vec![1, 2]))).unwrap();
-    forget_suggested(&store, &notice("echo", analyze(vec![2, 3]))).unwrap();
-    let seen = read_seen(&store).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
+    forget_suggested(&vault, &notice("echo", analyze(vec![1, 2]))).unwrap();
+    forget_suggested(&vault, &notice("echo", analyze(vec![2, 3]))).unwrap();
+    let seen = read_seen(&vault).unwrap();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].tracks, [1, 2, 3]);
     for n in 0..MAX_SEEN {
         let other = Suggestion::Operation(Suggested { name: "playlist".into(), params: json!({ "n": n }) });
-        forget_suggested(&store, &notice("echo", other)).unwrap();
+        forget_suggested(&vault, &notice("echo", other)).unwrap();
     }
-    let seen = read_seen(&store).unwrap();
+    let seen = read_seen(&vault).unwrap();
     assert_eq!(seen.len(), MAX_SEEN);
     assert!(seen.iter().all(|s| s.tracks.is_empty()), "the action went first");
-    assert_eq!(unseen(&store, "echo", analyze(vec![1])).unwrap(), Some(analyze(vec![1])));
+    assert_eq!(unseen(&vault, "echo", analyze(vec![1])).unwrap(), Some(analyze(vec![1])));
 }
 
 /// For any damage to where suggestions are kept or remembered (text that isn't their JSON), the
@@ -84,23 +84,23 @@ fn what_was_seen_is_one_entry_an_action_the_newest_kept() {
 #[hegel::test(test_cases = 20)]
 fn prop_suggestions_kept_or_seen_that_dont_read_fail_and_stay(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let damaged = tc.draw(gs::sampled_from(vec!["{", "[1", "{\"a\": 1}", "nul"]));
     let seen = tc.draw(gs::booleans());
     let file = match seen {
-        true => seen_file(&store),
-        false => suggested_file(&store),
+        true => seen_file(&vault),
+        false => suggested_file(&vault),
     };
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, damaged).unwrap();
     let names_it = |e: crate::Error| assert!(e.to_string().contains(&file.display().to_string()), "{e}");
     let n = notice("echo", analyze(vec![1]));
-    names_it(forget_suggested(&store, &n).unwrap_err());
+    names_it(forget_suggested(&vault, &n).unwrap_err());
     if !seen {
-        names_it(keep_suggested(&store, &n).unwrap_err());
-        names_it(suggested(&store).unwrap_err());
+        names_it(keep_suggested(&vault, &n).unwrap_err());
+        names_it(suggested(&vault).unwrap_err());
     }
-    names_it(unseen(&store, "echo", analyze(vec![1])).unwrap_err());
+    names_it(unseen(&vault, "echo", analyze(vec![1])).unwrap_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), damaged);
 }
 
@@ -109,14 +109,14 @@ fn prop_suggestions_kept_or_seen_that_dont_read_fail_and_stay(tc: hegel::TestCas
 #[hegel::test(test_cases = 20)]
 fn prop_a_notice_suggesting_nothing_is_no_suggestion_seen(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let message: String = tc.draw(gs::text().max_size(10));
     let plain = PluginNotice { plugin: "echo".into(), message, suggests: None };
-    assert_eq!(keep_suggested(&store, &plain).unwrap(), std::slice::from_ref(&plain));
+    assert_eq!(keep_suggested(&vault, &plain).unwrap(), std::slice::from_ref(&plain));
     let tracks: Vec<u32> = tc.draw(gs::vecs(gs::integers::<u32>().min_value(1).max_value(6)).max_size(3));
-    assert_eq!(unseen(&store, "echo", analyze(tracks.clone())).unwrap(), Some(analyze(tracks)));
-    assert_eq!(forget_suggested(&store, &plain).unwrap(), []);
-    assert_eq!(read_seen(&store).unwrap(), []);
+    assert_eq!(unseen(&vault, "echo", analyze(tracks.clone())).unwrap(), Some(analyze(tracks)));
+    assert_eq!(forget_suggested(&vault, &plain).unwrap(), []);
+    assert_eq!(read_seen(&vault).unwrap(), []);
 }
 
 /// Where suggestions are kept can't be made (a file in the plugins' folder's place), locked (a
@@ -133,9 +133,9 @@ fn prop_suggestions_that_cant_be_written_fail_to_keep(tc: hegel::TestCase) {
 #[hegel::test_helper]
 fn prop_suggestions_that_cant_be_written_fail_to_keep_case(tc: &hegel::TestCase, how: u8) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let n = notice("echo", analyze(tc.draw(gs::vecs(gs::integers::<u32>().max_value(6)).max_size(3))));
-    let plugins = suggested_file(&store).parent().unwrap().to_path_buf();
+    let plugins = suggested_file(&vault).parent().unwrap().to_path_buf();
     let blocked = match how {
         0 => {
             std::fs::write(&plugins, "").unwrap();
@@ -155,16 +155,16 @@ fn prop_suggestions_that_cant_be_written_fail_to_keep_case(tc: &hegel::TestCase,
             lock
         }
         _ => {
-            keep_suggested(&store, &n).unwrap();
+            keep_suggested(&vault, &n).unwrap();
             read_only(&plugins, true);
             plugins.clone()
         }
     };
-    let e = keep_suggested(&store, &n).unwrap_err();
+    let e = keep_suggested(&vault, &n).unwrap_err();
     read_only(&plugins, false);
     assert!(e.to_string().contains(&blocked.display().to_string()), "{e}");
     if how == 2 {
-        assert_eq!(suggested(&store).unwrap().notices, [n]);
+        assert_eq!(suggested(&vault).unwrap().notices, [n]);
     }
 }
 
@@ -188,18 +188,18 @@ fn read_only(dir: &std::path::Path, only: bool) {
 #[hegel::test(test_cases = 20)]
 fn prop_suggestions_this_version_cant_read_are_counted_and_kept(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     let names: Vec<String> = tc.draw(gs::vecs(gs::from_regex("[a-z]{1,6}\\.[a-z]{1,6}").fullmatch(true)).max_size(3));
     let mut unread: Vec<Value> =
         names.iter().map(|n| json!({ "plugin": "echo", "message": "newer", "action": { "name": n } })).collect();
     unread.push(json!({ "plugin": "echo" }));
-    let file = suggested_file(&store);
+    let file = suggested_file(&vault);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, serde_json::to_vec(&unread).unwrap()).unwrap();
-    let kept = suggested(&store).unwrap();
+    let kept = suggested(&vault).unwrap();
     assert_eq!((kept.notices, kept.unread), (Vec::new(), unread.len()));
     let n = notice("echo", analyze(vec![1]));
-    assert_eq!(keep_suggested(&store, &n).unwrap(), std::slice::from_ref(&n));
+    assert_eq!(keep_suggested(&vault, &n).unwrap(), std::slice::from_ref(&n));
     let on_disk: Vec<Value> = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(on_disk[..unread.len()], unread[..]);
 }

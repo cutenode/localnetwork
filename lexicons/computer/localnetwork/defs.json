@@ -205,6 +205,7 @@
 					"maxSize": 1000000,
 					"description": "A mix report exported by locallibrary (format locallibrary.mix-report, version 1 or 2): which tracks the mix plays, when, at what tempo and key, and how they were mixed. Validated before it is published or shown."
 				},
+				"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 				"set": {
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
@@ -214,6 +215,25 @@
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
 					"description": "The record where the mix can be played: an fm.plyr.track in the DJ's own repo, for a mix whose url is that track on plyr.fm. Players play it where they can, and url stays the mix's link."
+				}
+			}
+		},
+		"cardColors": {
+			"type": "object",
+			"description": "The colors of a page's link-preview card and its video, each #rrggbb. Without them, the card takes colors from its name.",
+			"required": ["background", "accent"],
+			"properties": {
+				"background": {
+					"type": "string",
+					"minLength": 7,
+					"maxLength": 7,
+					"description": "Behind the card's words. Darkened when drawn until the card's text reads at WCAG AA."
+				},
+				"accent": {
+					"type": "string",
+					"minLength": 7,
+					"maxLength": 7,
+					"description": "The backdrop's pattern. Lightened when drawn until it stands out from the background at 3:1."
 				}
 			}
 		},
@@ -294,6 +314,67 @@
 					"type": "string",
 					"minLength": 3,
 					"maxLength": 3
+				}
+			}
+		},
+		"theme": {
+			"type": "object",
+			"description": "A look for a page, kept in the record it styles: colors by role for dark and light, a display font and corners. Every field is optional. On a profile, a field left out comes from the site's look. On an event, it overrides its party's theme field by field: a field left out comes from the party's theme, then the site's. A palette counts as one field, so an event's dark palette replaces its party's whole. basedOn describes this look only and never comes from the party.",
+			"properties": {
+				"name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+				"defaultScheme": {
+					"type": "string",
+					"maxLength": 16,
+					"knownValues": ["dark", "light"],
+					"description": "The palette shown when the viewer's mode has none of its own. Its palette must be present once inherited fields are filled in."
+				},
+				"dark": { "type": "ref", "ref": "#palette" },
+				"light": { "type": "ref", "ref": "#palette" },
+				"displayFont": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"sofia-sans-extra-condensed",
+						"anton",
+						"league-gothic",
+						"big-shoulders-display",
+						"archivo-condensed",
+						"antonio",
+						"archivo-expanded",
+						"unbounded",
+						"syne",
+						"dela-gothic-one",
+						"gasoek-one",
+						"climate-crisis",
+						"instrument-serif-italic"
+					],
+					"description": "One of the fonts Local Network serves. One it doesn't serve draws in the base fonts."
+				},
+				"corners": { "type": "string", "maxLength": 16, "knownValues": ["square", "soft", "round"] },
+				"basedOn": {
+					"type": "ref",
+					"ref": "com.atproto.repo.strongRef",
+					"description": "The record this look was copied from, at the version copied. Provenance only: a page is never drawn from it."
+				}
+			}
+		},
+		"palette": {
+			"type": "object",
+			"description": "A theme's colors by what they color. A role left out is mixed from background and text.",
+			"required": ["background", "text", "accent", "onAccent"],
+			"properties": {
+				"background": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"surface": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"border": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"text": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"textMuted": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"onAccent": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"accentSoft": { "type": "ref", "ref": "site.standard.theme.color#rgb" },
+				"art": {
+					"type": "ref",
+					"ref": "site.standard.theme.color#rgb",
+					"description": "Behind cover art and thumbnails, and the fade under a title on a cover."
 				}
 			}
 		}

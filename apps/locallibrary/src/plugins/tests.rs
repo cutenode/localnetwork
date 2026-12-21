@@ -26,7 +26,7 @@ fn merged(a: Value, b: Value) -> Value {
 fn manifest(id: &str, more: Value) -> Manifest {
     let head = json!({ "id": id, "name": "Test", "version": "0.1.0", "protocol": "^0.3" });
     let m = Manifest::parse(&merged(head, more).to_string()).unwrap();
-    m.validate(true).unwrap();
+    m.validate().unwrap();
     m
 }
 
@@ -94,8 +94,46 @@ fn the_manifests_locallibrary_ships_are_valid() {
     }
 }
 
+/// Every flag a plugin locallibrary ships names is in the repository's flags/catalog/, and the
+/// plugins held back or paused by one name the ones decided for them: the destinations still
+/// waiting on registered clients and their account plugins, the rekordbox backup going to staff
+/// first, and MusicBrainz's lookups, which a kill switch pauses.
+#[test]
+fn the_flags_shipped_plugins_name_are_in_the_catalog() {
+    let catalog = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../flags/catalog");
+    let mut named: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+    for m in shipped() {
+        for key in [&m.flag, &m.kill_switch].into_iter().flatten() {
+            assert!(catalog.join(format!("{key}.json")).is_file(), "the {} plugin's {key} isn't in the catalog", m.id);
+            assert!(locallibrary::flags::keys::ALL.contains(&key.as_str()), "{key}");
+        }
+        if m.flag.is_some() || m.kill_switch.is_some() {
+            named.push((m.id.clone(), m.flag.clone(), m.kill_switch.clone()));
+        }
+    }
+    let flag = |id: &str, key: &str| (id.to_string(), Some(key.to_string()), None);
+    let paused = |id: &str| (id.to_string(), None, Some("pauseMusicbrainzLookups".to_string()));
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            flag("atmosphere", "atmosphereRecordingUploads"),
+            paused("coverart"),
+            flag("google-account", "youtubeDestination"),
+            flag("mixcloud", "mixcloudDestination"),
+            flag("mixcloud-account", "mixcloudDestination"),
+            paused("musicbrainz"),
+            flag("rekordbox-backup", "rekordboxBackup"),
+            flag("soundcloud", "soundcloudDestination"),
+            flag("soundcloud-account", "soundcloudDestination"),
+            flag("youtube", "youtubeDestination"),
+        ]
+    );
+}
+
 /// A manifest locallibrary ships fails its build, naming the file and what's wrong: one that isn't
-/// JSON, and one with a key locallibrary doesn't know.
+/// JSON, one `Manifest::validate` refuses (here, a default on a `directory` setting), one with a
+/// key locallibrary doesn't know, and one naming a flag or kill switch flags/catalog/ hasn't got.
 #[test]
 fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     let dir = tempfile::tempdir().unwrap();
@@ -112,7 +150,15 @@ fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     };
     assert_eq!(built(&with(json!({}))), Ok("mine".into()));
     assert!(built("id = \"mine\"").unwrap_err().starts_with("expected value"));
+    let folder =
+        json!({ "contributes": { "settings": [{ "key": "to", "title": "To", "type": "directory", "default": "/" }] } });
+    let refused = "contributes.settings[0].default: a directory setting has none: the user chooses the folder";
+    assert_eq!(built(&with(folder)), Err(refused.into()));
     assert_eq!(built(&with(json!({ "colour": "red" }))), Err("colour: isn't a key locallibrary knows".into()));
+    for at in ["flag", "kill_switch"] {
+        let missing = format!("{at}: \"noSuchFlag\" isn't a flag in flags/catalog/");
+        assert_eq!(built(&with(json!({ at: "noSuchFlag" }))), Err(missing));
+    }
 }
 
 /// A command line needs the plugins read only when it names a place one locallibrary ships adds
@@ -305,12 +351,15 @@ fn ids_and_places_that_clash_are_refused() {
         "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them"
     );
     // `import` isn't a command of locallibrary's, but a plugin's id would make it a top-level
-    // verb; `export` is the store's libraries' group already.
+    // verb; `export` is the vault's exports' group already.
     assert_eq!(
         refused(&[manifest("import", json!({}))]),
         "the import plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist import\""
     );
-    assert_eq!(refused(&[manifest("export", json!({}))]), "the export plugin's id is a locallibrary command already");
+    assert_eq!(
+        refused(&[manifest("export", json!({}))]),
+        "the export plugin's id is the sidecar's export.* methods' too: its plans would be named like them"
+    );
     assert_eq!(
         refused(&[echo.clone(), manifest("say", json!({}))]),
         "the say plugin's id is the echo plugin's command already"
@@ -351,7 +400,7 @@ fn commands_and_params_that_clash_are_refused() {
         (json!({ "json": { "type": "boolean" } }), "json"),
         (json!({ "dry_run": { "type": "boolean" } }), "dry-run"),
         (json!({ "params": { "type": "string" } }), "params"),
-        (json!({ "store": { "type": "string" } }), "store"),
+        (json!({ "vault": { "type": "string" } }), "vault"),
         (json!({ "from": { "type": "string", "x-cli": { "flag": "yes" } } }), "yes"),
         (json!({ "a_b": { "type": "string" }, "c": { "type": "string", "x-cli": { "flag": "a-b" } } }), "a-b"),
     ] {
@@ -405,10 +454,11 @@ fn formats_that_clash_are_refused() {
 /// Capabilities are said in plain words, a server by its name, each in words of its own.
 #[test]
 fn capabilities_are_said_plainly() {
-    let m = manifest("p", asking(&["library:read", "net:musicbrainz.org"]));
-    let said: Vec<String> = Granted::all(&m).into_iter().map(|g| g.means).collect();
-    assert_eq!(said, ["read your libraries' tracks and playlists", "talk to musicbrainz.org"]);
-    assert!(Granted::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
+    let m = manifest("p", asking(&["library:read", "net:musicbrainz.org", "exec:ffmpeg"]));
+    let said: Vec<String> = CapabilityInfo::all(&m).into_iter().map(|g| g.means).collect();
+    let plainly = ["read your exports' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
+    assert_eq!(said, plainly);
+    assert!(CapabilityInfo::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();
     all.sort();
     all.dedup();
@@ -706,7 +756,7 @@ fn prop_plugins_that_clash_are_left_out_saying_why(tc: hegel::TestCase) {
         .iter()
         .map(|p| {
             let m: Manifest = serde_json::from_value(p.manifest.clone()).unwrap();
-            m.validate(true).unwrap_or_else(|e| panic!("{e}: {}", p.manifest));
+            m.validate().unwrap_or_else(|e| panic!("{e}: {}", p.manifest));
             m
         })
         .collect();
@@ -741,4 +791,27 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
         )),
     };
     assert_eq!(unfit_beside_shipped(&m), expected);
+}
+
+/// Every built-in plugin's manifest, under an id of its own, is one a plugin locallibrary doesn't
+/// ship may have (ADR 0011), but for the account plugins that name Local Network's token exchange,
+/// which waits for a reviewed registry. The atmosphere plugin's runs beside the built-in one too,
+/// so a plugin of your own can publish recordings in its place (docs/plugins.md, "Replacing a
+/// built-in plugin").
+#[test]
+fn a_built_in_plugin_can_be_replaced_by_one_of_your_own() {
+    let launch = Launch { program: "my-plugin".into(), args: Vec::new(), env_remove: Vec::new() };
+    let renamed = |json: &str| {
+        let mut m: Value = serde_json::from_str(json).unwrap();
+        m["id"] = format!("my-{}", m["id"].as_str().unwrap()).into();
+        Manifest::parse(&m.to_string()).unwrap()
+    };
+    for &(id, json, _) in BUILT_IN {
+        let m = renamed(json);
+        let uses_token_exchange = m.contributes.account_types.iter().any(|t| t.token_exchange.is_some());
+        let spec = PluginSpec::third_party(m, launch.clone());
+        assert_eq!(spec.is_err(), uses_token_exchange, "{id}: {:?}", spec.err());
+    }
+    let atmosphere = BUILT_IN.iter().find(|row| row.0 == "atmosphere").expect("locallibrary ships it");
+    assert_eq!(unfit_beside_shipped(&renamed(atmosphere.1)), None);
 }

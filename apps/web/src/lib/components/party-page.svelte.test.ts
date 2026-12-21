@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import PartyPage from './PartyPage.svelte';
 import { readFields, writeFields } from './edit/fields.ts';
 import { ADDRESS } from '#lib/places.ts';
@@ -39,6 +41,8 @@ const host = {
 	geocoder: false,
 	version: 'bafyreiopened'
 };
+
+const meta = { ...PAGE_META, title: 'Night Shift', url: 'https://localnetwork.test/party/3lzparty/night-shift' };
 
 const bar = () => page.getByRole('region', { name: 'Edit this page' });
 
@@ -176,6 +180,14 @@ describe('PartyPage', () => {
 		expect(page.getByText('This is a draft. Only its people can see it.').elements()).toHaveLength(0);
 	});
 
+	it('offers its card colors in edit mode, starting from the ones it saved', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		await render(PartyPage, { ...host, party: { ...party, cardColors: own }, people, status: 'listed', editing: true });
+
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Accent')).toHaveValue(own.accent);
+	});
+
 	it('counts a picked picture as a change, shows it, and keeps it out of what a draft can restore', async () => {
 		await render(PartyPage, { ...host, party, people, status: 'listed', editing: true });
 		// The editor puts focus on the name once it's ready, past the picture, which isn't somewhere to type.
@@ -206,6 +218,24 @@ describe('PartyPage', () => {
 		await expect.element(bar()).toMatchTextContent(/Needs a name/);
 		await expect.element(page.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
 		expect(page.getByRole('checkbox', { name: 'Remove' }).elements()).toHaveLength(0);
+	});
+
+	it('shares a published party on Bluesky, but not a draft or while editing', async () => {
+		const screen = await render(PartyPage, { party, people, status: 'listed', version: 'bafyreiopened', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Night Shift\n${meta.url}`);
+		await screen.unmount();
+
+		const draft = await render(PartyPage, { ...host, party, status: 'draft', meta: { ...meta, noindex: true } });
+
+		await expect.element(page.getByRole('heading', { level: 1, name: 'Night Shift' })).toBeVisible();
+		expect(shareLink().elements()).toHaveLength(0);
+		await draft.unmount();
+		await render(PartyPage, { ...host, party, people, status: 'listed', editing: true, meta });
+
+		await expect.element(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Night Shift');
+		expect(shareLink().elements()).toHaveLength(0);
 	});
 
 	it('hides the draft notice while viewing as a visitor', async () => {

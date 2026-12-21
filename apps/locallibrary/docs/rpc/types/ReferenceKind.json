@@ -3,7 +3,7 @@
     {
       "type": "string",
       "const": "snapshot",
-      "description": "A snapshot of exactly this library state."
+      "description": "A snapshot of exactly this export state."
     },
     {
       "type": "string",

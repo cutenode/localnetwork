@@ -3,7 +3,7 @@
     {
       "type": "string",
       "const": "drive",
-      "description": "A drive's library."
+      "description": "A drive's export."
     },
     {
       "type": "string",

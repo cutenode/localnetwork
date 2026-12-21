@@ -1,11 +1,11 @@
-//! Fingerprints of a library's tracks and of the recordings identified against it, cached on the
+//! Fingerprints of an export's tracks and of the recordings identified against it, cached on the
 //! computer, and the hash index built from a library's (loclib-mixid's [`TrackPrint`] and
 //! [`LibraryIndex`], re-exported here).
 //!
 //! Fingerprinting decodes every track once, which takes minutes for a few thousand tracks. The
 //! peaks are cached per audio file (see [`crate::audio_cache`]), and so is what's heard in a
 //! recording ([`Recordings`]). The index is built from the cache in seconds, and kept beside it,
-//! one per drive, until the prints it was built from change and while it's under the store's limit
+//! one per drive, until the prints it was built from change and while it's under the vault's limit
 //! ([`library_index`], [`super::prefs::MixPrefs`]).
 
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ use crate::{Error, Result, fsutil};
 /// continuous-mix albums, which match a whole mix and swallow the tracks heard in it.
 pub const LONGEST_TRACK_SECS: u32 = 20 * 60;
 
-/// Fingerprints, in `<store>/cache/fingerprints`.
+/// Fingerprints, in `<vault>/cache/fingerprints`.
 #[derive(Debug, Clone, Copy)]
 pub struct Prints;
 
@@ -59,7 +59,7 @@ impl Kind for Prints {
 pub type Cache = audio_cache::Cache<Prints>;
 
 /// What's heard in recordings ([`super::listen`]), beside the library's prints in
-/// `<store>/cache/fingerprints`.
+/// `<vault>/cache/fingerprints`.
 #[derive(Debug, Clone, Copy)]
 pub struct Recordings;
 
@@ -194,7 +194,7 @@ fn index_key(prints: &[Fingerprinted]) -> [u8; 32] {
 }
 
 /// What older versions kept in the fingerprint cache `prints` that nothing reads any more, for
-/// `store gc`: prints and recordings heard by an older [`VERSION`], and indexes in an older
+/// `vault gc`: prints and recordings heard by an older [`VERSION`], and indexes in an older
 /// [`INDEX_VERSION`] or of older prints.
 pub(crate) fn older(prints: &Cache) -> Vec<PathBuf> {
     let mut older = prints.older();

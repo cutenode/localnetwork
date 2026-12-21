@@ -24,23 +24,23 @@ pub struct PlayersArgs {
 enum PlayersCommand {
     /// The models `check` uses when none are given (the default)
     Show,
-    /// Remember the models you play on, for every library or one (--library)
+    /// Remember the models you play on, for every export or one (--export)
     Set {
         /// e.g. CDJ-3000X,CDJ-2000NXS2 (repeatable or comma-separated)
         #[arg(required = true, value_delimiter = ',')]
         models: Vec<String>,
-        /// Only for drives of this library (name or id)
+        /// Only for drives of this export (name or id)
         #[arg(long, short)]
-        library: Option<String>,
+        export: Option<String>,
         /// Show what would change without remembering them
         #[arg(long)]
         dry_run: bool,
     },
-    /// Forget the remembered models (the default ones, or one library's)
+    /// Forget the remembered models (the default ones, or one export's)
     Clear {
-        /// Only those remembered for this library (name or id)
+        /// Only those remembered for this export (name or id)
         #[arg(long, short)]
-        library: Option<String>,
+        export: Option<String>,
         /// Show what would change without forgetting them
         #[arg(long)]
         dry_run: bool,
@@ -49,21 +49,21 @@ enum PlayersCommand {
     Models { model: Option<String> },
 }
 
-pub fn run(args: PlayersArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: PlayersArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     match args.command.unwrap_or(PlayersCommand::Show) {
         PlayersCommand::Show => {
-            let r = crate::diff_cmd::read_or_empty(store_path, api::players_show)?;
+            let r = crate::diff_cmd::read_or_empty(vault_path, api::players_show)?;
             out.emit(&r, show);
         }
-        PlayersCommand::Set { models, library, dry_run } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let plan = api::players_set_plan(store.as_ref(), &SetPlayers { models, library })?;
-            return change(store_path, plan, dry_run, "Remember them?", "remembered", out, ctx);
+        PlayersCommand::Set { models, export, dry_run } => {
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let plan = api::players_set_plan(vault.as_ref(), &SetPlayers { models, export })?;
+            return change(vault_path, plan, dry_run, "Remember them?", "remembered", out, ctx);
         }
-        PlayersCommand::Clear { library, dry_run } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let plan = api::players_clear_plan(store.as_ref(), &ClearPlayers { library })?;
-            return change(store_path, plan, dry_run, "Forget them?", "forgotten", out, ctx);
+        PlayersCommand::Clear { export, dry_run } => {
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let plan = api::players_clear_plan(vault.as_ref(), &ClearPlayers { export })?;
+            return change(vault_path, plan, dry_run, "Forget them?", "forgotten", out, ctx);
         }
         PlayersCommand::Models { model: None } => out.emit_paged(&api::player_models(), |m| models(m)),
         PlayersCommand::Models { model: Some(name) } => {
@@ -76,9 +76,9 @@ pub fn run(args: PlayersArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     Ok(ExitCode::SUCCESS)
 }
 
-/// Show the plan, ask, and remember (or forget) the models: the store is made only then.
+/// Show the plan, ask, and remember (or forget) the models: the vault is made only then.
 fn change(
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     plan: Planned<PlayersPlan, PlayersChange>,
     dry_run: bool,
     question: &str,
@@ -95,7 +95,7 @@ fn change(
     if let Some(o) = out.decide(dry_run, question) {
         return Ok(out.not_applied(&plan, o));
     }
-    let r = plan.apply(Some(&crate::open_store(store_path)?), ctx)?;
+    let r = plan.apply(Some(&crate::open_vault(vault_path)?), ctx)?;
     Ok(out.applied(&plan, &r, Outcome::Applied, || {
         ok(done);
         show(&r);
@@ -103,15 +103,15 @@ fn change(
 }
 
 fn show(r: &RememberedPlayers) {
-    if r.default.is_empty() && r.libraries.is_empty() {
+    if r.default.is_empty() && r.exports.is_empty() {
         say!("No player models remembered. `locallibrary players set CDJ-3000X,...` makes `check` use them.");
         return;
     }
     if !r.default.is_empty() {
-        say!("{:<20} {}", "Every library", r.default.join(", "));
+        say!("{:<20} {}", "Every export", r.default.join(", "));
     }
-    for l in &r.libraries {
-        let name = l.name.clone().unwrap_or_else(|| format!("{} (no longer in the store)", l.id));
+    for l in &r.exports {
+        let name = l.name.clone().unwrap_or_else(|| format!("{} (no longer in the vault)", l.id));
         say!("{name:<20} {}", l.models.join(", "));
     }
 }

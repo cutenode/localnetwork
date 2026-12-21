@@ -118,9 +118,47 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     assert_eq!(found, documents.collect());
     assert_eq!(
         found.len(),
-        9,
-        "settings, keybinds and lock, and the DJ profile, set, recording, picks, playlist and defs"
+        15,
+        "settings, keybinds, lock, the personal space's five record types, and the DJ profile, set, set draft, recording, picks, playlist and defs"
     );
+}
+
+/// The personal space's records are locallibrary's own, keyed as their documents say, and its
+/// space type lists exactly them. Its `name` says what its `title` does: the spec renamed `name`
+/// to `title`, and HappyView still reads `name`.
+#[test]
+fn the_personal_space_holds_exactly_its_record_types() {
+    for nsid in PERSONAL_SPACE_COLLECTIONS {
+        assert!(nsid.starts_with("computer.localnetwork.locallibrary."), "{nsid}");
+        let main = &document(nsid).unwrap()["defs"]["main"];
+        assert_eq!(main["type"], "record", "{nsid}");
+        assert_eq!(main["key"], if nsid == DRAFT { "tid" } else { "any" }, "{nsid}");
+    }
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/space/personal.json");
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let space = &doc["defs"]["main"];
+    assert_eq!(
+        (&doc["id"], &space["type"], &space["key"]),
+        (&json!(PERSONAL_SPACE), &json!("space"), &json!("literal:self"))
+    );
+    assert_eq!(space["collections"], json!(PERSONAL_SPACE_COLLECTIONS));
+    assert!(space["title"].is_string());
+    assert_eq!(space["name"], space["title"]);
+    // Publishing's permission set grants the DJ this space, under their own DID, and nothing else
+    // in it.
+    let set =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/locallibraryPublishing.json");
+    let set: Value = serde_json::from_str(&std::fs::read_to_string(set).unwrap()).unwrap();
+    let spaces: Vec<&Value> = set["defs"]["main"]["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["resource"] == "space" && p["spaceType"] == PERSONAL_SPACE)
+        .collect();
+    assert_eq!(spaces.len(), 1);
+    assert_eq!((&spaces[0]["spaceType"], &spaces[0]["skey"]), (&json!(PERSONAL_SPACE), &json!("self")));
+    assert_eq!(spaces[0].get("authority"), None, "the DJ's own DID");
+    assert_eq!(spaces[0]["collection"], json!(PERSONAL_SPACE_COLLECTIONS));
 }
 
 #[test]
@@ -210,6 +248,30 @@ fn a_set_lists_objects_it_can_grow() {
     // A source this version doesn't know is still a source: known values aren't a closed list.
     set["sources"][1]["kind"] = json!("stream");
     validate(SET, &set).unwrap();
+}
+
+/// A b2b with DJs on Local Network names who it was played as by their profiles' at:// URIs.
+#[test]
+fn a_b2b_set_names_who_it_was_played_as_by_profile() {
+    let profile = |did: &str| json!(format!("at://{did}/computer.localnetwork.profile/self"));
+    let b2b = json!({
+        "$type": SET,
+        "date": "2026-10-03",
+        "playedAs": [profile("did:plc:ayla"), profile("did:plc:sam")],
+        "playedWith": [{ "name": "Kit" }],
+        "tracks": [],
+        "createdAt": "2026-10-04T09:30:00.000Z",
+    });
+    validate(SET, &b2b).unwrap();
+    let broken = |f: &dyn Fn(&mut Value)| {
+        let mut v = b2b.clone();
+        f(&mut v);
+        validate(SET, &v).unwrap_err().to_string()
+    };
+    assert!(broken(&|v| v["playedAs"][1] = json!("did:plc:sam")).contains("playedAs[1] isn't an at:// URI"));
+    assert!(broken(&|v| v["playedAs"][0] = json!({ "name": "Ayla" })).contains("playedAs[0] should be text"));
+    assert!(broken(&|v| v["playedAs"] = profile("did:plc:ayla")).contains("playedAs should be a list"));
+    assert!(broken(&|v| v["playedAs"] = json!(vec![profile("did:plc:ayla"); 21])).contains("playedAs has 21 entries"));
 }
 
 /// A ref names a definition in this document (`#name`), another document's (`nsid#name`) or
@@ -691,14 +753,11 @@ fn cids_and_blobs_are_checked() {
 /// media type and a size), of a type it accepts, and no bigger than it allows.
 #[hegel::test(test_cases = 100)]
 fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
+    // The Lexicon's limit, 300 MiB: the atmosphere plugin aims for it.
+    const MAX_BYTES: u64 = 300 * 1024 * 1024;
     let cid = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy";
     let mime = tc.draw(gs::sampled_from(vec!["audio/mp4", "audio/mpeg", "video/mp4", "image/png", "text/plain", ""]));
-    let size = tc.draw(gs::sampled_from(vec![
-        1u64,
-        1000,
-        crate::publish::recording::MAX_BYTES,
-        crate::publish::recording::MAX_BYTES + 1,
-    ]));
+    let size = tc.draw(gs::sampled_from(vec![1u64, 1000, MAX_BYTES, MAX_BYTES + 1]));
     let mut blob = serde_json::json!({ "$type": "blob", "ref": { "$link": cid }, "mimeType": mime, "size": size });
     let broken = tc.draw(gs::sampled_from(vec!["", "$type", "ref", "link"]));
     match broken {
@@ -707,13 +766,13 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
         "link" => blob["ref"]["$link"] = "not a cid".into(),
         _ => {}
     }
-    let record = crate::publish::recording::record(blob, 60, chrono::Utc::now());
+    let record = serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
     let err = validate(RECORDING, &record).err().map(|e| e.to_string());
     let want = if !broken.is_empty() || mime.is_empty() {
         Some("isn't a blob")
     } else if !(mime.starts_with("audio/") || mime.starts_with("video/")) {
         Some("which the Lexicon doesn't take")
-    } else if size > crate::publish::recording::MAX_BYTES {
+    } else if size > MAX_BYTES {
         Some("more than the Lexicon takes")
     } else {
         None
@@ -722,6 +781,41 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
         (None, None) => {}
         (Some(w), Some(e)) => assert!(e.contains(w), "{w}: {e}"),
         _ => panic!("{want:?} but {err:?}"),
+    }
+}
+
+/// A recording's title and artist take 1 to 256 bytes and its cover art a URI, as
+/// `fm.plyr.track`'s do; its download policy takes any short word, the four it knows included.
+#[hegel::test(test_cases = 100)]
+fn prop_a_recordings_title_artist_cover_and_download_policy_fit_as_plyrs_do(tc: hegel::TestCase) {
+    let blob = serde_json::json!({ "$type": "blob",
+        "ref": { "$link": "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy" },
+        "mimeType": "audio/mp4", "size": 1000 });
+    let field = tc.draw(gs::sampled_from(vec!["title", "artist", "imageUrl", "downloadPolicy"]));
+    let value = tc.draw(gs::sampled_from(vec![
+        String::new(),
+        "\u{e9}".repeat(128),
+        "a".repeat(257),
+        "https://img.test/a.jpg".into(),
+        "not a uri".into(),
+        "supporters".into(),
+    ]));
+    let mut record =
+        serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
+    record[field] = value.clone().into();
+    let err = validate(RECORDING, &record).err().map(|e| e.to_string());
+    let want = match field {
+        "imageUrl" if !value.starts_with("https:") => Some("isn't a URI"),
+        "imageUrl" => None,
+        "downloadPolicy" if value.len() > 64 => Some("outside what the Lexicon allows"),
+        "downloadPolicy" => None,
+        _ if value.is_empty() || value.len() > 256 => Some("outside what the Lexicon allows"),
+        _ => None,
+    };
+    match (want, &err) {
+        (None, None) => {}
+        (Some(w), Some(e)) => assert!(e.contains(w), "{field} {value:?}, {w}: {e}"),
+        _ => panic!("{field} {value:?}: {want:?} but {err:?}"),
     }
 }
 
@@ -778,6 +872,21 @@ fn a_plugins_record_is_checked_against_its_lexicon_after_locallibrarys() {
     let looped = json!({ "lexicon": 1, "id": "fm.plyr.loop", "defs": defs });
     let e = validate_with(&[looped], "fm.plyr.loop", &json!({ "$type": "fm.plyr.loop" })).unwrap_err().to_string();
     assert!(e.contains("refers to itself in a loop"), "{e}");
+}
+
+/// Any document lexicons/network.json pins is fetched for a ref to it, not only those
+/// locallibrary's own records use: here a color from standard.site's theme.
+#[test]
+fn a_ref_to_any_pinned_network_lexicon_is_checked_there() {
+    let color = json!({ "type": "ref", "ref": "site.standard.theme.color#rgb" });
+    let record = json!({ "type": "object", "properties": { "color": color } });
+    let defs = json!({ "main": { "type": "record", "record": record } });
+    let shipped = [json!({ "lexicon": 1, "id": "fm.plyr.swatch", "defs": defs })];
+    let swatch =
+        |color: Value| validate_with(&shipped, "fm.plyr.swatch", &json!({ "$type": "fm.plyr.swatch", "color": color }));
+    swatch(json!({ "r": 255, "g": 0, "b": 128 })).unwrap();
+    let e = swatch(json!({ "r": 256, "g": 0, "b": 0 })).unwrap_err().to_string();
+    assert!(e.ends_with("color.r is 256, outside what the Lexicon allows"), "{e}");
 }
 
 /// For a plugin's Lexicon whose record is a chain of refs of any length, ending in an object or

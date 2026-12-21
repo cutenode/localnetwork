@@ -1,13 +1,13 @@
 //! Which token a `net/fetch` request naming an account by type gets (`{account:<type>}`, or
 //! `{account:<type>/<access>}`): the token of the account the plugin's access names, its default
 //! for the type or the access named, only when one of the access's scopes covers the request and
-//! the account was granted what that scope asks of the service, and the access has every scope the
+//! the account was given what that scope asks of the service, and the access has every scope the
 //! plugin needs. Anything else fails before the request is sent: `access` when the plugin has no
 //! such access or the account is signed out (`reason` `signed_out`), `scope` when its scopes don't
 //! reach, with the type, the scopes and the account plugins in its fields, and once there's an
 //! access, its id, its account and the scopes signing in again `needs` to allow. A service
 //! refusing the token is answered here too: it's refreshed for the request to be sent again (see
-//! [`Plugin::refused_token`]), signed out (see [`Plugin::invalid_token`]), or no longer granted
+//! [`Plugin::refused_token`]), signed out (see [`Plugin::invalid_token`]), or no longer given
 //! the scopes the service says it lacks (see [`Plugin::scope_refused`]).
 
 use std::sync::Arc;
@@ -22,11 +22,11 @@ use super::keys::Credential;
 use crate::Error;
 use crate::error::Reason;
 use crate::plugin::process::{Live, Plugin};
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// An access a request may use, of the type `need` asks for: where its account goes (see
 /// [`AccountType::place`]), and the scopes (by name) it may use it for (those the account was
-/// granted what they ask), which a redirect has to stay within.
+/// given what they ask), which a redirect has to stay within.
 pub(crate) struct Usable {
     /// The account plugin, which gets the token.
     with: Arc<Plugin>,
@@ -98,8 +98,7 @@ impl Plugin {
             let is_granted = |s: &Scope| s.asks.iter().all(|asks| k.scopes.contains(asks));
             if !covering.iter().any(|(_, s)| is_granted(s)) {
                 let names: Vec<String> = covering.iter().map(|(n, _)| n.to_string()).collect();
-                let why =
-                    format!("the {kind} account {at} wasn't granted what {} asks: sign in again", names.join(", "));
+                let why = format!("the {kind} account {at} wasn't given what {} asks: sign in again", names.join(", "));
                 return Err(scope_failed(why, &names, &names));
             }
             let scopes = scopes().filter(|(_, s)| is_granted(s)).map(|(n, s)| (n.clone(), s.clone())).collect();
@@ -109,7 +108,7 @@ impl Plugin {
 
     /// What `f` makes of its access of the type `need` asks for that `access` names, else its
     /// default for the type: the access, its account (signing out removes the access, so it's one
-    /// the store keeps), and the account plugin that signed it in with the type as it provides it.
+    /// the vault keeps), and the account plugin that signed it in with the type as it provides it.
     /// `access` when it has no such access, or that account plugin isn't installed.
     pub(super) fn with_access<T>(
         &self,
@@ -120,10 +119,10 @@ impl Plugin {
     ) -> Result<T, RpcError> {
         let kind = &need.name;
         let no_access = |why: String| failed("access", why, need, &need.scopes, self.host.providing(kind));
-        let Some(store) = live.store.as_ref() else {
-            return Err(no_access(format!("it has no access to {} account without a store", a_or_an(kind))));
+        let Some(vault) = live.vault.as_ref() else {
+            return Err(no_access(format!("it has no access to {} account without a vault", a_or_an(kind))));
         };
-        let book = kept::read(store).map_err(|e| RpcError::failed("external", e.to_string()))?;
+        let book = kept::read(vault).map_err(|e| RpcError::failed("external", e.to_string()))?;
         let its = book.accesses.iter().filter(|a| a.plugin == self.manifest.id && a.kind == *kind);
         let mut its = its.flat_map(|a| book.account(&a.account.plugin, &a.account.subject).map(|k| (a, k)));
         let (a, k) = match access {
@@ -148,8 +147,8 @@ impl Plugin {
     /// What `usable`'s account is signed in with (its token, or keys), told to
     /// [`crate::plugin::net::State::scrub`]: `access` (`signed_out`) when it's signed out, or the
     /// service signs it out.
-    pub(crate) fn usable_credential(&self, usable: &Usable, store: &Store) -> Result<Credential, RpcError> {
-        let signed = usable.with.account_credential(store, &usable.access.account.subject);
+    pub(crate) fn usable_credential(&self, usable: &Usable, vault: &Vault) -> Result<Credential, RpcError> {
+        let signed = usable.with.account_credential(vault, &usable.access.account.subject);
         let signed = signed.map_err(|e| self.token_failed(usable, e))?;
         signed.secrets().into_iter().for_each(|s| self.net.saw(s));
         Ok(signed)
@@ -169,10 +168,10 @@ impl Plugin {
     /// another host already has (see [`Plugin::account_token_refused`]), for the request to be
     /// sent again with it. Whether there's another token to send, which there isn't without a
     /// refresh token; `access` (`signed_out`) when the service won't refresh it.
-    pub(crate) fn refused_token(&self, usable: &Usable, token: &str, store: &Store) -> Result<bool, RpcError> {
+    pub(crate) fn refused_token(&self, usable: &Usable, token: &str, vault: &Vault) -> Result<bool, RpcError> {
         let subject = &usable.access.account.subject;
         let instead =
-            usable.with.account_token_refused(store, subject, token).map_err(|e| self.token_failed(usable, e))?;
+            usable.with.account_token_refused(vault, subject, token).map_err(|e| self.token_failed(usable, e))?;
         Ok(instead != token)
     }
 
@@ -180,15 +179,15 @@ impl Plugin {
     /// `error="invalid_token"`: `usable`'s account is signed out, unless another host signed it in
     /// again since. Only the service saying so signs it out: a plugin can draw a 401 from any URL
     /// its scope covers, for reasons of the service's own.
-    pub(crate) fn invalid_token(&self, usable: &Usable, token: &str, store: &Store) -> Result<(), RpcError> {
+    pub(crate) fn invalid_token(&self, usable: &Usable, token: &str, vault: &Vault) -> Result<(), RpcError> {
         let subject = &usable.access.account.subject;
-        usable.with.forget_refused(store, subject, token).map_err(|e| RpcError::failed("external", e.to_string()))
+        usable.with.forget_refused(vault, subject, token).map_err(|e| RpcError::failed("external", e.to_string()))
     }
 
     /// Its service said `usable`'s token hasn't the scopes a `method` request to `url` (as the
     /// plugin wrote it) needs, which it calls `asked` when it says: `scope`, naming the type's
     /// scopes whose asks are among them (else those of `usable`'s covering the request), which
-    /// signing in again `needs` to allow. What the account was granted no longer has `asked` (else
+    /// signing in again `needs` to allow. What the account was given no longer has `asked` (else
     /// what those ask), so nothing through them is sent again until it's signed in again.
     pub(crate) fn scope_refused(
         &self,
@@ -196,7 +195,7 @@ impl Plugin {
         asked: &[String],
         method: &str,
         url: &Url,
-        store: &Store,
+        vault: &Vault,
     ) -> RpcError {
         let (kind, at, on) = (&usable.need.name, &usable.access.name, &usable.access.account.plugin);
         let t = usable.with.account_type(kind).ok();
@@ -210,11 +209,11 @@ impl Plugin {
             asked => asked.to_vec(),
         };
         let needs: Vec<String> = needs.into_iter().map(|(n, _)| n.clone()).collect();
-        if let Err(e) = usable.with.not_granted(store, &usable.access.account.subject, &ungranted) {
+        if let Err(e) = usable.with.not_granted(vault, &usable.access.account.subject, &ungranted) {
             return RpcError::failed("external", e.to_string());
         }
         let why = format!(
-            "the service says the {kind} account {at} wasn't granted what {} asks: sign in again",
+            "the service says the {kind} account {at} wasn't given what {} asks: sign in again",
             needs.join(", ")
         );
         about(failed("scope", why, &usable.need, &needs, vec![on.clone()]), &usable.access, &needs)

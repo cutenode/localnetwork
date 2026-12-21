@@ -11,19 +11,19 @@ use clap::Parser;
 use hegel::TestCase;
 use hegel::generators as gs;
 
-/// Whatever store, settle time and grouping it's given, the command `watch --install` installs
-/// reads back (as `locallibrary` parses it) as a pulling watch with those: the store made
+/// Whatever vault, settle time and grouping it's given, the command `watch --install` installs
+/// reads back (as `locallibrary` parses it) as a pulling watch with those: the vault made
 /// absolute, the group synced unless told not to, and the settle time.
 #[hegel::test(test_cases = 100)]
 fn prop_the_installed_watch_reads_back_as_given(tc: TestCase) {
-    let store = tc.draw(gs::optional(gs::sampled_from(vec!["store", "/Volumes/NAS/my store", "rel/dir with space"])));
+    let vault = tc.draw(gs::optional(gs::sampled_from(vec!["vault", "/Volumes/NAS/my vault", "rel/dir with space"])));
     let no_sync_group = tc.draw(gs::booleans());
     let settle = tc.draw(gs::integers::<u64>().max_value(600));
-    let store = store.map(PathBuf::from);
-    let args = agent_args(&store, no_sync_group, settle).unwrap();
+    let vault = vault.map(PathBuf::from);
+    let args = agent_args(&vault, no_sync_group, settle).unwrap();
     let cli = crate::Cli::try_parse_from(std::iter::once("locallibrary".to_string()).chain(args.clone()))
         .unwrap_or_else(|e| panic!("{args:?}: {e}"));
-    assert_eq!(cli.store, store.map(|s| std::path::absolute(s).unwrap()), "{args:?}");
+    assert_eq!(cli.vault, vault.map(|s| std::path::absolute(s).unwrap()), "{args:?}");
     let Some(crate::Command::Watch(w)) = cli.command else { panic!("not watch: {args:?}") };
     assert!(w.pull && !w.once && !w.install && !w.uninstall, "{args:?}");
     assert_eq!((w.sync_group, w.settle), (!no_sync_group, settle), "{args:?}");
@@ -63,14 +63,14 @@ fn prop_what_watch_says_names_the_drive_and_what_happened(tc: TestCase) {
         .collect();
     let (library, reason) = ("Main".to_string(), "it's in use".to_string());
     let actions = [
-        WatchAction::UpToDate { drive: drive.clone(), library: library.clone() },
+        WatchAction::UpToDate { drive: drive.clone(), export: library.clone() },
         WatchAction::Pending {
             drive: drive.clone(),
-            library: library.clone(),
+            export: library.clone(),
             history_lists: lists_drawn.clone(),
             beside: tc.draw(gs::booleans()),
         },
-        WatchAction::Synced { drive: drive.clone(), library: library.clone(), targets },
+        WatchAction::Synced { drive: drive.clone(), export: library.clone(), targets },
         WatchAction::Waiting { drive: drive.clone(), reason: reason.clone() },
         WatchAction::Skipped { drive: drive.clone(), reason: reason.clone() },
         WatchAction::Failed { drive: drive.clone(), kind: "conflict", message: "it changed".into() },

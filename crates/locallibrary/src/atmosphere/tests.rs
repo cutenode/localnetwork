@@ -69,20 +69,20 @@ fn the_flags_scope_is_spelled_as_servers_read_it() {
     assert_eq!(one.to_normalized_string().as_str(), "atproto rpc:computer.localnetwork.flags.getFlags");
 }
 
-/// What a server grants back, in its own order, reads and allows each method; `atproto` alone
+/// What a server gives back, in its own order, reads and allows each method; `atproto` alone
 /// doesn't.
 #[test]
 fn the_servers_spelling_of_the_flags_scope_grants_both_methods() {
     let from_server =
         "rpc?lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags&aud=*";
-    let granted = Scopes::new(SmolStr::new(format!("atproto {from_server}"))).unwrap();
-    assert_eq!(granted.to_normalized_string().as_str(), format!("atproto {FLAGS_SCOPE}"));
+    let given = Scopes::new(SmolStr::new(format!("atproto {from_server}"))).unwrap();
+    assert_eq!(given.to_normalized_string().as_str(), format!("atproto {FLAGS_SCOPE}"));
     let plain = Scopes::new(SmolStr::new("atproto")).unwrap();
     for method in [directory::REQUEST_INDEX, flags::GET_FLAGS] {
-        assert!(granted.grants(&Scope::rpc(method).unwrap()), "{method}");
+        assert!(given.grants(&Scope::rpc(method).unwrap()), "{method}");
         assert!(!plain.grants(&Scope::rpc(method).unwrap()), "{method}");
     }
-    assert!(!granted.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
+    assert!(!given.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
     assert!(flags::may_ask(&signed_in_with(&["atproto", from_server])));
     assert!(flags::may_ask(&signed_in_with(&["atproto", "transition:generic"])));
     assert!(!flags::may_ask(&signed_in_with(&["atproto"])));
@@ -181,12 +181,12 @@ fn the_published_document_allows_publishing() {
     let mut publish: Vec<String> = lexicon::COLLECTIONS.iter().map(|c| format!("repo:{c}")).collect();
     publish.push(format!("rpc:{}", directory::REQUEST_INDEX));
     assert_eq!(PUBLISH_SCOPES.to_vec(), publish);
-    // The server grants the permission set's scopes in its place: these, each one jacquard
+    // The server gives the permission set's scopes in its place: these, each one jacquard
     // understands, written the way it writes them back. Its `rpc` one goes, as jacquard drops a
     // scope another one covers and `FLAGS_SCOPE` covers it.
-    let granted = mock_pds::granted(&publish_scopes());
-    assert!(granted.contains(&"rpc:computer.localnetwork.directory.requestIndex?aud=*".to_string()), "{granted:?}");
-    let mut written: Vec<String> = scopes(&granted).unwrap().iter().map(|s| s.to_string()).collect();
+    let given = mock_pds::allowed(&publish_scopes());
+    assert!(given.contains(&"rpc:computer.localnetwork.directory.requestIndex?aud=*".to_string()), "{given:?}");
+    let mut written: Vec<String> = scopes(&given).unwrap().iter().map(|s| s.to_string()).collect();
     let mut want = [&PUBLISH_SCOPES[..], &DEFAULT_SCOPES, &[UPLOAD_SCOPE]].concat();
     want.retain(|s| !s.starts_with("rpc:"));
     written.sort();
@@ -196,15 +196,15 @@ fn the_published_document_allows_publishing() {
         assert_eq!(scopes(&["atproto".into(), s.into()]).unwrap().to_normalized_string(), format!("atproto {s}"));
     }
     // Creating, replacing and deleting locallibrary's record types, and nothing else's.
-    let granted = scopes(&granted).unwrap();
+    let given = scopes(&given).unwrap();
     for c in lexicon::COLLECTIONS {
-        assert!(granted.grants(&Scope::repo_create(c).unwrap()) && granted.grants(&Scope::repo_update(c).unwrap()));
-        assert!(granted.grants(&Scope::repo_delete(c).unwrap()), "{c}");
+        assert!(given.grants(&Scope::repo_create(c).unwrap()) && given.grants(&Scope::repo_update(c).unwrap()));
+        assert!(given.grants(&Scope::repo_delete(c).unwrap()), "{c}");
     }
-    assert!(!granted.grants(&Scope::repo_create("app.example.thing").unwrap()));
+    assert!(!given.grants(&Scope::repo_create("app.example.thing").unwrap()));
     // A service token for asking the directory to read them again, and for no other method.
-    assert!(granted.grants(&Scope::rpc(directory::REQUEST_INDEX).unwrap()));
-    assert!(!granted.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
+    assert!(given.grants(&Scope::rpc(directory::REQUEST_INDEX).unwrap()));
+    assert!(!given.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
 }
 
 pub(crate) fn signed_in_with(scopes: &[&str]) -> AccountInfo {
@@ -227,9 +227,9 @@ fn writing_a_record_needs_its_scope() {
     let settings = lexicon::SETTINGS;
     let needed = Some(format!("repo:{settings}?action=create&action=update"));
     assert_eq!(missing_scope(&signed_in_with(&["atproto"]), settings), needed);
-    let all = mock_pds::granted(&publish_scopes());
+    let all = mock_pds::allowed(&publish_scopes());
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
-    // The set's name grants nothing by itself: only what the server granted in its place.
+    // The set's name gives nothing by itself: only what the server given in its place.
     let asked = publish_scopes();
     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
     for c in lexicon::COLLECTIONS {
@@ -274,31 +274,35 @@ pub(crate) fn session(did: &str, refresh: &str) -> jacquard_oauth::session::Clie
 }
 
 /// Sign `did` in on this computer (session file storage) with a session for the PDS `pds`
-/// that was granted `scopes`.
+/// that was given `scopes`.
 pub(crate) fn save_session(root: &Path, did: &str, pds: &str, scopes: &str) {
     let mut s = serde_json::to_value(session(did, "refresh-1")).unwrap();
     s["host_url"] = pds.into();
     s["scopes"] = scopes.into();
     s["scope"] = scopes.into();
-    let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
+    let sessions = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     let session = serde_json::from_value(s).unwrap();
-    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(&store, session)).unwrap();
+    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(&sessions, session)).unwrap();
 }
 
 #[test]
 fn a_saved_session_keeps_its_secrets_apart_and_signing_out_removes_it() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
-    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(&store, session("did:plc:abc", "refresh-1")))
-        .unwrap();
-    let account = std::fs::read_to_string(root.join(store::ACCOUNT_FILE)).unwrap();
+    let sessions = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
+    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(
+        &sessions,
+        session("did:plc:abc", "refresh-1"),
+    ))
+    .unwrap();
+    let account = std::fs::read_to_string(root.join(session_store::ACCOUNT_FILE)).unwrap();
     assert!(account.contains("access-token") && !account.contains("refresh-1") && !account.contains("\"d\""));
-    let secrets = std::fs::read_to_string(root.join(store::SECRETS_FILE)).unwrap();
+    let secrets = std::fs::read_to_string(root.join(session_store::SECRETS_FILE)).unwrap();
     assert!(secrets.contains("refresh-1") && secrets.contains("\"d\""));
 
     let did: Did = Did::new_owned("did:plc:abc").unwrap();
-    let back = block_on(jacquard_oauth::authstore::ClientAuthStore::get_session(&store, &did, "s1")).unwrap().unwrap();
+    let back =
+        block_on(jacquard_oauth::authstore::ClientAuthStore::get_session(&sessions, &did, "s1")).unwrap().unwrap();
     assert_eq!(back.token_set.refresh_token.as_deref(), Some("refresh-1"));
     assert_eq!(back.token_set.access_token.as_str(), "access-token");
     let info = status(root).unwrap().unwrap();
@@ -306,28 +310,31 @@ fn a_saved_session_keeps_its_secrets_apart_and_signing_out_removes_it() {
     assert_eq!(info.days_left(), SESSION_LIMIT_DAYS - 1);
 
     // Another account replaces the first, secrets and all, and keeps its own.
-    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(&store, session("did:plc:other", "refresh-2")))
-        .unwrap();
+    block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(
+        &sessions,
+        session("did:plc:other", "refresh-2"),
+    ))
+    .unwrap();
     assert_eq!(status(root).unwrap().unwrap().did, "did:plc:other");
-    assert_eq!(store::read_secrets(root, Storage::File, "did:plc:abc").unwrap(), None);
-    let theirs = store::read_secrets(root, Storage::File, "did:plc:other").unwrap().unwrap();
+    assert_eq!(session_store::read_secrets(root, Storage::File, "did:plc:abc").unwrap(), None);
+    let theirs = session_store::read_secrets(root, Storage::File, "did:plc:other").unwrap().unwrap();
     assert_eq!(theirs["refresh_token"], "refresh-2");
     let other: Did = Did::new_owned("did:plc:other").unwrap();
-    assert!(block_on(ClientAuthStore::get_session(&store, &other, "s1")).unwrap().is_some());
+    assert!(block_on(ClientAuthStore::get_session(&sessions, &other, "s1")).unwrap().is_some());
 
     // The server can't be reached: the session still leaves this computer.
     let r = logout(root).unwrap();
     assert_eq!(r.account.unwrap().did, "did:plc:other");
     assert!(!r.revoked && r.left_behind.is_none());
     assert!(status(root).unwrap().is_none());
-    assert!(!root.join(store::SECRETS_FILE).exists());
+    assert!(!root.join(session_store::SECRETS_FILE).exists());
 }
 
 pub(crate) use crate::keychain::tests::mock_keychain;
 
-/// The mock keychain's next answer for `did`'s item in the store at `root` is an error.
+/// The mock keychain's next answer for `did`'s item in the vault at `root` is an error.
 pub(crate) fn keychain_fails(root: &Path, did: &str) {
-    let entry = store::keychain_entry(root, did).unwrap();
+    let entry = session_store::keychain_entry(root, did).unwrap();
     let cred: &keyring_core::mock::Cred = entry.as_any().downcast_ref().unwrap();
     cred.set_error(keyring::Error::NoStorageAccess(std::io::Error::other("locked").into()));
 }
@@ -337,18 +344,18 @@ fn signing_in_where_the_secrets_go_elsewhere_removes_the_old_ones() {
     mock_keychain();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     let in_file = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     let in_keychain =
         LocalStore::new(root, Storage::Keychain, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     block_on(ClientAuthStore::upsert_session(&in_file, session("did:plc:abc", "refresh-1"))).unwrap();
-    assert!(root.join(store::SECRETS_FILE).exists());
+    assert!(root.join(session_store::SECRETS_FILE).exists());
     // The same account signed in again, kept in the keychain this time: the file's copy goes.
     let mut again = session("did:plc:abc", "refresh-2");
     again.session_id = "s2".into();
     block_on(ClientAuthStore::upsert_session(&in_keychain, again)).unwrap();
-    assert!(!root.join(store::SECRETS_FILE).exists(), "the old refresh token doesn't outlive the switch");
-    let kept = store::read_secrets(root, Storage::Keychain, "did:plc:abc").unwrap().unwrap();
+    assert!(!root.join(session_store::SECRETS_FILE).exists(), "the old refresh token doesn't outlive the switch");
+    let kept = session_store::read_secrets(root, Storage::Keychain, "did:plc:abc").unwrap().unwrap();
     assert_eq!(kept["refresh_token"], "refresh-2");
 
     // The keychain stops answering: signing in to the file still works, and signing out
@@ -361,12 +368,12 @@ fn signing_in_where_the_secrets_go_elsewhere_removes_the_old_ones() {
     let r = logout(root).unwrap();
     assert_eq!(r.account.unwrap().did, "did:plc:other");
     assert!(r.left_behind.unwrap().contains("keychain isn't available"));
-    assert!(status(root).unwrap().is_none() && !root.join(store::SECRETS_FILE).exists());
+    assert!(status(root).unwrap().is_none() && !root.join(session_store::SECRETS_FILE).exists());
     // Signing out again tries again.
     let r = logout(root).unwrap();
     assert!(r.account.is_none() && r.left_behind.is_none());
     assert!(AccountFile::load(root).unwrap().left_behind.is_empty());
-    assert_eq!(store::read_secrets(root, Storage::Keychain, "did:plc:abc").unwrap(), None);
+    assert_eq!(session_store::read_secrets(root, Storage::Keychain, "did:plc:abc").unwrap(), None);
 }
 
 /// A sign-in waiting for the browser, with `state`.
@@ -377,7 +384,7 @@ fn waiting(root: &Path, state: &str) -> String {
 /// [`waiting`], at the authorization server `authserver`, reached only if it's at a public
 /// address with `public_only`.
 fn waiting_at(root: &Path, state: &str, authserver: &str, public_only: bool) -> String {
-    let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
+    let sessions = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     let request = jacquard_oauth::session::AuthRequestData {
         state: state.into(),
         authserver_url: authserver.into(),
@@ -392,11 +399,11 @@ fn waiting_at(root: &Path, state: &str, authserver: &str, public_only: bool) -> 
             dpop_authserver_nonce: None,
         },
     };
-    block_on(ClientAuthStore::save_auth_req_info(&store, &request)).unwrap();
+    block_on(ClientAuthStore::save_auth_req_info(&sessions, &request)).unwrap();
     let (listener, redirect) = callback::bind(0).unwrap();
     let config = client_config(&Client::Loopback, &redirect, scopes(&[]).unwrap()).unwrap();
     let pending = Pending {
-        oauth: oauth(store, config, public_only).unwrap(),
+        oauth: oauth(sessions, config, public_only).unwrap(),
         listener,
         root: root.to_path_buf(),
         input: "dj.example.com".into(),
@@ -444,6 +451,23 @@ fn signing_in_only_reaches_public_https_servers() {
     };
     assert!(begin_login(dir.path(), "dj.example.com", &options).unwrap_err().to_string().contains("isn't an https"));
     assert!(listener.accept().is_err(), "no connection was made");
+}
+
+/// Signing in to keep the session in a keychain that can't be used (a Linux without a Secret
+/// Service) is refused before anything is asked, with the session file as the way on; a session
+/// kept in the file goes ahead.
+#[test]
+fn without_a_keychain_signing_in_offers_the_session_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = LoginOptions { client: Some(Client::Loopback), storage: Storage::Keychain, scopes: vec![] };
+    crate::testing::no_keychain_on_this_thread(true);
+    let refused = begin_login(dir.path(), "https://127.0.0.1:1", &options).unwrap_err();
+    let in_a_file = begin_login(dir.path(), "https://127.0.0.1:1", &LoginOptions { storage: Storage::File, ..options });
+    crate::testing::no_keychain_on_this_thread(false);
+    assert_eq!(refused.reason(), Some(Reason::NoKeychain), "{refused}");
+    assert!(refused.to_string().contains("no keychain (test)"), "{refused}");
+    let e = in_a_file.unwrap_err().to_string();
+    assert!(e.contains("on this computer or its local network"), "past the keychain: {e}");
 }
 
 /// The sign-in page a server sends prints as one line: the line breaks and tabs in it are left
@@ -655,8 +679,8 @@ fn signed_in_at(root: &Path, server: &str, expires_at: &str) {
     s["authserver_token_endpoint"] = format!("{server}/oauth/token").into();
     s["authserver_revocation_endpoint"] = format!("{server}/oauth/revoke").into();
     s["expires_at"] = expires_at.into();
-    let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
-    block_on(ClientAuthStore::upsert_session(&store, serde_json::from_value(s).unwrap())).unwrap();
+    let sessions = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
+    block_on(ClientAuthStore::upsert_session(&sessions, serde_json::from_value(s).unwrap())).unwrap();
 }
 
 /// A server that offers no revocation still signs out here, unrevoked; one that can't
@@ -712,7 +736,7 @@ fn sessions_last_until_they_have_to_be_renewed() {
     info.sign_in_again_by = Utc::now() - chrono::Duration::days(1);
     info.handle = None;
     assert!(info.expired() && info.days_left() < 0 && info.name() == "did:plc:abc");
-    // Not a record type at all: nothing grants it.
+    // Not a record type at all: nothing allows it.
     assert!(missing_scope(&signed_in_with(&["atproto", "transition:generic"]), "not an nsid").is_none());
     assert_eq!(missing_scope(&info, "not an nsid").as_deref(), Some("repo:not an nsid?action=create&action=update"));
     // Scopes the document lists anyway aren't listed twice.
@@ -1214,7 +1238,7 @@ fn prop_a_saved_account_whose_did_or_redirect_isnt_one_cant_be_used(tc: TestCase
     let server = format!("http://{}", listener.local_addr().unwrap());
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     save_session(root, "did:plc:abc", &server, "atproto transition:generic");
     let mut file = AccountFile::load(root).unwrap();
     let account = file.account.as_mut().unwrap();
@@ -1250,10 +1274,10 @@ fn prop_a_saved_account_whose_did_or_redirect_isnt_one_cant_be_used(tc: TestCase
 fn signing_in_again_keeps_what_the_session_may_do() {
     let report = || REPORT_SCOPE.to_string();
     assert_eq!(kept_scopes(&signed_in_with(&["atproto"])), DEFAULT_SCOPES);
-    let publishing = mock_pds::granted(&publish_scopes());
+    let publishing = mock_pds::allowed(&publish_scopes());
     let publishing: Vec<&str> = publishing.iter().map(String::as_str).collect();
     assert_eq!(kept_scopes(&signed_in_with(&publishing)), publish_scopes());
-    // Granted before the set covered recordings, it still publishes.
+    // Given before the set covered recordings, it still publishes.
     let older: Vec<&str> = publishing.iter().copied().filter(|s| !s.contains(lexicon::RECORDING)).collect();
     assert_eq!(kept_scopes(&signed_in_with(&older)), publish_scopes());
     let kept = [&DEFAULT_SCOPES[..], &[REPORT_SCOPE]].concat();
@@ -1352,7 +1376,7 @@ fn prop_a_sign_in_whose_folder_cant_be_locked_fails(tc: TestCase) {
     let state = tc.draw(alnum());
     let in_the_way = dir.path().join("in the way");
     std::fs::write(&in_the_way, "").unwrap();
-    let root = in_the_way.join("store");
+    let root = in_the_way.join("vault");
     let id = waiting(&root, &state);
     let err = finish_login_with_url(&id, &format!("http://127.0.0.1:1/callback?code=c&state={state}")).unwrap_err();
     assert_eq!(err.code(), "io", "{err}");
@@ -1374,13 +1398,13 @@ enum Damage {
 
 /// An account file that's been damaged is said to be wherever it's read, not taken for nobody
 /// signed in: the account's status, checking it, signing out, and every session jacquard asks the
-/// store for. Only the handle to offer next time is quietly left out.
+/// vault for. Only the handle to offer next time is quietly left out.
 #[hegel::test(test_cases = 10)]
 fn prop_a_damaged_account_file_is_said_to_be(tc: TestCase) {
     let damage = tc.draw(gs::sampled_from(vec![Damage::NotJson, Damage::Shape, Damage::Folder]));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let file = root.join(store::ACCOUNT_FILE);
+    let file = root.join(session_store::ACCOUNT_FILE);
     match damage {
         Damage::NotJson => std::fs::write(&file, tc.draw(gs::sampled_from(vec!["", "{", "not json"]))).unwrap(),
         Damage::Shape => {
@@ -1390,7 +1414,7 @@ fn prop_a_damaged_account_file_is_said_to_be(tc: TestCase) {
     }
     let said = |e: Error| {
         let text = e.to_string();
-        assert!(text.contains(store::ACCOUNT_FILE), "{damage:?}: {text}");
+        assert!(text.contains(session_store::ACCOUNT_FILE), "{damage:?}: {text}");
     };
     said(status(root).unwrap_err());
     said(check(root, &Ctx::silent()).unwrap_err());
@@ -1417,9 +1441,9 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
     crate::testing::directory_on_this_thread(Some(server.clone()));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
-    let granted = mock_pds::granted(&publish_scopes()).join(" ");
-    save_session(root, "did:plc:abc", &server, &granted);
+    crate::vault::Vault::open_or_init(root).unwrap();
+    let given = mock_pds::allowed(&publish_scopes()).join(" ");
+    save_session(root, "did:plc:abc", &server, &given);
     let cancel = crate::progress::CancelToken::new();
     cancel.cancel();
     let cancelled = Ctx::new(&crate::progress::NoProgress, cancel);
@@ -1443,25 +1467,25 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
     assert_eq!(info.did, "did:plc:abc");
 }
 
-/// Signing in again asks for what the session may do now, whatever it was granted: publishing
+/// Signing in again asks for what the session may do now, whatever it was given: publishing
 /// when it may write any record type but the player's keys, else the keys when it may write them,
 /// bug reports when it may file them, `atproto` always; the
 /// way on from a missing bug-report scope asks for that scope once, on top. locallibrary's
 /// document allows all of it.
 #[hegel::test(test_cases = 100)]
 fn prop_signing_in_again_keeps_what_the_session_may_do(tc: TestCase) {
-    let publishing = mock_pds::granted(&publish_scopes());
+    let publishing = mock_pds::allowed(&publish_scopes());
     let pool: Vec<String> = publishing.into_iter().chain([REPORT_SCOPE.to_string()]).collect();
-    let granted: Vec<String> = tc.draw(gs::subsequences(pool));
-    let info = signed_in_with(&[&["atproto"][..], &granted.iter().map(String::as_str).collect::<Vec<_>>()].concat());
+    let given: Vec<String> = tc.draw(gs::subsequences(pool));
+    let info = signed_in_with(&[&["atproto"][..], &given.iter().map(String::as_str).collect::<Vec<_>>()].concat());
     let kept = kept_scopes(&info);
     let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
     let publishes = records.any(|c| missing_scope(&info, c).is_none());
     let keys = missing_scope(&info, lexicon::KEYBINDS).is_none();
     let reports = may_create(&info, lexicon::DISCUSSION);
-    assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{granted:?}");
-    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{granted:?}");
-    assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{granted:?}");
+    assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{given:?}");
+    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{given:?}");
+    assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{given:?}");
     assert_eq!(kept[0], "atproto");
     assert_eq!(check_document(&client_metadata(CLIENT_ID, &[]).unwrap(), CLIENT_ID, &kept), Ok(()));
     let again = repo::scope_error(&info, lexicon::DISCUSSION).detail().actions[0].params["scopes"].clone();
@@ -1503,14 +1527,14 @@ fn prop_signing_out_tries_the_keychain_again(tc: TestCase) {
     mock_keychain();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    crate::store::Store::open_or_init(root).unwrap();
+    crate::vault::Vault::open_or_init(root).unwrap();
     let (earlier, now) =
         tc.draw(gs::sampled_from(vec![("did:plc:abc", "did:plc:other"), ("did:plc:other", "did:plc:abc")]));
-    let store =
+    let sessions =
         |storage| LocalStore::new(root, storage, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
-    block_on(ClientAuthStore::upsert_session(&store(Storage::Keychain), session(earlier, "refresh-1"))).unwrap();
+    block_on(ClientAuthStore::upsert_session(&sessions(Storage::Keychain), session(earlier, "refresh-1"))).unwrap();
     keychain_fails(root, earlier);
-    block_on(ClientAuthStore::upsert_session(&store(Storage::File), session(now, "refresh-2"))).unwrap();
+    block_on(ClientAuthStore::upsert_session(&sessions(Storage::File), session(now, "refresh-2"))).unwrap();
     keychain_fails(root, earlier);
     let out = logout(root).unwrap();
     assert_eq!(out.account.map(|a| a.did).as_deref(), Some(now));
@@ -1519,5 +1543,5 @@ fn prop_signing_out_tries_the_keychain_again(tc: TestCase) {
     assert_eq!(AccountFile::load(root).unwrap().left_behind, [(Storage::Keychain, earlier.to_string())]);
     let again = logout(root).unwrap();
     assert!(again.account.is_none() && again.left_behind.is_none());
-    assert_eq!(store::read_secrets(root, Storage::Keychain, earlier).unwrap(), None);
+    assert_eq!(session_store::read_secrets(root, Storage::Keychain, earlier).unwrap(), None);
 }

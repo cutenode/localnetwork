@@ -1,0 +1,12 @@
+{
+  "name": "vault.serve",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ServeOptions"
+  },
+  "result": {
+    "$ref": "#/$defs/ServeReport"
+  }
+}

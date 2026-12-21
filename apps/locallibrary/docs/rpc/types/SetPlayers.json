@@ -9,12 +9,12 @@
       },
       "description": "Model names (`CDJ-3000X`, `cdj-2000nxs2`...); stored as the table spells them."
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The library (name or id) they're for; without one, every library without models of its own.",
+      "description": "The export (name or id) they're for; without one, every export without models of its own.",
       "default": null
     },
     "overwrite_archive": {

@@ -6,6 +6,7 @@ use crate::tui::app::testing::*;
 use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
 use crate::tui::keymap::Act;
 use crate::tui::keymap::Over;
+use locallibrary::pack::PackOptions;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
@@ -288,7 +289,7 @@ fn the_collection_open_at_the_last_quit_opens_first_next_time() {
     let saved = app.saved_state();
 
     // The next run: a drive with an export is there, and still the collection opens.
-    let mut next = App::blank(app.store_root.clone(), None);
+    let mut next = App::blank(app.vault_root.clone(), None);
     next.view = View::Library;
     next.apply_saved(&saved, true);
     next.collection_db = Some(db);
@@ -389,7 +390,7 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     app.collection_db = Some(db.clone());
     // Nothing is looked at in the background here: what a look finds is handed over below.
     app.collection_writes.in_flight = true;
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     let set = SetCue {
         hot_cue: Some(HotCue(1)),
         at: CuePosition::Ms(3000),
@@ -420,8 +421,8 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     let key = locallibrary::collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None));
     let db_at = locallibrary::collection_write::canonical(&db);
     let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db_at, key, edit }];
-    std::fs::create_dir_all(store.root().join("collection")).unwrap();
-    std::fs::write(store.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
+    std::fs::create_dir_all(vault.root().join("collection")).unwrap();
+    std::fs::write(vault.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
     let before = std::fs::read(&db).unwrap();
 
     app.handle_msg(Msg::Drives(Vec::new()));
@@ -455,7 +456,7 @@ fn the_queue_from_the_collection_packs_onto_a_drive_as_a_playlist() {
     app.handle_msg(Msg::Drives(Vec::new()));
     wait(&mut app, showing_collection);
     let here = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
-    app.crate_list.add(&collection_root(), "rekordbox", [here]);
+    app.queue_picks.add(&collection_root(), "rekordbox", [here]);
     let target = dir.path().join("SET");
     std::fs::create_dir_all(&target).unwrap();
     let target = locallibrary::Device::open(&target).unwrap();
@@ -530,7 +531,11 @@ fn a_playlist_from_the_collection_packs_onto_a_drive_as_an_export() {
     assert_eq!((last_message(&app), app.job.is_none()), ("rekordbox's collection isn't on this computer", true));
 
     app.collection_db = Some(master_db(dir.path()));
-    app.plan_pack(collection_root(), target, vec!["Shows/Friday".into()]);
+    app.plan_pack(
+        collection_root(),
+        target,
+        PackOptions { playlists: vec!["Shows/Friday".into()], ..Default::default() },
+    );
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "collection export");
     assert!(summary.contains("Shows/Friday"), "{summary}");
@@ -607,9 +612,9 @@ fn the_collection_is_analysed_from_the_palette() {
     let heard = locallibrary::fields::Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
     let fields =
         [("tone", loclib_plugin::FieldValue::String("5A".into())), ("tempo", loclib_plugin::FieldValue::Number(124.5))];
-    let store =
-        locallibrary::fields::FieldStore::in_store(&locallibrary::Store::open_or_init(&app.store_root).unwrap());
-    store
+    let vault =
+        locallibrary::fields::FieldStore::in_vault(&locallibrary::Vault::open_or_init(&app.vault_root).unwrap());
+    vault
         .put(&dir.path().join("Music/Here.mp3"), &heard, &fields.into_iter().map(|(n, v)| (n.to_string(), v)).collect())
         .unwrap();
     let before = std::fs::read(&db).unwrap();
@@ -621,4 +626,98 @@ fn the_collection_is_analysed_from_the_palette() {
     let summary = c.plan.summary().join("\n");
     assert!(summary.contains("rekordbox's collection") && summary.contains("Here: key Cm, 124.50 BPM"), "{summary}");
     assert_eq!(std::fs::read(&db).unwrap(), before, "nothing's written before it's confirmed");
+}
+
+/// An app showing the collection in its master.db at `db`, playing its track "Here" in player mode
+/// with `beats` on the deck.
+fn playing_on_collection(beats: &[locallibrary::anlz::Beat]) -> (App, tempfile::TempDir, PathBuf) {
+    let (mut app, dir) = blank(View::Library);
+    let db = master_db(dir.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("ALTER TABLE djmdContent ADD COLUMN AnalysisUpdated TEXT;")
+        .unwrap();
+    app.collection_db = Some(db.clone());
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let track = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
+    app.now = Some(crate::tui::app::NowPlaying {
+        id: 1,
+        key: None,
+        root: collection_root(),
+        analysis: locallibrary::anlz::TrackAnalysis { beats: beats.to_vec(), ..Default::default() },
+        waves: Default::default(),
+        filled: Default::default(),
+        art: None,
+        duration: Duration::from_secs(300),
+        phrases: Vec::new(),
+        matches: None,
+        playlists: Vec::new(),
+        loading: false,
+        opening: true,
+        advancing: false,
+        track,
+    });
+    app.deck_layout = true;
+    (app, dir, db)
+}
+
+/// A grid edited on a track of the open collection is planned as a write of its analysis files, to
+/// confirm, with nothing written before; said no to, the deck's grid comes back as it was.
+#[test]
+fn a_grid_edited_on_the_collection_is_planned_to_confirm() {
+    let beats = grid(100, 124.0, 64);
+    let (mut app, _dir, db) = playing_on_collection(&beats);
+    let before = std::fs::read(&db).unwrap();
+
+    press(&mut app, "g");
+    press(&mut app, ">");
+    press(&mut app, "g");
+    let (operation, summary) = confirming(&mut app);
+    assert_eq!(operation, "collection.analysis");
+    assert!(summary.contains("move the beat grid"), "{summary}");
+    assert_eq!(std::fs::read(&db).unwrap(), before, "nothing written before it's confirmed");
+    assert_ne!(app.now.as_ref().unwrap().analysis.beats, beats);
+
+    settle(&mut app);
+    press(&mut app, "n");
+    assert_eq!(app.now.as_ref().unwrap().analysis.beats, beats, "said no to, the grid comes back");
+    assert!(app.grid_saving.is_none());
+}
+
+/// A grid whose track rekordbox analysed again after the plan isn't written: what the write says
+/// is said, and the deck's grid comes back as it was.
+#[test]
+fn a_grid_rekordbox_analysed_again_meanwhile_comes_back() {
+    let beats = grid(100, 124.0, 64);
+    let (mut app, _dir, _db) = playing_on_collection(&beats);
+    press(&mut app, "g>g");
+    settle(&mut app);
+    app.modal = None;
+    app.job = Some(job(true, false));
+    let held = "Floorplan - Here: rekordbox analysed it again since, so it's left as it is";
+    let report = serde_json::json!({ "written": 0, "tracks": 0, "waiting": 0, "warnings": [held] });
+    let result = Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report }));
+    app.handle_msg(Msg::Applied { job: 99, root: collection_root(), result });
+    assert_eq!(last_message(&app), format!("Floorplan - Here's beat grid wasn't saved: {held}"));
+    assert_eq!(app.now.as_ref().unwrap().analysis.beats, beats);
+    assert!(app.grid_saving.is_none());
+}
+
+/// A grid the collection's write took is said as saved, with `u` to take it back, and stays on the
+/// deck.
+#[test]
+fn a_grid_written_to_the_collection_is_said_saved() {
+    let beats = grid(100, 124.0, 64);
+    let (mut app, _dir, _db) = playing_on_collection(&beats);
+    press(&mut app, "g>g");
+    settle(&mut app);
+    app.modal = None;
+    app.job = Some(job(true, false));
+    let report = serde_json::json!({ "written": 1, "tracks": 1, "waiting": 0, "warnings": [] });
+    let result = Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report }));
+    app.handle_msg(Msg::Applied { job: 99, root: collection_root(), result });
+    assert!(last_message(&app).starts_with("saved Floorplan - Here's beat grid"), "{}", last_message(&app));
+    assert_ne!(app.now.as_ref().unwrap().analysis.beats, beats);
+    assert!(app.grid_saving.is_none());
 }

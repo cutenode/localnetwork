@@ -123,6 +123,15 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.link(act.uri)).toBeNull();
 	});
 
+	it('names a DJ by their alias, and one without a profile by their account', async () => {
+		const ada = await listedDj(t, ADMIN, ADA, { name: 'Ada Lux', handle: 'ada.test', alias: 'Zephyr' });
+		const dee = performerUri(ROOT, { kind: 'dj', did: DEE });
+		const links = await t.performerRegistry.links([ada, dee]);
+
+		expect(links.get(ada)?.name).toBe('Zephyr');
+		expect(links.get(dee)?.name).toBe('did:plc:dee');
+	});
+
 	it("gives the public name of a DJ, but never an act's", async () => {
 		const ada = await listedDj(t, ADMIN, ADA, { name: 'Ada Lux' });
 		const act = await startAct(BO);

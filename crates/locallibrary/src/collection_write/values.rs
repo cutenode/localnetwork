@@ -107,8 +107,8 @@ impl Operation for ValuesPlan {
     type Request = ();
     type Report = CollectionWrite;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-        write(&store_for(store)?, &planned.plan, ctx)
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+        write(&vault_for(vault)?, &planned.plan, ctx)
     }
 }
 
@@ -118,12 +118,12 @@ fn names(t: &TrackBefore) -> Vec<&str> {
 }
 
 /// Write `p` now, as the module docs say.
-fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+fn write(vault: &Vault, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
     let db = &canonical(&p.db);
-    let _lock = lock(store, ctx)?;
-    recover(store, db, &p.key)?;
+    let _lock = lock(vault, ctx)?;
+    recover(vault, db, &p.key)?;
     ctx.check()?;
-    let target = target(store, db, &p.key);
+    let target = target(vault, db, &p.key);
     if let Some(why) = wait_for(&target) {
         return Err(loclib_rekordbox_db::Error::Refused(why).into());
     }
@@ -166,8 +166,8 @@ fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite
             (w.values_before, w.values_after) = (before, after);
             written.push(w);
         }
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written, done: Vec::new() };
-        intend(store, &writing)?;
+        let writing = Writing::new(e, db, written);
+        intend(vault, &writing)?;
         #[cfg(test)]
         if CUT.get() == Some(Cut::BeforeSwap) {
             return Err(loclib_rekordbox_db::Error::Invalid("cut short".into()));
@@ -178,13 +178,13 @@ fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite
     if made.is_ok() && CUT.get() == Some(Cut::AfterSwap) {
         return Err(Error::invalid("cut short"));
     }
-    finished(store, db, &p.key, made, held.into_inner())
+    finished(vault, db, &p.key, made, held.into_inner())
 }
 
-/// What a write `made` of key and tempo came to, its store files brought up to it; `warnings` said
+/// What a write `made` of key and tempo came to, its vault files brought up to it; `warnings` said
 /// of it.
 fn finished(
-    store: &Store,
+    vault: &Vault,
     db: &Path,
     key: &str,
     made: DbResult<mw::Written<Writing>>,
@@ -194,17 +194,17 @@ fn finished(
         Ok(m) => m,
         Err(e) => {
             // Cut short between the swap and here: finished, or dropped, by what master.db holds.
-            recover(store, db, key)?;
+            recover(vault, db, key)?;
             return Err(e.into());
         }
     };
     let tracks = made.value.written.first().map_or(0, |w| w.values_after.len());
     let written = made.value.written.len();
-    finish(store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
+    finish(vault, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
     Ok(CollectionWrite {
         written,
         tracks,
-        waiting: all_staged(store)?.iter().filter(|s| s.db == db).count(),
+        waiting: all_staged(vault)?.iter().filter(|s| s.db == db).count(),
         count: made.backup.is_some().then_some(made.count),
         backup: made.backup,
         warnings,
@@ -229,10 +229,10 @@ pub(super) fn swapped(db: &Path, key: &str, written: &[Written]) -> Result<bool>
 }
 
 /// Put back what the key and tempo write `w` replaced, as a new write (with `target`), on each of
-/// its tracks still as it left them; the others are left as they are, and said. The store's lock
+/// its tracks still as it left them; the others are left as they are, and said. The vault's lock
 /// is held, and rekordbox and its agent were found closed.
 pub(super) fn undo(
-    store: &Store,
+    vault: &Vault,
     db: &Path,
     key: &str,
     target: &Target,
@@ -267,9 +267,9 @@ pub(super) fn undo(
             undo.undoes = Some(w.id.clone());
             written.push(undo);
         }
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written, done: Vec::new() };
-        intend(store, &writing)?;
+        let writing = Writing::new(e, db, written);
+        intend(vault, &writing)?;
         Ok(writing)
     });
-    finished(store, db, key, made, warnings.into_inner())
+    finished(vault, db, key, made, warnings.into_inner())
 }

@@ -1,7 +1,7 @@
 import type { Listing } from '#lib/events.ts';
 import { upcomingListings } from '#lib/server/events-list.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { listPreview, pageMeta } from '#lib/server/meta.ts';
 import { RADII, showsPlace } from '#lib/server/shows-place.ts';
 import type { PageServerLoad } from './$types';
 
@@ -36,7 +36,8 @@ export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 		meta: pageMeta(app.config.publicUrl, {
 			title: 'Shows',
 			description: 'Upcoming shows by DJs on Local Network, near you or from the DJs you follow.',
-			path: '/shows'
+			path: '/shows',
+			...(await listPreview(app, 'shows'))
 		})
 	};
 };

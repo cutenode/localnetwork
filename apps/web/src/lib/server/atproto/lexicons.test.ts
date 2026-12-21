@@ -22,6 +22,9 @@ import {
 } from './lexicons.ts';
 import { recordCid } from './repo-client.ts';
 
+/** locallibrary's permission set, which grants a write to the backstage under the root. */
+const LOCALLIBRARY_PUBLISHING = 'computer.localnetwork.locallibraryPublishing';
+
 /** The network lexicons' manifest, which pins each one. */
 const MANIFEST = new URL('../../../../../../lexicons/network.json', import.meta.url);
 
@@ -72,8 +75,18 @@ describe('schemaRecord', () => {
 		});
 	});
 
+	it("publishes locallibrary's permission set with the root's DID for the backstage it shares sets in", () => {
+		const doc = LEXICON_DOCS.find((lexicon) => lexicon.id === LOCALLIBRARY_PUBLISHING)!;
+		const record = schemaRecord(doc, root);
+
+		expect(authorities(doc)).toEqual([`"authority":"${ROOT_AUTHORITY}"`]);
+		expect(authorities(record)).toEqual([`"authority":"${root}"`]);
+	});
+
 	it('publishes every other lexicon as written', () => {
-		for (const doc of LEXICON_DOCS.filter((lexicon) => lexicon.id !== PERMISSIONS))
+		const pinned = new Set([PERMISSIONS, LOCALLIBRARY_PUBLISHING]);
+
+		for (const doc of LEXICON_DOCS.filter((lexicon) => !pinned.has(lexicon.id)))
 			expect(schemaRecord(doc, root)).toEqual({ $type: 'com.atproto.lexicon.schema', ...doc });
 	});
 });
@@ -174,7 +187,7 @@ describe('validateRecord', () => {
 		const at = '2026-10-30T00:00:00.000Z';
 		const avatar = { $type: 'blob', ref: { $link: cid }, mimeType: 'image/webp', size: 100 };
 
-		const profile = (sections: JsonObject) => ({
+		const withSections = (sections: JsonObject) => ({
 			basics: { name: 'Neon Tide' },
 			...sections,
 			createdAt: at,
@@ -182,13 +195,13 @@ describe('validateRecord', () => {
 		});
 
 		it('turns a section on with an empty object', () => {
-			expect(validateRecord(COLLECTION.profile, profile({ performer: {} }))).toMatchObject({ performer: {} });
-			expect(validateRecord(COLLECTION.profile, profile({ promoter: {} }))).toMatchObject({ promoter: {} });
-			expect(validateRecord(COLLECTION.profile, profile({}))).not.toHaveProperty('performer');
+			expect(validateRecord(COLLECTION.profile, withSections({ performer: {} }))).toMatchObject({ performer: {} });
+			expect(validateRecord(COLLECTION.profile, withSections({ promoter: {} }))).toMatchObject({ promoter: {} });
+			expect(validateRecord(COLLECTION.profile, withSections({}))).not.toHaveProperty('performer');
 		});
 
 		it('holds every section filled in', () => {
-			const record = profile({
+			const record = withSections({
 				basics: {
 					name: 'Neon Tide',
 					avatar,
@@ -218,8 +231,8 @@ describe('validateRecord', () => {
 		});
 
 		it('needs basics with a short name', () => {
-			expect(() => validateRecord(COLLECTION.profile, profile({ basics: {} }))).toThrow(RecordValidationError);
-			expect(() => validateRecord(COLLECTION.profile, profile({ basics: { name: 'n'.repeat(65) } }))).toThrow(
+			expect(() => validateRecord(COLLECTION.profile, withSections({ basics: {} }))).toThrow(RecordValidationError);
+			expect(() => validateRecord(COLLECTION.profile, withSections({ basics: { name: 'n'.repeat(65) } }))).toThrow(
 				RecordValidationError
 			);
 			expect(() => validateRecord(COLLECTION.profile, { createdAt: at, updatedAt: at })).toThrow(RecordValidationError);
@@ -267,6 +280,113 @@ describe('the role record', () => {
 
 	it('needs the capabilities, which are all a role record holds', () => {
 		expect(() => validateRecord(`${NS}.role`, {})).toThrow('must have the property "capabilities"');
+	});
+});
+
+describe('the theme on profiles and events', () => {
+	const at = '2026-12-18T12:00:00.000Z';
+	const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+	const basedOn = { uri: `at://did:plc:neon/${COLLECTION.profile}/self`, cid };
+	const rgb = (r: number, g: number, b: number) => ({ r, g, b });
+
+	const required = {
+		background: rgb(7, 8, 13),
+		text: rgb(245, 247, 251),
+		accent: rgb(0, 225, 255),
+		onAccent: rgb(10, 10, 15)
+	};
+
+	const profileRecord = { basics: { name: 'Neon Tide' }, createdAt: at, updatedAt: at };
+
+	const eventRecord = {
+		name: 'Warehouse 7',
+		audience: 'public',
+		createdBy: 'did:plc:root',
+		createdAt: at,
+		updatedAt: at
+	};
+
+	const pages = [
+		{ page: 'a profile', collection: COLLECTION.profile, record: profileRecord },
+		{ page: 'an event', collection: COLLECTION.event, record: eventRecord }
+	];
+
+	const withTheme = (record: JsonObject, theme: JsonObject) => ({ ...record, theme });
+
+	const without = (record: JsonObject, key: string) =>
+		Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
+	it.each(pages)('validates $page without a theme', ({ collection, record }) => {
+		expect(validateRecord(collection, record)).not.toHaveProperty('theme');
+	});
+
+	it.each(pages)(
+		'validates $page with both palettes, every role, a display font, corners and where it was copied from',
+		({ collection, record }) => {
+			const theme = {
+				name: 'Night Shift',
+				defaultScheme: 'dark',
+				dark: {
+					background: rgb(20, 6, 31),
+					surface: rgb(29, 11, 44),
+					border: rgb(51, 32, 74),
+					text: rgb(245, 247, 251),
+					textMuted: rgb(185, 168, 204),
+					accent: rgb(240, 80, 154),
+					onAccent: rgb(10, 10, 15),
+					accentSoft: rgb(58, 16, 48),
+					art: rgb(12, 3, 19)
+				},
+				light: { ...required, background: rgb(255, 244, 248) },
+				displayFont: 'dela-gothic-one',
+				corners: 'soft',
+				basedOn
+			};
+
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
+		}
+	);
+
+	// An event's theme overrides its party's field by field, so any one field, or none, is a whole theme.
+	it.each(pages)('validates $page whose theme sets one field or none', ({ collection, record }) => {
+		for (const theme of [{}, { corners: 'round' }, { light: required }])
+			expect(validateRecord(collection, withTheme(record, theme))).toMatchObject({ theme });
+	});
+
+	// Known values, not an enum: a font or corner style added later still validates in an older reader, which draws it in
+	// the base fonts or corners.
+	it("keeps a font, corners or scheme it doesn't know, for its reader to fall back from", () => {
+		const theme = { displayFont: 'comic-neue', corners: 'wobbly', defaultScheme: 'dim' };
+
+		expect(validateRecord(COLLECTION.profile, withTheme(profileRecord, theme))).toMatchObject({ theme });
+	});
+
+	it.each(['background', 'text', 'accent', 'onAccent'])('refuses a palette without %s', (role) => {
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: without(required, role) }))
+		).toThrow(`must have the property "${role}"`);
+	});
+
+	it.each(['background', 'surface', 'border', 'text', 'textMuted', 'accent', 'onAccent', 'accentSoft', 'art'])(
+		'refuses %s that is a hex string, out of range or fractional',
+		(role) => {
+			for (const notRgb of ['#07080d', '#zzzzzz', rgb(256, 0, 0), rgb(0, -1, 0), rgb(0, 0, 1.5), { r: 0, g: 0 }])
+				expect(() =>
+					validateRecord(COLLECTION.profile, withTheme(profileRecord, { dark: { ...required, [role]: notRgb } }))
+				).toThrow(RecordValidationError);
+		}
+	);
+
+	it('keeps names short', () => {
+		expect(() => validateRecord(COLLECTION.profile, withTheme(profileRecord, { name: 'n'.repeat(65) }))).toThrow(
+			RecordValidationError
+		);
+	});
+
+	it('refuses a basedOn that only names the record, without the version copied', () => {
+		expect(() =>
+			validateRecord(COLLECTION.profile, withTheme(profileRecord, { basedOn: { uri: basedOn.uri } }))
+		).toThrow('must have the property "cid"');
 	});
 });
 

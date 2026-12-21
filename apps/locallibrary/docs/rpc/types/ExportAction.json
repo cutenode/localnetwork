@@ -36,5 +36,5 @@
   "required": [
     "format"
   ],
-  "description": "`export`'s params: what its exporter writes out (a drive's library, a set or a mix, as\n`export/write`'s source names them) and its options. Where to is the user's to pick."
+  "description": "`export`'s params: what its exporter writes out (a drive's export, a set or a mix, as\n`export/write`'s source names them) and its options. Where to is the user's to pick."
 }

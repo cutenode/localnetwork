@@ -5,7 +5,7 @@
 //! modification time and file id of each drive's database files, and its `.locallibrary`
 //! state. No database is parsed, so polling every second costs a few `stat` calls per drive.
 //! Each poll reports what happened since the last one as [`WatchEvent`]s: a drive attached,
-//! detached or changed, and, when it watches a store, the store changed.
+//! detached or changed, and, when it watches a vault, the vault changed.
 //!
 //! [`LibraryStamp`] is the same metadata for one drive's databases: equal stamps mean the
 //! library hasn't been rewritten, which is what keeps a parsed library valid for a cache.
@@ -156,10 +156,20 @@ pub enum WatchEvent {
         drive: MountedDrive,
         changed: Vec<DriveChange>,
     },
-    /// The store's libraries, snapshots, labels, drive registry, settings, smart playlists or
+    /// The vault's exports, snapshots, labels, drive registry, settings, smart playlists or
     /// sets changed.
-    #[serde(rename = "store.changed")]
-    StoreChanged { root: PathBuf, changed: Vec<&'static str> },
+    #[serde(rename = "vault.changed")]
+    VaultChanged { root: PathBuf, changed: Vec<&'static str> },
+    /// rekordbox's library on this computer changed: its `master.db` (or the log rekordbox
+    /// writes beside it) was written.
+    #[serde(rename = "collection.changed")]
+    CollectionChanged,
+    /// rekordbox started on this computer.
+    #[serde(rename = "rekordbox.started")]
+    RekordboxStarted,
+    /// rekordbox quit on this computer.
+    #[serde(rename = "rekordbox.quit")]
+    RekordboxQuit,
 }
 
 impl WatchEvent {
@@ -169,7 +179,10 @@ impl WatchEvent {
             WatchEvent::Attached(_) => "drive.attached",
             WatchEvent::Detached(_) => "drive.detached",
             WatchEvent::Changed { .. } => "drive.changed",
-            WatchEvent::StoreChanged { .. } => "store.changed",
+            WatchEvent::VaultChanged { .. } => "vault.changed",
+            WatchEvent::CollectionChanged => "collection.changed",
+            WatchEvent::RekordboxStarted => "rekordbox.started",
+            WatchEvent::RekordboxQuit => "rekordbox.quit",
         }
     }
 
@@ -177,14 +190,17 @@ impl WatchEvent {
     pub fn drive(&self) -> Option<&MountedDrive> {
         match self {
             WatchEvent::Attached(d) | WatchEvent::Detached(d) | WatchEvent::Changed { drive: d, .. } => Some(d),
-            WatchEvent::StoreChanged { .. } => None,
+            WatchEvent::VaultChanged { .. }
+            | WatchEvent::CollectionChanged
+            | WatchEvent::RekordboxStarted
+            | WatchEvent::RekordboxQuit => None,
         }
     }
 }
 
-/// The store's files a [`WatchEvent::StoreChanged`] names, by what they hold.
-const STORE_FILES: [(&str, &str); 7] = [
-    ("libraries", "libraries.json"),
+/// The vault's files a [`WatchEvent::VaultChanged`] names, by what they hold.
+const VAULT_FILES: [(&str, &str); 7] = [
+    ("exports", "exports.json"),
     ("labels", "labels.json"),
     ("pruned", "pruned.json"),
     ("drives", "drives.json"),
@@ -193,27 +209,79 @@ const STORE_FILES: [(&str, &str); 7] = [
     ("sets", crate::sets::SETS_FILE),
 ];
 
-/// The store's metadata: its small JSON files, and the snapshots folder (whose modification
+/// The vault's metadata: its small JSON files, and the snapshots folder (whose modification
 /// time changes when a snapshot is added or removed).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct StoreStamp {
-    files: [Option<FileStamp>; STORE_FILES.len()],
+struct VaultStamp {
+    files: [Option<FileStamp>; VAULT_FILES.len()],
     snapshots: Option<(Option<SystemTime>, u64)>,
 }
 
-impl StoreStamp {
-    fn of(root: &Path) -> StoreStamp {
+impl VaultStamp {
+    fn of(root: &Path) -> VaultStamp {
         let dir = root.join("snapshots");
         let snapshots = std::fs::metadata(&dir).ok().map(|m| (m.modified().ok(), fsutil::ids(&dir, &m).1));
-        StoreStamp { files: STORE_FILES.map(|(_, f)| FileStamp::of(&root.join(f))), snapshots }
+        VaultStamp { files: VAULT_FILES.map(|(_, f)| FileStamp::of(&root.join(f))), snapshots }
     }
 
     /// What differs from `other`.
-    fn changes(&self, other: &StoreStamp) -> Vec<&'static str> {
+    fn changes(&self, other: &VaultStamp) -> Vec<&'static str> {
         let mut out: Vec<&'static str> =
-            (0..STORE_FILES.len()).filter(|&i| self.files[i] != other.files[i]).map(|i| STORE_FILES[i].0).collect();
+            (0..VAULT_FILES.len()).filter(|&i| self.files[i] != other.files[i]).map(|i| VAULT_FILES[i].0).collect();
         if self.snapshots != other.snapshots {
             out.push("snapshots");
+        }
+        out
+    }
+}
+
+/// How often [`VolumeWatcher::with_collection`] looks for rekordbox's process.
+pub const RUNNING_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// rekordbox's library on this computer as last seen: `master.db` and the write-ahead log
+/// rekordbox writes beside it (`master.db-wal`), and whether rekordbox was running.
+#[derive(Debug, Clone)]
+struct Collection {
+    master_db: Option<PathBuf>,
+    files: [Option<FileStamp>; 2],
+    running: fn() -> bool,
+    was_running: bool,
+    /// When the process was last looked for.
+    looked: std::time::Instant,
+}
+
+impl Collection {
+    /// From what's there now: nothing is reported for it.
+    fn new(master_db: Option<PathBuf>, running: fn() -> bool, now: std::time::Instant) -> Collection {
+        let files = Collection::stamps(master_db.as_deref());
+        Collection { master_db, files, running, was_running: running(), looked: now }
+    }
+
+    fn stamps(master_db: Option<&Path>) -> [Option<FileStamp>; 2] {
+        let wal = |db: &Path| {
+            let mut name = db.as_os_str().to_os_string();
+            name.push("-wal");
+            PathBuf::from(name)
+        };
+        [master_db.and_then(FileStamp::of), master_db.map(wal).as_deref().and_then(FileStamp::of)]
+    }
+
+    /// What changed since the last poll, at `now`: the library written, rekordbox started or
+    /// quit (looked for once [`RUNNING_EVERY`] has passed).
+    fn poll(&mut self, now: std::time::Instant) -> Vec<WatchEvent> {
+        let mut out = Vec::new();
+        let files = Collection::stamps(self.master_db.as_deref());
+        if files != self.files {
+            self.files = files;
+            out.push(WatchEvent::CollectionChanged);
+        }
+        if now.duration_since(self.looked) >= RUNNING_EVERY {
+            self.looked = now;
+            let running = (self.running)();
+            if running != self.was_running {
+                self.was_running = running;
+                out.push(if running { WatchEvent::RekordboxStarted } else { WatchEvent::RekordboxQuit });
+            }
         }
         out
     }
@@ -246,14 +314,15 @@ impl Seen {
     }
 }
 
-/// Polls the mounted volumes (and optionally a store) and says what changed since the last
+/// Polls the mounted volumes (and optionally a vault) and says what changed since the last
 /// poll. It starts from what's there when it's made: drives already mounted aren't reported.
 #[derive(Debug, Clone)]
 pub struct VolumeWatcher {
     volumes: Volumes,
     /// By mount path.
     seen: IndexMap<PathBuf, Seen>,
-    store: Option<(PathBuf, StoreStamp)>,
+    vault: Option<(PathBuf, VaultStamp)>,
+    collection: Option<Collection>,
 }
 
 impl Default for VolumeWatcher {
@@ -275,14 +344,31 @@ impl VolumeWatcher {
     }
 
     fn start(volumes: Volumes) -> VolumeWatcher {
-        let mut w = VolumeWatcher { volumes, seen: IndexMap::new(), store: None };
+        let mut w = VolumeWatcher { volumes, seen: IndexMap::new(), vault: None, collection: None };
         w.seen = w.list().iter().map(|m| (m.path.clone(), Seen::new(m))).collect();
         w
     }
 
-    /// Also watch the store at `root` ([`WatchEvent::StoreChanged`]).
-    pub fn with_store(mut self, root: &Path) -> VolumeWatcher {
-        self.store = Some((root.to_path_buf(), StoreStamp::of(root)));
+    /// Also watch rekordbox's library on this computer, its `master.db` where
+    /// [`loclib_rekordbox_db::masterdb::default_path`] finds it ([`WatchEvent::CollectionChanged`]), and whether
+    /// rekordbox is running ([`WatchEvent::RekordboxStarted`], [`WatchEvent::RekordboxQuit`]). For
+    /// plugins listening for them: looking for rekordbox's process costs more than a `stat`, so
+    /// it's done only every [`RUNNING_EVERY`].
+    pub fn with_collection(self) -> VolumeWatcher {
+        let master_db = loclib_rekordbox_db::masterdb::default_path();
+        self.watching_collection(master_db, loclib_rekordbox_db::masterdb::files::rekordbox_running)
+    }
+
+    /// [`VolumeWatcher::with_collection`] of the `master.db` at `master_db`, with `running` saying
+    /// whether rekordbox is: tests give their own.
+    pub(crate) fn watching_collection(mut self, master_db: Option<PathBuf>, running: fn() -> bool) -> VolumeWatcher {
+        self.collection = Some(Collection::new(master_db, running, std::time::Instant::now()));
+        self
+    }
+
+    /// Also watch the vault at `root` ([`WatchEvent::VaultChanged`]).
+    pub fn with_vault(mut self, root: &Path) -> VolumeWatcher {
+        self.vault = Some((root.to_path_buf(), VaultStamp::of(root)));
         self
     }
 
@@ -299,7 +385,7 @@ impl VolumeWatcher {
     }
 
     /// Looks again, and says what changed since the last look: detachments first, then
-    /// attachments, then changes, each in mount path order, then the store.
+    /// attachments, then changes, each in mount path order, then the vault.
     pub fn poll(&mut self) -> Vec<WatchEvent> {
         let now = self.list();
         let mut detached = Vec::new();
@@ -341,13 +427,16 @@ impl VolumeWatcher {
         let mut out = detached;
         out.append(&mut attached);
         out.append(&mut changed);
-        if let Some((root, stamp)) = &mut self.store {
-            let now = StoreStamp::of(root);
+        if let Some((root, stamp)) = &mut self.vault {
+            let now = VaultStamp::of(root);
             let what = now.changes(stamp);
             if !what.is_empty() {
                 *stamp = now;
-                out.push(WatchEvent::StoreChanged { root: root.clone(), changed: what });
+                out.push(WatchEvent::VaultChanged { root: root.clone(), changed: what });
             }
+        }
+        if let Some(c) = &mut self.collection {
+            out.extend(c.poll(std::time::Instant::now()));
         }
         out
     }

@@ -1,11 +1,13 @@
 import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import PerformerCard from '#lib/components/PerformerCard.svelte';
 import type { DjActivity } from '#lib/dj.ts';
 import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts';
 import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import { ADDRESS } from '#lib/places.ts';
 
 const withMixes = view({
@@ -98,6 +100,13 @@ it("shows a DJ's details", async () => {
 	await expect.element(page.getByRole('link', { name: 'Manage' })).not.toBeInTheDocument();
 });
 
+it('heads a DJ with an alias by it, and names them under it', async () => {
+	await open(view({ basics: { name: 'Neon Tide' }, alias: 'Zephyr' }), null, 'Zephyr');
+
+	await expect.element(page.getByRole('heading', { level: 1, name: 'Zephyr' })).toBeInTheDocument();
+	await expect.element(page.getByText('Neon Tide', { exact: true })).toBeInTheDocument();
+});
+
 it('puts At a glance before the tabs, so a phone shows the booking facts first', async () => {
 	await open(
 		view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' }, performer: { setTypes: ['closing'] } }),
@@ -131,6 +140,13 @@ it('leaves out sections that are off or empty, and offers its owner a way to cha
 	await expect.element(page.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/@me?edit');
 });
 
+it("links locallibrary from a DJ's profile only", async () => {
+	await open(view({}));
+
+	await expect.element(page.getByRole('heading', { name: 'On the AT Protocol' })).toBeInTheDocument();
+	await expect.element(page.getByRole('link', { name: 'Get locallibrary' })).not.toBeInTheDocument();
+});
+
 it("leaves out the cities a promoter books in when none is a place it can name, like another app's kind", async () => {
 	const elsewhere = { $type: 'app.example.place', locality: 'Leipzig', country: 'DE' };
 	await open(view({ promoter: { cities: [elsewhere] } }), null);
@@ -158,6 +174,14 @@ it("makes only web addresses clickable, since people write their profiles' links
 	await expect.element(page.getByRole('link', { name: 'Bandcamp' })).toHaveAttribute('href', 'https://neon.example/');
 	await expect.element(page.getByText('Trap')).toBeInTheDocument();
 	expect(document.querySelectorAll('a[href^="javascript:"]')).toHaveLength(0);
+});
+
+it('shares the profile on Bluesky, in the row with Follow', async () => {
+	await open(view({}));
+
+	await expect.element(shareLink()).toBeVisible();
+	expect(sharedPost()).toBe(`${PAGE_META.title}\n${PAGE_META.url}`);
+	expect(document.getElementById('follow')?.contains(shareLink().element())).toBe(true);
 });
 
 it("gives an account without a profile its name and a line saying it hasn't set one up", async () => {
@@ -335,4 +359,45 @@ it("says why following didn't work", async () => {
 	await expect
 		.element(page.getByRole('alert'))
 		.toHaveTextContent("Following isn't available right now. Try again in a minute.");
+});
+
+it("names its header, photo and name as a DJ's card does, so the card opens into the page", async () => {
+	const photo = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
+	const profile = { ...view({}), avatarUrl: photo };
+
+	const names = (scope: HTMLElement) =>
+		[scope.querySelector('img'), scope.querySelector('h1, h3')].map(
+			(element) => element && getComputedStyle(element).viewTransitionName
+		);
+
+	const card = await render(PerformerCard, {
+		performer: {
+			uri: profile.uri,
+			href: '/@neon.test',
+			name: 'Neon Tide',
+			avatarUrl: photo,
+			kind: 'Solo DJ',
+			place: null,
+			distanceKm: null,
+			genres: [],
+			fee: '',
+			inquiries: false
+		}
+	});
+
+	const onCard = names(card.container);
+	const box = getComputedStyle(card.container.querySelector('article')!).viewTransitionName;
+
+	await card.unmount();
+	const { container } = await open(profile);
+
+	const header = [...container.querySelectorAll('div')].find(
+		(element) => getComputedStyle(element).viewTransitionName === box
+	);
+
+	expect(names(container)).toEqual(onCard);
+	expect(new Set([...onCard, box]).size).toBe(3);
+	expect([...onCard, box]).not.toContain('none');
+	// The box the card opens into is the header with the name in it.
+	expect(header?.contains(container.querySelector('h1'))).toBe(true);
 });

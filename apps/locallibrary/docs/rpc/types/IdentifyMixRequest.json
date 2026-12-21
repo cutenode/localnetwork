@@ -37,7 +37,7 @@
     },
     "save": {
       "type": "boolean",
-      "description": "Keep the report in the store's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
+      "description": "Keep the report in the vault's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
       "default": false
     },
     "overwrite_archive": {

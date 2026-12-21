@@ -113,7 +113,9 @@ describe('PressKitPage', () => {
 		await expect.element(page.getByRole('heading', { name: 'Sound', exact: true })).toBeVisible();
 		await expect.element(page.getByRole('heading', { name: 'Recent sets', exact: true })).toBeVisible();
 
-		await screen.rerender({ dj: [...neon, { did: 'did:plc:remy', handle: 'remy.test', profile: null, sets: [] }] });
+		await screen.rerender({
+			dj: [...neon, { did: 'did:plc:remy', handle: 'remy.test', profile: null, sets: [], picks: null, playlists: [] }]
+		});
 		await expect.element(page.getByRole('heading', { name: 'Sound · @neon.test' })).toBeVisible();
 		await expect.element(page.getByRole('heading', { name: 'Recent sets · @neon.test' })).toBeVisible();
 		await expect.element(page.getByRole('heading', { name: /@remy\.test/ })).not.toBeInTheDocument();

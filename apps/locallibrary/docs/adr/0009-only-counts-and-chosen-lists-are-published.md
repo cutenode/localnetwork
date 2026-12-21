@@ -17,8 +17,8 @@ counts goes out as an `fm.teal.feed.play`, with the exact time it started (in it
 its record key). That's a play history and its exact dates, which is what teal.fm is for, so it's
 off by default, asks for its own grant, and never includes a track the profile hides.
 
-These are every record type locallibrary writes to the DJ's own repository. A new one, or a new
-section of the profile, needs a change to this ADR first.
+These are every record type locallibrary publishes to the DJ's own repository, which anyone can
+read. A new one, or a new section of the profile, needs a change to this ADR first.
 
 | Record | What it holds |
 | --- | --- |
@@ -31,10 +31,19 @@ section of the profile, needs a change to this ADR first.
 | `computer.localnetwork.locallibrary.keybinds` | The player's keybinds, so they can be imported by handle. Its Lexicon and its permission come with the player's keys. |
 | `computer.localnetwork.locallibrary.lock` | A lock of a library's snapshot, under the label the DJ gave it: the library's fingerprint, its content root, and how many tracks and bytes it holds. Never paths, playlist names or a hash per file. |
 | `app.userinput.discussion` | A bug report the DJ writes and sends, pointing at Local Network's space on userinput.app. |
-| `fm.teal.feed.play` | One prep listen, past teal.fm's threshold, for an identified track: one with an ISRC or a recording MusicBrainz ID, that the profile doesn't hide. Off until the DJ turns it on, with its own grant. |
+| `fm.teal.feed.play` | One prep listen, past teal.fm's threshold, for an identified track: one with an ISRC or a recording MusicBrainz ID, that the profile doesn't hide. Off until the DJ turns it on, with its own scope. |
 
 Plugins write their own records (a plyr.fm track for a recording, say), and each one names the
 record types it writes in its manifest, which the DJ agrees to when they turn it on.
+
+What locallibrary keeps in a space isn't published, and this rule doesn't govern it: the DJ's
+personal space (`computer.localnetwork.space.personal`, which only they read, holding the
+`computer.localnetwork.locallibrary` draft, preferences, history, playlist and prep records), and a
+set shared with the DJ's managers before it's published (`computer.localnetwork.dj.setDraft`, in
+the DJ's repository in their backstage, which only they and their managers read, notes and
+all). A personal-space record holds what locallibrary keeps as JSON text: the data server
+checks nothing inside it, and its shape changes with locallibrary rather than through its Lexicon,
+so a record a newer version wrote is left as it is.
 
 The profile's other sections (tempo, set shape, mixing, keys, labels, signature tracks, prep and
 player style) describe what was played, which locallibrary sees only in part: the sets it was told

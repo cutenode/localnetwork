@@ -117,6 +117,24 @@ describe('Outbox', () => {
 		vi.useRealTimers();
 	});
 
+	it('queues nothing for a kind only the inbox shows', async () => {
+		const joined = { group: 'did:plc:act', kind: 'performer', handle: null } as const;
+		const at = new Date().toISOString();
+
+		await inbox.notify({
+			kind: 'group.joined',
+			to: [neon],
+			key: 'joined',
+			subject: 'act',
+			data: joined,
+			href: '/',
+			at
+		});
+
+		expect(await deliveries()).toEqual([]);
+		expect(await inbox.unreadCount(neon)).toBe(1);
+	});
+
 	it('sends a burst as one email once it settles, only to those who turned email on', async () => {
 		await message('first');
 		await message('second');
@@ -236,7 +254,7 @@ describe('Outbox', () => {
 		later(3 * MINUTE);
 		expect(await outbox.recover()).toBe(1);
 		await outbox.processDue();
-		expect(sender.messages.map((sent) => sent.key)).toEqual(['batch-1']);
+		expect(sender.messages.map((outgoing) => outgoing.key)).toEqual(['batch-1']);
 	});
 
 	it('sends as soon as something comes due, without waiting for the next round', async () => {

@@ -17,18 +17,18 @@
       },
       "description": "Files left alone, and why (on a rekordbox export, missing...)."
     },
-    "backup_bytes": {
+    "undo_copy_bytes": {
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Kept in the store before they're rewritten, so `art unembed` can put them back."
+      "description": "Kept in the vault before they're rewritten, so `art unembed` can put them back."
     }
   },
   "required": [
     "image",
     "files",
     "skipped",
-    "backup_bytes"
+    "undo_copy_bytes"
   ],
   "description": "What embedding art in files would rewrite."
 }

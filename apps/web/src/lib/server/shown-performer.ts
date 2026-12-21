@@ -1,4 +1,5 @@
-import type { BasicsSection, PerformerSection, PerformerTeam, ProfileView } from '#lib/types.ts';
+import { stageName } from '#lib/format.ts';
+import type { BasicsSection, Mix, PerformerSection, PerformerTeam, ProfileView } from '#lib/types.ts';
 import type { PerformerPage } from './structured-data';
 
 /**
@@ -26,7 +27,7 @@ export const djShown = (profile: ProfileView): ShownPerformer => ({
 	uri: profile.uri,
 	cid: profile.cid,
 	repo: profile.did,
-	name: profile.record.basics.name,
+	name: stageName(profile.record),
 	kind: 'DJ',
 	basics: profile.record.basics,
 	performer: profile.record.performer ?? {},
@@ -53,3 +54,11 @@ export const performerPage = (shown: ShownPerformer, href: string): PerformerPag
 	location: shown.basics.location,
 	links: shown.basics.links
 });
+
+/** The mix an address's `param` counts to among `mixes`, from 1, with its position; undefined for none. */
+export function nthMix(mixes: Mix[] | undefined, param: string): { mix: Mix; n: number } | undefined {
+	const n = Number(param);
+	const mix = Number.isInteger(n) && n >= 1 ? mixes?.[n - 1] : undefined;
+
+	return mix && { mix, n };
+}

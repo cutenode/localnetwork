@@ -1,13 +1,13 @@
-//! Plugins' secret settings: in the system's keychain, an item for each plugin, key and store
-//! (service `locallibrary-plugin-<id>`, account `<key>@<store id>`), or with [`Storage::File`] in
-//! `<store>/secrets/plugins/<id>.json`, readable only by the user. Never in `settings.json`, a
+//! Plugins' secret settings: in the system's keychain, an item for each plugin, key and vault
+//! (service `locallibrary-plugin-<id>`, account `<key>@<vault id>`), or with [`Storage::File`] in
+//! `<vault>/secrets/plugins/<id>.json`, readable only by the user. Never in `settings.json`, a
 //! hook's context, `plugins.describe`, what `plugin settings` shows or a log: the host only fills
 //! them into the plugin's `net/fetch` requests. A plugin runs as the user and isn't sandboxed, so
 //! this is what the host does with them, not a wall the system keeps: their file is kept apart
 //! from the plugin's own folder (where it runs, and its requests' scratch folders are) and from
 //! everything the host sends it, but nothing stops the plugin reading it as the user could.
 //!
-//! Where a secret is kept is a [`Place`], so that other secrets a store keeps can be kept the same
+//! Where a secret is kept is a [`Place`], so that other secrets a vault keeps can be kept the same
 //! way.
 
 use std::path::{Path, PathBuf};
@@ -19,13 +19,13 @@ use super::Plugins;
 use super::process::Plugin;
 use crate::error::IoContext;
 use crate::keychain::{self, Storage};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
-/// Where a secret is kept in `store`: the keychain item `<key>@<store id>` of `service`, or with
+/// Where a secret is kept in `vault`: the keychain item `<key>@<vault id>` of `service`, or with
 /// [`Storage::File`] `key` in the JSON object in `file`, readable only by the user.
 pub(super) struct Place<'a> {
-    pub store: &'a Store,
+    pub vault: &'a Vault,
     pub service: String,
     pub file: PathBuf,
     pub key: String,
@@ -52,7 +52,7 @@ fn keychain_error(e: keyring::Error) -> Error {
 
 /// `place`'s keychain item.
 fn entry(place: &Place) -> Result<keyring_core::Entry> {
-    keychain::entry(&place.service, &format!("{}@{}", place.key, place.store.id()?)).map_err(keychain_error)
+    keychain::entry(&place.service, &format!("{}@{}", place.key, place.vault.id()?)).map_err(keychain_error)
 }
 
 /// The secrets in `place`'s file, by key.
@@ -97,37 +97,37 @@ pub(super) fn set_secret(storage: Storage, place: &Place, secret: Option<&str>) 
 }
 
 impl Plugin {
-    /// Where its secret setting `key` is kept in `store`.
-    fn place<'a>(&self, store: &'a Store, key: &str) -> Place<'a> {
+    /// Where its secret setting `key` is kept in `vault`.
+    fn place<'a>(&self, vault: &'a Vault, key: &str) -> Place<'a> {
         let id = &self.manifest.id;
         Place {
-            store,
+            vault,
             service: format!("locallibrary-plugin-{id}"),
-            file: store.root().join("secrets").join("plugins").join(format!("{id}.json")),
+            file: vault.root().join("secrets").join("plugins").join(format!("{id}.json")),
             key: key.into(),
         }
     }
 
     /// The plugin's secret setting `key`, if it's set.
-    pub(crate) fn secret(&self, store: &Store, key: &str) -> Result<Option<String>> {
-        secret(self.host.options.secrets, &self.place(store, key))
+    pub(crate) fn secret(&self, vault: &Vault, key: &str) -> Result<Option<String>> {
+        secret(self.host.options.secrets, &self.place(vault, key))
     }
 
     /// Keeps `secret` as the plugin's secret setting `key`, or with `None` forgets it.
-    pub(crate) fn set_secret(&self, store: &Store, key: &str, secret: Option<&str>) -> Result<()> {
-        set_secret(self.host.options.secrets, &self.place(store, key), secret)
+    pub(crate) fn set_secret(&self, vault: &Vault, key: &str, secret: Option<&str>) -> Result<()> {
+        set_secret(self.host.options.secrets, &self.place(vault, key), secret)
     }
 }
 
 impl Plugins {
-    /// Whether each of a plugin's secret settings is set (never what it is). Without a store,
+    /// Whether each of a plugin's secret settings is set (never what it is). Without a vault,
     /// none is.
-    pub fn secrets(&self, plugin: &str, store: Option<&Store>) -> Result<IndexMap<String, bool>> {
+    pub fn secrets(&self, plugin: &str, vault: Option<&Vault>) -> Result<IndexMap<String, bool>> {
         let slot = self.slot(plugin)?;
         let secrets = slot.manifest.contributes.settings.iter().filter(|s| s.kind == SettingType::Secret);
         secrets
             .map(|s| {
-                let set = store.map(|store| slot.secret(store, &s.key)).transpose()?.flatten().is_some();
+                let set = vault.map(|vault| slot.secret(vault, &s.key)).transpose()?.flatten().is_some();
                 Ok((s.key.clone(), set))
             })
             .collect()

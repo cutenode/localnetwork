@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{TimeZone, Utc};
 use hegel::generators as gs;
-use locallibrary::api::{FleetLibrary, FleetStatus};
+use locallibrary::api::{FleetExport, FleetStatus};
 use locallibrary::compare::Relation;
 use ratatui::crossterm::event::KeyCode;
 use uuid::Uuid;
@@ -78,7 +78,7 @@ fn a_step_that_cant_run_says_why() {
     assert!(!row(&s, "save").0.contains("open a drive first"), "{s}");
 }
 
-/// Two drives of one library, as the store has them.
+/// Two drives of one library, as the vault has them.
 fn two_drives(app: &mut App) -> PathBuf {
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let sd = root.join("SD");
@@ -86,15 +86,15 @@ fn two_drives(app: &mut App) -> PathBuf {
     let home = Uuid::from_u128(7);
     let info = |r: &Path, name: &str| locallibrary::DeviceInfo {
         name: Some(name.into()),
-        library_id: Some(home),
+        export_id: Some(home),
         ..locallibrary::Device::open(r).unwrap().info()
     };
     app.drives = vec![info(&root, "DEMO"), info(&sd, "SD")];
-    app.library_names = [(home, "Home".to_string())].into_iter().collect();
+    app.export_names = [(home, "Home".to_string())].into_iter().collect();
     let mut demo = fleet(app.drives[0].clone(), Some("Home"));
     demo.status.relation = Some(Relation::Identical);
     app.status = Some(Ok(vec![demo, fleet(app.drives[1].clone(), Some("Home"))]));
-    app.fleet_libraries = vec![FleetLibrary {
+    app.fleet_exports = vec![FleetExport {
         id: home,
         name: "Home".into(),
         head: None,
@@ -115,7 +115,7 @@ fn fresh(app: &mut App) -> String {
 }
 
 /// Each step says where it stands from what the player has read: the drives it acts on, how the
-/// drive stands against the store, whether its library's drives match, and the last check, which
+/// drive stands against the vault, whether its library's drives match, and the last check, which
 /// Eject waits on. Before the drives' status is read, the steps that need it say so.
 #[test]
 fn the_state_column_says_where_each_step_stands() {
@@ -140,7 +140,7 @@ fn the_state_column_says_where_each_step_stands() {
     let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
     let both = vec![root.clone(), root.join("SD")];
     app.checked = Some(Checked { drives: both.clone(), problems: 1, warnings: 2, players: true, changed: false, at });
-    app.last_backup = Some(DriveKey { root: root.clone(), id: None });
+    app.last_undo_copy = Some(DriveKey { root: root.clone(), id: None });
     let s = fresh(&mut app);
     let check = row(&s, "check").0;
     assert!(check.contains("1 problem ") && check.contains("2 warnings"), "{s}");
@@ -161,10 +161,10 @@ fn the_state_column_says_where_each_step_stands() {
     let eject = row(&s, "eject").0;
     assert!(eject.contains(" ready ") && !eject.contains("check"), "{s}");
 
-    // They differ; then the store hasn't compared them.
-    app.fleet_libraries[0].identical = Some(false);
+    // They differ; then the vault hasn't compared them.
+    app.fleet_exports[0].identical = Some(false);
     assert!(row(&fresh(&mut app), "sync").0.contains(&format!("not identical {}", icons::WARNING.get())));
-    app.fleet_libraries[0].identical = None;
+    app.fleet_exports[0].identical = None;
     let sync = row(&fresh(&mut app), "sync").0.to_string();
     assert!(!sync.contains("identical") && !sync.contains("only DEMO"), "{sync}");
 
@@ -183,15 +183,15 @@ fn the_states_are_worked_out_when_what_they_say_changes() {
     let synced = format!("identical {}", icons::CHECK.get());
     assert!(row(&fresh(&mut app), "sync").0.contains(&synced));
     // Changed behind the player's back: the frame keeps what it worked out.
-    app.fleet_libraries[0].identical = Some(false);
+    app.fleet_exports[0].identical = Some(false);
     assert!(row(&screen(&mut app, 160, 45), "sync").0.contains(&synced));
     // A status read says so.
     let mounted = match app.status.take() {
         Some(Ok(m)) => m,
         _ => unreachable!(),
     };
-    let libraries = app.fleet_libraries.clone();
-    app.handle_msg(Msg::Status(Ok(FleetStatus { mounted, libraries, ..Default::default() })));
+    let exports = app.fleet_exports.clone();
+    app.handle_msg(Msg::Status(Ok(FleetStatus { mounted, exports, ..Default::default() })));
     let s = screen(&mut app, 160, 45);
     assert!(row(&s, "sync").0.contains(&format!("not identical {}", icons::WARNING.get())), "{s}");
     // Another drive open: worked out for it.
@@ -470,7 +470,7 @@ fn the_drives_menu_and_prepare_share_the_steps_and_letters() {
     let info = locallibrary::Device::open(&root).unwrap().info();
     app.drives = vec![locallibrary::DeviceInfo { has_export: true, ..info }];
     app.drive_state.select(Some(0));
-    app.last_backup = Some(app.drive_at(app.drives[0].root.clone()));
+    app.last_undo_copy = Some(app.drive_at(app.drives[0].root.clone()));
     app.drive_menu();
     assert_eq!(menu(&app)[..steps.len()], steps[..], "the Drives view's");
     // A letter runs its step there too.

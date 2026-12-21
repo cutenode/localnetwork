@@ -7,7 +7,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive whose tracks to find it for."
+      "description": "The export or drive whose tracks to find it for."
     },
     "tracks": {
       "$ref": "#/$defs/TrackSelector",

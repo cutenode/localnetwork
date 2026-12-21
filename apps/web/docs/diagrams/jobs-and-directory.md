@@ -59,20 +59,20 @@ Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server
 
 ## Directory sync
 
-What `syncDirectory` does with `HAPPYVIEW_API_KEY` set, at boot and from the System page. It uploads nothing: CI's HappyView deploy sends the scripts and lexicons. A failed root re-read is kept for the System page and retried. The re-reads after it only log a failure. While the `pauseBackfills` flag is on for every account (everyone, or 100%), the shows and refreshRecords re-reads are skipped and logged, here and on the directory-sync round; the root's DJ listings and listings are still re-read, since the directory lists nothing without them.
+What `syncDirectory` does with `HAPPYVIEW_API_KEY` set, at boot and from the System page. It uploads nothing: CI's HappyView deploy sends the scripts and lexicons. A failed root re-read is kept for the System page and retried. A refused one (the hosted instance refuses every re-read of an account) is logged and counts as synced, since asking again gets the same answer. The re-reads after it only log a failure or a refusal. While the `pauseBackfills` flag is on for every account (everyone, or 100%), the shows and refreshRecords re-reads are skipped and logged, here and on the directory-sync round; the root's DJ listings and listings are still re-read, since the directory lists nothing without them.
 
 ```mermaid
 flowchart TD
   Root["Re-read the root's DJ listings<br/>and listings, wait up to 30 s each"] --> Shows["Every performer's shows,<br/>one batch, in the background"]
   Root --> Refresh["refreshRecords: older records,<br/>once per version of each record<br/>script HappyView serves"]
-  Refresh --> Kv["Version kept in kv<br/>once every re-read has started"]
+  Refresh --> Kv["Version kept in kv once every<br/>re-read has started or was refused"]
 ```
 
 Source: [`src/lib/server/happyview/sync.ts`](../../src/lib/server/happyview/sync.ts), [`src/lib/server/happyview/deployed.ts`](../../src/lib/server/happyview/deployed.ts), [`src/lib/server/happyview/refresh.ts`](../../src/lib/server/happyview/refresh.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts)
 
 ## HappyView re-reads
 
-What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job, or with none named, every account the relay lists as holding the collection. Jetstream only brings new writes, so these fill the gaps on a HappyView that crawls PDSes; the hosted instance completes each without reading anything. The `pauseBackfills` flag stops all of them but the root's DJ listings and listings at boot, which the directory needs to list anything.
+What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job, or with none named, every account the relay lists as holding the collection. Jetstream only brings new writes, so these fill the gaps on a HappyView that crawls PDSes; the hosted instance refuses each one that names accounts (a 400, "backfilled as a whole, not per account"), which the app logs and counts as nothing read. The `pauseBackfills` flag stops all of them but the root's DJ listings and listings at boot, which the directory needs to list anything.
 
 ```mermaid
 flowchart LR
@@ -111,7 +111,7 @@ sequenceDiagram
       A->>H: Backfill the issuer's repo,<br/>unless done in the last 10 minutes
       A->>H: Wait up to 5 s
     end
-    A-->>L: indexed: true when all finished,<br/>false without HAPPYVIEW_API_KEY<br/>or when HappyView skipped one
+    A-->>L: indexed: true when all finished,<br/>false without HAPPYVIEW_API_KEY<br/>or when HappyView refused one
   end
 ```
 
@@ -126,7 +126,7 @@ flowchart LR
   Jet["Jetstream or<br/>the Network store"]
   Jet -- "the root's only" --> Root["listing, listing.profile,<br/>performer.unclaimed, performer.formerly,<br/>verification, city"]
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
-  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
+  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, dj.picks, dj.playlist,<br/>locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts with a profile" --> Events["calendar event"]
   Jet -- "a DJ's own, naming their profile<br/>and their event under its key" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
@@ -155,8 +155,8 @@ flowchart LR
   Pages -- "Follow on performers<br/>and profiles" --> Q7["getFollowStatus"]
   Pages -- "Going and Interested<br/>on event pages" --> Q12["getRsvpStatus"]
   Pages -- "home, /charts, /artists, /for/djs" --> Q8["getCharts, getArtist,<br/>searchArtists"]
-  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks" --> Q9["getRecords, listRecords"]
+  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks, listed party events<br/>from their calendar copies,<br/>your plans on the calendar" --> Q9["getRecords, listRecords"]
   Pages -- "claiming an unclaimed DJ" --> Q13["listProofs, which asks<br/>the account's PDS"]
 ```
 
-Source: [`src/lib/server/happyview/client.ts`](../../src/lib/server/happyview/client.ts), [`src/lib/server/happyview/indexed.ts`](../../src/lib/server/happyview/indexed.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts), [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/lib/server/services/rsvps.ts`](../../src/lib/server/services/rsvps.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/supports.ts`](../../src/lib/server/services/supports.ts), [`src/routes/+page.server.ts`](../../src/routes/+page.server.ts), [`src/routes/for/+page.server.ts`](../../src/routes/for/+page.server.ts), [`src/routes/for/djs/+page.server.ts`](../../src/routes/for/djs/+page.server.ts), [`src/lib/server/landing.ts`](../../src/lib/server/landing.ts), [`src/routes/for/promoters/+page.server.ts`](../../src/routes/for/promoters/+page.server.ts)
+Source: [`src/lib/server/happyview/client.ts`](../../src/lib/server/happyview/client.ts), [`src/lib/server/happyview/indexed.ts`](../../src/lib/server/happyview/indexed.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts), [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/lib/server/services/rsvps.ts`](../../src/lib/server/services/rsvps.ts), [`src/lib/server/services/events.ts`](../../src/lib/server/services/events.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/supports.ts`](../../src/lib/server/services/supports.ts), [`src/routes/+page.server.ts`](../../src/routes/+page.server.ts), [`src/routes/for/+page.server.ts`](../../src/routes/for/+page.server.ts), [`src/routes/for/djs/+page.server.ts`](../../src/routes/for/djs/+page.server.ts), [`src/lib/server/landing.ts`](../../src/lib/server/landing.ts), [`src/routes/for/promoters/+page.server.ts`](../../src/routes/for/promoters/+page.server.ts)

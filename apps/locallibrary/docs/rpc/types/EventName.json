@@ -18,12 +18,12 @@
     {
       "type": "string",
       "const": "drive.pulled",
-      "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked)."
+      "description": "A drive was saved into the vault as a new snapshot (`payload.history_lists`: the\nhistory lists the vault lacked)."
     },
     {
       "type": "string",
       "const": "set.returned",
-      "description": "A drive back from a set was saved beside its library's newest snapshot."
+      "description": "A drive back from a set was saved beside its export's newest snapshot."
     },
     {
       "type": "string",
@@ -34,6 +34,21 @@
       "type": "string",
       "const": "plan.applied",
       "description": "A plan was applied (`payload.operation`, `payload.summary`)."
+    },
+    {
+      "type": "string",
+      "const": "collection.changed",
+      "description": "rekordbox's library on this computer changed: its `master.db` was written."
+    },
+    {
+      "type": "string",
+      "const": "rekordbox.started",
+      "description": "rekordbox started on this computer."
+    },
+    {
+      "type": "string",
+      "const": "rekordbox.quit",
+      "description": "rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time\nfor a collection backup."
     }
   ],
   "description": "What a host tells plugins of: a closed list, each needing a capability (see\n[`EventName::capability`])."

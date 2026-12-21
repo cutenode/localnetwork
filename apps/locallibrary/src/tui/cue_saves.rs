@@ -2,7 +2,7 @@
 //! another. Each is drawn at once (see `deck::set_hot_cue`); one that can't be written is taken
 //! back off the deck. On rekordbox's collection, each is a cue edit of `master.db` (see
 //! `locallibrary::collection_write`): written at once with rekordbox and its agent closed, else
-//! kept in the store to write later, as the CLI's `cues set collection` is.
+//! kept in the vault to write later, as the CLI's `cues set collection` is.
 
 use std::path::PathBuf;
 
@@ -42,10 +42,11 @@ impl App {
         self.next_cue_save();
     }
 
-    /// Start writing the next cue change, if nothing else is being planned or written and no
-    /// dialog is up (its answer would be lost under the plan's). The tick tries again.
+    /// Start writing the next cue change, if nothing else is being planned or written, no grid is
+    /// being saved (its result would be taken for the cue's) and no dialog is up (its answer would
+    /// be lost under the plan's). The tick tries again.
     pub(super) fn next_cue_save(&mut self) {
-        if self.job.is_some() || self.cue_saving.is_some() || self.modal.is_some() {
+        if self.job.is_some() || self.cue_saving.is_some() || self.grid_saving.is_some() || self.modal.is_some() {
             return;
         }
         let Some(save) = self.cue_saves.pop_front() else { return };
@@ -74,7 +75,7 @@ impl App {
     }
 
     /// The cue change being written was written (`report`: what writing it came to). On the
-    /// collection it may only wait in the store: said so, and the collection's cues kept as the
+    /// collection it may only wait in the vault: said so, and the collection's cues kept as the
     /// deck has them, for the track to show them when it's played again.
     pub(super) fn cue_saved(&mut self, report: &serde_json::Value) {
         let Some(save) = self.cue_saving.take() else { return };
@@ -82,7 +83,7 @@ impl App {
             Ok(w) if self.is_collection(&save.root) => {
                 self.collection_writes.left(&w);
                 self.collection_writes.changed();
-                self.last_backup = Some(self.drive_at(save.root.clone()));
+                self.last_undo_copy = Some(self.drive_at(save.root.clone()));
                 self.keep_collection_cues(&save);
                 match (w.written, &w.why) {
                     (0, Some(_)) => format!("{}: waiting for rekordbox and its agent to quit{UNDO_HINT}", save.what),

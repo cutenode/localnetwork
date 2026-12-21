@@ -14,7 +14,7 @@ use super::kept::{self, Book, Kept};
 use crate::error::Action;
 use crate::plugin::Plugins;
 use crate::plugin::process::{Host, Plugin};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// The scopes of an account a plugin was given.
@@ -35,14 +35,14 @@ pub struct Access {
     #[serde(default)]
     pub default: bool,
     /// The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it
-    /// asked the service for and the service didn't grant all they ask, until it's given them
+    /// asked the service for and the service didn't give all they ask, until it's given them
     /// again: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and
     /// still can't be used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declined: Vec<String>,
 }
 
-/// An account kept in a store: the account plugin that signed it in, and its subject there.
+/// An account kept in a vault: the account plugin that signed it in, and its subject there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccountId {
@@ -136,19 +136,19 @@ impl Plugin {
 }
 
 impl Plugins {
-    /// The accesses `store` keeps: `plugin`'s when it's given, those to `account` when it's given.
-    pub fn accesses(&self, store: &Store, plugin: Option<&str>, account: Option<&AccountId>) -> Result<Vec<Access>> {
+    /// The accesses `vault` keeps: `plugin`'s when it's given, those to `account` when it's given.
+    pub fn accesses(&self, vault: &Vault, plugin: Option<&str>, account: Option<&AccountId>) -> Result<Vec<Access>> {
         let of = |a: &Access| plugin.is_none_or(|p| a.plugin == p) && account.is_none_or(|x| a.account == *x);
-        Ok(kept::read(store)?.accesses.into_iter().filter(of).collect())
+        Ok(kept::read(vault)?.accesses.into_iter().filter(of).collect())
     }
 
-    /// Gives `plugin` access to `account` (one `store` keeps): to the scopes it needs of the
+    /// Gives `plugin` access to `account` (one `vault` keeps): to the scopes it needs of the
     /// account's type, and those of `scopes` it can do without, besides what it has, none of them
     /// declined any more. Its first access of the type is its default. An account signed out is
     /// refused: signing in to it again gives its access back (see [`Plugins::restore_access`]).
-    pub fn give_access(&self, plugin: &str, account: &AccountId, scopes: &[String], store: &Store) -> Result<Access> {
+    pub fn give_access(&self, plugin: &str, account: &AccountId, scopes: &[String], vault: &Vault) -> Result<Access> {
         let slot = self.slot(plugin)?;
-        kept::update(store, |book| {
+        kept::update(vault, |book| {
             let k = book.account(&account.plugin, &account.subject).cloned();
             let k = k.ok_or_else(|| book.unkept(account))?;
             let given = slot.scopes_given(&k.kind, scopes)?;
@@ -158,9 +158,9 @@ impl Plugins {
 
     /// Makes `plugin`'s access to `account` its default for the account's type, giving it access
     /// first (to the scopes it needs) when it has none.
-    pub fn set_default_access(&self, plugin: &str, account: &AccountId, store: &Store) -> Result<Access> {
+    pub fn set_default_access(&self, plugin: &str, account: &AccountId, vault: &Vault) -> Result<Access> {
         let slot = self.slot(plugin)?;
-        kept::update(store, |book| {
+        kept::update(vault, |book| {
             let i = match book.access(plugin, account) {
                 Some(i) => i,
                 None => {
@@ -181,8 +181,8 @@ impl Plugins {
 
     /// Takes `plugin`'s access to `account` away: what it was. When it was the default for its
     /// type and the plugin has one access of the type left, that one is.
-    pub fn take_away_access(&self, plugin: &str, account: &AccountId, store: &Store) -> Result<Access> {
-        kept::update(store, |book| {
+    pub fn take_away_access(&self, plugin: &str, account: &AccountId, vault: &Vault) -> Result<Access> {
+        kept::update(vault, |book| {
             let i = book.access(plugin, account).ok_or_else(|| {
                 Error::NotFound(format!("the {plugin} plugin's access to {:?} ({})", account.subject, account.plugin))
             })?;
@@ -200,12 +200,12 @@ impl Plugins {
 /// What resolves a plugin (its `manifest`) having no access, or not enough, to an account of
 /// type `kind` (one it asks for; any it asks for when it doesn't), as its error `said`: giving its
 /// access more, or signing in again as its account (see [`more_of`]), signing in to one for it,
-/// and making each `store` keeps of the type its default.
+/// and making each `vault` keeps of the type its default.
 pub(crate) fn actions(
     host: &Host,
     manifest: &Manifest,
     kind: Option<&str>,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     said: &Map<String, Value>,
 ) -> Vec<Action> {
     let asked = manifest.accounts.iter().map(|n| n.name.as_str());
@@ -213,7 +213,7 @@ pub(crate) fn actions(
         Some(kind) => vec![kind],
         None => asked.collect(),
     };
-    let book = store.and_then(|s| kept::read(s).ok()).unwrap_or_default();
+    let book = vault.and_then(|s| kept::read(s).ok()).unwrap_or_default();
     let plugin = &manifest.id;
     let mut actions = Vec::new();
     for kind in kinds {
@@ -231,11 +231,11 @@ pub(crate) fn actions(
 /// Giving the plugin (its `manifest`) more of the account of its access of type `kind` that its
 /// error `said` it used, else its default (one remembered of an account signed out when it has
 /// none): giving the access the scopes the error says it `needs` that it hasn't and the account
-/// was granted what they ask, and signing in again as the account when that can give it more: the
+/// was given what they ask, and signing in again as the account when that can give it more: the
 /// account is signed out (signing in again restores the access, see [`super::restore`]), or wasn't
-/// granted what one of the access's scopes asks, or the error says it needs another (a fresh token
-/// for it, or one the account wasn't granted). Only scopes the manifest asks for are given or
-/// allowed, whatever the error says, and the access and account are the store's.
+/// given what one of the access's scopes asks, or the error says it needs another (a fresh token
+/// for it, or one the account wasn't given). Only scopes the manifest asks for are given or
+/// allowed, whatever the error says, and the access and account are the vault's.
 fn more_of(
     host: &Host,
     manifest: &Manifest,
@@ -254,14 +254,14 @@ fn more_of(
     let k = book.account(&a.account.plugin, &a.account.subject);
     let needs: Vec<&str> =
         said.get("needs").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-    let granted = |scope: &Scope| k.is_some_and(|k| scope.asks.iter().all(|asks| k.scopes.contains(asks)));
+    let given_all = |scope: &Scope| k.is_some_and(|k| scope.asks.iter().all(|asks| k.scopes.contains(asks)));
     let needed = |name: &String| needs.contains(&name.as_str());
-    let givable = |name: &String, scope: &Scope| needed(name) && !a.scopes.contains(name) && granted(scope);
+    let givable = |name: &String, scope: &Scope| needed(name) && !a.scopes.contains(name) && given_all(scope);
     let asked = need.scopes.iter().chain(need.optional.iter().flat_map(|o| &o.scopes));
     type Named<'a> = Vec<(&'a String, &'a Scope)>;
     let (giving, allowing): (Named, Named) = asked
         .filter_map(|name| Some((name, t.scopes.get(name)?)))
-        .filter(|(name, scope)| needed(name) || a.scopes.contains(name) && !granted(scope))
+        .filter(|(name, scope)| needed(name) || a.scopes.contains(name) && !given_all(scope))
         .partition(|(name, scope)| givable(name, scope));
     let titles = |of: &Named| of.iter().map(|(_, s)| s.title.as_str()).collect::<Vec<_>>().join(", ");
     let names = |of: &Named| of.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>();

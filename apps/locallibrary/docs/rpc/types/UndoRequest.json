@@ -7,10 +7,10 @@
         "string",
         "null"
       ],
-      "description": "The drive [default: the mounted drive holding `backup`, else the only mounted drive with\nbackups].",
+      "description": "The drive [default: the mounted drive holding `undo_copy`, else the only mounted drive with\nundo copies].",
       "default": null
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -20,7 +20,7 @@
     },
     "force": {
       "type": "boolean",
-      "description": "Put it back even if the drive changed since its change, a backup made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
+      "description": "Put it back even if the drive changed since its change, an undo copy made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
       "default": false
     },
     "overwrite_archive": {

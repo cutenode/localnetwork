@@ -61,6 +61,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("convert", "LOC-167: screens of their own in the player"),
     ("collection", "LOC-167: screens of their own in the player"),
     ("players", "LOC-167: screens of their own in the player"),
+    ("personal-space", "behind a release flag: the player gets it once the flag is on for everyone"),
 ];
 
 /// Every top-level command the command line lists (its hidden ones are old spellings of others)
@@ -128,22 +129,22 @@ fn a_command_to_copy_has_the_drive_in_it() {
     assert!(app.job.is_none(), "it runs nothing");
     let Some(Modal::Report(r)) = &app.modal else { panic!("no command shown: {}", last_message(&app)) };
     let line = format!("locallibrary drive format {}", word(&root.display().to_string()));
-    let line = match app.store_root == Store::default_root() {
+    let line = match app.vault_root == Vault::default_root() {
         true => line,
         false => line.replacen(
             "locallibrary",
-            &format!("locallibrary --store {}", word(&app.store_root.display().to_string())),
+            &format!("locallibrary --vault {}", word(&app.vault_root.display().to_string())),
             1,
         ),
     };
     assert!(r.lines.iter().any(|(_, l)| *l == line), "{line:?} in {:?}", r.lines);
     assert_eq!(r.title, "In a terminal · drive format");
 
-    let store = Store::default_root();
-    assert_eq!(command_line("drive fsck DRIVE", None, &store), "locallibrary drive fsck <drive>");
+    let vault = Vault::default_root();
+    assert_eq!(command_line("drive fsck DRIVE", None, &vault), "locallibrary drive fsck <drive>");
     assert_eq!(
         command_line("drive fsck DRIVE", Some(Path::new("/Volumes/DJ USB")), Path::new("/tmp/s")),
-        "locallibrary --store /tmp/s drive fsck \"/Volumes/DJ USB\""
+        "locallibrary --vault /tmp/s drive fsck \"/Volumes/DJ USB\""
     );
 }
 
@@ -280,4 +281,36 @@ fn clean_finds_the_demos_plugins_operation() {
     let shown = palette_for(&mut app, "clean");
     let first = shown.first().map(|(l, _)| l.as_str());
     assert_eq!(first, Some("remove rekordbox's demo tracks and their files"), "{shown:?}");
+}
+
+/// A space report ends with how fast the drive's export grows or shrinks, and when the drive
+/// fills up at that rate if it ever does.
+#[test]
+fn a_space_report_says_how_the_library_grows() {
+    use locallibrary::space::Forecast;
+    let forecast = |per_month, full_around| Forecast {
+        export: "Main".into(),
+        library_bytes: 1 << 30,
+        per_month,
+        snapshots: 4,
+        span_days: 60,
+        full_around,
+    };
+    let mut report = SpaceReport {
+        drive: "DJ".into(),
+        root: "/Volumes/DJ".into(),
+        total: None,
+        free: None,
+        cluster_size: 32768,
+        categories: Vec::new(),
+        loose_audio: Vec::new(),
+        unreadable: 0,
+        forecast: Some(forecast(1 << 30, chrono::NaiveDate::from_ymd_opt(2027, 3, 1))),
+        fits: Vec::new(),
+    };
+    let last = |r: &SpaceReport| space_lines(r).pop().unwrap();
+    let grows = format!("Main grows about {} a month; full around March 2027", bytes(1 << 30));
+    assert_eq!(last(&report), (Tone::Text, grows));
+    report.forecast = Some(forecast(-(1 << 20), None));
+    assert_eq!(last(&report), (Tone::Text, format!("Main shrinks about {} a month", bytes(1 << 20))));
 }

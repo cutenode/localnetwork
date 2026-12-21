@@ -212,22 +212,22 @@ describe('DjSets', () => {
 	});
 
 	it("links each set's name to its page, under the DJ's handle or else their DID, but not on that page", async () => {
-		const set: DjSet = {
+		const namedSet: DjSet = {
 			uri: 'at://did:plc:neon/computer.localnetwork.dj.set/3kset',
 			date: '2026-10-13',
 			title: 'Closing',
 			tracks: []
 		};
 
-		const screen = await render(DjSets, { sets: [set], handle: 'neon.test' });
+		const screen = await render(DjSets, { sets: [namedSet], handle: 'neon.test' });
 		await expect.element(page.getByRole('link', { name: 'Closing' })).toHaveAttribute('href', '/@neon.test/sets/3kset');
 
-		await screen.rerender({ sets: [set], handle: null });
+		await screen.rerender({ sets: [namedSet], handle: null });
 		await expect
 			.element(page.getByRole('link', { name: 'Closing' }))
 			.toHaveAttribute('href', '/@did:plc:neon/sets/3kset');
 
-		await screen.rerender({ sets: [set], link: false });
+		await screen.rerender({ sets: [namedSet], link: false });
 		await expect.element(page.getByText('Closing')).toBeVisible();
 		await expect.element(page.getByRole('link', { name: 'Closing' })).not.toBeInTheDocument();
 	});

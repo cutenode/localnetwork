@@ -1,0 +1,12 @@
+{
+  "name": "vault.copy",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/VaultCopyRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/CopyReport"
+  }
+}
