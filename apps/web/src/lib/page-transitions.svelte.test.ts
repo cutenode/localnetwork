@@ -123,6 +123,163 @@ describe('transitionPages', () => {
 		await expect.poll(() => parts('page'), { timeout: 1000 }).toHaveProperty('new');
 	});
 
+	describe('interrupted by another navigation', () => {
+		/** A box named on both pages, at `left`. */
+		const box = (left: number) => {
+			const element =
+				document.querySelector<HTMLElement>('#box') ?? document.body.appendChild(document.createElement('div'));
+
+			element.id = 'box';
+			element.style.cssText = `position: absolute; top: 0; left: ${left}px; width: ${left ? 300 : 100}px; height: 40px; view-transition-name: box`;
+		};
+
+		/** The running transition's animations, held still `at` ms in. */
+		const holdAt = (at: number) =>
+			document.getAnimations().forEach((animation) => {
+				animation.pause();
+				animation.currentTime = at;
+			});
+
+		const look = (pseudo: string) => {
+			const { transform, width, opacity, clipPath } = getComputedStyle(document.documentElement, pseudo);
+
+			return { x: new DOMMatrix(transform).e, width: parseFloat(width), opacity: Number(opacity), clipPath };
+		};
+
+		/** Goes from `/djs` to a profile, held `at` ms in, then back, held at its start. What was there and what is. */
+		const backMidway = async (at: number, pseudo: { was: string; is: string }) => {
+			box(0);
+			await navigate('/djs', '/@halflight.test');
+			box(400);
+			finish();
+			await document.activeViewTransition!.ready;
+			holdAt(at);
+			const was = look(pseudo.was);
+
+			await navigate('/@halflight.test', '/djs');
+			box(0);
+			finish();
+			await document.activeViewTransition!.ready;
+			holdAt(0);
+
+			return { was, is: look(pseudo.is) };
+		};
+
+		it('turns a moving part round from where it is, not from where it was heading', async () => {
+			const { was, is } = await backMidway(120, {
+				was: '::view-transition-group(box)',
+				is: '::view-transition-group(box)'
+			});
+
+			expect(was.x).toBeGreaterThan(100);
+			expect(was.x).toBeLessThan(400);
+			expect(is.x).toBeCloseTo(was.x, 0);
+			expect(is.width).toBeCloseTo(was.width, 0);
+		});
+
+		it('turns a part round again when the way back is interrupted too', async () => {
+			const group = '::view-transition-group(box)';
+
+			await backMidway(120, { was: group, is: group });
+			holdAt(60);
+			const was = look(group);
+
+			await navigate('/djs', '/@halflight.test');
+			box(400);
+			finish();
+			await document.activeViewTransition!.ready;
+			holdAt(0);
+
+			expect(look(group).x).toBeCloseTo(was.x, 0);
+		});
+
+		it('turns a part round while the page has animations of its own, and leaves those alone', async () => {
+			const spinner = document.body.appendChild(document.createElement('span'));
+
+			const spin = new KeyframeEffect(
+				spinner,
+				{ rotate: ['0turn', '1turn'] },
+				{ duration: 1000, iterations: Infinity }
+			);
+
+			new Animation(spin, document.timeline).play();
+
+			const { was, is } = await backMidway(120, {
+				was: '::view-transition-group(box)',
+				is: '::view-transition-group(box)'
+			});
+
+			expect(is.x).toBeCloseTo(was.x, 0);
+			expect(spin.getKeyframes().map(({ rotate }) => rotate)).toEqual(['0turn', '1turn']);
+			expect(spin.composite).toBe('replace');
+			spinner.remove();
+		});
+
+		it('lets go of the carried motion once the transition ends, so it moves nothing after', async () => {
+			await backMidway(120, { was: '::view-transition-group(box)', is: '::view-transition-group(box)' });
+			const transition = document.activeViewTransition!;
+
+			transition.skipTransition();
+			await transition.finished;
+
+			await expect.poll(() => parts('box')).toEqual({});
+		});
+
+		it('fades the page it was heading to out from as far as it had come in', async () => {
+			const { was, is } = await backMidway(250, {
+				was: '::view-transition-new(page)',
+				is: '::view-transition-old(page)'
+			});
+
+			expect(was.opacity).toBeGreaterThan(0);
+			expect(was.opacity).toBeLessThan(1);
+			expect(is.opacity).toBeCloseTo(was.opacity, 2);
+		});
+
+		it('lets a mode sweep end where it is going, rather than carry its circle into the page', async () => {
+			const sweep = document.startViewTransition({ update: () => {}, types: ['theme'] });
+			await sweep.ready;
+			document.documentElement.animate(
+				{ clipPath: ['circle(0px at 0px 0px)', 'circle(100px at 0px 0px)'] },
+				{ duration: 550, pseudoElement: '::view-transition-new(root)' }
+			);
+
+			await navigate('/djs', '/about');
+			finish();
+			await document.activeViewTransition!.ready;
+
+			expect(look('::view-transition-old(root)').clipPath).toBe('none');
+		});
+
+		it('ends the running transition when the next change swaps in place', async () => {
+			await navigate('/djs', '/about');
+			finish();
+			await document.activeViewTransition!.ready;
+
+			expect(navigate('/about?page=2', '/about?page=3')).toBeUndefined();
+			expect(document.activeViewTransition).toBeNull();
+		});
+	});
+
+	it('drops a navigation that fails or is cut short, without an error', async () => {
+		const complete = Promise.withResolvers<void>();
+
+		await transitionPages({
+			from: target('/djs'),
+			to: target('/about'),
+			type: 'goto',
+			willUnload: false,
+			shallow: false,
+			complete: complete.promise
+		});
+		const transition = document.activeViewTransition!;
+
+		complete.reject(new Error('aborted'));
+		await transition.finished;
+
+		expect(document.activeViewTransition).toBeNull();
+	});
+
 	it('names nothing between transitions, so the page draws as if it had no names', () => {
 		expect(getComputedStyle(document.querySelector('main')!).viewTransitionName).toBe('none');
 	});

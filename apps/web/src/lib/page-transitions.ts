@@ -1,4 +1,5 @@
 import type { OnNavigate } from '$app/navigation';
+import { retarget, snapshot } from './retarget.ts';
 
 /**
  * A `view-transition-name` for something shown on more than one page, so the browser morphs it from one page into the
@@ -37,24 +38,48 @@ function photosReady() {
 
 /**
  * The root layout's onNavigate: the browser snapshots the old page, SvelteKit draws the new one, and layout.css fades
- * one into the other while elements named on both (morphName) glide into place. A change on the same page (a filter's
- * query, a hash) swaps in place, as does every navigation under reduced motion or in a browser without view
- * transitions.
+ * one into the other while elements named on both (morphName) glide into place. A navigation while another is still
+ * moving (back, a shortcut key) picks up from where that one is (retarget.ts); one during a mode sweep lets the sweep
+ * finish at once. A change on the same page (a filter's query, a hash) swaps in place, as does every navigation under
+ * reduced motion or in a browser without view transitions, and ends any transition still running so the new page
+ * isn't hidden under its pictures.
  */
 export function transitionPages(navigation: OnNavigate) {
 	const ends = [navigation.from?.url.pathname, navigation.to?.url.pathname];
 	const samePage = ends[0] === ends[1];
+	const running = document.activeViewTransition;
 
-	if (samePage || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	if (samePage || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		running?.skipTransition();
+
+		return;
+	}
+
+	const before = running && !running.types.has('theme') ? snapshot() : undefined;
 
 	markMorphs(ends);
 
 	return new Promise<void>((resolve) => {
-		document.startViewTransition(async () => {
+		const transition = document.startViewTransition(async () => {
 			resolve();
-			await navigation.complete;
+
+			try {
+				await navigation.complete;
+			} catch {
+				// It failed or another navigation cut it short, so there's no page to move to.
+				transition.skipTransition();
+
+				return;
+			}
+
 			markMorphs(ends);
 			await photosReady();
 		});
+
+		// Skipped before it starts moving (this navigation failed, or another came first), there's nothing to carry over.
+		void transition.ready.then(
+			() => before && retarget(transition, before),
+			() => undefined
+		);
 	});
 }

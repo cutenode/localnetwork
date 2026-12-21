@@ -47,28 +47,36 @@ export function drawnLight(root: HTMLElement = document.documentElement) {
 
 /**
  * Runs `apply`, which switches the page's mode, sweeping the new mode across the page in a circle from `from`, the
- * picked swatch's center. Without a point (a keyboard pick), without view transitions, or under reduced motion, it
- * just switches.
+ * picked swatch's center. Without a point (a keyboard pick), under reduced motion, or in a browser without view
+ * transition types, it just switches, ending any sweep or navigation still running so the new mode shows at once.
  */
 export async function sweepIn(apply: () => void, from?: { x: number; y: number }) {
-	if (!from || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+	const sweeps = from && 'ViewTransitionTypeSet' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	if (!sweeps) {
+		document.activeViewTransition?.skipTransition();
+
+		return apply();
+	}
 
 	const radius = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
-	const root = document.documentElement;
+	// theme.css styles this transition by its type, apart from a navigation's (page-transitions.ts).
+	const transition = document.startViewTransition({ update: apply, types: ['theme'] });
 
-	// theme.css styles this transition by the attribute, apart from a navigation's (page-transitions.ts).
-	root.setAttribute('data-sweeping', '');
-	const transition = document.startViewTransition(apply);
+	try {
+		await transition.ready;
+	} catch {
+		// A skipped transition still applies the mode; it only loses the sweep.
+		return;
+	}
 
-	void transition.finished.catch(() => undefined).then(() => root.removeAttribute('data-sweeping'));
+	const sweep = document.documentElement.animate(
+		{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
+		{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
+	);
 
-	// A skipped transition still applies the mode; it only loses the sweep.
-	await transition.ready
-		.then(() =>
-			document.documentElement.animate(
-				{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
-				{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
-			)
-		)
-		.catch(() => undefined);
+	const cancel = () => sweep.cancel();
+
+	// Cut short (a key pick, a navigation), it would go on clipping the next transition's new page.
+	void transition.finished.then(cancel, cancel);
 }
