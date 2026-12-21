@@ -57,12 +57,6 @@ indexed = false
 [lexicons."computer.localnetwork.booking.status"]
 indexed = false
 
-[lexicons."computer.localnetwork.dj.picks"]
-indexed = false
-
-[lexicons."computer.localnetwork.dj.playlist"]
-indexed = false
-
 [lexicons."computer.localnetwork.dj.setDraft"]
 indexed = false
 

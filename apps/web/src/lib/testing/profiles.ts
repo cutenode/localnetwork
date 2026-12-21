@@ -1,6 +1,6 @@
-import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
+import { DEMO_DJ_PICKS, DEMO_DJ_PLAYLISTS, DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
 import type { DjActivity } from '#lib/dj.ts';
-import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
+import { djPicksSchema, djPlaylistSchema, djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
 import type { ProfileRecord, ProfileView } from '#lib/types.ts';
 
 /** Neon, the seed data's DJ, whose profile the tests and stories show. */
@@ -20,8 +20,11 @@ export const neonProfile = (record: Partial<ProfileRecord>): ProfileView => ({
 	avatarUrl: null
 });
 
-/** Neon's records as locallibrary publishes them: their sets, and their library stats with `stats`. */
-export const neonPlaying = ({ stats = false } = {}): DjActivity[] => [
+/**
+ * Neon's records as locallibrary publishes them: their sets, their library stats with `stats`, and their Picks and
+ * shared playlists with `lists`.
+ */
+export const neonPlaying = ({ stats = false, lists = false } = {}): DjActivity[] => [
 	{
 		did: NEON,
 		handle: 'neon.test',
@@ -29,6 +32,15 @@ export const neonPlaying = ({ stats = false } = {}): DjActivity[] => [
 		sets: DEMO_DJ_SETS.map((set, index) => ({
 			...djSetSchema.parse(set),
 			uri: `at://${NEON}/computer.localnetwork.dj.set/${index}`
-		}))
+		})),
+		picks: lists ? djPicksSchema.parse(DEMO_DJ_PICKS) : null,
+		playlists: lists
+			? Object.entries(DEMO_DJ_PLAYLISTS)
+					.map(([rkey, playlist]) => ({
+						...djPlaylistSchema.parse(playlist),
+						uri: `at://${NEON}/computer.localnetwork.dj.playlist/${rkey}`
+					}))
+					.toReversed()
+			: []
 	}
 ];

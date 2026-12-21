@@ -37,6 +37,9 @@ const track = z.object({
 	unidentified: z.boolean().optional()
 });
 
+/** A track in a DJ's Picks or a playlist they share: one they chose not to name keeps nothing but that. */
+const listTrack = track.transform((value): typeof value => (value.unidentified ? { unidentified: true } : value));
+
 export const djProfileSchema = z.object({
 	generatedAt: z.string(),
 	precision: section(z.enum(['rounded', 'exact'])),
@@ -48,7 +51,17 @@ export const djProfileSchema = z.object({
 	genres: section(z.array(share).max(10)),
 	artists: section(z.array(share).max(10)),
 	era: section(z.object({ medianYear: z.number().int().optional(), recent: percent.optional() })),
-	library: section(z.object({ tracks: count.optional(), playlists: count.optional() }))
+	library: section(z.object({ tracks: count.optional(), playlists: count.optional() })),
+	players: section(z.array(z.object({ model: z.string().min(1).max(64) })).max(16))
+});
+
+export const djPicksSchema = z.object({ tracks: z.array(listTrack).max(50), updatedAt: z.string() });
+
+export const djPlaylistSchema = z.object({
+	name: z.string().min(1).max(1000),
+	tracks: z.array(listTrack).max(500),
+	/** When it was first shared, which sharing it again keeps. */
+	createdAt: z.string()
 });
 
 export const djSetSchema = z.object({
@@ -75,12 +88,12 @@ export const djSetSchema = z.object({
 	createdAt: section(z.iso.datetime({ offset: true }))
 });
 
-/** A record as a set, keeping its URI, or null when it doesn't parse as one. */
-export function readSet(record: {
-	uri: string;
-	value: unknown;
-}): (z.output<typeof djSetSchema> & { uri: string }) | null {
-	const parsed = djSetSchema.safeParse(record.value);
+/** A record as `schema` reads it, keeping its URI, or null when it doesn't parse. */
+export function readRecord<T extends z.ZodType<object>>(
+	schema: T,
+	record: { uri: string; value: unknown }
+): (z.output<T> & { uri: string }) | null {
+	const parsed = schema.safeParse(record.value);
 
 	return parsed.success ? { ...parsed.data, uri: record.uri } : null;
 }
