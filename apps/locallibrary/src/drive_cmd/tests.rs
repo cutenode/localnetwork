@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
-use locallibrary::api::{DriveStatus, FleetDrive, FleetLibrary, FleetStatus};
+use locallibrary::api::{DriveStatus, FleetDrive, FleetExport, FleetStatus};
 use locallibrary::fleet::{CheckEntry, Duplicate};
 use locallibrary::scrub::{FileProblem, RepairSource};
 use locallibrary::space::{DriveFit, Forecast, LooseFile, SpaceCategory};
@@ -26,7 +26,7 @@ fn fleet_drive(tc: &TestCase, dir: &std::path::Path, name: &str) -> FleetDrive {
     let drive = locallibrary::DeviceInfo { name: Some(name.into()), ..info };
     let status = DriveStatus {
         drive,
-        library: None,
+        export: None,
         relation: None,
         head: None,
         back_from_set: None,
@@ -85,7 +85,7 @@ fn prop_a_drives_notes_say_what_else_to_know(tc: TestCase) {
     }
     // Some in a library (with or without a snapshot, the same or not), the rest in none.
     let in_library = tc.draw(gs::integers::<usize>().max_value(drives.len()));
-    let library = FleetLibrary {
+    let library = FleetExport {
         id: Uuid::from_u128(1),
         name: "Main".into(),
         head: None,
@@ -103,7 +103,7 @@ fn prop_a_drives_notes_say_what_else_to_know(tc: TestCase) {
         }],
         false => Vec::new(),
     };
-    let status = FleetStatus { mounted: drives, offline: Vec::new(), duplicates, libraries: vec![library] };
+    let status = FleetStatus { mounted: drives, offline: Vec::new(), duplicates, exports: vec![library] };
     fleet_status(&status);
     fleet_status(&FleetStatus::default());
 }
@@ -119,7 +119,7 @@ fn prop_space_reports_name_every_kind(tc: TestCase) {
         SpaceKind::Databases,
         SpaceKind::Settings,
         SpaceKind::RekordboxOther,
-        SpaceKind::LocallibraryBackups,
+        SpaceKind::LocallibraryUndoCopies,
         SpaceKind::Locallibrary,
         SpaceKind::Recordings,
         SpaceKind::OsClutter,
@@ -151,7 +151,7 @@ fn prop_space_reports_name_every_kind(tc: TestCase) {
             .collect(),
         unreadable: tc.draw(gs::integers::<usize>().max_value(2)),
         forecast: tc.draw(gs::booleans()).then(|| Forecast {
-            library: "Main".into(),
+            export: "Main".into(),
             library_bytes: 1 << 30,
             per_month: tc.draw(gs::integers::<i64>().min_value(-(1 << 30)).max_value(1 << 30)),
             snapshots: 4,
@@ -184,7 +184,7 @@ fn prop_check_reports_list_each_problem(tc: TestCase) {
         p.error = tc.draw(gs::booleans()).then(|| "permission denied".into());
         p.repair = match tc.draw(gs::integers::<u8>().max_value(2)) {
             0 => None,
-            1 => Some(RepairSource::Store),
+            1 => Some(RepairSource::Vault),
             _ => Some(RepairSource::Drive { name: "Backup".into(), root: "/Volumes/Backup".into() }),
         };
         p

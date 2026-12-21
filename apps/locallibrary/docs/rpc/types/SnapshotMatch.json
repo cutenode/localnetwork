@@ -1,7 +1,7 @@
 {
   "type": "object",
   "properties": {
-    "library": {
+    "export": {
       "type": "string"
     },
     "snapshot": {
@@ -9,7 +9,7 @@
     }
   },
   "required": [
-    "library",
+    "export",
     "snapshot"
   ]
 }

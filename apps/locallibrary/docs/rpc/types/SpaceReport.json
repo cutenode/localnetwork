@@ -63,7 +63,7 @@
       "items": {
         "$ref": "#/$defs/DriveFit"
       },
-      "description": "Whether this drive's library fits on the other drives of its library."
+      "description": "Whether this drive's export fits on the other drives of its export."
     }
   },
   "required": [

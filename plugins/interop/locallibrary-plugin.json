@@ -7,7 +7,7 @@
 	"capabilities": [
 		{
 			"capability": "library:read",
-			"reason": "It reads the libraries it writes out for other DJ software."
+			"reason": "It reads the exports it writes out for other DJ software."
 		},
 		{
 			"capability": "analysis:read",

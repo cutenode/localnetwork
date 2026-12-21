@@ -194,14 +194,16 @@ describe('space URIs', () => {
 	it('refuses `.` and `..` as record and space keys, which atproto never allows', () => {
 		const space = rootSpaces(ROOT).moderation;
 
-		for (const key of ['.', '..']) {
-			expect(parsePublicRecordUri(publicRecordUri(ROOT, 'computer.localnetwork.dj.set', key))).toBeNull();
-			expect(parseSpaceUri(`at:space/${ROOT}/computer.localnetwork.space.audit/${key}`)).toBeNull();
+		for (const reserved of ['.', '..']) {
+			expect(parsePublicRecordUri(publicRecordUri(ROOT, 'computer.localnetwork.dj.set', reserved))).toBeNull();
+			expect(parseSpaceUri(`at:space/${ROOT}/computer.localnetwork.space.audit/${reserved}`)).toBeNull();
 			expect(
-				parseSpaceRecordUri(spaceRecordUri(space, 'did:plc:alice', 'computer.localnetwork.moderation.request', key))
+				parseSpaceRecordUri(
+					spaceRecordUri(space, 'did:plc:alice', 'computer.localnetwork.moderation.request', reserved)
+				)
 			).toBeNull();
 			expect(
-				parseSpaceRecordUri(`at:space/${ROOT}/computer.localnetwork.space.audit/${key}/did:plc:alice/a.b.c/3abc`)
+				parseSpaceRecordUri(`at:space/${ROOT}/computer.localnetwork.space.audit/${reserved}/did:plc:alice/a.b.c/3abc`)
 			).toBeNull();
 		}
 

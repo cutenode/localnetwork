@@ -146,7 +146,7 @@ fn a_confirmed_format_goes_on_to_erase_the_disk() {
     let r = run(&env, &bin, &["drive", "format", path(&main), "--dry-run"]);
     assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
     assert!(r.out.starts_with(&format!("Format Stand-in Disk ({}, ", disk(0))), "{}", r.out);
-    assert!(r.out.contains("rekordbox library, 2 tracks (store not checked)"), "{}", r.out);
+    assert!(r.out.contains("rekordbox library, 2 tracks (vault not checked)"), "{}", r.out);
     assert!(r.out.contains("\"DJ\""), "the volume's label is kept: {}", r.out);
 
     let before = Env::files_in(&main);
@@ -157,7 +157,7 @@ fn a_confirmed_format_goes_on_to_erase_the_disk() {
 }
 
 /// A check of a drive's file system that finds errors says how to repair them safely: pull the
-/// drive into the store first.
+/// drive into the vault first.
 #[test]
 fn a_file_system_check_with_errors_says_to_pull_before_repairing() {
     let env = Env::new();
@@ -167,7 +167,7 @@ fn a_file_system_check_with_errors_says_to_pull_before_repairing() {
     assert_eq!(r.code, 4, "{}\n{}", r.out, r.err);
     assert!(line(&r.out, "Main: ").contains("file system errors found"), "{}", r.out);
     assert!(
-        r.out.contains("Pull the drive into the store first, then run `locallibrary drive fsck --repair`."),
+        r.out.contains("Pull the drive into the vault first, then run `locallibrary drive fsck --repair`."),
         "{}",
         r.out
     );

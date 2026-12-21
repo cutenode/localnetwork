@@ -7,7 +7,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+      "description": "Player models (see `players models`); none: the ones remembered for the source's export.",
       "default": []
     },
     "container": {

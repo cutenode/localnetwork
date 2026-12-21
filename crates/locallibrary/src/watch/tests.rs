@@ -9,7 +9,7 @@ fn roots(events: &[WatchEvent]) -> Vec<(&'static str, String)> {
     events
         .iter()
         .map(|e| match e {
-            WatchEvent::StoreChanged { changed, .. } => (e.kind(), changed.join(",")),
+            WatchEvent::VaultChanged { changed, .. } => (e.kind(), changed.join(",")),
             _ => (e.kind(), e.drive().unwrap().name.clone()),
         })
         .collect()
@@ -67,21 +67,21 @@ fn a_folder_given_twice_holds_each_drive_once() {
 }
 
 #[test]
-fn reports_the_store_changing() {
+fn reports_the_vault_changing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
-    std::fs::create_dir_all(store.join("snapshots")).unwrap();
-    let mut w = VolumeWatcher::in_folders(vec![]).with_store(&store);
+    let vault = dir.path().join("vault");
+    std::fs::create_dir_all(vault.join("snapshots")).unwrap();
+    let mut w = VolumeWatcher::in_folders(vec![]).with_vault(&vault);
     assert!(w.poll().is_empty());
-    write(&store.join("libraries.json"), b"[]");
-    write(&store.join("drives.json"), b"{}");
-    assert_eq!(roots(&w.poll()), [("store.changed", "libraries,drives".to_string())]);
+    write(&vault.join("exports.json"), b"[]");
+    write(&vault.join("drives.json"), b"{}");
+    assert_eq!(roots(&w.poll()), [("vault.changed", "exports,drives".to_string())]);
     // A new snapshot: the folder's listing changes.
     std::thread::sleep(std::time::Duration::from_millis(20));
-    write(&store.join("snapshots/abc.json"), b"{}");
-    assert_eq!(roots(&w.poll()), [("store.changed", "snapshots".to_string())]);
-    write(&store.join(crate::sets::SETS_FILE), b"{}");
-    assert_eq!(roots(&w.poll()), [("store.changed", "sets".to_string())]);
+    write(&vault.join("snapshots/abc.json"), b"{}");
+    assert_eq!(roots(&w.poll()), [("vault.changed", "snapshots".to_string())]);
+    write(&vault.join(crate::sets::SETS_FILE), b"{}");
+    assert_eq!(roots(&w.poll()), [("vault.changed", "sets".to_string())]);
     assert!(w.poll().is_empty());
 }
 

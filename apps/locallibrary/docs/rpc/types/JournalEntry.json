@@ -19,12 +19,12 @@
       },
       "description": "What the edits did, as described when they were applied."
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The backup made before them, which `restore` undoes them with."
+      "description": "The undo copy made before them, which `restore` undoes them with."
     }
   },
   "required": [

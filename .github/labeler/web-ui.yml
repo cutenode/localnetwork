@@ -1,8 +1,8 @@
 # The components no other web area claims, and the shared pieces below.
 #
 # Area: What every page shares: the design system and its tokens, the site layout and header, error
-# pages, the home page's sections, link-preview cards, the about, for and privacy pages, and
-# Storybook. Also any component no other web area claims. For everyone who uses the site, keyboard
+# pages, the home page's sections, owners' themes and the Look editor, link-preview cards, the
+# about, for and privacy pages, and Storybook. Also any component no other web area claims. For everyone who uses the site, keyboard
 # and screen reader users included, and contributors working on design
 # ([README: Design system](apps/web/README.md#design-system),
 # [ADR 0012](docs/adr/0012-pages-follow-what-people-look-at-and-link-to-each-other.md)).
@@ -16,6 +16,8 @@
           - "apps/web/src/lib/og/**"
           - "apps/web/src/lib/cover/**"
           - "apps/web/src/lib/theme/**"
+          - "apps/web/src/lib/server/services/themes.*"
+          - "apps/web/src/routes/dashboard/look/**"
           - "apps/web/src/lib/format.*"
           - "apps/web/src/lib/nav.*"
           - "apps/web/src/lib/combobox.*"

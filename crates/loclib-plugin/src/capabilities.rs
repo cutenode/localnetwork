@@ -10,7 +10,7 @@ const MAX_PAGE: u64 = 500;
 /// The most tracks asked for at once by reads that answer each in full (details, cues).
 const MAX_TRACKS: usize = 100;
 
-/// What a read of a drive's library takes before its own params.
+/// What a read of a drive's export takes before its own params.
 const LIBRARY: &[(&str, Param)] = &[("drive", Param::Drive), ("combined", Param::Plain)];
 
 /// A param a plugin may give a read, and what the host makes of it.
@@ -39,7 +39,7 @@ pub struct Read {
     pub method: &'static str,
     /// What the manifest needs to call it.
     pub capability: Capability,
-    /// Whether it reads a drive's library, and so takes `drive` and `combined` first.
+    /// Whether it reads a drive's export, and so takes `drive` and `combined` first.
     pub library: bool,
     /// Its other params.
     pub others: &'static [(&'static str, Param)],
@@ -66,7 +66,7 @@ macro_rules! read {
 pub const READS: &[Read] = {
     use Param::*;
     &[
-        read!("drive.library", LibraryRead, true, &[("offset", Plain), ("limit", Limit(MAX_PAGE))]),
+        read!("drive.contents", LibraryRead, true, &[("offset", Plain), ("limit", Limit(MAX_PAGE))]),
         read!("playlists.tree", LibraryRead, true, &[]),
         read!("tracks.get", LibraryRead, true, &[("ids", AtMost(MAX_IDS))]),
         read!(
@@ -110,14 +110,14 @@ pub const READS: &[Read] = {
         ),
         read!("check", HealthRead, false, &[("drives", Drives), ("players", Plain), ("audio", Plain)]),
         read!("drive.verify", HealthRead, false, &[("drive", Drive), ("snapshot", Plain)]),
-        read!("store.info", StoreRead, false, &[]),
-        read!("store.copies", StoreRead, false, &[]),
-        read!("library.list", StoreRead, false, &[]),
-        read!("smart.list", StoreRead, false, &[]),
-        read!("store.history", StoreRead, false, &[("library", Plain), ("limit", Limit(MAX_PAGE))]),
+        read!("vault.info", VaultRead, false, &[]),
+        read!("vault.copies", VaultRead, false, &[]),
+        read!("export.list", VaultRead, false, &[]),
+        read!("smart.list", VaultRead, false, &[]),
+        read!("vault.history", VaultRead, false, &[("export", Plain), ("limit", Limit(MAX_PAGE))]),
         read!(
-            "snapshot.library",
-            StoreRead,
+            "snapshot.contents",
+            VaultRead,
             false,
             &[("snapshot", Plain), ("offset", Plain), ("limit", Limit(MAX_PAGE))],
         ),

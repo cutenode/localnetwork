@@ -1,4 +1,4 @@
-//! Filters against a model on hand-built libraries: `bpm:~X` holds tracks within 6% of X, half of
+//! Filters against a model on hand-built exports: `bpm:~X` holds tracks within 6% of X, half of
 //! it or double it; `color:` the tracks of any colour named; `playlist:` a folder's tracks even
 //! when its tree loops; and a playlist the library doesn't have, or none named at all, is refused.
 

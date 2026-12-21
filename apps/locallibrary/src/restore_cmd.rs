@@ -1,11 +1,11 @@
-//! `locallibrary undo`: put a drive's backup back, or the files an art embed changed; `drive
-//! restore --playlist P`: bring back one playlist or folder from a snapshot or a backup.
+//! `locallibrary undo`: put a drive's undo copy back, or the files an art embed changed; `drive
+//! restore --playlist P`: bring back one playlist or folder from a snapshot or an undo copy.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, PlaylistRestorePreview, RestoreSource};
 use locallibrary::local_time;
 use locallibrary::op::Planned;
@@ -16,14 +16,14 @@ use crate::output::{self, Outcome, Output, dim, heading, warn};
 
 pub fn playlist(
     req: api::PlaylistRestoreRequest,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    // Only an existing store is consulted.
-    let store = crate::diff_cmd::existing_store(store)?;
-    let preview = api::playlist_restore_plan(store.as_ref(), &req, ctx)?;
+    // Only an existing vault is consulted.
+    let vault = crate::diff_cmd::existing_vault(vault)?;
+    let preview = api::playlist_restore_plan(vault.as_ref(), &req, ctx)?;
     if !out.json {
         render(&preview);
     }
@@ -38,21 +38,26 @@ pub fn playlist(
     if let Some(o) = out.decide_on(&preview, dry_run, &format!("Restore {}?", preview.path))? {
         return Ok(out.not_applied(&preview, o));
     }
-    let report = preview.apply(store.as_ref(), ctx)?;
+    let report = preview.apply(vault.as_ref(), ctx)?;
     Ok(out.applied(&preview, &report, Outcome::Applied, || render_report(&report, &req.drive)))
 }
 
 fn render(p: &Planned<PlaylistRestorePreview>) {
     let what = if p.folder { format!("folder {} ({} playlists)", p.path, p.playlists) } else { p.path.clone() };
     let from = match &p.source {
-        RestoreSource::Snapshot { snapshot, library } => format!(
+        RestoreSource::Snapshot { snapshot, export } => format!(
             "snapshot {} of {} ({})",
             snapshot.short_id,
-            library.as_deref().unwrap_or("an unknown library"),
+            export.as_deref().unwrap_or("an unknown export"),
             local_time(snapshot.created, "%Y-%m-%d %H:%M")
         ),
-        RestoreSource::Backup { backup } => {
-            format!("backup {} ({}, {})", backup.id, backup.reason, local_time(backup.created, "%Y-%m-%d %H:%M"))
+        RestoreSource::UndoCopy { undo_copy } => {
+            format!(
+                "undo copy {} ({}, {})",
+                undo_copy.id,
+                undo_copy.reason,
+                local_time(undo_copy.created, "%Y-%m-%d %H:%M")
+            )
         }
     };
     heading(&format!("Restoring {what} from {from}"));
@@ -77,63 +82,63 @@ fn render(p: &Planned<PlaylistRestorePreview>) {
 fn source_kind(s: &RestoreSource) -> &'static str {
     match s {
         RestoreSource::Snapshot { .. } => "snapshot",
-        RestoreSource::Backup { .. } => "backup",
+        RestoreSource::UndoCopy { .. } => "undo copy",
     }
 }
 
 /// `undo [ID|DRIVE]`: a change by its id (a drive's, or art embedded on this computer), else a
-/// drive's or library's last change. `on`: the drive the change is looked for on. Only an id on
-/// no drive needs the store: one that can't be read is in no drive's way.
+/// drive's or export's last change. `on`: the drive the change is looked for on. Only an id on
+/// no drive needs the vault: one that can't be read is in no drive's way.
 pub fn undo_given(
     given: Option<String>,
     on: Option<String>,
     force: bool,
     dry_run: bool,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let Some(id) = given else {
-        return undo(api::UndoRequest { drive: None, backup: None, force }, dry_run, out, ctx);
+        return undo(api::UndoRequest { drive: None, undo_copy: None, force }, dry_run, out, ctx);
     };
     if on.is_some() || api::is_a_drives_change(&id) {
-        return undo(api::UndoRequest { drive: on, backup: Some(id), force }, dry_run, out, ctx);
+        return undo(api::UndoRequest { drive: on, undo_copy: Some(id), force }, dry_run, out, ctx);
     }
     let (embeds, warnings) =
-        readable_store(store).as_ref().map(locallibrary::artwork::readable_embeds).unwrap_or_default();
+        readable_vault(vault).as_ref().map(locallibrary::artwork::readable_embeds).unwrap_or_default();
     if embeds.iter().any(|e| e.id == id) {
         if force {
             bail!("--force is for a drive's change: art put back leaves files changed since as they are");
         }
-        return unembed(api::UnembedRequest { backup: Some(id) }, store, dry_run, out, ctx);
+        return unembed(api::UnembedRequest { undo_copy: Some(id) }, vault, dry_run, out, ctx);
     }
     warnings.iter().for_each(warn);
-    undo(api::UndoRequest { drive: Some(id), backup: None, force }, dry_run, out, ctx)
+    undo(api::UndoRequest { drive: Some(id), undo_copy: None, force }, dry_run, out, ctx)
 }
 
-/// The store, for the art embedded on this computer: one that can't be read is said and left out.
-pub fn readable_store(store: &Option<PathBuf>) -> Option<Store> {
-    crate::diff_cmd::existing_store(store).unwrap_or_else(|e| {
-        warn(store_left_out(format!("{e:#}")));
+/// The vault, for the art embedded on this computer: one that can't be read is said and left out.
+pub fn readable_vault(vault: &Option<PathBuf>) -> Option<Vault> {
+    crate::diff_cmd::existing_vault(vault).unwrap_or_else(|e| {
+        warn(vault_left_out(format!("{e:#}")));
         None
     })
 }
 
-/// What's said of a store that can't be read: `why`.
-pub fn store_left_out(why: String) -> String {
-    format!("the store can't be read, so art embedded on this computer is left out: {why}")
+/// What's said of a vault that can't be read: `why`.
+pub fn vault_left_out(why: String) -> String {
+    format!("the vault can't be read, so art embedded on this computer is left out: {why}")
 }
 
 /// Show what taking embedded art back out puts back, ask, and put it back.
 pub fn unembed(
     req: api::UnembedRequest,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let store = crate::diff_cmd::store_to_read(store)?;
-    let plan = api::artwork_unembed_plan(&store, &req)?;
+    let vault = crate::diff_cmd::vault_to_read(vault)?;
+    let plan = api::artwork_unembed_plan(&vault, &req)?;
     if !out.json {
         output::summary(&plan.summary, &plan.warnings);
     }
@@ -143,7 +148,7 @@ pub fn unembed(
     if let Some(o) = out.decide(dry_run, "Put them back?") {
         return Ok(out.not_applied(&plan, o));
     }
-    let r = plan.apply(Some(&store), ctx)?;
+    let r = plan.apply(Some(&vault), ctx)?;
     let outcome = if r.skipped.is_empty() { Outcome::Applied } else { Outcome::Partial };
     Ok(out.applied(&plan, &r, outcome, || {
         for s in &r.skipped {
@@ -153,7 +158,7 @@ pub fn unembed(
     }))
 }
 
-/// Show what putting a backup back changes, ask, and put it back.
+/// Show what putting an undo copy back changes, ask, and put it back.
 pub fn undo(req: api::UndoRequest, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let plan = api::undo_plan(&req)?;
     if !out.json {
@@ -163,20 +168,20 @@ pub fn undo(req: api::UndoRequest, dry_run: bool, out: Output, ctx: &Ctx<'_>) ->
     if plan.noop {
         return Ok(out.not_applied(&plan, Outcome::NothingToDo));
     }
-    if let Some(o) = out.decide(dry_run, &format!("Put backup {} back on {}?", plan.backup.id, plan.drive)) {
+    if let Some(o) = out.decide(dry_run, &format!("Put undo copy {} back on {}?", plan.undo_copy.id, plan.drive)) {
         return Ok(out.not_applied(&plan, o));
     }
     let b = plan.apply(None, ctx)?;
-    Ok(out.applied(&plan, &b, Outcome::Applied, || output::ok(format!("put back backup {} ({})", b.id, b.reason))))
+    Ok(out.applied(&plan, &b, Outcome::Applied, || output::ok(format!("put back undo copy {} ({})", b.id, b.reason))))
 }
 
 fn render_undo(p: &api::UndoPlan) {
     heading(&format!(
-        "{}: backup {} ({}, {})",
+        "{}: undo copy {} ({}, {})",
         p.drive,
-        p.backup.id,
-        p.backup.reason,
-        local_time(p.backup.created, "%Y-%m-%d %H:%M")
+        p.undo_copy.id,
+        p.undo_copy.reason,
+        local_time(p.undo_copy.created, "%Y-%m-%d %H:%M")
     ));
     if !p.later.is_empty() {
         say!("Later changes this takes back too:");
@@ -188,7 +193,7 @@ fn render_undo(p: &api::UndoPlan) {
         warn(gone);
     }
     if p.files.is_empty() {
-        say!("  {}", dim("no file differs from the backup"));
+        say!("  {}", dim("no file differs from the undo copy"));
     }
     for f in p.files.iter().take(20) {
         say!("  {:<9} {} {}", f.change, f.path, dim(output::bytes(f.bytes)));
@@ -210,10 +215,10 @@ fn render_undo(p: &api::UndoPlan) {
     if !p.history_lists.is_empty() {
         warn(format!("history lists players recorded since are dropped: {}", p.history_lists.join(", ")));
     }
-    if let Some(example) = p.unbacked_audio.first() {
+    if let Some(example) = p.audio_without_undo_copy.first() {
         warn(format!(
             "{} track(s) come back without their audio until rekordbox's next export (e.g. {example})",
-            p.unbacked_audio.len()
+            p.audio_without_undo_copy.len()
         ));
     }
     for m in p.missing_audio.iter().take(5) {
@@ -232,11 +237,11 @@ pub fn undo_list(l: &api::UndoList) {
     }
     for c in &l.changes {
         let (created, what, about) = match c {
-            api::KeptChange::Drive { drive, backup, journal, next, .. } => {
+            api::KeptChange::Drive { drive, undo_copy, journal, next, .. } => {
                 let next = if *next { " <- undo" } else { "" };
                 let edits = if *journal > 0 { format!(", {journal} recorded edit(s)") } else { String::new() };
-                let about = format!("{drive}: {}{edits}{next}", crate::drive_cmd::backup_files(backup));
-                (backup.created, backup.reason.clone(), about)
+                let about = format!("{drive}: {}{edits}{next}", crate::drive_cmd::undo_copy_files(undo_copy));
+                (undo_copy.created, undo_copy.reason.clone(), about)
             }
             api::KeptChange::Art(e) => {
                 let about = format!("this computer: {} file(s), {}", e.files.len(), e.image.display());

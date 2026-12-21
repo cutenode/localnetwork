@@ -23,8 +23,8 @@ use locallibrary::fields::roles::{RoleField, RoleOrPart};
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields, Role};
 use locallibrary::onelibrary::OneLibrary;
 use locallibrary::progress::{CancelToken, Ctx, Event, Progress};
-use locallibrary::store::Store;
-use locallibrary::{Library, backup, edit, paths, pdb, sound};
+use locallibrary::vault::Vault;
+use locallibrary::{Library, edit, paths, pdb, sound, undo_copy};
 use loclib_rekordbox_db::onelibrary::{ContentRecord, cipher};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
@@ -40,12 +40,12 @@ pub fn offer_roles() -> Analyzer {
     analyzer
 }
 
-/// Keep `values` for the track at `device_path` on `root` in `store`, by role, as an earlier
+/// Keep `values` for the track at `device_path` on `root` in `vault`, by role, as an earlier
 /// `locallibrary analyze` would have, offering the roles to this thread's readers.
-pub fn heard(store: &Store, root: &Path, device_path: &str, values: &[(Role, FieldValue)]) {
+pub fn heard(vault: &Vault, root: &Path, device_path: &str, values: &[(Role, FieldValue)]) {
     let fields: Fields = values.iter().map(|(r, v)| (r.name().to_string(), v.clone())).collect();
     let audio = paths::to_fs(root, &paths::key(device_path));
-    FieldStore::in_store(store).put(&audio, &offer_roles(), &fields).unwrap();
+    FieldStore::in_vault(vault).put(&audio, &offer_roles(), &fields).unwrap();
 }
 
 pub fn fixtures() -> PathBuf {
@@ -100,12 +100,12 @@ pub fn path(p: &Path) -> String {
 }
 
 /// Drive lookups on this thread find only the drives in `dir`'s `volumes` folder (made here, and
-/// returned) and consult only the store at `store`, whatever is mounted on this computer.
-pub fn isolate(dir: &Path, store: Option<&Path>) -> PathBuf {
+/// returned) and consult only the vault at `vault`, whatever is mounted on this computer.
+pub fn isolate(dir: &Path, vault: Option<&Path>) -> PathBuf {
     let volumes = dir.join("volumes");
     fs::create_dir_all(&volumes).unwrap();
     locallibrary::testing::volumes_on_this_thread(Some(vec![volumes.clone()]));
-    locallibrary::testing::store_root_on_this_thread(store.map(Path::to_path_buf));
+    locallibrary::testing::vault_root_on_this_thread(vault.map(Path::to_path_buf));
     volumes
 }
 
@@ -114,10 +114,10 @@ pub fn library(root: &Path) -> Library {
     Device::open(root).unwrap().library().unwrap()
 }
 
-/// Give the drive at `root` the name `name` through the service layer, registering it in `store`
+/// Give the drive at `root` the name `name` through the service layer, registering it in `vault`
 /// when there is one.
-pub fn adopt(store: Option<&Store>, root: &Path, name: &str) {
-    api::adopt_drive(store, &api::AdoptDrive { drive: path(root), name: Some(name.into()) }).unwrap();
+pub fn adopt(vault: Option<&Vault>, root: &Path, name: &str) {
+    api::adopt_drive(vault, &api::AdoptDrive { drive: path(root), name: Some(name.into()) }).unwrap();
 }
 
 /// A sync of two drives, in whichever direction they call for.
@@ -322,7 +322,7 @@ pub fn changed_files(a: &Files, b: &Files) -> Vec<String> {
 pub struct Before {
     pub files: Files,
     journal: usize,
-    backups: Vec<String>,
+    undo_copies: Vec<String>,
 }
 
 impl Before {
@@ -331,7 +331,7 @@ impl Before {
         Before {
             files: drive_files(root),
             journal: edit::journal::list(&d).unwrap().len(),
-            backups: backup::list(&d).unwrap().into_iter().map(|b| b.id).collect(),
+            undo_copies: undo_copy::list(&d).unwrap().into_iter().map(|b| b.id).collect(),
         }
     }
 
@@ -347,9 +347,9 @@ impl Before {
         if edit::journal::list(&d).unwrap().len() != self.journal {
             return Err("the journal changed".into());
         }
-        let backups: Vec<String> = backup::list(&d).unwrap().into_iter().map(|b| b.id).collect();
-        if backups != self.backups {
-            return Err(format!("backups changed: {:?} -> {backups:?}", self.backups));
+        let undo_copies: Vec<String> = undo_copy::list(&d).unwrap().into_iter().map(|b| b.id).collect();
+        if undo_copies != self.undo_copies {
+            return Err(format!("undo copies changed: {:?} -> {undo_copies:?}", self.undo_copies));
         }
         Ok(())
     }

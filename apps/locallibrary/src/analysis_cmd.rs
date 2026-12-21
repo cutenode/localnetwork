@@ -36,7 +36,7 @@ github.com/GiantSteps/giantsteps-mtg-key-dataset and github.com/GiantSteps/giant
 whose scripts download the audio. To score rekordbox, import the audio into rekordbox, export it to
 a drive and name that drive here.")]
     Bench {
-        /// The drive (or library) whose stored keys and tempos to score; its tracks are analysed
+        /// The drive (or export) whose stored keys and tempos to score; its tracks are analysed
         /// too unless --audio is given
         drive: Option<String>,
         /// GiantSteps Key's annotations/key folder, or GiantSteps MTG Key's annotations.txt
@@ -51,10 +51,10 @@ a drive and name that drive here.")]
     },
 }
 
-pub fn run(args: AnalysisArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: AnalysisArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let AnalysisCommand::Bench { drive, keys, tempos, audio } = args.command;
     let req = api::AnalysisBenchRequest { drive, options: BenchOptions { keys, tempos, audio } };
-    let report = crate::plugins::roles::bench(&req, &crate::open_store(store)?, ctx)?;
+    let report = crate::plugins::roles::bench(&req, &crate::open_vault(vault)?, ctx)?;
     Ok(out.report(&report, Outcome::Applied, render))
 }
 

@@ -4,14 +4,14 @@
   "properties": {
     "code": {
       "type": "string",
-      "description": "The share code the other computer's `store.serve` gave (its `ready` event)."
+      "description": "The share code the other computer's `vault.serve` gave (its `ready` event)."
     },
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Libraries to fetch, by name or id on the other computer. Empty: all of them.",
+      "description": "Exports to fetch, by name or id on the other computer. Empty: all of them.",
       "default": []
     },
     "local_only": {
@@ -33,5 +33,5 @@
   "required": [
     "code"
   ],
-  "description": "`store.fetch`: the code to fetch with, and what to fetch."
+  "description": "`vault.fetch`: the code to fetch with, and what to fetch."
 }

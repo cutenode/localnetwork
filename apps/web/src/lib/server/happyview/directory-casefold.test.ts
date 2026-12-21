@@ -70,7 +70,7 @@ describe('getCharts', () => {
 		for (const [i, did] of djs.entries()) {
 			await listDj(hv, did, `DJ ${i}`);
 
-			for (const [track, spellings] of Object.entries(cities)) await publishSet(hv, did, spellings[i]!, track);
+			for (const [track, spellings] of Object.entries(cities)) await publishSet(hv, did, spellings[i], track);
 		}
 
 		const titles = async (city: string) =>

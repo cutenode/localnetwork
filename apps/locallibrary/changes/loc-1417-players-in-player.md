@@ -1,7 +1,7 @@
 ### Added
 
-- "player models you play on…" in the player's palette remembers the models a drive's library is
-  played on, as `players set --library` does, and a check's report points at it when none are.
+- "player models you play on…" in the player's palette remembers the models a drive's export is
+  played on, as `players set --export` does, and a check's report points at it when none are.
 
 ### Changed
 

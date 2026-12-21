@@ -1,6 +1,6 @@
 //! Syncing two drives, and several, against what compare says of them and a model of what changed
-//! on each since they last held the same library: which way a sync goes, when it's refused and
-//! why, and a drive back from a set keeping its players' changes in the store first.
+//! on each since they last held the same export: which way a sync goes, when it's refused and
+//! why, and a drive back from a set keeping its players' changes in the vault first.
 
 use crate::common::{self, path};
 use crate::props_api_drives::{demo_export, saved_copy, saved_demo};
@@ -17,7 +17,7 @@ use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
 use locallibrary::{Error, paths};
 
-/// What happened to a drive since the two last held the same library.
+/// What happened to a drive since the two last held the same export.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Change {
     None,
@@ -61,7 +61,7 @@ fn changes() -> impl PrintableGenerator<Change> {
     gs::sampled_from(vec![Change::None, Change::History, Change::Export, Change::Remove])
 }
 
-/// Two drives hold the same library, as compare tells libraries apart.
+/// Two drives hold the same export, as compare tells exports apart.
 fn same(a: &Path, b: &Path) -> bool {
     let pair = api::ComparePair { left: path(a), right: path(b) };
     api::compare(&pair, &Ctx::silent()).unwrap().relation == Relation::Identical
@@ -71,34 +71,34 @@ fn labels(e: &Error) -> Vec<String> {
     e.detail().actions.into_iter().map(|a| a.label).collect()
 }
 
-/// Main (saved in the store) and Club (a clone of it the store knows, or a copy of the export
+/// Main (saved in the vault) and Club (a clone of it the vault knows, or a copy of the export
 /// made outside locallibrary, which shares no history with it), each changed or not, and maybe a
 /// blank drive. Synced as a pair, a sync goes the way compare says and refuses what it can't
 /// order: a guess unless it's taken, drives that both changed unless one only came back from a
-/// set (then it's overwritten, after its players' changes are saved in the store, which it
+/// set (then it's overwritten, after its players' changes are saved in the vault, which it
 /// needs), and what compare can't tell, saying why. Pinned to a direction, keeping the players'
 /// changes is only for a drive back from a set. Synced as several (refused for blank drives alone,
 /// none of them the newest), the newest goes onto every other, a drive back from a set is sent to
 /// be synced as a pair first, and a target that went or changed since the plan fails alone.
 ///
 /// The explicit cases are the situations each branch needs: a guess, drives back from a set
-/// synced with the store and without, pinned and among several, what compare can't tell, and a
+/// synced with the vault and without, pinned and among several, what compare can't tell, and a
 /// target that went or changed since the plan.
 #[hegel::test(test_cases = 12)]
-#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::History, spare = false, allow_low_confidence = false, with_store = false, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
-#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::History, spare = false, allow_low_confidence = false, with_store = true, as_pair = true, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
-#[hegel::explicit_test_case(linked = true, main_change = Change::History, club_change = Change::Remove, spare = false, allow_low_confidence = false, with_store = false, as_pair = true, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
-#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::History, spare = true, allow_low_confidence = false, with_store = true, as_pair = false, pinned = true, direction = Direction::LeftToRight, meddle = 0u8)]
-#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::Remove, spare = false, allow_low_confidence = true, with_store = false, as_pair = false, pinned = true, direction = Direction::RightToLeft, meddle = 0u8)]
-#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::History, spare = true, allow_low_confidence = true, with_store = true, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 1u8)]
-#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::None, spare = true, allow_low_confidence = false, with_store = false, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 2u8)]
+#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::History, spare = false, allow_low_confidence = false, with_vault = false, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
+#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::History, spare = false, allow_low_confidence = false, with_vault = true, as_pair = true, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
+#[hegel::explicit_test_case(linked = true, main_change = Change::History, club_change = Change::Remove, spare = false, allow_low_confidence = false, with_vault = false, as_pair = true, pinned = false, direction = Direction::LeftToRight, meddle = 0u8)]
+#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::History, spare = true, allow_low_confidence = false, with_vault = true, as_pair = false, pinned = true, direction = Direction::LeftToRight, meddle = 0u8)]
+#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::Remove, spare = false, allow_low_confidence = true, with_vault = false, as_pair = false, pinned = true, direction = Direction::RightToLeft, meddle = 0u8)]
+#[hegel::explicit_test_case(linked = false, main_change = Change::None, club_change = Change::History, spare = true, allow_low_confidence = true, with_vault = true, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 1u8)]
+#[hegel::explicit_test_case(linked = true, main_change = Change::Export, club_change = Change::None, spare = true, allow_low_confidence = false, with_vault = false, as_pair = false, pinned = false, direction = Direction::LeftToRight, meddle = 2u8)]
 fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
     let linked = tc.draw(gs::booleans());
     let main_change = tc.draw(changes());
     let club_change = tc.draw(changes());
     let spare = tc.draw(gs::booleans());
     let allow_low_confidence = tc.draw(gs::booleans());
-    let with_store = tc.draw(gs::booleans());
+    let with_vault = tc.draw(gs::booleans());
     // Applied as a pair, or left for a sync of several.
     let as_pair = tc.draw(gs::booleans());
     let pinned = tc.draw(gs::booleans());
@@ -109,13 +109,13 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = Ctx::silent();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let club = volumes.join("Club");
     match linked {
         true => {
             saved_demo().1.write(&club);
-            own_identity(&store, &mut Device::open(&club).unwrap(), "Club");
+            own_identity(&vault, &mut Device::open(&club).unwrap(), "Club");
         }
         false => {
             demo_export().write(&club);
@@ -193,7 +193,7 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
     if compared.relation == Relation::Identical {
         let planned = planned.as_ref().unwrap();
         assert!(planned.noop, "{:?}", planned.summary);
-        let done = planned.apply(Some(&store), &ctx).unwrap();
+        let done = planned.apply(Some(&vault), &ctx).unwrap();
         assert!(done.report.is_none() && done.target.is_none());
     }
     if let Some(source) = source.filter(|_| as_pair) {
@@ -210,8 +210,8 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
                 planned.summary
             );
         }
-        let done = planned.apply(with_store.then_some(&store), &ctx);
-        match (back, with_store) {
+        let done = planned.apply(with_vault.then_some(&vault), &ctx);
+        match (back, with_vault) {
             (Some(_), false) => {
                 let e = done.unwrap_err();
                 assert_eq!(e.reason(), Some(Reason::NotSaved), "{e}");
@@ -222,8 +222,8 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
                 let done = done.unwrap();
                 assert_eq!(done.saved.len(), 2, "the state it came back with, then the result");
                 let history =
-                    api::history(&store, &api::HistoryRequest { library: "Main".into(), limit: None }).unwrap();
-                assert_eq!(history[0].id, done.saved[1].id, "the result is the library's latest");
+                    api::history(&vault, &api::HistoryRequest { export: "Main".into(), limit: None }).unwrap();
+                assert_eq!(history[0].id, done.saved[1].id, "the result is the export's latest");
                 assert!(history.iter().any(|s| s.id == done.saved[0].id));
                 assert!(same(source, target));
             }
@@ -305,11 +305,11 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
     }
     // Through the plan, a drive gone since stops the whole sync before anything is written; one
     // whose files changed fails alone, as does a gone one when the sync is confirmed as planned.
-    let store = with_store.then_some(&store);
-    let results = match planned.apply(store, &ctx) {
+    let vault = with_vault.then_some(&vault);
+    let results = match planned.apply(vault, &ctx) {
         Err(e) => {
             assert!(meddle == 1 && matches!(e, Error::StalePlan(_)), "{e}");
-            api::sync_many_apply(store, &many, &planned.plan, &ctx).unwrap()
+            api::sync_many_apply(vault, &many, &planned.plan, &ctx).unwrap()
         }
         Ok(results) => {
             assert_ne!(meddle, 1, "applied though a drive went");

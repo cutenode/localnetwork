@@ -28,7 +28,7 @@ impl Sink {
 fn server() -> (Server, Sink) {
     let sink = Sink::default();
     let server = Server {
-        store_root: PathBuf::from("store"),
+        vault_root: PathBuf::from("vault"),
         out: Arc::new(Mutex::new(Box::new(sink.clone()))),
         jobs: Arc::default(),
         events: Arc::default(),
@@ -109,15 +109,15 @@ fn events_carry_their_target_and_step() {
     let (p, sink) = progress();
     let ctx = Ctx::new(&p, CancelToken::new());
     ctx.warn("before");
-    let steps = Steps::new(&ctx, vec!["name", "library"]);
+    let steps = Steps::new(&ctx, vec!["name", "export"]);
     let ctx = steps.ctx();
-    steps.begin("library");
+    steps.begin("export");
     for drive in ["/Volumes/A", "/Volumes/B"] {
         ctx.for_target(drive, |ctx| ctx.emit(Event::Item { phase: Phase::Copy, path: "x".into(), bytes: 1 }));
     }
     ctx.warn("after");
 
-    let step = json!({ "index": 2, "total": 2, "id": "library" });
+    let step = json!({ "index": 2, "total": 2, "id": "export" });
     assert_eq!(
         sink.events(),
         [
@@ -137,7 +137,7 @@ fn whatever_applies_a_plan_clears_the_library_cache() {
         "sync.apply",
         "undo.apply",
         "art.embed.apply",
-        "store.gc.apply",
+        "vault.gc.apply",
         "players.set.apply",
         #[cfg(feature = "account")]
         "settings.publish.apply",
@@ -153,20 +153,20 @@ fn whatever_applies_a_plan_clears_the_library_cache() {
 #[test]
 fn a_plan_is_taken_once_by_one_worker() {
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path()).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path()).unwrap();
     let plans = Arc::new(Plans::default());
     let mut ids = Vec::new();
     for _ in 0..MAX_PLANS + 1 {
-        let Ok(kept) = plans.keep("store.gc.plan", api::store_gc_plan(&store).unwrap()) else { panic!("kept") };
+        let Ok(kept) = plans.keep("vault.gc.plan", api::vault_gc_plan(&vault).unwrap()) else { panic!("kept") };
         ids.push(kept["plan_id"].as_str().unwrap().to_string());
     }
     // The oldest made room.
-    assert_eq!(plans.take("store.gc.apply", &ids[0], "store.gc").err().map(|e| e.kind), Some("stale_plan"));
+    assert_eq!(plans.take("vault.gc.apply", &ids[0], "vault.gc").err().map(|e| e.kind), Some("stale_plan"));
     let id = ids.pop().unwrap();
     let takers: Vec<_> = (0..8)
         .map(|_| {
             let (plans, id) = (plans.clone(), id.clone());
-            std::thread::spawn(move || plans.take("store.gc.apply", &id, "store.gc").is_ok())
+            std::thread::spawn(move || plans.take("vault.gc.apply", &id, "vault.gc").is_ok())
         })
         .collect();
     let taken = takers.into_iter().map(|t| t.join().unwrap()).filter(|took| *took).count();
@@ -180,25 +180,25 @@ fn a_plan_is_taken_once_by_one_worker() {
 #[test]
 fn plugins_plans_are_kept_apart() {
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path()).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path()).unwrap();
     let plans = Plans::default();
     let id = |kept: Result<Value, RpcError>| kept.unwrap()["plan_id"].as_str().unwrap().to_string();
-    let own = id(plans.keep("store.gc.plan", api::store_gc_plan(&store).unwrap()));
+    let own = id(plans.keep("vault.gc.plan", api::vault_gc_plan(&vault).unwrap()));
     let theirs: Vec<String> =
-        (0..MAX_PLANS + 1).map(|_| id(plans.keep("plugins.op.plan", api::store_gc_plan(&store).unwrap()))).collect();
+        (0..MAX_PLANS + 1).map(|_| id(plans.keep("plugins.op.plan", api::vault_gc_plan(&vault).unwrap()))).collect();
     let refused = |method: &str, id: &str, operation: &str| plans.take(method, id, operation).err().map(|e| e.message);
     let message = refused("plugins.op.apply", &own, "plugins.op").unwrap();
-    assert_eq!(message, format!("invalid params: plan {own} is a store.gc plan, not plugins.op"));
-    let message = refused("store.gc.apply", &theirs[1], "store.gc").unwrap();
-    assert_eq!(message, format!("invalid params: plan {} is a store.gc plan, not store.gc", theirs[1]));
+    assert_eq!(message, format!("invalid params: plan {own} is a vault.gc plan, not plugins.op"));
+    let message = refused("vault.gc.apply", &theirs[1], "vault.gc").unwrap();
+    assert_eq!(message, format!("invalid params: plan {} is a vault.gc plan, not vault.gc", theirs[1]));
     assert!(refused("plugins.op.apply", &theirs[0], "plugins.op").unwrap().starts_with("there's no plan"));
-    assert!(plans.take("store.gc.apply", &own, "store.gc").is_ok());
+    assert!(plans.take("vault.gc.apply", &own, "vault.gc").is_ok());
     // A plugin's operation, export, import and set published are each applied by their own apply.
     assert_eq!(applied_as("plugins.op.apply", "echo.playlist"), "plugins.op");
     assert_eq!(applied_as("plugins.export.apply", "echo.export.m3u"), "plugins.export");
     assert_eq!(applied_as("plugins.publish.apply", "echo.publish.nowhere"), "plugins.publish");
     assert_eq!(applied_as("plugins.import.apply", "echo.import.nml"), "plugins.import");
-    assert_eq!(applied_as("store.gc.apply", "store.gc"), "store.gc");
+    assert_eq!(applied_as("vault.gc.apply", "vault.gc"), "vault.gc");
 }
 
 use hegel::TestCase;
@@ -238,10 +238,10 @@ impl AnyPlanned for Pretend {
     fn to_json(&self) -> Value {
         json!({ "plan_id": self.id, "operation": self.operation })
     }
-    fn check(&self, _: Option<&locallibrary::Store>) -> locallibrary::Result<()> {
+    fn check(&self, _: Option<&locallibrary::Vault>) -> locallibrary::Result<()> {
         Ok(())
     }
-    fn apply_json(&self, _: Option<&locallibrary::Store>, _: &Ctx<'_>) -> locallibrary::Result<Value> {
+    fn apply_json(&self, _: Option<&locallibrary::Vault>, _: &Ctx<'_>) -> locallibrary::Result<Value> {
         Ok(Value::Null)
     }
     fn as_any(&self) -> &dyn std::any::Any {
@@ -285,8 +285,8 @@ fn prop_plans_are_kept_and_taken_as_modelled(tc: TestCase) {
         ("plugins.source.plan", "tidy.source.folder"),
         ("plugins.publish.plan", "echo.publish.nowhere"),
     ];
-    let makers = [&[("store.gc.plan", "store.gc"), ("edit.plan", "edit")][..], &theirs[..]];
-    let applies = [("store.gc.apply", "store.gc"), ("edit.apply", "edit")];
+    let makers = [&[("vault.gc.plan", "vault.gc"), ("edit.plan", "edit")][..], &theirs[..]];
+    let applies = [("vault.gc.apply", "vault.gc"), ("edit.apply", "edit")];
     let their_applies = [
         ("plugins.op.apply", "plugins.op"),
         ("plugins.export.apply", "plugins.export"),
@@ -351,11 +351,11 @@ fn prop_plans_are_kept_and_taken_as_modelled(tc: TestCase) {
 fn prop_only_listed_reads_are_run_for_plugins(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
-    let store = dir.path().join("store");
-    locallibrary::testing::store_root_on_this_thread(Some(store.clone()));
+    let vault = dir.path().join("vault");
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.clone()));
     // Reads whose answers come from this test's own folder (or from nothing at all): others read
     // the computer running the tests.
-    let reads = ["version", "players.models", "settings.schema", "store.info", "library.list", "drives.known"];
+    let reads = ["version", "players.models", "settings.schema", "vault.info", "export.list", "drives.known"];
     let others: Vec<&str> = registry()
         .methods()
         .filter(|m| m.kind != Kind::Read || m.hidden)
@@ -371,12 +371,12 @@ fn prop_only_listed_reads_are_run_for_plugins(tc: TestCase) {
     if !reads.contains(&name) {
         let e = got.err().unwrap_or_else(|| panic!("{name} ran"));
         assert_eq!((e.kind, e.message), ("method_not_found", format!("unknown method {name:?}")), "{name}");
-        assert!(!store.exists(), "{name} made a store");
+        assert!(!vault.exists(), "{name} made a vault");
         return;
     }
     let (plans, call_ctx) = (Plans::default(), Ctx::silent());
     let call = Call {
-        root: &store,
+        root: &vault,
         plans: &plans,
         ctx: &call_ctx,
         #[cfg(feature = "peers")]
@@ -393,11 +393,11 @@ fn prop_only_listed_reads_are_run_for_plugins(tc: TestCase) {
 /// published (`<plugin>.publish.<destination>`) and `plugins.op` for anything else.
 #[hegel::test(test_cases = 100)]
 fn prop_a_plan_is_applied_by_the_apply_of_its_kind(tc: TestCase) {
-    let word = || gs::sampled_from(vec!["echo", "export", "import", "publish", "m3u", "playlist", "store", "gc", ""]);
+    let word = || gs::sampled_from(vec!["echo", "export", "import", "publish", "m3u", "playlist", "vault", "gc", ""]);
     let parts = tc.draw(gs::vecs(word()).min_size(1).max_size(4));
     let operation = parts.join(".");
     let methods = vec![
-        "store.gc.apply",
+        "vault.gc.apply",
         "plugins.op.apply",
         "plugins.export.apply",
         "plugins.import.apply",
@@ -416,7 +416,7 @@ fn prop_a_plan_is_applied_by_the_apply_of_its_kind(tc: TestCase) {
 fn prop_progress_says_each_step_and_warning_where_it_was(tc: TestCase) {
     let (p, sink) = progress();
     let ctx = Ctx::new(&p, CancelToken::new());
-    let ids = tc.draw(gs::subsequences(vec!["name", "library", "audio", "verify"]).min_size(1));
+    let ids = tc.draw(gs::subsequences(vec!["name", "export", "audio", "verify"]).min_size(1));
     let steps = Steps::new(&ctx, ids.clone());
     let ctx = steps.ctx();
     // The events that go out at once, and the files there were by drive and step.
@@ -473,7 +473,7 @@ fn prop_describe_answers_for_the_method_named(tc: TestCase) {
     let known = tc.draw(gs::booleans());
     let name = match known {
         true => tc.draw(gs::sampled_from(names.clone())).to_string(),
-        false => tc.draw(gs::sampled_from(vec!["no.such", "store", "rpc.describe.x", "Version"])).to_string(),
+        false => tc.draw(gs::sampled_from(vec!["no.such", "vault", "rpc.describe.x", "Version"])).to_string(),
     };
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "rpc.describe", "params": { "method": name } });
     assert!(s.handle(request.to_string().as_bytes()));

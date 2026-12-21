@@ -1,0 +1,12 @@
+{
+  "name": "plugins.vault.copy",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/CopyTo"
+  },
+  "result": {
+    "$ref": "#/$defs/CopyReport"
+  }
+}

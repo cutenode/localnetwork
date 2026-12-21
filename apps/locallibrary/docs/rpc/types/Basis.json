@@ -8,7 +8,7 @@
     {
       "type": "string",
       "const": "history",
-      "description": "No sets declared (or the store left out): tracks as played in the history lists players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
+      "description": "No sets declared (or the vault left out): tracks as played in the history lists players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
     },
     {
       "type": "string",

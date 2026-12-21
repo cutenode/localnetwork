@@ -41,11 +41,11 @@
 <text x="882 891 900" y="50" fill="#9494a8" font-weight="bold">one</text>
 <text x="918 927 936" y="50" fill="#9494a8" font-weight="bold">and</text>
 <text x="954 963 972" y="50" fill="#9494a8" font-weight="bold">its</text>
-<text x="990 999 1008 1017 1026 1035 1044 1053 1062" y="50" fill="#9494a8" font-weight="bold">library's</text>
-<text x="1080 1089 1098 1107 1116 1125" y="50" fill="#9494a8" font-weight="bold">clones</text>
-<text x="1143 1152" y="50" fill="#9494a8" font-weight="bold">to</text>
-<text x="1170 1179 1188 1197 1206" y="50" fill="#9494a8" font-weight="bold">begin</text>
-<text x="1224 1233 1242 1251" y="50" fill="#9494a8" font-weight="bold">with</text>
+<text x="990 999 1008 1017 1026 1035 1044 1053" y="50" fill="#9494a8" font-weight="bold">export's</text>
+<text x="1071 1080 1089 1098 1107 1116" y="50" fill="#9494a8" font-weight="bold">clones</text>
+<text x="1134 1143" y="50" fill="#9494a8" font-weight="bold">to</text>
+<text x="1161 1170 1179 1188 1197" y="50" fill="#9494a8" font-weight="bold">begin</text>
+<text x="1215 1224 1233 1242" y="50" fill="#9494a8" font-weight="bold">with</text>
 <text x="1431" y="50" fill="#5cd6ff">│</text>
 <text x="0" y="68" fill="#5cd6ff">│</text>
 <text x="99 108 117 126 135 144 153" y="68" fill="#e2e2ec">players</text>
@@ -54,16 +54,16 @@
 <text x="513 522 531 540 549 558" y="68" fill="#9494a8">models</text>
 <text x="576 585 594" y="68" fill="#9494a8">the</text>
 <text x="612 621 630 639 648 657 666" y="68" fill="#9494a8">drive's</text>
-<text x="684 693 702 711 720 729 738" y="68" fill="#9494a8">library</text>
-<text x="756 765" y="68" fill="#9494a8">is</text>
-<text x="783 792 801 810 819 828" y="68" fill="#9494a8">played</text>
-<text x="846 855 864" y="68" fill="#9494a8">on,</text>
-<text x="882 891 900 909 918 927 936 945 954 963" y="68" fill="#9494a8">remembered</text>
-<text x="981 990 999" y="68" fill="#9494a8">for</text>
-<text x="1017 1026 1035" y="68" fill="#9494a8">its</text>
-<text x="1053 1062 1071 1080 1089 1098" y="68" fill="#9494a8">checks</text>
-<text x="1116 1125 1134 1143 1152 1161" y="68" fill="#9494a8">(space</text>
-<text x="1179 1188 1197 1206 1215 1224" y="68" fill="#9494a8">marks)</text>
+<text x="684 693 702 711 720 729" y="68" fill="#9494a8">export</text>
+<text x="747 756" y="68" fill="#9494a8">is</text>
+<text x="774 783 792 801 810 819" y="68" fill="#9494a8">played</text>
+<text x="837 846 855" y="68" fill="#9494a8">on,</text>
+<text x="873 882 891 900 909 918 927 936 945 954" y="68" fill="#9494a8">remembered</text>
+<text x="972 981 990" y="68" fill="#9494a8">for</text>
+<text x="1008 1017 1026" y="68" fill="#9494a8">its</text>
+<text x="1044 1053 1062 1071 1080 1089" y="68" fill="#9494a8">checks</text>
+<text x="1107 1116 1125 1134 1143 1152" y="68" fill="#9494a8">(space</text>
+<text x="1170 1179 1188 1197 1206 1215" y="68" fill="#9494a8">marks)</text>
 <text x="1431" y="68" fill="#5cd6ff">│</text>
 <text x="0" y="86" fill="#5cd6ff">│</text>
 <text x="99 108 117 126" y="86" fill="#e2e2ec">save</text>
@@ -72,17 +72,17 @@
 <text x="495 504 513 522 531" y="86" fill="#9494a8">drive</text>
 <text x="549 558" y="86" fill="#9494a8">in</text>
 <text x="576 585 594" y="86" fill="#9494a8">the</text>
-<text x="612 621 630 639 648 657" y="86" fill="#9494a8">store,</text>
+<text x="612 621 630 639 648 657" y="86" fill="#9494a8">vault,</text>
 <text x="675" y="86" fill="#9494a8">a</text>
 <text x="693 702 711 720 729 738 747 756" y="86" fill="#9494a8">snapshot</text>
 <text x="774 783" y="86" fill="#9494a8">of</text>
 <text x="801 810 819" y="86" fill="#9494a8">its</text>
-<text x="837 846 855 864 873 882 891" y="86" fill="#9494a8">library</text>
-<text x="909 918 927 936 945 954" y="86" fill="#9494a8">(shows</text>
-<text x="972 981 990 999" y="86" fill="#9494a8">what</text>
-<text x="1017 1026 1035 1044" y="86" fill="#9494a8">that</text>
-<text x="1062 1071 1080 1089" y="86" fill="#9494a8">adds</text>
-<text x="1107 1116 1125 1134 1143 1152" y="86" fill="#9494a8">first)</text>
+<text x="837 846 855 864 873 882" y="86" fill="#9494a8">export</text>
+<text x="900 909 918 927 936 945" y="86" fill="#9494a8">(shows</text>
+<text x="963 972 981 990" y="86" fill="#9494a8">what</text>
+<text x="1008 1017 1026 1035" y="86" fill="#9494a8">that</text>
+<text x="1053 1062 1071 1080" y="86" fill="#9494a8">adds</text>
+<text x="1098 1107 1116 1125 1134 1143" y="86" fill="#9494a8">first)</text>
 <text x="1431" y="86" fill="#5cd6ff">│</text>
 <text x="0" y="104" fill="#5cd6ff">│</text>
 <text x="99 108 117 126" y="104" fill="#e2e2ec">sync</text>
@@ -97,18 +97,18 @@
 <text x="558 567 576 585 594" y="104" fill="#9494a8">drive</text>
 <text x="612 621" y="104" fill="#9494a8">of</text>
 <text x="639 648 657" y="104" fill="#9494a8">the</text>
-<text x="675 684 693 702 711 720 729" y="104" fill="#9494a8">library</text>
-<text x="747 756 765 774" y="104" fill="#9494a8">over</text>
-<text x="792 801 810" y="104" fill="#9494a8">the</text>
-<text x="828 837 846 855 864 873" y="104" fill="#9494a8">others</text>
-<text x="891 900 909 918 927 936 945" y="104" fill="#9494a8">plugged</text>
-<text x="963 972" y="104" fill="#9494a8">in</text>
-<text x="990 999 1008 1017 1026" y="104" fill="#9494a8">(when</text>
-<text x="1044 1053 1062 1071" y="104" fill="#9494a8">none</text>
-<text x="1089 1098" y="104" fill="#9494a8">is</text>
-<text x="1116 1125 1134 1143 1152 1161 1170" y="104" fill="#9494a8">newest,</text>
-<text x="1188 1197 1206 1215" y="104" fill="#9494a8">says</text>
-<text x="1233 1242 1251 1260" y="104" fill="#9494a8">why)</text>
+<text x="675 684 693 702 711 720" y="104" fill="#9494a8">export</text>
+<text x="738 747 756 765" y="104" fill="#9494a8">over</text>
+<text x="783 792 801" y="104" fill="#9494a8">the</text>
+<text x="819 828 837 846 855 864" y="104" fill="#9494a8">others</text>
+<text x="882 891 900 909 918 927 936" y="104" fill="#9494a8">plugged</text>
+<text x="954 963" y="104" fill="#9494a8">in</text>
+<text x="981 990 999 1008 1017" y="104" fill="#9494a8">(when</text>
+<text x="1035 1044 1053 1062" y="104" fill="#9494a8">none</text>
+<text x="1080 1089" y="104" fill="#9494a8">is</text>
+<text x="1107 1116 1125 1134 1143 1152 1161" y="104" fill="#9494a8">newest,</text>
+<text x="1179 1188 1197 1206" y="104" fill="#9494a8">says</text>
+<text x="1224 1233 1242 1251" y="104" fill="#9494a8">why)</text>
 <text x="1431" y="104" fill="#5cd6ff">│</text>
 <text x="0" y="122" fill="#5cd6ff">│</text>
 <text x="99 108 117 126" y="122" fill="#e2e2ec">pack</text>
@@ -145,11 +145,11 @@
 <text x="756 765 774 783 792 801" y="140" fill="#9494a8">drives</text>
 <text x="819 828" y="140" fill="#9494a8">of</text>
 <text x="846 855 864" y="140" fill="#9494a8">its</text>
-<text x="882 891 900 909 918 927 936" y="140" fill="#9494a8">library</text>
-<text x="954 963 972 981 990 999 1008 1017 1026" y="140" fill="#9494a8">together,</text>
-<text x="1044 1053 1062" y="140" fill="#9494a8">for</text>
-<text x="1080" y="140" fill="#9494a8">a</text>
-<text x="1098 1107 1116" y="140" fill="#9494a8">set</text>
+<text x="882 891 900 909 918 927" y="140" fill="#9494a8">export</text>
+<text x="945 954 963 972 981 990 999 1008 1017" y="140" fill="#9494a8">together,</text>
+<text x="1035 1044 1053" y="140" fill="#9494a8">for</text>
+<text x="1071" y="140" fill="#9494a8">a</text>
+<text x="1089 1098 1107" y="140" fill="#9494a8">set</text>
 <text x="1431" y="140" fill="#5cd6ff">│</text>
 <text x="0" y="158" fill="#5cd6ff">│</text>
 <text x="99 108 117 126 135" y="158" fill="#e2e2ec">eject</text>
@@ -185,7 +185,7 @@
 <text x="873 882 891 900 909 918 927 936" y="176" fill="#9494a8">snapshot</text>
 <text x="954 963" y="176" fill="#9494a8">in</text>
 <text x="981 990 999" y="176" fill="#9494a8">the</text>
-<text x="1017 1026 1035 1044 1053" y="176" fill="#9494a8">store</text>
+<text x="1017 1026 1035 1044 1053" y="176" fill="#9494a8">vault</text>
 <text x="1071 1080 1089" y="176" fill="#9494a8">had</text>
 <text x="1107 1116 1125" y="176" fill="#9494a8">it,</text>
 <text x="1143 1152 1161 1170" y="176" fill="#9494a8">onto</text>

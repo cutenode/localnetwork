@@ -4,7 +4,7 @@
 //! it. Closed, nothing changes: the access stays off until it's restored.
 
 use indexmap::IndexSet;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{Access, AccountId, AccountSignedIn, Chosen};
 use serde_json::{Map, Value, json};
 
@@ -82,10 +82,10 @@ impl App {
             Some("Reset") => Some(Vec::new()),
             _ => None,
         };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Restoring access".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
-            let back = plugins.restore_access(&account, chosen.as_deref(), &store)?;
+            let vault = Vault::open_or_init(&vault_root)?;
+            let back = plugins.restore_access(&account, chosen.as_deref(), &vault)?;
             let said = if back.is_empty() { "reset: no plugin has access to it".into() } else { restored(&back) };
             Ok(Box::new(move |app: &mut App| app.toast(said, Level::Info)))
         });

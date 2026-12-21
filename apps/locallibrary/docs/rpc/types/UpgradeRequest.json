@@ -14,7 +14,7 @@
     },
     "remove_old": {
       "type": "boolean",
-      "description": "Delete the lossy files the tracks used (they're backed up first).",
+      "description": "Delete the lossy files the tracks used (they're kept in an undo copy first).",
       "default": false
     },
     "players": {
@@ -22,7 +22,7 @@
       "items": {
         "type": "string"
       },
-      "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's library (none remembered: not checked).",
+      "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's export (none remembered: not checked).",
       "default": []
     },
     "overwrite_archive": {

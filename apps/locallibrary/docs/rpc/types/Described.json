@@ -36,7 +36,7 @@
       "items": {
         "$ref": "#/$defs/Access"
       },
-      "description": "Its access to the accounts the store keeps, of the types it asks for (`manifest.accounts`)\nor any other."
+      "description": "Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)\nor any other."
     },
     "running": {
       "type": "boolean"

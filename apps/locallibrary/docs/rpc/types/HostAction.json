@@ -100,7 +100,7 @@
         "name",
         "params"
       ],
-      "description": "Save a drive in the store as a snapshot (`locallibrary pull`)."
+      "description": "Save a drive in the vault as a snapshot (`locallibrary pull`)."
     },
     {
       "type": "object",
@@ -117,7 +117,7 @@
         "name",
         "params"
       ],
-      "description": "Sync a drive's library's drives plugged in from the newest of them (`locallibrary sync`)."
+      "description": "Sync a drive's export's drives plugged in from the newest of them (`locallibrary sync`)."
     }
   ],
   "description": "One of the host's own flows, started with these params filled in, and planned and confirmed as\nwhen the user starts it: what a plugin may suggest (`host/notify`'s `action`), each on its own\ncontributions alone so it never starts another plugin's work, and what fixes one of the host's\nown check findings. `pull` and `sync` are only ever the host's: no plugin suggests them."

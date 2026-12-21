@@ -54,7 +54,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Snapshots left out because their files are damaged or missing in the store."
+      "description": "Snapshots left out because their files are damaged or missing in the vault."
     },
     "complete": {
       "type": "boolean",

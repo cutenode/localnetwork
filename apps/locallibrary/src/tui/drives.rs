@@ -1,6 +1,6 @@
 //! The Drives view's work: what can be done to a drive from here, each planned in the background
 //! and confirmed in the same dialog as an edit (checking, which changes nothing, shows its
-//! results in a panel instead): save it in the store, check it (or tonight's drives: see
+//! results in a panel instead): save it in the vault, check it (or tonight's drives: see
 //! `tui::tonight`) for the players it's going to, sync tonight's clones from the newest, pack a set
 //! onto it, bring back a playlist from a snapshot, replay the edits a rekordbox export went over,
 //! undo the last change, eject it. Every one of them is a library `*_plan` (or `check`) call: the
@@ -17,8 +17,8 @@ use locallibrary::collection_export::{CollectionExportOptions, QueueExport};
 use locallibrary::export::{self, Format, Locator, PathStyle};
 use locallibrary::local_time;
 use locallibrary::pack::PackOptions;
-use locallibrary::store::SnapshotInfo;
-use locallibrary::{Ctx, DeviceInfo, Error, Store, Track, fsutil};
+use locallibrary::vault::SnapshotInfo;
+use locallibrary::{Ctx, DeviceInfo, Error, Track, Vault, fsutil};
 use loclib_plugin::Where;
 use rustc_hash::FxHashMap;
 use uuid::Uuid;
@@ -30,7 +30,7 @@ use super::keymap::{self, Act, Over};
 use super::palette::{Item, Picker, Then};
 
 /// What happens once a confirmed change has been made: the next step of something that takes
-/// two (saving the crate as a playlist, then packing it), or what to remember of it.
+/// two (saving the queue as a playlist, then packing it), or what to remember of it.
 #[derive(Debug, Clone)]
 pub enum After {
     /// Pack `playlist` from `source` onto `target`.
@@ -46,9 +46,9 @@ pub enum PackWhat {
     Playlists(Vec<String>),
     /// Playlists and folders picked from the source's tree next.
     Pick,
-    /// The crate's tracks (from the source), saved there as a playlist first.
-    Crate(Vec<String>),
-    /// The crate's tracks from rekordbox's collection (their ids there), exported as a playlist
+    /// The queue's tracks (from the source), saved there as a playlist first.
+    QueuePicks(Vec<String>),
+    /// The queue's tracks from rekordbox's collection (their ids there), exported as a playlist
     /// of their own, named first.
     Queue(Vec<u32>),
     /// What the target was exported with last time, from rekordbox's collection.
@@ -108,7 +108,7 @@ pub fn check_lines(r: &CheckReport, lanes: &[String]) -> Vec<(Tone, String)> {
         let models = if p.models.is_empty() { "no player models".to_string() } else { p.models.join(", ") };
         let from = match p.from {
             locallibrary::check::PlayersFrom::Given => "",
-            locallibrary::check::PlayersFrom::Library => " (remembered for its library)",
+            locallibrary::check::PlayersFrom::Export => " (remembered for its export)",
             locallibrary::check::PlayersFrom::Default => " (remembered)",
             locallibrary::check::PlayersFrom::None => " remembered (set them with : players)",
         };
@@ -148,11 +148,11 @@ fn s(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-/// A row of the Drives view: a library (its clones plugged in follow), the drives of no library
+/// A row of the Drives view: an export (its clones plugged in follow), the drives of no export
 /// (they follow), or a drive (by its place in [`App::drives`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveRow {
-    Library(Uuid),
+    Export(Uuid),
     Unlinked,
     Drive(usize),
 }
@@ -183,7 +183,7 @@ impl App {
         found.map(|d| d.root.clone())
     }
 
-    /// The mounted drive at `root` as the Drives view knows it (role, library, logbook).
+    /// The mounted drive at `root` as the Drives view knows it (role, export, logbook).
     pub(super) fn fleet_drive(&self, root: &Path) -> Option<&FleetDrive> {
         match &self.status {
             Some(Ok(list)) => list.iter().find(|f| f.status.drive.root == root),
@@ -191,37 +191,37 @@ impl App {
         }
     }
 
-    /// The Drives view's row of a library (or of the drives of none) when that's what's selected.
+    /// The Drives view's row of an export (or of the drives of none) when that's what's selected.
     pub(super) fn header(&self) -> Option<DriveRow> {
         self.drive_header.filter(|_| self.view == View::Drives)
     }
 
-    /// The library the store knows the drive `d` as a clone of.
-    pub(super) fn library_id(&self, d: &DeviceInfo) -> Option<Uuid> {
-        d.library_id.filter(|id| self.library_names.contains_key(id))
+    /// The export the vault knows the drive `d` as a clone of.
+    pub(super) fn export_id(&self, d: &DeviceInfo) -> Option<Uuid> {
+        d.export_id.filter(|id| self.export_names.contains_key(id))
     }
 
-    /// The Drives view's rows: each library by name with its drives under it, then the drives of
-    /// none (under a row of their own when a library is above them).
+    /// The Drives view's rows: each export by name with its drives under it, then the drives of
+    /// none (under a row of their own when an export is above them).
     pub(super) fn drive_rows(&self) -> Vec<DriveRow> {
-        let mut libraries: Vec<Uuid> = self.drives.iter().filter_map(|d| self.library_id(d)).collect();
-        libraries.sort_by_key(|id| (self.library_names[id].to_lowercase(), *id));
-        libraries.dedup();
-        let drives_of = |id| (0..self.drives.len()).filter(move |&i| self.library_id(&self.drives[i]) == id);
+        let mut exports: Vec<Uuid> = self.drives.iter().filter_map(|d| self.export_id(d)).collect();
+        exports.sort_by_key(|id| (self.export_names[id].to_lowercase(), *id));
+        exports.dedup();
+        let drives_of = |id| (0..self.drives.len()).filter(move |&i| self.export_id(&self.drives[i]) == id);
         let mut rows = Vec::new();
-        for &id in &libraries {
-            rows.push(DriveRow::Library(id));
+        for &id in &exports {
+            rows.push(DriveRow::Export(id));
             rows.extend(drives_of(Some(id)).map(DriveRow::Drive));
         }
         let loose: Vec<DriveRow> = drives_of(None).map(DriveRow::Drive).collect();
-        if !libraries.is_empty() && !loose.is_empty() {
+        if !exports.is_empty() && !loose.is_empty() {
             rows.push(DriveRow::Unlinked);
         }
         rows.extend(loose);
         rows
     }
 
-    /// Where the selection is among `rows`: the library's row selected, else the selected drive's.
+    /// Where the selection is among `rows`: the export's row selected, else the selected drive's.
     pub(super) fn drive_row(&self, rows: &[DriveRow]) -> Option<usize> {
         let selected = self.drive_header.or(self.drive_state.selected().map(DriveRow::Drive))?;
         rows.iter().position(|r| *r == selected)
@@ -247,17 +247,17 @@ impl App {
         self.select_drive_row(rows[(at + delta).clamp(0, last as isize) as usize]);
     }
 
-    /// The library's drives plugged in that have an export: its clones here.
+    /// The export's drives plugged in that have an export: its clones here.
     pub(super) fn clones(&self, id: Uuid) -> Vec<PathBuf> {
-        let ours = |d: &&DeviceInfo| d.has_export && self.library_id(d) == Some(id);
+        let ours = |d: &&DeviceInfo| d.has_export && self.export_id(d) == Some(id);
         self.drives.iter().filter(ours).map(|d| d.root.clone()).collect()
     }
 
-    /// Show the library `id` in the library view: its lead clone, as commands given the library
+    /// Show the export `id` in the library view: its lead clone, as commands given the export
     /// find it (see [`api::resolve_drive`]: archive and retired drives aren't among them), found
     /// in the background; the first of its drives when there's none.
-    pub(super) fn open_library(&mut self, id: Uuid) {
-        let name = self.library_names.get(&id).cloned().unwrap_or_default();
+    pub(super) fn open_export(&mut self, id: Uuid) {
+        let name = self.export_names.get(&id).cloned().unwrap_or_default();
         let Some(first) = self.clones(id).first().cloned() else {
             self.toast(format!("none of {name}'s drives has a rekordbox export"), Level::Info);
             return;
@@ -267,20 +267,20 @@ impl App {
         });
     }
 
-    /// Enter on a library's row in the Drives view: show the library.
+    /// Enter on an export's row in the Drives view: show the export.
     pub(super) fn activate_header(&mut self) {
-        let Some(DriveRow::Library(id)) = self.drive_header else {
+        let Some(DriveRow::Export(id)) = self.drive_header else {
             self.toast("select one of these drives", Level::Info);
             return;
         };
         self.set_view(View::Library);
-        self.open_library(id);
+        self.open_export(id);
         self.focus = Focus::Playlists;
     }
 
-    /// `e` on a library's row: what can be done to all of its clones plugged in.
-    fn library_menu(&mut self, id: Uuid) {
-        let name = self.library_names.get(&id).cloned().unwrap_or_default();
+    /// `e` on an export's row: what can be done to all of its clones plugged in.
+    fn export_menu(&mut self, id: Uuid) {
+        let name = self.export_names.get(&id).cloned().unwrap_or_default();
         let items = [
             (Act::SyncGroup, "sync its clones from the newest"),
             (Act::SetPrep, "check its clones for a set"),
@@ -289,12 +289,12 @@ impl App {
         let letters = keymap::menu_letters(&items.map(|(a, _)| a));
         let (acts, items): (Vec<Act>, Vec<Item>) =
             items.into_iter().zip(letters).map(|((a, label), letter)| (a, Item::new(label, letter))).unzip();
-        self.modal = Some(Modal::Pick(Picker::actions(format!("Library · {name}"), items, Then::Library { id, acts })));
+        self.modal = Some(Modal::Pick(Picker::actions(format!("Export · {name}"), items, Then::Export { id, acts })));
     }
 
-    /// One of a library's actions (see [`Self::library_menu`]), on its clones plugged in.
-    pub(super) fn library_act(&mut self, act: Act, id: Uuid) {
-        let name = self.library_names.get(&id).cloned().unwrap_or_default();
+    /// One of an export's actions (see [`Self::export_menu`]), on its clones plugged in.
+    pub(super) fn export_act(&mut self, act: Act, id: Uuid) {
+        let name = self.export_names.get(&id).cloned().unwrap_or_default();
         let clones = self.clones(id);
         let Some(first) = clones.first().cloned() else {
             self.toast(format!("none of {name}'s drives is plugged in any more"), Level::Info);
@@ -322,7 +322,7 @@ impl App {
     pub(super) fn drive_key(&mut self, act: Act) {
         if let Some(header) = self.header() {
             return match header {
-                DriveRow::Library(id) => self.library_act(act, id),
+                DriveRow::Export(id) => self.export_act(act, id),
                 _ => self.toast("select one of these drives", Level::Info),
             };
         }
@@ -365,7 +365,7 @@ impl App {
     /// even if another is selected by then, or refused once it's been unplugged.
     pub(super) fn drive_menu(&mut self) {
         match self.header() {
-            Some(DriveRow::Library(id)) => return self.library_menu(id),
+            Some(DriveRow::Export(id)) => return self.export_menu(id),
             Some(_) => return self.toast("select one of these drives", Level::Info),
             None => {}
         }
@@ -392,12 +392,12 @@ impl App {
             Some(Modal::Pick(Picker::actions(format!("Drive · {name}"), items, Then::Drive { drive, name, acts })));
     }
 
-    /// Save the drive in the store (a snapshot of its library), once the plan is confirmed.
+    /// Save the drive in the vault (a snapshot of its export), once the plan is confirmed.
     pub(super) fn pull(&mut self, root: PathBuf) {
-        let (drive, store_root) = (root.display().to_string(), self.store_root.clone());
+        let (drive, vault_root) = (root.display().to_string(), self.vault_root.clone());
         self.plan(root, move |ctx| {
             let req = PullRequest { drive, ..Default::default() };
-            Ok(Box::new(api::pull_plan(&store_root, &req, ctx)?))
+            Ok(Box::new(api::pull_plan(&vault_root, &req, ctx)?))
         });
     }
 
@@ -407,13 +407,13 @@ impl App {
             return self.toast("no drives tonight: mark one in Prepare's drives step", Level::Info);
         };
         let drives = roots.iter().map(|r| r.display().to_string()).collect();
-        let store_root = self.store_root.clone();
-        self.plan(first, move |_| Ok(Box::new(api::drive_eject_plan(Some(&store_root), &EjectDrives { drives })?)));
+        let vault_root = self.vault_root.clone();
+        self.plan(first, move |_| Ok(Box::new(api::drive_eject_plan(Some(&vault_root), &EjectDrives { drives })?)));
     }
 
-    /// Check the drives (several: tonight's, as for a set) against the player models remembered
-    /// for them, in the background; the results show in a panel, with the lane of each drive
-    /// that isn't a clone. One unplugged by the time the check starts is said and left out.
+    /// Check the drives (several: tonight's, as for an set) against the player models remembered
+    /// for them, in the background; the results show in an panel, with the lane of each drive
+    /// that isn't an clone. One unplugged by the time the check starts is said and left out.
     pub(super) fn check(&mut self, drives: Vec<PathBuf>) {
         let Some(first) = drives.first() else {
             return self.toast("no drives tonight: mark one in Prepare's drives step", Level::Info);
@@ -423,7 +423,7 @@ impl App {
             1 => format!("Checking {name}"),
             n => format!("Checking {name} and {} more", n - 1),
         };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let mut lanes = self.lane_lines(first, &drives);
         let names: Vec<String> = drives.iter().map(|d| self.drive_label(d)).collect();
         self.task(label, move |ctx| {
@@ -433,10 +433,10 @@ impl App {
             if drives.is_empty() {
                 return Err(Error::NotFound("the drives to check: they were unplugged".into()));
             }
-            let store = Store::open(&store_root).ok();
+            let vault = Vault::open(&vault_root).ok();
             let specs = drives.iter().map(|d| d.display().to_string()).collect();
             let req = CheckRequest { drives: specs, options: CheckOptions::default() };
-            let report = api::check(store.as_ref(), &req, ctx)?;
+            let report = api::check(vault.as_ref(), &req, ctx)?;
             let lines = check_lines(&report, &lanes);
             let fixes = super::plugins::checks::fixes(&drives, &report);
             let title = if report.drives.len() == 1 {
@@ -468,9 +468,9 @@ impl App {
     // -----------------------------------------------------------------------------------------
 
     /// Pack a set: from the drive Sync copied from tonight, else the drive open in the library,
-    /// the marked playlists, the playlist shown, the crate, playlists picked from its tree or
+    /// the marked playlists, the playlist shown, the queue, playlists picked from its tree or
     /// what a drive was packed with last time, onto another drive (`onto`, when a pack can go
-    /// there, or one picked). From rekordbox's collection (open, or what the crate has from it),
+    /// there, or one picked). From rekordbox's collection (open, or what the queue has from it),
     /// they're exported instead.
     pub(super) fn pack(&mut self, onto: Option<PathBuf>) {
         let queued = self.queued_from_collection();
@@ -506,12 +506,12 @@ impl App {
             items.push(Item::new("pick playlists…", ""));
             choices.push(PackWhat::Pick);
         }
-        let crated: Vec<String> =
-            (self.crate_list.items.iter()).filter(|t| t.root == open).map(|t| t.track.file_path.clone()).collect();
-        if !crated.is_empty() && !from_collection {
-            let n = crated.len();
+        let in_queue: Vec<String> =
+            (self.queue_picks.items.iter()).filter(|t| t.root == open).map(|t| t.track.file_path.clone()).collect();
+        if !in_queue.is_empty() && !from_collection {
+            let n = in_queue.len();
             items.push(Item::new(format!("the queue's {n} track{} (saved as a playlist first)", s(n)), "t"));
-            choices.push(PackWhat::Crate(crated));
+            choices.push(PackWhat::QueuePicks(in_queue));
         }
         if !queued.is_empty() {
             items.push(Item::new(queue_label(queued.len()), "t"));
@@ -533,7 +533,7 @@ impl App {
         self.modal = Some(Modal::Pick(Picker::new(title, items, Then::PackWhat { source, target, choices })));
     }
 
-    /// Nothing open to pack from, but the crate has tracks from rekordbox's collection: those are
+    /// Nothing open to pack from, but the queue has tracks from rekordbox's collection: those are
     /// what's packed.
     fn pack_queue_only(&mut self, source: PathBuf, target: Option<PathBuf>, queued: Vec<u32>) {
         let items = vec![Item::new(queue_label(queued.len()), "t")];
@@ -542,13 +542,13 @@ impl App {
         self.modal = Some(Modal::Pick(Picker::new(title, items, Then::PackWhat { source, target, choices })));
     }
 
-    /// The ids of the crate's tracks from rekordbox's collection, in order.
+    /// The ids of the queue's tracks from rekordbox's collection, in order.
     fn queued_from_collection(&self) -> Vec<u32> {
         if self.collection_db.is_none() {
             return Vec::new();
         }
         let root = collection_root();
-        (self.crate_list.items.iter()).filter(|t| t.root == root).map(|t| t.track.id).collect()
+        (self.queue_picks.items.iter()).filter(|t| t.root == root).map(|t| t.track.id).collect()
     }
 
     /// Whether packing from `source` exports rekordbox's collection, as it's the collection.
@@ -592,17 +592,17 @@ impl App {
         self.modal = Some(Modal::Pick(Picker::new(title, items, Then::PackOnto { source, what, roots })));
     }
 
-    /// Pack `what` from `source` onto `target`: the crate is saved as a playlist on the source
+    /// Pack `what` from `source` onto `target`: the queue is saved as a playlist on the source
     /// first (asked for a name), then the pack is planned.
     pub(super) fn pack_onto(&mut self, source: PathBuf, target: PathBuf, what: PackWhat) {
         match what {
-            PackWhat::Crate(tracks) => {
+            PackWhat::QueuePicks(tracks) => {
                 let today = chrono::Local::now().format("%Y-%m-%d");
                 let label = format!("Save the queue as (then pack it onto {})", self.drive_label(&target));
                 self.modal = Some(Modal::Prompt(Prompt {
                     label,
                     text: format!("Sets/{today}"),
-                    purpose: PromptFor::CrateForPack { tracks, target },
+                    purpose: PromptFor::QueuePicksForPack { tracks, target },
                     root: source,
                 }));
             }
@@ -667,7 +667,7 @@ impl App {
         self.plan(target, move |ctx| Ok(Box::new(api::collection_export_plan(&req, ctx)?)));
     }
 
-    /// Plan adding the crate's tracks from rekordbox's collection (`tracks`, their ids) to
+    /// Plan adding the queue's tracks from rekordbox's collection (`tracks`, their ids) to
     /// `target` as the playlist `playlist`, as rekordbox's Export playlist does: what the drive
     /// has stays, and tracks it already has aren't copied again.
     pub(super) fn plan_queue_pack(&mut self, target: PathBuf, playlist: String, tracks: Vec<u32>) {
@@ -692,18 +692,18 @@ impl App {
     /// library hold (read in the background), starting on the one selected or shown, then asks
     /// from which snapshot.
     pub(super) fn restore_playlist(&mut self, root: PathBuf) {
-        let library = self.drives.iter().find(|d| d.root == root).and_then(|d| d.library_id);
-        self.list_held(root, None, move |store| {
-            let lib = api::libraries_list(store)?.into_iter().find(|l| Some(l.id) == library);
+        let library = self.drives.iter().find(|d| d.root == root).and_then(|d| d.export_id);
+        self.list_held(root, None, move |vault| {
+            let lib = api::exports_list(vault)?.into_iter().find(|l| Some(l.id) == library);
             let Some(lib) = lib else {
-                return Err(Error::NotFound("the drive's library in the store: pull it first".into()));
+                return Err(Error::NotFound("the drive's library in the vault: pull it first".into()));
             };
-            let req = api::HistoryRequest { library: lib.name.clone(), limit: Some(SNAPSHOTS_LISTED) };
-            Ok((lib.name, api::history(store, &req)?))
+            let req = api::HistoryRequest { export: lib.name.clone(), limit: Some(SNAPSHOTS_LISTED) };
+            Ok((lib.name, api::history(vault, &req)?))
         });
     }
 
-    /// The playlist or folder selected in the library (or shown there) on the drive at `root`.
+    /// The playlist or folder selected in the export (or shown there) on the drive at `root`.
     fn restore_guess(&self, root: &Path) -> Option<String> {
         let l = self.loaded.as_ref().filter(|l| l.root() == root)?;
         let id = match self.focus {
@@ -725,19 +725,19 @@ impl App {
         &mut self,
         root: PathBuf,
         from: Option<String>,
-        read: impl FnOnce(&Store) -> Result<(String, Vec<SnapshotInfo>), Error> + Send + 'static,
+        read: impl FnOnce(&Vault) -> Result<(String, Vec<SnapshotInfo>), Error> + Send + 'static,
     ) {
         let guess = self.restore_guess(&root);
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Reading the snapshots".into(), move |_| {
-            let store = Store::open(&store_root)
-                .map_err(|_| Error::NotFound("a store: locallibrary pull saves the drive in one".into()))?;
-            let (name, snapshots) = read(&store)?;
+            let vault = Vault::open(&vault_root)
+                .map_err(|_| Error::NotFound("a vault: locallibrary pull saves the drive in one".into()))?;
+            let (name, snapshots) = read(&vault)?;
             let mut trees = Vec::new();
             for s in &snapshots {
                 // No tracks: only the playlists are listed.
-                let req = api::SnapshotLibraryRequest { snapshot: s.short_id.clone(), offset: None, limit: Some(0) };
-                let lib = api::snapshot_library(&store, &req)?.library;
+                let req = api::SnapshotContentsRequest { snapshot: s.short_id.clone(), offset: None, limit: Some(0) };
+                let lib = api::snapshot_contents(&vault, &req)?.library;
                 trees.push(lib.display_order().into_iter().map(|(path, p)| (path, p.is_folder)).collect());
             }
             let held = held(trees);
@@ -796,11 +796,11 @@ impl App {
     /// Plan bringing `playlist` back onto the drive at `root` from `snapshot` (the newest that
     /// has it when `None`).
     pub(super) fn plan_restore(&mut self, root: PathBuf, playlist: String, snapshot: Option<String>) {
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let req = api::PlaylistRestoreRequest { drive: root.display().to_string(), playlist, from: snapshot };
         self.plan(root, move |ctx| {
-            let store = Store::open(&store_root).ok();
-            Ok(Box::new(api::playlist_restore_plan(store.as_ref(), &req, ctx)?))
+            let vault = Vault::open(&vault_root).ok();
+            Ok(Box::new(api::playlist_restore_plan(vault.as_ref(), &req, ctx)?))
         });
     }
 
@@ -917,13 +917,13 @@ impl App {
 
     fn export_to(&mut self, root: PathBuf, output: PathBuf, list: ExportOf, replace: bool) {
         let shown = output.display().to_string();
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Exporting".into(), move |ctx| {
             if let Some(dir) = output.parent() {
                 std::fs::create_dir_all(dir).map_err(|source| Error::Io { path: dir.to_path_buf(), source })?;
             }
-            let store = Store::open(&store_root).ok();
-            let n = write_list(store.as_ref(), &root, list, output, replace, ctx)?;
+            let vault = Vault::open(&vault_root).ok();
+            let n = write_list(vault.as_ref(), &root, list, output, replace, ctx)?;
             let msg = format!("wrote {shown}: {n} track{}", s(n));
             Ok(Box::new(move |app: &mut App| app.toast(msg, Level::Info)))
         });
@@ -933,7 +933,7 @@ impl App {
 /// Write `list` from the drive at `root` to `output` (a set as a playlist would be); returns how
 /// many tracks it holds.
 fn write_list(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     root: &Path,
     list: ExportOf,
     output: PathBuf,
@@ -965,7 +965,7 @@ fn write_list(
         split: false,
         replace,
     };
-    Ok(api::export_playlist(store, &req, ctx)?.files.iter().map(|f| f.tracks).sum())
+    Ok(api::export_playlist(vault, &req, ctx)?.files.iter().map(|f| f.tracks).sum())
 }
 
 /// What a list export writes.
@@ -986,7 +986,7 @@ pub fn role_name(r: locallibrary::fleet::Role) -> String {
 #[cfg(test)]
 mod tests;
 
-/// The pack menu's line for the crate's `n` tracks from rekordbox's collection.
+/// The pack menu's line for the queue's `n` tracks from rekordbox's collection.
 fn queue_label(n: usize) -> String {
     format!("the queue's {n} track{} from rekordbox's collection (added as a playlist)", s(n))
 }

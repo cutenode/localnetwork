@@ -34,7 +34,7 @@ pub struct Test {
 /// takes from any request.
 pub static PARTIALS: AtomicBool = AtomicBool::new(false);
 
-/// Whether its store destination answers what the host refuses: a stored file it wasn't asked
+/// Whether its vault destination answers what the host refuses: a stored file it wasn't asked
 /// about, and files that aren't in the scratch folder (its `misbehave` setting).
 fn misbehaves(context: &Context) -> bool {
     context.settings.get("misbehave") == Some(&Value::Bool(true))

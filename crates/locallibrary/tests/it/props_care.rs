@@ -11,15 +11,15 @@ use std::path::PathBuf;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::api::{self, DriveRef};
-use locallibrary::backup;
 use locallibrary::device::Device;
 use locallibrary::error::Reason;
 use locallibrary::firmware;
 use locallibrary::player::{self, DbIdentity};
 use locallibrary::progress::Ctx;
 use locallibrary::tidy::{TidyKind, TidyOptions};
+use locallibrary::undo_copy;
 
-/// The twelve-track drive USB, the only drive lookups find on this thread, and no store.
+/// The twelve-track drive USB, the only drive lookups find on this thread, and no vault.
 fn usb() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(&common::isolate(dir.path(), None), "USB");
@@ -105,7 +105,7 @@ const CLUTTER: &[(&str, Option<TidyKind>)] = &[
     ("Contents/A/Thumbs.db", Some(TidyKind::Thumbnails)),
     ("Contents/A/._Track.mp3", Some(TidyKind::AppleDouble)),
     ("Contents/A/._not apple double.mp3", None),
-    (".Spotlight-V100/Store-V2/store.db", Some(TidyKind::Spotlight)),
+    (".Spotlight-V100/Vault-V2/vault.db", Some(TidyKind::Spotlight)),
     (".fseventsd/0000", Some(TidyKind::FsEvents)),
     (".TemporaryItems/folders.501/x", Some(TidyKind::TemporaryItems)),
     (".Trashes/501/old.mp3", Some(TidyKind::Trash)),
@@ -213,7 +213,7 @@ fn prop_the_name_players_show_is_checked_set_and_undone(tc: TestCase) {
                 assert_eq!(d.state().unwrap().player, Some(want.clone()));
             }
             let shown = player::db_identity(&root);
-            backup::restore(&mut d, None, false).unwrap();
+            undo_copy::restore(&mut d, None, false).unwrap();
             player::after_undo(&mut d, shown).unwrap();
             assert_eq!(player::read(&d).onelibrary, before);
         }

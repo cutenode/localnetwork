@@ -22,7 +22,7 @@ use crate::op::{Operation, Planned, Probe, Touched};
 use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
 use crate::sets::{Set, SetBook, SetLink, Unnamed};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// A set a plugin will publish, as its dry run said.
@@ -114,15 +114,15 @@ impl Plugins {
         spec: &str,
         set: &str,
         hide: &[usize],
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<SetPublish>> {
         let (slot, destination) = self.destination(spec, DestinationKind::Set)?;
         #[cfg(feature = "account")]
         if slot.manifest.capabilities.iter().any(|c| matches!(c, loclib_plugin::Capability::AtmosphereWrite(_))) {
-            crate::publish::available(store.root())?;
+            crate::publish::available(vault.root())?;
         }
-        let book = SetBook::load(store)?;
+        let book = SetBook::load(vault)?;
         let set = book.find(set)?;
         let recording = set.recording.as_ref().map(|r| r.path.clone()).ok_or_else(|| {
             Error::invalid(format!("{} has no recording to publish: a set destination publishes one", set.heading()))
@@ -130,13 +130,13 @@ impl Plugins {
         if !recording.is_file() {
             return Err(Error::NotFound(format!("{}, the set's recording", recording.display())));
         }
-        slot.check_accounts(store, size(&recording)?)?;
-        let unnamed = set.unnamed(hide, &ProfilePrefs::load(store)?)?;
+        slot.check_accounts(vault, size(&recording)?)?;
+        let unnamed = set.unnamed(hide, &ProfilePrefs::load(vault)?)?;
         let (details, tracklist) = published(set, &unnamed);
-        let context = loclib_plugin::Context { settings: slot.settings(Some(store)), ..Default::default() };
+        let context = loclib_plugin::Context { settings: slot.settings(Some(vault)), ..Default::default() };
         let mut publish =
             PublishSet { destination: destination.clone(), set: details, recording, tracklist, dry_run: true, context };
-        let Published { url, warnings, .. } = slot.call(method::SET_PUBLISH, &publish, Some(store), ctx)?;
+        let Published { url, warnings, .. } = slot.call(method::SET_PUBLISH, &publish, Some(vault), ctx)?;
         publish.dry_run = false;
         let title =
             &slot.manifest.contributes.destinations.iter().find(|d| d.name == destination).expect("declared").title;
@@ -168,7 +168,7 @@ impl Plugins {
             .warnings(warnings)
             .destructive(destructive)
             .touches(Touched::path(&folder, false, vec![Probe::Stamp(vec![file])]))
-            .touches(Touched::path(store.root(), false, vec![Probe::Content(vec![PREFS_FILE.into()])])))
+            .touches(Touched::path(vault.root(), false, vec![Probe::Content(vec![PREFS_FILE.into()])])))
     }
 }
 
@@ -180,22 +180,22 @@ impl Operation for SetPublish {
     /// link (an https address, or none) with the link's name, and the record it says holds the
     /// recording (an at:// URI and a CID). An answer that isn't those is the plugin misbehaving,
     /// and nothing of it is kept.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<SetPublished> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<SetPublished> {
         let p = &planned.plan;
-        let store = store.ok_or_else(|| Error::invalid("publishing a set needs the store"))?;
-        let unchanged = SetBook::load(store)?.find(&p.set).is_ok_and(|s| s.updated_at == p.updated_at);
+        let vault = vault.ok_or_else(|| Error::invalid("publishing a set needs the vault"))?;
+        let unchanged = SetBook::load(vault)?.find(&p.set).is_ok_and(|s| s.updated_at == p.updated_at);
         if !unchanged {
             return Err(Error::stale(format!("set {}", p.set), "changed"));
         }
         let slot = p.slot.upgrade().ok_or_else(|| Error::stale(format!("the {} plugin", p.plugin), "stopped"))?;
         // Again: they may not do any more, and nothing's sent yet.
-        slot.check_accounts(store, size(&p.publish.recording)?)?;
+        slot.check_accounts(vault, size(&p.publish.recording)?)?;
         #[cfg(feature = "account")]
-        super::super::atmosphere::may_write_all(&slot.manifest, store)?;
+        super::super::atmosphere::may_write_all(&slot.manifest, vault)?;
         // Lent its recording: what it sends of it is the publishing's progress.
         let lent = [p.publish.recording.as_path()];
         let Published { url, name, record, warnings } =
-            slot.call_lending(method::SET_PUBLISH, &p.publish, &lent, Some(store), ctx)?;
+            slot.call_lending(method::SET_PUBLISH, &p.publish, &lent, Some(vault), ctx)?;
         if let Some(url) = &url {
             crate::opener::web_address(url).map_err(|_| {
                 slot.misbehaved(format!("it says the set is at {url:?}, which isn't an https:// address"))
@@ -219,8 +219,8 @@ impl Operation for SetPublish {
             )));
         }
         if url.is_some() || record.is_some() {
-            let _lock = store.lock()?;
-            let mut book = SetBook::load(store)?;
+            let _lock = vault.lock()?;
+            let mut book = SetBook::load(vault)?;
             let set = book.find_mut(&p.set)?;
             if let Some(uri) = &url {
                 let from = Some(format!("{}:{}", p.plugin, p.destination));
@@ -230,7 +230,7 @@ impl Operation for SetPublish {
                 set.recording_record = record.clone();
             }
             set.updated_at = Utc::now();
-            book.save(store)?;
+            book.save(vault)?;
         }
         Ok(SetPublished { set: p.set.clone(), url, name, record, warnings })
     }

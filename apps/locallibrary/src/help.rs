@@ -7,7 +7,7 @@ use clap::{Command, CommandFactory};
 const GROUPS: &[(&str, &[&str])] = &[
     ("Everyday", &["setup", "status", "refresh", "prep", "sync", "pull", "check", "eject", "undo", "tui"]),
     ("Drives", &["drive", "provision", "doctor", "watch"]),
-    ("Library and store", &["tracks", "library", "export", "store", "diff", "collection", "analyze"]),
+    ("Library and vault", &["tracks", "library", "export", "vault", "diff", "collection", "analyze"]),
     (
         "Editing",
         &[
@@ -139,7 +139,7 @@ pub const IO_VERBS: [&str; 2] = ["export", "import"];
 
 /// Every visible `export` and `import` under a noun, plugins' included, as `locallibrary help
 /// TOPIC` lists them. Read from the command tree, so the list can't go stale. The top-level
-/// `export` group (the libraries in the store) is a noun of its own, not a writer.
+/// `export` group (the exports in the vault) is a noun of its own, not a writer.
 pub fn io_commands(cmd: &Command) -> Vec<(String, String)> {
     fn walk(cmd: &Command, path: &str, found: &mut Vec<(String, String)>) {
         // Not clap's `help`, which names every command again.

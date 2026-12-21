@@ -13,7 +13,7 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "The library plus the players' headroom."
+      "description": "The export plus the players' headroom."
     },
     "fits": {
       "type": "boolean"

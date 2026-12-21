@@ -516,7 +516,7 @@ fn a_rename_waits_for_a_look_to_finish() {
 
 /// A file someone else has open is replaced all the same, and their handle goes on reading what
 /// it opened. Regression: on Windows the rename failed ("Access is denied") while another process
-/// had the file open, so a `drive verify` beside the sidecar, whose watcher opens the store's
+/// had the file open, so a `drive verify` beside the sidecar, whose watcher opens the vault's
 /// `drives.json` every second, failed now and then.
 #[test]
 fn a_file_open_elsewhere_is_replaced() {

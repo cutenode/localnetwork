@@ -13,7 +13,7 @@
     "from": {
       "$ref": "#/$defs/PlayersFrom"
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"

@@ -2,12 +2,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Only this library (name or id).",
+      "description": "Only this export (name or id).",
       "default": null
     },
     "drive": {
@@ -15,7 +15,7 @@
         "string",
         "null"
       ],
-      "description": "Only the library this drive is linked to (every library when it isn't linked).",
+      "description": "Only the export this drive is linked to (every export when it isn't linked).",
       "default": null
     }
   }

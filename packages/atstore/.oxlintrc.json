@@ -1,5 +1,14 @@
 {
 	"$schema": "../../node_modules/oxlint/configuration_schema.json",
 	"extends": ["../../.oxlintrc.json"],
-	"ignorePatterns": ["out/**"]
+	"ignorePatterns": ["out/**"],
+	"overrides": [
+		{
+			// The command line, whose output is what it prints.
+			"files": ["src/cli.ts"],
+			"rules": {
+				"no-console": "off"
+			}
+		}
+	]
 }

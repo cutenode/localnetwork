@@ -47,7 +47,7 @@
       "format": "uint64",
       "minimum": 0
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -74,7 +74,7 @@
     "hot_cue_bank_lists_added",
     "tagged_tracks",
     "copied_bytes",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ]
 }

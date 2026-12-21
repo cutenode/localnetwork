@@ -19,7 +19,7 @@ fn a_session_is_printed_and_written_in_each_format() {
     assert!(out.starts_with("#EXTM3U\n"), "{out}");
     assert!(out.contains("/Contents/[a]pendics.shuffle/Framed And Defamed/02 A2 - In Charge.mp3"), "{out}");
     let err = env.fails(1, &["plays", "lists", d, "HISTORY 009"]);
-    assert!(err.contains("no session \"HISTORY 009\" on Club (--all also looks in the store)"), "{err}");
+    assert!(err.contains("no session \"HISTORY 009\" on Club (--all also looks in the vault)"), "{err}");
 
     let csv = env.outside("friday.csv");
     let out = env.ok(&["plays", "export", d, "HISTORY 001", "-o", path(&csv)]);
@@ -31,7 +31,7 @@ fn a_session_is_printed_and_written_in_each_format() {
 }
 
 #[test]
-fn sessions_are_listed_and_cleared_from_the_drive_once_the_store_has_them() {
+fn sessions_are_listed_and_cleared_from_the_drive_once_the_vault_has_them() {
     let env = Env::ascii();
     let club = env.club("Club");
     let d = path(&club);
@@ -39,18 +39,18 @@ fn sessions_are_listed_and_cleared_from_the_drive_once_the_store_has_them() {
     assert!(out.contains("On Club\n  no sessions\n"), "{out}");
     play(&club, "HISTORY 001", &[1, 2, 3]);
     let out = env.ok(&["plays", "lists", d, "--all"]);
-    assert!(out.contains("there's no store yet, so nothing is archived"), "{out}");
+    assert!(out.contains("there's no vault yet, so nothing is archived"), "{out}");
 
-    // Not kept by the store yet: deleting it needs --force.
+    // Not kept by the vault yet: deleting it needs --force.
     let err = env.fails(1, &["--yes", "plays", "lists", d, "--delete"]);
     assert!(err.contains("--force"), "{err}");
-    env.ok(&["pull", d, "--library", "Club", "--new-library"]);
+    env.ok(&["pull", d, "--export", "Club", "--new-export"]);
     let out = env.ok(&["plays", "lists", d, "--delete", "--dry-run"]);
     assert!(out.contains("    - 1 history list(s) removed"), "{out}");
     env.ok(&["--yes", "plays", "lists", d, "--delete"]);
     let out = env.ok(&["plays", "lists", d, "--all"]);
-    assert!(out.contains("On Club\n  no sessions\nOnly in the store (1)\n"), "{out}");
-    assert!(out.contains("HISTORY 001") && out.contains("in the store"), "{out}");
+    assert!(out.contains("On Club\n  no sessions\nOnly in the vault (1)\n"), "{out}");
+    assert!(out.contains("HISTORY 001") && out.contains("in the vault"), "{out}");
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn play_counts_and_what_was_played_since_a_snapshot() {
     let env = Env::ascii();
     let club = env.club("Club");
     let d = path(&club);
-    env.ok(&["pull", d, "--library", "Club", "--new-library"]);
+    env.ok(&["pull", d, "--export", "Club", "--new-export"]);
     play(&club, "HISTORY 001", &[2]);
     env.ok(&["--yes", "track", "set", d, "--track", "2", "--play-count", "3"]);
 

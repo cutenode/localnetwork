@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
@@ -83,6 +83,24 @@ async function encodedSize(draw: () => Promise<Clip>) {
 /** Whether `ffmpeg` runs here: CI's runners have none, so what only a real encode shows is checked where it does. */
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
+/**
+ * Each byte at which `frame` and `next` differ. A step changes 2% of a frame at most, so four equal bytes are skipped at
+ * a time: a loop over every byte of 48 frames took most of a second under coverage (LOC-1633).
+ */
+function* changedBytes(frame: Uint8Array, next: Uint8Array) {
+	const [words, nextWords] = [frame, next].map(
+		(bytes) => new Uint32Array(new Uint8Array(bytes).buffer, 0, bytes.length >> 2)
+	);
+
+	for (let w = 0; w < words.length; w++) {
+		if (words[w] === nextWords[w]) continue;
+
+		for (let i = w * 4; i < w * 4 + 4; i++) if (frame[i] !== next[i]) yield i;
+	}
+
+	for (let i = words.length * 4; i < frame.length; i++) if (frame[i] !== next[i]) yield i;
+}
+
 describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 	it('moves, and has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
 		const { field, clear } = await layers();
@@ -91,14 +109,7 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 			pixelFrame(field.loop(k / (LOOP_SECS * FPS)), { ...field, clear })
 		);
 
-		const steps = frames.map((frame, k) => {
-			const next = frames[(k + 1) % frames.length];
-			let changed = 0;
-
-			for (let i = 0; i < frame.length; i++) if (frame[i] !== next[i]) changed++;
-
-			return changed;
-		});
+		const steps = frames.map((frame, k) => [...changedBytes(frame, frames[(k + 1) % frames.length])].length);
 
 		const seam = steps.pop()!;
 
@@ -155,6 +166,9 @@ const KIT = cardOf('a press kit', PressKitCard, {
 	photo
 });
 
+// Its halftone is the slowest loop to draw, so it's drawn once before the tests that read it, whichever comes first.
+beforeAll(KIT.draw);
+
 describe("a press kit's loop", () => {
 	it('breathes its halftone with no seam, and never under its words', async () => {
 		const clip = await KIT.draw();
@@ -162,11 +176,9 @@ describe("a press kit's loop", () => {
 		const words = await sharp(clip.frames[0].png).ensureAlpha().extractChannel(3).raw().toBuffer();
 
 		const steps = frames.map((frame, k) => {
-			const next = frames[(k + 1) % frames.length];
 			const step = { changed: 0, under: 0 };
 
-			for (let i = 0; i < frame.length; i++) {
-				if (frame[i] === next[i]) continue;
+			for (const i of changedBytes(frame, frames[(k + 1) % frames.length])) {
 				step.changed++;
 				step.under += words[Math.floor(i / 3)] ? 1 : 0;
 			}

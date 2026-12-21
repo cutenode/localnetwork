@@ -11,8 +11,8 @@ use hegel::generators as gs;
 use locallibrary::device::Device;
 use locallibrary::progress::Ctx;
 use locallibrary::space::{self, SpaceKind};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 
 /// Files a drive may hold besides its library, and what they count as.
 const EXTRAS: &[(&str, SpaceKind)] = &[
@@ -22,7 +22,7 @@ const EXTRAS: &[(&str, SpaceKind)] = &[
     ("$RECYCLE.BIN/S-1-5/x.mp3", SpaceKind::Trash),
     (".DS_Store", SpaceKind::OsClutter),
     ("Contents/._Track.mp3", SpaceKind::OsClutter),
-    (".Spotlight-V100/Store-V2/store.db", SpaceKind::OsClutter),
+    (".Spotlight-V100/Vault-V2/vault.db", SpaceKind::OsClutter),
     ("Music/.fseventsd/uuid", SpaceKind::OsClutter),
     ("Music/loose.mp3", SpaceKind::LooseAudio),
     ("Loose/Track.FLAC", SpaceKind::LooseAudio),
@@ -30,7 +30,7 @@ const EXTRAS: &[(&str, SpaceKind)] = &[
     ("System Volume Information/IndexerVolumeGuid", SpaceKind::Other),
     ("PIONEER/MYSETTING.DAT", SpaceKind::Settings),
     ("PIONEER/DeviceLibBackup/rbDevLibBaInfo_1.json", SpaceKind::RekordboxOther),
-    (".locallibrary/backups/1/export.pdb", SpaceKind::LocallibraryBackups),
+    (".locallibrary/undo-copies/1/export.pdb", SpaceKind::LocallibraryUndoCopies),
     (".locallibrary/notes.json", SpaceKind::Locallibrary),
     ("PIONEER/Artwork/00001/a5.jpg", SpaceKind::Artwork),
 ];
@@ -93,45 +93,45 @@ fn prop_every_byte_is_counted_once_in_its_kind(tc: TestCase) {
 #[hegel::test(test_cases = 5)]
 fn prop_fitting_on_the_set_goes_by_each_drives_room(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
     let copy = dir.path().join("Copy");
     common::copy_dir(main.root(), &copy);
     let mut copy = Device::open(&copy).unwrap();
-    locallibrary::fleet::reidentify(Some(&store), &mut copy, Some("Backup")).unwrap();
-    let capacity = store.drives().unwrap()[&copy.id().unwrap()].capacity.unwrap();
+    locallibrary::fleet::reidentify(Some(&vault), &mut copy, Some("Backup")).unwrap();
+    let capacity = vault.drives().unwrap()[&copy.id().unwrap()].capacity.unwrap();
     let room = capacity / 100 * 97;
     let bytes = tc.draw(gs::integers::<u64>().max_value(room.saturating_sub(space::PLAYER_HEADROOM) * 2));
-    let fits = space::fits_on_set(&store, &main, bytes, std::slice::from_ref(&copy)).unwrap();
+    let fits = space::fits_on_set(&vault, &main, bytes, std::slice::from_ref(&copy)).unwrap();
     assert_eq!(fits.len(), 1, "only the other drive");
     assert_eq!((fits[0].name.as_str(), fits[0].mounted), ("Backup", true));
     assert_eq!(fits[0].fits, bytes + space::PLAYER_HEADROOM <= room);
-    assert!(space::forecast(&store, &main, Some(1 << 40)).unwrap().is_none());
+    assert!(space::forecast(&vault, &main, Some(1 << 40)).unwrap().is_none());
 }
 
-/// A drive this store has no library for gets no forecast and no drives to fit on: one with no
-/// identity, one with no library yet, or one whose library is another store's.
+/// A drive this vault has no library for gets no forecast and no drives to fit on: one with no
+/// identity, one with no library yet, or one whose library is another vault's.
 #[hegel::test(test_cases = 6)]
 fn prop_a_drive_without_a_library_here_has_no_forecast_or_set(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
-    match tc.draw(gs::sampled_from(vec!["no identity", "no library", "another store's"])) {
+    match tc.draw(gs::sampled_from(vec!["no identity", "no library", "another vault's"])) {
         "no identity" => {}
         "no library" => {
             main.adopt(Some("Main")).unwrap();
         }
         _ => {
             main.adopt(Some("Main")).unwrap();
-            let other = Store::open_or_init(dir.path().join("other")).unwrap();
+            let other = Vault::open_or_init(dir.path().join("other")).unwrap();
             sync::pull(&other, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
         }
     }
     let free = tc.draw(gs::integers::<u64>());
-    assert!(space::forecast(&store, &main, Some(free)).unwrap().is_none());
+    assert!(space::forecast(&vault, &main, Some(free)).unwrap().is_none());
     let bytes = tc.draw(gs::integers::<u64>().max_value(1 << 40));
-    let fits = space::fits_on_set(&store, &main, bytes, &[]).unwrap();
+    let fits = space::fits_on_set(&vault, &main, bytes, &[]).unwrap();
     assert!(fits.is_empty(), "{fits:?}");
 }

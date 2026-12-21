@@ -42,7 +42,7 @@ impl App {
             return;
         }
         self.publishing.running = true;
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         let job = move || {
             let published = api::keybinds_publish(&root);
             send(KeysEvent::Published(published.map(|_| ()).map_err(|e| (e.to_string(), e.reason()))))
@@ -52,7 +52,7 @@ impl App {
 
     /// Signed in: what the account published, against the keys here (see [`AfterSignIn`]).
     pub(in crate::tui) fn keys_after_sign_in(&mut self) {
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         let job = move || send(KeysEvent::AfterSignIn(api::keybinds_after_sign_in(&root).map_err(|e| e.to_string())));
         self.spawn_or(job, |e| send(KeysEvent::AfterSignIn(Err(e))));
     }
@@ -61,13 +61,13 @@ impl App {
     pub(in crate::tui) fn ask_keys_from(&mut self) {
         let purpose = PromptFor::KeysFrom;
         let label = "Import the keys of (a handle or DID)".to_string();
-        self.modal = Some(Modal::Prompt(Prompt { label, text: String::new(), purpose, root: self.store_root.clone() }));
+        self.modal = Some(Modal::Prompt(Prompt { label, text: String::new(), purpose, root: self.vault_root.clone() }));
     }
 
     /// Read the keys `who` published, to show what they'd change.
     pub(in crate::tui) fn fetch_keys(&mut self, who: String) {
         self.toast(format!("reading {who}'s keys…"), Level::Info);
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         let job = move || send(KeysEvent::Fetched(api::keybinds_fetch(&root, &who).map_err(|e| e.to_string())));
         self.spawn_or(job, |e| send(KeysEvent::Fetched(Err(e))));
     }
@@ -87,7 +87,7 @@ impl App {
         if !self.profile.account.signed_in() {
             return self.toast("sign in to take your keys down", Level::Info);
         }
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         let job = move || {
             let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).map(Box::new).map_err(|e| e.to_string());
             send(KeysEvent::TakedownPlanned(plan))
@@ -101,7 +101,7 @@ impl App {
         let lines: Vec<&str> = plan.summary.iter().chain(&plan.warnings).map(String::as_str).collect();
         let question = format!("{}. {after}?", lines.join(". "));
         let take_down = |app: &mut App| {
-            let root = app.store_root.clone();
+            let root = app.vault_root.clone();
             let job = move || {
                 let taken = api::own_unpublish_apply(&root, OwnRecord::Keys);
                 send(KeysEvent::TakenDown(taken.map(|t| t.deleted).map_err(|e| e.to_string())))

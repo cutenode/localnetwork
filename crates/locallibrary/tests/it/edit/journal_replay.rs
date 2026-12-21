@@ -123,15 +123,15 @@ fn a_replay_makes_edits_again_in_the_one_database_that_lost_them() {
     }
 }
 
-/// Regression: the backup an undo takes didn't carry the journal, so redoing the undo (putting
-/// that backup back) left the drive with the edit and the journal without it, and `edits replay`
-/// wouldn't make it again. Restoring an older backup and then a newer one was the same. Backups
+/// Regression: the undo copy an undo takes didn't carry the journal, so redoing the undo (putting
+/// that undo copy back) left the drive with the edit and the journal without it, and `edits replay`
+/// wouldn't make it again. Restoring an older undo copy and then a newer one was the same. Undo copies
 /// carry the journal, and putting one back puts it back as it was.
 #[test]
 fn a_redo_puts_the_undone_edits_back_on_the_journal() {
     use locallibrary::api::{UndoRequest, undo_plan};
-    use locallibrary::backup;
     use locallibrary::edit::Edit;
+    use locallibrary::undo_copy;
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     for name in ["Friday", "Saturday"] {
@@ -144,28 +144,28 @@ fn a_redo_puts_the_undone_edits_back_on_the_journal() {
     let both = changes(&d);
     assert_eq!(both.len(), 2);
 
-    // Undo Saturday, then redo it by putting back the backup the undo took.
-    let undone = backup::restore(&mut d, None, false).unwrap();
+    // Undo Saturday, then redo it by putting back the undo copy the undo took.
+    let undone = undo_copy::restore(&mut d, None, false).unwrap();
     assert!(!has(&d, "Saturday"));
     assert_eq!(changes(&d), both[..1]);
-    let redo = backup::list(&d).unwrap().into_iter().find(|b| b.undoes.as_deref() == Some(&undone.id)).unwrap();
-    let req = UndoRequest { drive: Some(root.display().to_string()), backup: Some(redo.id.clone()), force: false };
+    let redo = undo_copy::list(&d).unwrap().into_iter().find(|b| b.undoes.as_deref() == Some(&undone.id)).unwrap();
+    let req = UndoRequest { drive: Some(root.display().to_string()), undo_copy: Some(redo.id.clone()), force: false };
     let plan = undo_plan(&req).unwrap();
     assert!(plan.summary.contains(&"1 recorded edit(s) go back on the journal".to_string()), "{:?}", plan.summary);
     assert!(plan.journal.is_empty(), "nothing comes off: {:?}", plan.journal);
-    backup::restore(&mut d, Some(&redo.id), false).unwrap();
+    undo_copy::restore(&mut d, Some(&redo.id), false).unwrap();
     assert!(has(&d, "Saturday"));
     assert_eq!(changes(&d), both, "the redone edit is back on the journal");
 
-    // Restore the oldest backup (before Friday), then the one before Saturday: the journal
+    // Restore the oldest undo copy (before Friday), then the one before Saturday: the journal
     // follows the drive both times.
-    let backups = backup::list(&d).unwrap();
-    let made: Vec<_> = backups.iter().filter(|b| b.undoes.is_none()).collect();
+    let undo_copies = undo_copy::list(&d).unwrap();
+    let made: Vec<_> = undo_copies.iter().filter(|b| b.undoes.is_none()).collect();
     let (before_saturday, before_friday) = (made[0].id.clone(), made[1].id.clone());
-    backup::restore(&mut d, Some(&before_friday), false).unwrap();
+    undo_copy::restore(&mut d, Some(&before_friday), false).unwrap();
     assert!(!has(&d, "Friday") && !has(&d, "Saturday"));
     assert!(changes(&d).is_empty());
-    backup::restore(&mut d, Some(&before_saturday), false).unwrap();
+    undo_copy::restore(&mut d, Some(&before_saturday), false).unwrap();
     assert!(has(&d, "Friday") && !has(&d, "Saturday"));
     assert_eq!(changes(&d), both[..1], "Friday is back on the journal");
     let edits = edit::journal::edits(&d).unwrap();
@@ -173,12 +173,12 @@ fn a_redo_puts_the_undone_edits_back_on_the_journal() {
     assert!(replay.is_noop(), "the drive has every recorded edit: {:?}", replay.changes);
 }
 
-/// Regression: the backup an undo takes didn't carry the player name and colour the drive
+/// Regression: the undo copy an undo takes didn't carry the player name and colour the drive
 /// remembers, so redoing an undone `drive player` left the drive remembering none, and `refresh`
 /// wouldn't put the name back after rekordbox's next export.
 #[test]
 fn a_redo_remembers_the_player_name_again() {
-    use locallibrary::{backup, player};
+    use locallibrary::{player, undo_copy};
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&root);
@@ -188,22 +188,22 @@ fn a_redo_remembers_the_player_name_again() {
     let remembered = |d: &Device| Device::open(d.root()).unwrap().state().unwrap().player.clone();
     let set = remembered(&d).unwrap();
 
-    let undone = backup::restore(&mut d, None, false).unwrap();
+    let undone = undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(remembered(&d), None, "undone, the drive remembers no name");
-    let redo = backup::list(&d).unwrap().into_iter().find(|b| b.undoes.as_deref() == Some(&undone.id)).unwrap();
-    backup::restore(&mut d, Some(&redo.id), false).unwrap();
+    let redo = undo_copy::list(&d).unwrap().into_iter().find(|b| b.undoes.as_deref() == Some(&undone.id)).unwrap();
+    undo_copy::restore(&mut d, Some(&redo.id), false).unwrap();
     assert_eq!(player::db_identity(&root).unwrap().name.as_deref(), Some("MAIN"));
     assert_eq!(remembered(&d), Some(set), "redone, it remembers MAIN again");
 }
 
-/// Regression: a replay cut off part way (the app killed) left its backup without what its change
+/// Regression: a replay cut off part way (the app killed) left its undo copy without what its change
 /// left, so once the replay was run again to finish it, taking it all back needed `undo --force`.
-/// The backup notes what each step left: two undos (the second run's, then the first's) put the
+/// The undo copy notes what each step left: two undos (the second run's, then the first's) put the
 /// drive back as rekordbox exported it, neither forced.
 #[test]
 fn a_replay_cut_off_part_way_can_be_undone_without_forcing() {
-    use locallibrary::backup;
     use locallibrary::progress::{CancelToken, Event, Phase};
+    use locallibrary::undo_copy;
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let exported = common::drive_files(&root);
@@ -250,24 +250,24 @@ fn a_replay_cut_off_part_way_can_be_undone_without_forcing() {
 
     common::replay(&root);
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert!(common::changed_files(&cut_off, &common::drive_files(&root)).is_empty(), "back to where it was cut off");
     let mut d = Device::open_export(&root).unwrap();
-    let undone = backup::restore(&mut d, None, false).unwrap_or_else(|e| panic!("undone unforced: {e}"));
+    let undone = undo_copy::restore(&mut d, None, false).unwrap_or_else(|e| panic!("undone unforced: {e}"));
     assert_eq!(undone.reason, "before replaying edits");
     assert!(common::changed_files(&exported, &common::drive_files(&root)).is_empty(), "back to the export");
 }
 
-/// A replay that fails before changing anything takes its backup away again. When the drive won't
-/// let it (the backup's folder can't be written), the replay still fails as it would have, and
-/// says the backup stays on the drive.
+/// A replay that fails before changing anything takes its undo copy away again. When the drive won't
+/// let it (the undo copy's folder can't be written), the replay still fails as it would have, and
+/// says the undo copy stays on the drive.
 #[cfg(unix)]
 #[test]
-fn a_backup_a_failed_replay_cant_take_away_stays_and_is_said() {
-    use locallibrary::backup;
+fn an_undo_copy_a_failed_replay_cant_take_away_stays_and_is_said() {
     use locallibrary::cue_edit::{CueChange, CueRef};
     use locallibrary::edit::Edit;
     use locallibrary::progress::{CancelToken, Event};
+    use locallibrary::undo_copy;
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
@@ -287,14 +287,14 @@ fn a_backup_a_failed_replay_cant_take_away_stays_and_is_said() {
     let opts = EditOptions { lenient: true, no_journal: true };
     let plan = edit::plan(&d, &edit::journal::edits(&d).unwrap(), &opts, &Ctx::silent()).unwrap();
 
-    let backups = state.join("backups");
+    let undo_copies = state.join("undo-copies");
     let set_mode = |mode: u32| {
-        for e in std::fs::read_dir(&backups).unwrap() {
+        for e in std::fs::read_dir(&undo_copies).unwrap() {
             std::fs::set_permissions(e.unwrap().path(), std::fs::Permissions::from_mode(mode)).unwrap();
         }
     };
     let warned = std::sync::Mutex::new(Vec::new());
-    // The skipped edit's warning comes once the backup is taken: from then on its folder can't
+    // The skipped edit's warning comes once the undo copy is taken: from then on its folder can't
     // be emptied.
     let progress = |e: &Event| {
         if let Event::Warning { message } = e {
@@ -309,25 +309,25 @@ fn a_backup_a_failed_replay_cant_take_away_stays_and_is_said() {
 
     let err = replayed.unwrap_err();
     assert!(err.to_string().contains("the replay stopped after 1 of its edits"), "{err}");
-    let kept = backup::list(&d).unwrap();
+    let kept = undo_copy::list(&d).unwrap();
     assert_eq!(kept.len(), 1, "{kept:?}");
-    let said = format!("backup {} stays on the drive: ", kept[0].id);
+    let said = format!("undo copy {} stays on the drive: ", kept[0].id);
     let warned = warned.into_inner().unwrap();
     assert!(warned.iter().any(|w| w.starts_with(&said)), "{warned:?}");
 }
 
-/// A replay whose backup can't be sealed as it starts (a failing disk) takes the backup away
+/// A replay whose undo copy can't be sealed as it starts (a failing disk) takes the undo copy away
 /// again and fails, having changed nothing.
 #[test]
-fn a_replay_whose_backup_cant_be_sealed_changes_nothing() {
-    use locallibrary::backup;
+fn a_replay_whose_undo_copy_cant_be_sealed_changes_nothing() {
     use locallibrary::cue_edit::{CueChange, CueRef};
     use locallibrary::edit::Edit;
+    use locallibrary::undo_copy;
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let state = Device::open(&root).unwrap().state_dir();
     std::fs::create_dir_all(&state).unwrap();
-    // A cue edit makes it a replay of steps, under a backup taken first.
+    // A cue edit makes it a replay of steps, under an undo copy taken first.
     let edits = [
         Edit::Cues { tracks: vec!["/Contents/Gone/gone.mp3".into()], change: CueChange::Delete(CueRef::All) },
         Edit::CreatePlaylist { path: "Replayed".into(), folder: false },
@@ -342,12 +342,12 @@ fn a_replay_whose_backup_cant_be_sealed_changes_nothing() {
     let plan = edit::plan(&d, &edit::journal::edits(&d).unwrap(), &opts, &Ctx::silent()).unwrap();
     let before = common::drive_files(&root);
 
-    locallibrary::testing::fail_backup_seal(true);
+    locallibrary::testing::fail_undo_copy_seal(true);
     let replayed = edit::apply(&plan, &mut d, &Ctx::silent());
-    locallibrary::testing::fail_backup_seal(false);
+    locallibrary::testing::fail_undo_copy_seal(false);
 
     let err = replayed.unwrap_err();
     assert!(err.to_string().contains("failed to seal (test)"), "{err}");
-    assert!(backup::list(&d).unwrap().is_empty(), "the backup is taken away");
+    assert!(undo_copy::list(&d).unwrap().is_empty(), "the undo copy is taken away");
     assert!(common::changed_files(&before, &common::drive_files(&root)).is_empty(), "nothing changed");
 }

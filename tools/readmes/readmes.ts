@@ -40,13 +40,13 @@ export function diagramProblems(markdown: string): string[] {
 	const section = /^## Diagrams\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1] ?? markdown;
 	const titles = [...section.matchAll(/^#{2,3} (.+)$/gm)].map((match) => slug(match[1]));
 	const targets = [...section.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
-	const indexed = targets.flatMap((target) => (target.startsWith('#') ? [target.slice(1)] : []));
+	const indexed = new Set(targets.flatMap((target) => (target.startsWith('#') ? [target.slice(1)] : [])));
 	const blocks = [...section.matchAll(/```mermaid\n([\s\S]*?)```\n+(.*)/g)];
 	const charts = mermaidBlocks(markdown).length;
 
 	return [
 		...(charts > MOST_ON_A_PAGE ? [`${charts} diagrams on a page: GitHub draws about ${MOST_ON_A_PAGE}`] : []),
-		...titles.flatMap((title) => (indexed.includes(title) ? [] : [`${title}: not in the index`])),
+		...titles.flatMap((title) => (indexed.has(title) ? [] : [`${title}: not in the index`])),
 		...blocks.flatMap(([, body, next]) => (next.startsWith('Source: ') ? [] : [`no Source: after ${body}`])),
 		...blocks.flatMap(([, body]) => (STYLED.test(body) ? [`sets a colour: ${body}`] : []))
 	];

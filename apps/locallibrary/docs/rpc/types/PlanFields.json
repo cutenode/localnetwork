@@ -50,7 +50,7 @@
       "items": {
         "$ref": "#/$defs/CloneTarget"
       },
-      "description": "The library's other mounted clones, which applying copies the drive it writes onto, but\nthose `left_alone`."
+      "description": "The export's other mounted clones, which applying copies the drive it writes onto, but\nthose `left_alone`."
     },
     "estimate": {
       "anyOf": [

@@ -43,7 +43,7 @@ use {
     super::theme,
     crate::output::{bytes, clock, plural},
     locallibrary::DeviceInfo,
-    locallibrary::api::FleetLibrary,
+    locallibrary::api::FleetExport,
     locallibrary::compare::Relation,
     locallibrary::fields::FieldValue,
     locallibrary::fleet::{Role, Standing},
@@ -75,7 +75,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     a.hints.clear();
     a.loop_chip = Default::default();
     a.columns.clear();
-    (a.drives, a.playlists, a.tracks, a.details, a.matches, a.crate_panel, a.crate_rows, a.menu, a.overview, a.zoom) =
+    (a.drives, a.playlists, a.tracks, a.details, a.matches, a.queue_panel, a.queue_rows, a.menu, a.overview, a.zoom) =
         Default::default();
     (a.drive_list, a.drive_side, a.history, a.played, a.prepare, a.steps, a.focus) = Default::default();
     if shell.density == Density::DeckOnly {
@@ -159,7 +159,7 @@ fn shown(app: &App) -> Shown {
     Shown {
         deck: app.deck_showing(),
         details: app.show_details,
-        crate_panel: app.show_crate,
+        queue_panel: app.show_queue,
         help: app.help,
         track: loaded,
     }

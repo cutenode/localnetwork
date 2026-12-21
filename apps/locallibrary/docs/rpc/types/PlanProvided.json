@@ -7,7 +7,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive whose tracks they're for."
+      "description": "The export or drive whose tracks they're for."
     },
     "picks": {
       "type": "array",

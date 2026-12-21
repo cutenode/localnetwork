@@ -1,6 +1,6 @@
 //! A drive back from a set, while the library moved on at home: what players did to it is told
-//! apart from everything else, and syncing it keeps what they recorded in the store first, so it
-//! needs the store, and is done as a pair before several drives are synced at once.
+//! apart from everything else, and syncing it keeps what they recorded in the vault first, so it
+//! needs the vault, and is done as a pair before several drives are synced at once.
 
 use crate::common::{self, path, sync_pair};
 
@@ -13,8 +13,8 @@ use locallibrary::device::Device;
 use locallibrary::edit::Edit;
 use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, SyncOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{paths, pdb};
 use rekordbox_pdb::PdbEditor;
 
@@ -26,13 +26,13 @@ fn editor(root: &Path) -> PdbEditor {
     PdbEditor::from_file(root.join(paths::EXPORT_PDB)).unwrap()
 }
 
-/// Club, synced from Main, which is then saved in the store.
-fn synced(store: &Store, main: &mut Device, club: &Path) -> Device {
+/// Club, synced from Main, which is then saved in the vault.
+fn synced(vault: &Vault, main: &mut Device, club: &Path) -> Device {
     std::fs::create_dir(club).unwrap();
     let mut club = Device::open(club).unwrap();
     sync::sync_drive_to_drive(main, &mut club, &SyncOptions::default(), &Ctx::silent()).unwrap();
-    let opts = PullOptions { library: None, message: Some("before the set".into()), force: false };
-    sync::pull(store, main, &opts, &Ctx::silent()).unwrap();
+    let opts = PullOptions { export: None, message: Some("before the set".into()), force: false };
+    sync::pull(vault, main, &opts, &Ctx::silent()).unwrap();
     club
 }
 
@@ -41,10 +41,10 @@ fn synced(store: &Store, main: &mut Device, club: &Path) -> Device {
 #[test]
 fn a_drive_back_from_a_set_is_recognised() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let club_root = synced(&store, &mut main, &dir.path().join("Club")).root().to_path_buf();
+    let club_root = synced(&vault, &mut main, &dir.path().join("Club")).root().to_path_buf();
 
     let ids: Vec<u32> = Device::open(&club_root).unwrap().library().unwrap().tracks.iter().map(|t| t.id).collect();
     common::add_history(&club_root, "HISTORY 001", &ids);
@@ -54,14 +54,14 @@ fn a_drive_back_from_a_set_is_recognised() {
     let c = compare::compare_devices(&main, &club, &Ctx::silent()).unwrap();
     assert_eq!(c.relation, Relation::Diverged);
     let g =
-        after_set::resolve(&store, &main, &club, &Ctx::silent()).unwrap().expect("the club drive's are the players'");
+        after_set::resolve(&vault, &main, &club, &Ctx::silent()).unwrap().expect("the club drive's are the players'");
     assert!(!g.left_is_back_from_set);
     assert_eq!(g.back_from_set.history_lists, ["HISTORY 001"]);
     assert!(g.newer.other.iter().any(|o| o.contains("track added")), "{:?}", g.newer.other);
 
     common::export_new_track(&club_root, "Other", "Edit");
     let club = Device::open(&club_root).unwrap();
-    assert!(after_set::resolve(&store, &main, &club, &Ctx::silent()).unwrap().is_none());
+    assert!(after_set::resolve(&vault, &main, &club, &Ctx::silent()).unwrap().is_none());
 }
 
 /// Every kind of change on each side: the drive back from the set has a longer history list, a
@@ -70,7 +70,7 @@ fn a_drive_back_from_a_set_is_recognised() {
 #[test]
 fn players_changes_are_told_from_everything_else() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let home = common::demo_drive(dir.path(), "Main");
     common::apply(&home, &[create("Old")]);
     let lib = pdb::read_library(&home.join(paths::EXPORT_PDB)).unwrap();
@@ -79,7 +79,7 @@ fn players_changes_are_told_from_everything_else() {
     let history = pdb::read_library(&home.join(paths::EXPORT_PDB)).unwrap().history[0].id;
     let mut main = Device::open(&home).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let club_root = synced(&store, &mut main, &dir.path().join("Club")).root().to_path_buf();
+    let club_root = synced(&vault, &mut main, &dir.path().join("Club")).root().to_path_buf();
 
     // At the set.
     let mut ed = editor(&club_root);
@@ -102,7 +102,7 @@ fn players_changes_are_told_from_everything_else() {
 
     let (main, club) = (Device::open(&home).unwrap(), Device::open(&club_root).unwrap());
     let set =
-        after_set::resolve(&store, &club, &main, &Ctx::silent()).unwrap().expect("the club drive's are the players'");
+        after_set::resolve(&vault, &club, &main, &Ctx::silent()).unwrap().expect("the club drive's are the players'");
     assert!(set.left_is_back_from_set);
     let back = &set.back_from_set;
     assert_eq!(
@@ -125,30 +125,30 @@ fn players_changes_are_told_from_everything_else() {
 }
 
 /// Through the service layer: Main at home and Club, synced from it and both saved; then a player
-/// records history on Club, and Main gets a new export. The store is named for this thread.
-fn back_from_a_set(dir: &Path) -> (Store, PathBuf, PathBuf) {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+/// records history on Club, and Main gets a new export. The vault is named for this thread.
+fn back_from_a_set(dir: &Path) -> (Vault, PathBuf, PathBuf) {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     locallibrary::testing::volumes_on_this_thread(Some(vec![dir.to_path_buf()]));
     let ctx = Ctx::silent();
     let main = common::demo_drive(dir, "Main");
-    common::adopt(Some(&store), &main, "Main");
+    common::adopt(Some(&vault), &main, "Main");
     let club = common::blank(dir, "Club");
-    api::sync_apply(Some(&store), &sync_pair(&main, &club), &ctx).unwrap();
-    common::adopt(Some(&store), &club, "Club");
-    api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
+    api::sync_apply(Some(&vault), &sync_pair(&main, &club), &ctx).unwrap();
+    common::adopt(Some(&vault), &club, "Club");
+    api::pull(&vault, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
     let ids: Vec<u32> = Device::open(&club).unwrap().library().unwrap().tracks.iter().map(|t| t.id).collect();
     common::add_history(&club, "HISTORY 001", &ids);
     common::export_new_track(&main, "Artist", "Fresh");
-    (store, main, club)
+    (vault, main, club)
 }
 
-/// Copying over a drive back from a set keeps its players' changes in the store first: without
-/// the store that's refused, offering to pull the drive.
+/// Copying over a drive back from a set keeps its players' changes in the vault first: without
+/// the vault that's refused, offering to pull the drive.
 #[test]
-fn keeping_a_sets_changes_needs_the_store() {
+fn keeping_a_sets_changes_needs_the_vault() {
     let dir = tempfile::tempdir().unwrap();
-    let (_store, main, club) = back_from_a_set(dir.path());
+    let (_vault, main, club) = back_from_a_set(dir.path());
     let planned = api::sync_plan(&sync_pair(&main, &club), &Ctx::silent()).unwrap();
     assert!(planned.after_set.is_some());
     assert!(planned.summary[0].starts_with("Club came back from a set"), "{:?}", planned.summary);
@@ -166,7 +166,7 @@ fn keeping_a_sets_changes_needs_the_store() {
 #[test]
 fn a_drive_back_from_a_set_is_synced_as_a_pair_first() {
     let dir = tempfile::tempdir().unwrap();
-    let (_store, main, club) = back_from_a_set(dir.path());
+    let (_vault, main, club) = back_from_a_set(dir.path());
     let err = api::sync_many_plan(&common::sync_many(&[&main, &club]), &Ctx::silent()).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::BackFromSet), "{err}");
     assert!(err.to_string().starts_with("Club came back from a set"), "{err}");
@@ -181,12 +181,12 @@ fn a_drive_back_from_a_set_is_synced_as_a_pair_first() {
 fn a_onelibrary_players_changes_are_sorted_too() {
     use locallibrary::onelibrary::OneLibrary;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let home = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&home);
     let mut main = Device::open(&home).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let club_root = synced(&store, &mut main, &dir.path().join("Club")).root().to_path_buf();
+    let club_root = synced(&vault, &mut main, &dir.path().join("Club")).root().to_path_buf();
     let on_the_cdj = |change: &dyn Fn(&mut OneLibrary)| {
         let mut one = locallibrary::onelibrary::open_root(&club_root).unwrap();
         change(&mut one);
@@ -203,7 +203,7 @@ fn a_onelibrary_players_changes_are_sorted_too() {
     common::export_new_track(&home, "Artist", "Fresh");
 
     let (main, club) = (Device::open(&home).unwrap(), Device::open(&club_root).unwrap());
-    let set = after_set::resolve(&store, &main, &club, &Ctx::silent()).unwrap().expect("the CDJ-3000X's");
+    let set = after_set::resolve(&vault, &main, &club, &Ctx::silent()).unwrap().expect("the CDJ-3000X's");
     assert_eq!(set.back_from_set.history_lists, ["HISTORY 001"]);
     assert_eq!(set.back_from_set.tag_lists, ["TAG LIST 001"]);
 
@@ -212,14 +212,14 @@ fn a_onelibrary_players_changes_are_sorted_too() {
     });
     let club = Device::open(&club_root).unwrap();
     let changes = after_set::changes_since(
-        &store,
+        &vault,
         &club,
-        &after_set::common_snapshot(&store, &main, &club).unwrap().unwrap(),
+        &after_set::common_snapshot(&vault, &main, &club).unwrap().unwrap(),
         &Ctx::silent(),
     )
     .unwrap();
     assert_eq!(changes.other, ["playlist added: Friday"]);
-    assert!(after_set::resolve(&store, &main, &club, &Ctx::silent()).unwrap().is_none());
+    assert!(after_set::resolve(&vault, &main, &club, &Ctx::silent()).unwrap().is_none());
 }
 
 /// A OneLibrary database the last common state didn't have is no player's doing.
@@ -227,15 +227,15 @@ fn a_onelibrary_players_changes_are_sorted_too() {
 fn a_onelibrary_database_added_since_is_a_drives_own_change() {
     use locallibrary::convert::{self, ConvertOptions, Target};
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let mut club = synced(&store, &mut main, &dir.path().join("Club"));
+    let mut club = synced(&vault, &mut main, &dir.path().join("Club"));
     let to = ConvertOptions { to: Target::OneLibrary, replace: false };
     let plan = convert::plan(&club, &to, &Ctx::silent()).unwrap();
     convert::apply(&plan, &mut club, &to, &Ctx::silent()).unwrap();
-    let common = after_set::common_snapshot(&store, &main, &club).unwrap().unwrap();
-    let changes = after_set::changes_since(&store, &club, &common, &Ctx::silent()).unwrap();
+    let common = after_set::common_snapshot(&vault, &main, &club).unwrap().unwrap();
+    let changes = after_set::changes_since(&vault, &club, &common, &Ctx::silent()).unwrap();
     assert_eq!(changes.other, ["exportLibrary.db added"]);
 }
 
@@ -244,14 +244,14 @@ fn a_onelibrary_database_added_since_is_a_drives_own_change() {
 #[test]
 fn status_counts_history_lists_a_onelibrary_player_recorded() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
     let ctx = Ctx::silent();
     let main = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&main);
-    common::adopt(Some(&store), &main, "Main");
-    api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
+    common::adopt(Some(&vault), &main, "Main");
+    api::pull(&vault, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
     let mut one = locallibrary::onelibrary::open_root(&main).unwrap();
     let ids: Vec<u32> = one.library().unwrap().tracks.iter().map(|t| t.id).collect();
     let history = one.create_history("HISTORY 001", 0, false).unwrap();
@@ -260,7 +260,7 @@ fn status_counts_history_lists_a_onelibrary_player_recorded() {
     }
     std::fs::write(main.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
 
-    let status = api::status(Some(&store), &ctx).unwrap();
+    let status = api::status(Some(&vault), &ctx).unwrap();
     let s = status.iter().find(|s| s.drive.name.as_deref() == Some("Main")).unwrap();
     assert_eq!((s.relation, s.back_from_set), (Some(Relation::RightNewer), Some(1)), "{s:?}");
 }
@@ -270,18 +270,18 @@ fn status_counts_history_lists_a_onelibrary_player_recorded() {
 #[test]
 fn a_onelibrary_that_cant_be_read_is_a_drives_own_change() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let home = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&home);
     let mut main = Device::open(&home).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let club_root = synced(&store, &mut main, &dir.path().join("Club")).root().to_path_buf();
+    let club_root = synced(&vault, &mut main, &dir.path().join("Club")).root().to_path_buf();
     std::fs::write(club_root.join(paths::LIBRARY_PLUS_DB), b"not a database").unwrap();
     common::export_new_track(&home, "Artist", "Fresh");
 
     let (main, club) = (Device::open(&home).unwrap(), Device::open(&club_root).unwrap());
-    let common = after_set::common_snapshot(&store, &main, &club).unwrap().unwrap();
-    let changes = after_set::changes_since(&store, &club, &common, &Ctx::silent()).unwrap();
+    let common = after_set::common_snapshot(&vault, &main, &club).unwrap().unwrap();
+    let changes = after_set::changes_since(&vault, &club, &common, &Ctx::silent()).unwrap();
     assert_eq!(changes.other, ["exportLibrary.db can't be read"]);
-    assert!(after_set::resolve(&store, &main, &club, &Ctx::silent()).unwrap().is_none());
+    assert!(after_set::resolve(&vault, &main, &club, &Ctx::silent()).unwrap().is_none());
 }

@@ -1,6 +1,6 @@
 //! What the player remembers between runs (the drive and list it was showing, the view, sort,
 //! volume, visualiser and panels, its theme, colours and icons, quantize, the output, the queue:
-//! its picks, which have played and the list it plays on with, and where it was), in `tui.json` in the store, or beside the store's folder until there is one. Best
+//! its picks, which have played and the list it plays on with, and where it was), in `tui.json` in the vault, or beside the vault's folder until there is one. Best
 //! effort: a missing or unreadable file just means starting fresh, an unreadable one is left as it
 //! is for the rest of the run, and nothing is ever written to a drive. Of it, the choices that are the user's preferences (the theme, colours and icons,
 //! the columns, the visualiser, playback modes, how keys and waveforms look, the footer's hints and
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use locallibrary::Track;
 use locallibrary::query::SortKey;
-use locallibrary::store::{PLAYER_FILE as FILE, player_dir, player_file};
+use locallibrary::vault::{PLAYER_FILE as FILE, player_dir, player_file};
 use serde::{Deserialize, Serialize};
 
 use super::browse::SavedNode;
@@ -33,8 +33,8 @@ pub struct Saved {
     /// The visualiser's name (`spectrum`, `deck`...).
     pub vis: Option<String>,
     pub details: bool,
-    /// The crate panel.
-    pub crate_panel: bool,
+    /// The queue panel.
+    pub queue_panel: bool,
     /// The track list's rating column.
     pub ratings: bool,
     /// The track list's My Tags column.
@@ -84,18 +84,18 @@ pub struct Saved {
     pub mixes: Vec<PathBuf>,
     /// Folders of recorded sets opened in the Mixes view, newest first.
     pub mix_folders: Vec<PathBuf>,
-    /// The crate, which is the queue's picks.
-    pub crate_list: Vec<SavedCrateTrack>,
+    /// The queue's picks.
+    pub queue_picks: Vec<SavedQueuePick>,
     /// The pick playing, or ready to play, and how far into it (as the queue's `at_ms`).
-    pub crate_playing: Option<SavedCrateTrack>,
-    pub crate_at_ms: u64,
+    pub queue_playing: Option<SavedQueuePick>,
+    pub queue_at_ms: u64,
     /// Fill: when the queue runs out, the best match goes on the end.
     pub fill: bool,
     pub queue: Option<SavedQueue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SavedCrateTrack {
+pub struct SavedQueuePick {
     pub root: PathBuf,
     pub drive: String,
     pub track: Track,
@@ -119,11 +119,11 @@ pub struct SavedQueue {
     pub at_ms: u64,
 }
 
-/// Read the saved state (the store's, else the one kept beside it): the defaults when there's
+/// Read the saved state (the vault's, else the one kept beside it): the defaults when there's
 /// none, `None` when there's one that can't be read or parsed (a newer build's, say), which the
 /// player then runs without and doesn't save over.
-pub fn load(store_root: &Path) -> Option<Saved> {
-    let Some(file) = player_file(store_root, FILE) else { return Some(Saved::default()) };
+pub fn load(vault_root: &Path) -> Option<Saved> {
+    let Some(file) = player_file(vault_root, FILE) else { return Some(Saved::default()) };
     match std::fs::read(file) {
         Ok(bytes) => serde_json::from_slice(&bytes).ok(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Saved::default()),
@@ -131,13 +131,13 @@ pub fn load(store_root: &Path) -> Option<Saved> {
     }
 }
 
-/// Save the state into the store when there is one. The store refuses to set itself up in a
+/// Save the state into the vault when there is one. The vault refuses to set itself up in a
 /// directory that holds anything else, so the player mustn't be the first to create it: until
 /// then the state goes beside it. Never inside the drive that was open.
-pub fn save(store_root: &Path, saved: &Saved) {
-    let Some(dir) = player_dir(store_root) else { return };
+pub fn save(vault_root: &Path, saved: &Saved) {
+    let Some(dir) = player_dir(vault_root) else { return };
     // Compared resolved: the drive's root comes resolved (macOS's /var is /private/var), the
-    // store's folder as it was given. rekordbox's collection opens as a drive at the collection's
+    // vault's folder as it was given. rekordbox's collection opens as a drive at the collection's
     // root, `/`, which holds everything: it's no drive to keep off, so the state is saved while
     // it's open. A drive opened at its own root (Windows' `E:\`) is still kept off.
     let resolved = locallibrary::fsutil::resolved;

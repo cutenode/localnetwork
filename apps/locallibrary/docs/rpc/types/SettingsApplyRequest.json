@@ -7,7 +7,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Drives, or libraries: each of a library's mounted clones (settings are each drive's own) but\narchive and retired ones [default: every mounted rekordbox drive but archive and retired\nones].",
+      "description": "Drives, or exports: each of an export's mounted clones (settings are each drive's own) but\narchive and retired ones [default: every mounted rekordbox drive but archive and retired\nones].",
       "default": []
     },
     "create_missing": {

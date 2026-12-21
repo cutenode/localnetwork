@@ -114,7 +114,7 @@ fn prop_a_token_goes_only_where_an_access_scope_covers(tc: TestCase) {
     let (mut scopes, mut id) = (Vec::new(), "ffffffff".to_string());
     if given {
         let extra: Vec<String> = optional.iter().filter(|_| tc.draw(gs::booleans())).map(|s| s.to_string()).collect();
-        let access = m.f.plugins.give_access("echo", &account("a"), &extra, &m.f.store).unwrap();
+        let access = m.f.plugins.give_access("echo", &account("a"), &extra, &m.f.vault).unwrap();
         assert!(access.default && access.name == "a@mock.example", "the first access is the default");
         (scopes, id) = (access.scopes, access.id);
     }
@@ -230,7 +230,7 @@ fn prop_a_plugin_is_given_only_what_the_service_granted(tc: TestCase) {
             model[p] = Some(now);
         }
         for (i, expected) in model.iter().enumerate() {
-            let listed = m.f.plugins.accesses(&m.f.store, Some("echo"), Some(&account(SUBJECTS[i]))).unwrap();
+            let listed = m.f.plugins.accesses(&m.f.vault, Some("echo"), Some(&account(SUBJECTS[i]))).unwrap();
             let said = listed.first().map(|a| (sorted(&a.scopes), sorted(&a.declined)));
             let expected = expected.as_ref().map(|(scopes, declined)| (sorted(scopes), sorted(declined)));
             assert_eq!(said, expected, "step {step}");
@@ -268,18 +268,18 @@ fn prop_the_default_access_answers_the_type_alone(tc: TestCase) {
         let plugins = &m.f.plugins;
         match step {
             Step::Give(i) => {
-                plugins.give_access("echo", &account(SUBJECTS[i]), &[], &m.f.store).unwrap();
+                plugins.give_access("echo", &account(SUBJECTS[i]), &[], &m.f.vault).unwrap();
                 if !has.iter().any(|h| *h) {
                     default = Some(i);
                 }
                 has[i] = true;
             }
             Step::SetDefault(i) => {
-                assert!(plugins.set_default_access("echo", &account(SUBJECTS[i]), &m.f.store).unwrap().default);
+                assert!(plugins.set_default_access("echo", &account(SUBJECTS[i]), &m.f.vault).unwrap().default);
                 (has[i], default) = (true, Some(i));
             }
             Step::TakeAway(i) => {
-                let taken = plugins.take_away_access("echo", &account(SUBJECTS[i]), &m.f.store);
+                let taken = plugins.take_away_access("echo", &account(SUBJECTS[i]), &m.f.vault);
                 match has[i] {
                     true => {
                         assert_eq!(taken.unwrap().account, account(SUBJECTS[i]), "step {n}");
@@ -293,7 +293,7 @@ fn prop_the_default_access_answers_the_type_alone(tc: TestCase) {
                 }
             }
         }
-        let listed = m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap();
+        let listed = m.f.plugins.accesses(&m.f.vault, Some("echo"), None).unwrap();
         let mut said: Vec<(&str, bool)> = listed.iter().map(|a| (a.account.subject.as_str(), a.default)).collect();
         said.sort();
         let expected: Vec<(&str, bool)> =
@@ -320,7 +320,7 @@ fn a_redirect_outside_the_scopes_drops_the_token() {
 }
 
 /// The actions an `account` error a plugin passes on offers: signing in to an account of the
-/// type for it, and making each one of the type the store keeps its default.
+/// type for it, and making each one of the type the vault keeps its default.
 fn resolving(accounts: &[&str]) -> Vec<Action> {
     let sign_in = json!({ "type": "mock", "for": "echo" });
     let mut actions = vec![Action::call("accounts.sign_in.begin", sign_in, "Sign in to a mock account")];
@@ -363,8 +363,8 @@ fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
         let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
         let had = m.sign_in(who(json!("a"), Some("a@mock.example")), None, &[]).0.unwrap().access.unwrap();
         m.lose("a", losing);
-        assert_eq!(m.f.plugins.accesses(&m.f.store, None, None).unwrap(), [], "{losing:?}");
-        let listing = m.f.plugins.accounts_and_accesses(&m.f.store).unwrap();
+        assert_eq!(m.f.plugins.accesses(&m.f.vault, None, None).unwrap(), [], "{losing:?}");
+        let listing = m.f.plugins.accounts_and_accesses(&m.f.vault).unwrap();
         let listed: Vec<(&str, bool)> = listing.accounts.iter().map(|a| (a.name.as_str(), a.signed_in)).collect();
         assert_eq!((listed, &listing.remembered), (vec![("a@mock.example", false)], &vec![had.clone()]), "{losing:?}");
         let answer = m.fetch_as("GET", "/r/x", "{account:mock}", None);
@@ -379,7 +379,7 @@ fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
         m.sign_in(who(json!("a"), Some("a@mock.example")), Some("a"), &["read"]).0.unwrap();
         let newest = format!("/r/x Bearer at-{}", m.state.lock().unwrap().issued);
         assert_eq!(m.fetch_as("GET", "/r/x", "{account:mock}", None)["result"]["body"], newest, "{losing:?}");
-        assert_eq!(m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap(), [had], "{losing:?}: not as it was");
+        assert_eq!(m.f.plugins.accesses(&m.f.vault, Some("echo"), None).unwrap(), [had], "{losing:?}: not as it was");
     }
 }
 
@@ -401,7 +401,7 @@ fn prop_signing_in_again_asks_for_what_every_access_needs(tc: TestCase) {
     let echo = tc.draw(gs::booleans()).then(|| some(&tc));
     if let Some(extra) = &echo {
         let extra: Vec<String> = extra.iter().map(|s| s.to_string()).collect();
-        named.extend(m.f.plugins.give_access("echo", &account("a"), &extra, &m.f.store).unwrap().scopes);
+        named.extend(m.f.plugins.give_access("echo", &account("a"), &extra, &m.f.vault).unwrap().scopes);
     }
     let other = tc.draw(gs::booleans()).then(|| some(&tc));
     if let Some(scopes) = &other {
@@ -452,7 +452,7 @@ fn prop_signing_in_again_asks_for_what_every_access_needs(tc: TestCase) {
 }
 
 /// What resolves an `access` or `scope` error a plugin passes on comes from its manifest and the
-/// accounts and accesses the store keeps, whatever type, plugin, account plugins or account its
+/// accounts and accesses the vault keeps, whatever type, plugin, account plugins or account its
 /// fields name: of the scopes they say it needs, only those its manifest asks for are signed in
 /// again for, as the account of its own access.
 #[test]
@@ -468,7 +468,7 @@ fn actions_come_from_the_manifest_whatever_the_plugin_says() {
     }
     // Given `read` of a, which was given `read write`: giving it `write` too helps, and only that.
     m.sign_in_for(None, who(json!("b"), None), None, &[]).0.unwrap();
-    m.f.plugins.give_access("echo", &account("a"), &[], &m.f.store).unwrap();
+    m.f.plugins.give_access("echo", &account("a"), &[], &m.f.vault).unwrap();
     let forged = json!({ "plugin": WITH, "subject": "b" });
     for (needs, more) in [(json!(["peek", "nope"]), None), (json!(["write", "peek"]), Some("write"))] {
         let fields = json!({ "type": "mock", "account": forged, "access": "0a1b2c3d", "needs": needs });
@@ -516,7 +516,7 @@ const GONE: &str = "gone-accounts";
 /// service's failure) or `invalid`, an account failure naming the type and the account plugins;
 /// an account the service signed out is forgotten, one it couldn't refresh kept; and echo passing
 /// an `access` or `scope` failure on, whatever type it says, is an `account` error (not signed in,
-/// no access, a missing scope) offering what its manifest and the store resolve it with.
+/// no access, a missing scope) offering what its manifest and the vault resolve it with.
 #[hegel::test(test_cases = 2)]
 fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCase) {
     use Failing::*;
@@ -541,7 +541,7 @@ fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCa
                 kept["accesses"][0]["account"]["plugin"] = json!(GONE);
             }),
             Missing => edit(&|kept| kept["accesses"][0]["scopes"] = json!([])),
-            Ungranted => drop(m.f.plugins.give_access("echo", &account("a"), &["write".into()], &m.f.store).unwrap()),
+            Ungranted => drop(m.f.plugins.give_access("echo", &account("a"), &["write".into()], &m.f.vault).unwrap()),
             NoAccess | Uncovered | Unasked => {}
         }
         let (method, path) = match failing {
@@ -549,7 +549,7 @@ fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCa
             Ungranted => ("POST", "/w/x"),
             _ => ("GET", "/r/x"),
         };
-        let id = m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap().first().map(|a| a.id.clone());
+        let id = m.f.plugins.accesses(&m.f.vault, Some("echo"), None).unwrap().first().map(|a| a.id.clone());
         let by_id = tc.draw(gs::booleans());
         let named = match (by_id, id) {
             _ if matches!(failing, Unasked) => "{account:other}".to_string(),
@@ -760,7 +760,7 @@ fn prop_a_refused_token_is_refreshed_once_then_given_up(tc: TestCase) {
 }
 
 /// For a token placed either way, an access naming a scope its account type no longer has still
-/// serves the requests its other scopes cover; and a plugin run without a store has no access to
+/// serves the requests its other scopes cover; and a plugin run without a vault has no access to
 /// any account.
 #[hegel::test(test_cases = 2)]
 fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
@@ -768,7 +768,7 @@ fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
     let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
     let m = mock_for(3600, "/userinfo", place, &asking(&["read"], &[]));
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
-    // Run without a store first: a plugin keeps the store it was started with.
+    // Run without a vault first: a plugin keeps the vault it was started with.
     let url = format!("{}/r/x", m.server.url);
     let fetch = match query {
         Some(name) => json!({ "url": format!("{url}?{name}={{account:mock}}") }),
@@ -784,7 +784,7 @@ fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
         &|_| {},
     );
     let CommandOutput::Headless(answer) = unstored.unwrap() else { panic!("not an answer") };
-    assert_eq!(answer["error"]["message"], "it has no access to a mock account without a store", "{answer}");
+    assert_eq!(answer["error"]["message"], "it has no access to a mock account without a vault", "{answer}");
     m.f.plugins.shutdown();
 
     m.edit("accounts.json", |kept| kept["accesses"][0]["scopes"] = json!(["gone", "read"]));
@@ -794,30 +794,30 @@ fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
 }
 
 /// For an account signed in as anyone: a plugin that doesn't ask for its type isn't given access
-/// to it, nor made to use it by default; no plugin is given access to an account the store doesn't
+/// to it, nor made to use it by default; no plugin is given access to an account the vault doesn't
 /// keep; and a plugin that isn't there is said not to be.
 #[hegel::test(test_cases = 2)]
 fn prop_access_is_given_only_to_what_a_plugin_asks_for(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
     let m = mock_for(3600, "/userinfo", json!({}), &with_capabilities(&["net:127.0.0.1"]));
     m.sign_in_for(None, who(json!(subject), None), None, &[]).0.unwrap();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     let unasked = "the echo plugin doesn't ask for mock accounts";
-    assert_eq!(plugins.give_access("echo", &account(subject), &[], store).unwrap_err().to_string(), unasked);
-    assert_eq!(plugins.set_default_access("echo", &account(subject), store).unwrap_err().to_string(), unasked);
+    assert_eq!(plugins.give_access("echo", &account(subject), &[], vault).unwrap_err().to_string(), unasked);
+    assert_eq!(plugins.set_default_access("echo", &account(subject), vault).unwrap_err().to_string(), unasked);
     for e in [
-        plugins.give_access("echo", &account("nobody"), &[], store).unwrap_err(),
-        plugins.set_default_access("echo", &account("nobody"), store).unwrap_err(),
+        plugins.give_access("echo", &account("nobody"), &[], vault).unwrap_err(),
+        plugins.set_default_access("echo", &account("nobody"), vault).unwrap_err(),
     ] {
         assert_eq!(e.to_string(), format!("not found: the account \"nobody\" signed in through the {WITH} plugin"));
     }
     for e in [
-        plugins.give_access("nope", &account(subject), &[], store).unwrap_err(),
-        plugins.set_default_access("nope", &account(subject), store).unwrap_err(),
+        plugins.give_access("nope", &account(subject), &[], vault).unwrap_err(),
+        plugins.set_default_access("nope", &account(subject), vault).unwrap_err(),
     ] {
         assert_eq!(e.code(), "not_found", "{e}");
     }
-    assert!(plugins.accesses(store, None, None).unwrap().is_empty());
+    assert!(plugins.accesses(vault, None, None).unwrap().is_empty());
 }
 
 /// For any order of the accounts it's given, the echo plugin made to use one by default is given
@@ -831,12 +831,12 @@ fn prop_the_one_access_left_is_the_default(tc: TestCase) {
     for subject in [one, other] {
         m.sign_in_for(None, who(json!(subject), None), None, &[]).0.unwrap();
     }
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
-    assert!(plugins.give_access("echo", &account(one), &[], store).unwrap().default);
-    let made = plugins.set_default_access("echo", &account(other), store).unwrap();
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
+    assert!(plugins.give_access("echo", &account(one), &[], vault).unwrap().default);
+    let made = plugins.set_default_access("echo", &account(other), vault).unwrap();
     assert_eq!((made.default, made.scopes.as_slice()), (true, ["read".to_string()].as_slice()));
-    plugins.take_away_access("echo", &account(other), store).unwrap();
-    let left = plugins.accesses(store, Some("echo"), None).unwrap();
+    plugins.take_away_access("echo", &account(other), vault).unwrap();
+    let left = plugins.accesses(vault, Some("echo"), None).unwrap();
     assert_eq!(left.iter().map(|a| (a.account.subject.as_str(), a.default)).collect::<Vec<_>>(), [(one, true)]);
 }
 
@@ -894,7 +894,7 @@ enum Standing {
 
 /// For an account signed in as anyone, each way it can stand for the echo plugin needing `read`
 /// of it: what keeps echo from using it is said first of [`Unready`]'s, for the type, and starting
-/// its store destination fails as an `account` error saying why (not signed in, no access or a
+/// its vault destination fails as an `account` error saying why (not signed in, no access or a
 /// missing scope), or starts when nothing keeps it. An account signed out, or whose session ended,
 /// took echo's access with it, and one whose tokens the keychain lost is signed out with the
 /// access still there. One signing itself out within the hour is due a warning, and one signed out
@@ -917,7 +917,7 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
         match standing {
             SignedOut => m.lose(subject, Losing::SignOut),
             SessionEnded => m.lose(subject, Losing::SessionEnds),
-            Lost => std::fs::remove_file(m.f.store.root().join("secrets/accounts.json")).unwrap(),
+            Lost => std::fs::remove_file(m.f.vault.root().join("secrets/accounts.json")).unwrap(),
             Gone => {
                 m.edit("accounts.json", |kept| {
                     kept["accounts"][0]["plugin"] = json!(GONE);
@@ -934,8 +934,8 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
             _ => {}
         }
         let said = format!("{standing:?} as {subject}");
-        let unready = m.f.plugins.unready("echo", &m.f.store).unwrap();
-        let access = m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap().first().cloned();
+        let unready = m.f.plugins.unready("echo", &m.f.vault).unwrap();
+        let access = m.f.plugins.accesses(&m.f.vault, Some("echo"), None).unwrap().first().cloned();
         assert_eq!(access.is_none(), matches!(standing, NoAccess | SignedOut | SessionEnded), "{said}");
         let expected = access.clone().map(|a| match standing {
             Lost => Unready::SignedOut(a),
@@ -950,7 +950,7 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
         };
         assert_eq!(unready, expected, "{said}");
         assert!(unready.iter().all(|u| u.kind() == "mock"), "{said}");
-        let started = m.f.plugins.store_destination("echo:folder", Some(&m.f.store));
+        let started = m.f.plugins.vault_destination("echo:folder", Some(&m.f.vault));
         let reason = match standing {
             Ready => None,
             NoAccess | Gone | SignedOut | SessionEnded => Some(Reason::NoAccess),
@@ -965,13 +965,13 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
             }
         }
         if standing == Expiring {
-            let e = m.f.plugins.store_destination("echo:folder", Some(&m.f.store)).err().unwrap();
+            let e = m.f.plugins.vault_destination("echo:folder", Some(&m.f.vault)).err().unwrap();
             assert_eq!(
                 e.to_string(),
                 format!("the mock account {subject} won't stay signed in long enough: sign in again")
             );
         }
-        let listed = m.f.plugins.accounts_and_accesses(&m.f.store).unwrap().accounts;
+        let listed = m.f.plugins.accounts_and_accesses(&m.f.vault).unwrap().accounts;
         let due: Vec<(bool, bool)> = listed.iter().map(|a| (a.signed_in, a.due_soon())).collect();
         let expected = match standing {
             SignedOut | SessionEnded | Lost => vec![(false, false)],

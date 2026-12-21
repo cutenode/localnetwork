@@ -15,7 +15,7 @@ use crate::error::Reason;
 use crate::plugin::Plugins;
 use crate::plugin::process::{Host, Plugin};
 use crate::plugin::secrets::secret;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// The fewest characters a key entered has: whatever the host scrubs out of what it shows is
@@ -91,36 +91,36 @@ impl Plugin {
 
     /// The keys kept for `k`, an account signed in to with keys, told to
     /// [`crate::plugin::net::State::scrub`]: `account` (`SessionEnded`) when it's signed out.
-    fn kept_keys(&self, store: &Store, k: &Kept, t: &AccountType) -> Result<Keys> {
+    fn kept_keys(&self, vault: &Vault, k: &Kept, t: &AccountType) -> Result<Keys> {
         let signed_out = || {
             let why = format!("the {} account {} is signed out: sign in again", t.title, k.name);
             Error::Account(why).because(Reason::SessionEnded)
         };
-        let kept = secret(self.host.options.secrets, &kept::place(store, &k.plugin, &k.subject))?;
+        let kept = secret(self.host.options.secrets, &kept::place(vault, &k.plugin, &k.subject))?;
         let unread = || Error::Account(format!("the {} account's sign-in can't be read: sign in again", k.name));
         let keys: Keys = serde_json::from_str(&kept.ok_or_else(signed_out)?).map_err(|_| unread())?;
         keys.keys.values().for_each(|v| self.net.saw(v));
         Ok(keys)
     }
 
-    /// What the account `subject` it signed in to in `store` is signed in with: its keys, or its
+    /// What the account `subject` it signed in to in `vault` is signed in with: its keys, or its
     /// access token (see [`Plugin::account_token`]).
-    pub(crate) fn account_credential(&self, store: &Store, subject: &str) -> Result<Credential> {
-        let k = find(store, &self.manifest.id, subject)?;
+    pub(crate) fn account_credential(&self, vault: &Vault, subject: &str) -> Result<Credential> {
+        let k = find(vault, &self.manifest.id, subject)?;
         let t = self.account_type(&k.kind)?;
         match t.kind {
-            SignIn::Keys => self.kept_keys(store, &k, t).map(Credential::Keys),
-            SignIn::Oauth => self.account_token(store, subject).map(Credential::Token),
+            SignIn::Keys => self.kept_keys(vault, &k, t).map(Credential::Keys),
+            SignIn::Oauth => self.account_token(vault, subject).map(Credential::Token),
         }
     }
 
-    /// The account `asked` asked for in `store`, signed in to with the keys `entered`: whoever its
+    /// The account `asked` asked for in `vault`, signed in to with the keys `entered`: whoever its
     /// type's whoami says they're for, else the account the user named `name` (its subject too),
     /// which has neither a line break nor one of the keys in it.
     fn signed_in_with_keys(
         &self,
         asked: Asked,
-        store: &Store,
+        vault: &Vault,
         entered: &IndexMap<String, String>,
         name: Option<&str>,
     ) -> Result<AccountSignedIn> {
@@ -144,10 +144,10 @@ impl Plugin {
             }
         };
         let storage = self.host.options.secrets;
-        let _one = kept::hold(store, &asked.with, &subject)?;
-        self.keep(asked, store, subject, name, |k| {
+        let _one = kept::hold(vault, &asked.with, &subject)?;
+        self.keep(asked, vault, subject, name, |k| {
             k.keyed();
-            kept::keep_keys(storage, store, k, &keys)
+            kept::keep_keys(storage, vault, k, &keys)
         })
     }
 }
@@ -175,11 +175,11 @@ impl Host {
         entered: &IndexMap<String, String>,
         name: Option<&str>,
     ) -> Result<AccountSignedIn> {
-        let Waiting::Keys { asked, store, .. } = self.pending(id)? else {
+        let Waiting::Keys { asked, vault, .. } = self.pending(id)? else {
             return Err(Error::invalid(format!("sign-in {id:?} finishes in the browser")));
         };
         let with =
             self.account_plugin(&asked.with).ok_or_else(|| Error::NotFound(format!("plugin {:?}", asked.with)))?;
-        with.signed_in_with_keys(*asked, &store, entered, name)
+        with.signed_in_with_keys(*asked, &vault, entered, name)
     }
 }

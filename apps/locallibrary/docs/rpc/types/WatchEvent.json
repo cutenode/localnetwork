@@ -76,7 +76,7 @@
       "properties": {
         "event": {
           "type": "string",
-          "const": "store.changed"
+          "const": "vault.changed"
         },
         "root": {
           "type": "string"
@@ -93,7 +93,7 @@
         "root",
         "changed"
       ],
-      "description": "The store's libraries, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
+      "description": "The vault's exports, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
     },
     {
       "type": "object",

@@ -4,7 +4,7 @@
 //! fetches into, and removes it once it has read what it needs. A name leading out of the folder
 //! is refused, and so is a folder holding more than [`super::Options::max_blobs`]. While a folder
 //! is in use the host holds a lock beside it (`<uuid>.lock`): one nobody holds is a stopped
-//! host's, which `store gc` removes ([`abandoned`]). A hook call may also be lent files to read
+//! host's, which `vault gc` removes ([`abandoned`]). A hook call may also be lent files to read
 //! (a set's recording), which `net/fetch` sends too while it's under way.
 
 use std::fs::File;
@@ -17,7 +17,7 @@ use loclib_plugin::{ProgressEvent, ProgressReport, Progressed};
 use crate::error::IoContext;
 use crate::fsutil::FileLock;
 use crate::progress::{Event, Phase};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Result, lock};
 
 /// A process's hook calls under way, as `net/fetch` finds them by the files it names.
@@ -51,7 +51,7 @@ impl Under {
 
 impl Scratches {
     /// A new folder in `root`, with the files `lent` and the folders `chosen`, until the
-    /// [`Scratch`] is dropped. Its lock is held before the folder is there, so `store gc` never
+    /// [`Scratch`] is dropped. Its lock is held before the folder is there, so `vault gc` never
     /// takes it for a stopped host's.
     pub(crate) fn make(self: &Arc<Self>, root: &Path, lent: &[&Path], chosen: Vec<PathBuf>) -> Result<Scratch> {
         let dir = root.join(uuid::Uuid::new_v4().to_string());
@@ -178,12 +178,12 @@ impl Drop for Scratch {
     }
 }
 
-/// The scratch folders in `store` whose lock nobody holds: left by a host that stopped without
-/// removing them (it crashed, or was killed), for `store gc`. A folder in use is never one,
+/// The scratch folders in `vault` whose lock nobody holds: left by a host that stopped without
+/// removing them (it crashed, or was killed), for `vault gc`. A folder in use is never one,
 /// however long its request takes. Nor is one without its lock file: the host makes that first
 /// and removes it last, so it's no folder of the host's.
-pub(crate) fn abandoned(store: &Store) -> Vec<PathBuf> {
-    let plugins = std::fs::read_dir(store.root().join("plugins")).into_iter().flatten().flatten();
+pub(crate) fn abandoned(vault: &Vault) -> Vec<PathBuf> {
+    let plugins = std::fs::read_dir(vault.root().join("plugins")).into_iter().flatten().flatten();
     let folders = plugins.flat_map(|p| std::fs::read_dir(p.path().join("scratch")).into_iter().flatten().flatten());
     let folders = folders.filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path());
     // Let go at once: nothing takes up a stopped host's folder again.

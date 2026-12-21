@@ -42,8 +42,8 @@ fn launchctl(args: &[&OsStr]) -> Result<String, String> {
     }
 }
 
-/// Where the copy and the jobs' definitions are kept: beside the store's default folder, not in
-/// it, as a store is only made in a folder that holds nothing else.
+/// Where the copy and the jobs' definitions are kept: beside the vault's default folder, not in
+/// it, as a vault is only made in a folder that holds nothing else.
 fn home() -> Option<PathBuf> {
     directories::ProjectDirs::from("", "", "locallibrary-launchd").map(|d| d.data_dir().to_path_buf())
 }

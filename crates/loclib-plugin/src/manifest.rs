@@ -85,7 +85,7 @@ pub struct Contributions {
     pub account_types: Vec<hooks::account_types::AccountType>,
     /// The commands it adds, run with `command/run`: each answers any JSON, or a view to draw.
     pub commands: Vec<hooks::commands::Command>,
-    /// Where it keeps things for the user somewhere else: copies of the store (`store`), or sets
+    /// Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets
     /// it publishes (`set`).
     pub destinations: Vec<hooks::destinations::Destination>,
     /// What it's told of as it happens (`event/notify`).
@@ -100,7 +100,7 @@ pub struct Contributions {
     /// What it finds on a drive (`check/run`), and says about a plan before it's applied
     /// (`plan/check`).
     pub checks: Vec<hooks::checks::Check>,
-    /// The formats of other programs it writes a drive's library, a set or a mix in, on this
+    /// The formats of other programs it writes a drive's export, a set or a mix in, on this
     /// computer (`export/write`).
     pub exporters: Vec<hooks::exporters::Exporter>,
     /// The files of other programs it reads what they kept about tracks, and the plays they
@@ -113,7 +113,7 @@ pub struct Contributions {
     pub schedules: Vec<hooks::schedules::Schedule>,
     /// What it keeps running while a host is open (`service/start`), once the user turns it on.
     pub services: Vec<hooks::services::Service>,
-    /// The libraries it reads from somewhere on this computer (`library/read`), which the host
+    /// The exports it reads from somewhere on this computer (`library/read`), which the host
     /// builds a drive from.
     pub sources: Vec<hooks::sources::LibrarySource>,
     /// Its themes: colours for hosts to draw in.
@@ -186,7 +186,7 @@ impl CliHints {
 
 /// Whether `property` (a param's or option's JSON Schema) is a file or folder on the computer
 /// (`x-path = true`), which must be given as an absolute path: a plugin runs in a folder of its
-/// own (`<store>/plugins/<id>/work/`), and hosts in others.
+/// own (`<vault>/plugins/<id>/work/`), and hosts in others.
 pub fn is_path(property: &Value) -> bool {
     property.get("x-path") == Some(&Value::Bool(true))
 }
@@ -367,8 +367,8 @@ pub enum Capability {
     DriveInfo,
     /// `health:read`: check drives' health.
     HealthRead,
-    /// `store:read`: read the store's libraries and snapshots.
-    StoreRead,
+    /// `vault:read`: read the vault's exports and snapshots.
+    VaultRead,
     /// `settings:read`: read the drives' My Settings and the player models.
     SettingsRead,
     /// `plays:read`: read what players recorded.
@@ -391,7 +391,7 @@ pub enum Capability {
     /// `library:delete`: plan removing tracks, playlists and their entries, which the user
     /// confirms.
     LibraryDelete,
-    /// Delete tracks whose files the undo copy leaves out (`delete_unbacked`), for tracks
+    /// Delete tracks whose files the undo copy leaves out (`delete_without_undo_copy`), for tracks
     /// rekordbox's next export puts back: undoing can't bring those files back, so the person
     /// agrees to it on its own (see [`Capability::agreed_apart`]).
     LibraryDeleteWithoutUndoCopy,
@@ -403,7 +403,7 @@ pub enum Capability {
     ArtworkPlan,
     /// Plan writing beat grids, phrases and waveforms into tracks' analysis files.
     AnalysisPlan,
-    /// Told of drives plugged in, unplugged, changed and saved into the store, and sets coming
+    /// Told of drives plugged in, unplugged, changed and saved into the vault, and sets coming
     /// back (`event/notify`).
     EventsDrives,
     /// Told of the sidecar's requests finishing.
@@ -437,7 +437,7 @@ impl Capability {
         Capability::ArtworkRead,
         Capability::DriveInfo,
         Capability::HealthRead,
-        Capability::StoreRead,
+        Capability::VaultRead,
         Capability::SettingsRead,
         Capability::PlaysRead,
         Capability::SetsRead,
@@ -474,7 +474,7 @@ impl Capability {
             Capability::ArtworkRead => "artwork:read",
             Capability::DriveInfo => "drive:info",
             Capability::HealthRead => "health:read",
-            Capability::StoreRead => "store:read",
+            Capability::VaultRead => "vault:read",
             Capability::SettingsRead => "settings:read",
             Capability::PlaysRead => "plays:read",
             Capability::SetsRead => "sets:read",

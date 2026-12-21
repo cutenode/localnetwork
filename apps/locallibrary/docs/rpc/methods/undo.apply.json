@@ -16,6 +16,6 @@
     ]
   },
   "result": {
-    "$ref": "#/$defs/BackupInfo"
+    "$ref": "#/$defs/UndoCopyInfo"
   }
 }

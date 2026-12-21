@@ -128,14 +128,14 @@ fn a_collection_cue_edit_says_whether_it_was_written_or_waits() {
         collection: Some(collection),
         files_written: Vec::new(),
         onelibrary: None,
-        backup: None,
+        undo_copy: None,
         fingerprint: None,
     };
     let waiting = CollectionWrite { waiting: 1, why: Some("rekordbox is open".into()), ..Default::default() };
     render_report(&report(waiting), "");
     let written = CollectionWrite {
         written: 1,
-        backup: Some("/store/collection/backups/master.db".into()),
+        backup: Some("/vault/collection/backups/master.db".into()),
         warnings: vec!["a track was gone".into()],
         ..Default::default()
     };

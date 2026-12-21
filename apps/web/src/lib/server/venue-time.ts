@@ -27,9 +27,8 @@ export function zoneOf(place: Place): string {
 /** Whether `zone` is an IANA time zone this runtime knows. */
 export function isTimeZone(zone: string): boolean {
 	try {
-		new Intl.DateTimeFormat('en', { timeZone: zone });
-
-		return true;
+		// The format's constructor is the check: it throws a RangeError for a zone this runtime doesn't know.
+		return Boolean(new Intl.DateTimeFormat('en', { timeZone: zone }));
 	} catch {
 		return false;
 	}

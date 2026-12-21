@@ -286,13 +286,13 @@ export class BookingService {
 	}
 
 	/**
-	 * The thread with `actor`'s side in it. With `staffReads`, staff outside it read it as the DJ's side would, and the
+	 * The thread with `actor`'s side in it. With `staffMayRead`, staff outside it read it as the DJ's side would, and the
 	 * audit log keeps each read.
 	 */
 	private async requireParticipant(
 		actor: Viewer,
 		space: string,
-		staffReads = false
+		staffMayRead = false
 	): Promise<BookingThreadRow & { role: BookingRole }> {
 		const thread = await this.core.db
 			.selectFrom('bookingThread')
@@ -311,7 +311,7 @@ export class BookingService {
 
 		if (participant) return { ...thread, role: participant.role };
 
-		if (!staffReads || !actor.isStaff) throw new ForbiddenError('You are not part of this booking thread');
+		if (!staffMayRead || !actor.isStaff) throw new ForbiddenError('You are not part of this booking thread');
 
 		await this.core.audit.record({
 			actor: actor.did,

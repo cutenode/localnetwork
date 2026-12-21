@@ -38,7 +38,7 @@
     {
       "type": "string",
       "const": "private",
-      "description": "`PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up\n(`gcred.dat`, which looks like an account credential). Never copied between drives or into\nthe store, never deleted."
+      "description": "`PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up\n(`gcred.dat`, which looks like an account credential). Never copied between drives or into\nthe vault, never deleted."
     },
     {
       "type": "string",

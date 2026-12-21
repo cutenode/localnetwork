@@ -6,18 +6,18 @@
       "items": {
         "type": "string"
       },
-      "description": "For drives of a library without models of its own."
+      "description": "For drives of an export without models of its own."
     },
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/LibraryPlayers"
+        "$ref": "#/$defs/ExportPlayers"
       }
     }
   },
   "required": [
     "default",
-    "libraries"
+    "exports"
   ],
   "description": "The player models `check` uses when none are given."
 }

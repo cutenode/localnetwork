@@ -37,7 +37,7 @@
         "snapshots",
         "held"
       ],
-      "description": "It held an older state: `snapshots` newer ones have been saved since. `held` is the\nsnapshot holding it, none when the library's latest went through it unsaved."
+      "description": "It held an older state: `snapshots` newer ones have been saved since. `held` is the\nsnapshot holding it, none when the export's latest went through it unsaved."
     },
     {
       "type": "object",
@@ -50,7 +50,7 @@
       "required": [
         "standing"
       ],
-      "description": "It held a state the store never saved, which the library's latest never went through (a\nlater export or edit that wasn't pulled)."
+      "description": "It held a state the vault never saved, which the export's latest never went through (a\nlater export or edit that wasn't pulled)."
     },
     {
       "type": "object",
@@ -63,8 +63,8 @@
       "required": [
         "standing"
       ],
-      "description": "Not linked to a library, or the library has no snapshots."
+      "description": "Not linked to an export, or the export has no snapshots."
     }
   ],
-  "description": "Where a drive stood against its library's latest snapshot when it was last seen."
+  "description": "Where a drive stood against its export's latest snapshot when it was last seen."
 }

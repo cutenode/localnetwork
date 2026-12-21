@@ -15,7 +15,7 @@ use super::super::ui::screen;
 use super::*;
 
 /// A drive plugged in beside the open one: its name, whether it holds the demo export (else it's
-/// an empty folder, which a sync can copy onto), and what the store says of it.
+/// an empty folder, which a sync can copy onto), and what the vault says of it.
 struct Other {
     name: &'static str,
     export: bool,
@@ -72,7 +72,7 @@ fn run(app: &mut App, label: &str) {
 }
 
 /// Each drive plugged in is in one lane, the open one first: the open drive's library's clones are
-/// synced, a set drive is packed, and archive, retired, another library's and unknown drives are
+/// synced, a set drive is packed, and archive, retired, another export's and unknown drives are
 /// only checked, saying why. The open drive and its clones go tonight unless the Drives step said
 /// otherwise; Check and Eject take every drive going, Sync only the clones going, the primary first.
 #[hegel::test(test_cases = 20)]
@@ -105,8 +105,8 @@ fn prop_each_drive_goes_in_its_lane(tc: hegel::TestCase) {
             (Some(Role::Archive), ..) => Some("archive"),
             (_, true, _) => Some("retired"),
             (Some(Role::Set), ..) => None,
-            (_, _, None) => Some("not in the store"),
-            (_, _, Some("Away")) => Some("another library"),
+            (_, _, None) => Some("not in the vault"),
+            (_, _, Some("Away")) => Some("another export"),
             _ => None,
         };
         match why {
@@ -174,7 +174,7 @@ fn check_and_eject_take_every_drive_marked() {
             ("DEMO", "clone: synced"),
             ("SD", "clone: synced"),
             ("ARCH", "archive: checked, never synced"),
-            ("NEW", "not in the store: checked, never synced")
+            ("NEW", "not in the vault: checked, never synced")
         ]
     );
     assert_eq!(p.marks.as_deref(), Some(&[true, true, false, false][..]));
@@ -190,7 +190,7 @@ fn check_and_eject_take_every_drive_marked() {
     let r = report(&mut app);
     assert_eq!(r.title, "Check · DEMO, SD, ARCH, NEW");
     let lines: Vec<&str> = r.lines.iter().map(|(_, l)| l.as_str()).collect();
-    for lane in ["ARCH: archive: checked, never synced", "NEW: not in the store: checked, never synced"] {
+    for lane in ["ARCH: archive: checked, never synced", "NEW: not in the vault: checked, never synced"] {
         assert!(lines.contains(&lane), "{lane}: {lines:#?}");
     }
     assert!(!lines.iter().any(|l| l.starts_with("SD: clone")), "a clone needs no line: {lines:#?}");

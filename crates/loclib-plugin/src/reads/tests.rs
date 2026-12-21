@@ -61,7 +61,7 @@ fn ids(v: &Value) -> Vec<u64> {
     tracks.iter().map(|t| t["id"].as_u64().unwrap()).collect()
 }
 
-/// `offset`'s page (of two) of a library of five tracks, as `drive.library` answers it.
+/// `offset`'s page (of two) of a library of five tracks, as `drive.contents` answers it.
 fn library_page(params: &Value) -> Value {
     let offset = params["offset"].as_u64().unwrap() as usize;
     let tracks: Vec<Track> = (1..=5).map(track).skip(offset).take(2).collect();
@@ -79,7 +79,7 @@ fn the_library_is_read_a_page_at_a_time() {
     assert_eq!(ids(&read), [1, 2, 3, 4, 5]);
     assert_eq!(read["playlists"][0]["name"], "Set", "the library's playlists come with its tracks");
     let pages: Vec<Call> =
-        [0, 2, 4].map(|o| ("drive.library".to_string(), json!({ "drive": "USB", "offset": o }))).into();
+        [0, 2, 4].map(|o| ("drive.contents".to_string(), json!({ "drive": "USB", "offset": o }))).into();
     assert_eq!(calls, pages);
 
     // Combined; and from a host that gives every track at once, read once.
@@ -88,7 +88,7 @@ fn the_library_is_read_a_page_at_a_time() {
         |_, _| Ok(json!({ "summary": LibrarySummary::default(), "library": Library::default() })),
     );
     assert_eq!(ids(&read.unwrap()), Vec::<u64>::new());
-    assert_eq!(calls, [("drive.library".to_string(), json!({ "drive": "USB", "combined": true, "offset": 0 }))]);
+    assert_eq!(calls, [("drive.contents".to_string(), json!({ "drive": "USB", "combined": true, "offset": 0 }))]);
 }
 
 /// A query reads every page of what it matches, and stops at an empty one, though the total said
@@ -184,7 +184,7 @@ fn each_read_asks_for_what_it_reads() {
         volume_name: "USB".into(),
         id: None,
         name: Some("Friday".into()),
-        library_id: None,
+        export_id: None,
         has_device_library: true,
         has_library_plus: false,
         exported_at: None,
@@ -251,7 +251,7 @@ fn each_typed_read_is_one_a_plugin_may_call() {
     let methods: Vec<&str> = calls.iter().map(|(method, _)| method.as_str()).collect();
     let typed = [
         "drive.info",
-        "drive.library",
+        "drive.contents",
         "playlists.tree",
         "tracks.get",
         "tracks.query",
@@ -306,7 +306,7 @@ fn prop_every_read_gets_what_the_host_has_or_its_error(tc: hegel::TestCase) {
             "drive.info" => {
                 json!({ "volume_name": params["drive"], "has_device_library": true, "has_library_plus": false })
             }
-            "drive.library" => {
+            "drive.contents" => {
                 let library = Library { tracks: page, ..Library::default() };
                 let page = paged.then(|| json!({ "offset": offset, "count": library.tracks.len(), "total": n }));
                 json!({ "summary": library.summary(), "library": library, "page": page })

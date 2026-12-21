@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand, ValueEnum};
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::flags;
 use locallibrary::personal_space::{self, Kind, NO_SPACES, Saved, Side, Skipped, SyncReport};
 
@@ -70,29 +70,29 @@ Examples:
   locallibrary personal-space sync            bring both up to date
   locallibrary personal-space sync --keep personal-space   where both changed, keep the personal space's";
 
-pub fn run(args: PersonalSpaceArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+pub fn run(args: PersonalSpaceArgs, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     match args.command.unwrap_or(PersonalSpaceCommand::Status) {
         PersonalSpaceCommand::Status => {
-            let saved = crate::diff_cmd::read_or_empty(store_path, Saved::load)?;
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            out.emit(&Status::of(store.as_ref(), &saved), status);
+            let saved = crate::diff_cmd::read_or_empty(vault_path, Saved::load)?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            out.emit(&Status::of(vault.as_ref(), &saved), status);
         }
         PersonalSpaceCommand::On { kinds } => {
-            let store = crate::open_store(store_path)?;
-            let saved = personal_space::turn(&store, true, &kinds)?;
-            out.emit(&Status::of(Some(&store), &saved), status);
+            let vault = crate::open_vault(vault_path)?;
+            let saved = personal_space::turn(&vault, true, &kinds)?;
+            out.emit(&Status::of(Some(&vault), &saved), status);
         }
         PersonalSpaceCommand::Off { kinds } => {
-            let store = crate::open_store(store_path)?;
-            let saved = personal_space::turn(&store, false, &kinds)?;
-            out.emit(&Status::of(Some(&store), &saved), status);
+            let vault = crate::open_vault(vault_path)?;
+            let saved = personal_space::turn(&vault, false, &kinds)?;
+            out.emit(&Status::of(Some(&vault), &saved), status);
         }
         PersonalSpaceCommand::Sync { keep } => {
             let prefer = keep.map(|k| match k {
                 KeepArg::Here => Side::Here,
                 KeepArg::PersonalSpace => Side::PersonalSpace,
             });
-            let report = personal_space::sync(&crate::open_store(store_path)?, prefer)?;
+            let report = personal_space::sync(&crate::open_vault(vault_path)?, prefer)?;
             // Turned off, a server without spaces and up to date all move nothing.
             let moved_nothing = report.pulled.is_empty() && report.pushed.is_empty();
             let outcome = if !report.conflicts.is_empty() {
@@ -122,9 +122,9 @@ struct Status {
 }
 
 impl Status {
-    fn of(store: Option<&Store>, saved: &Saved) -> Status {
+    fn of(vault: Option<&Vault>, saved: &Saved) -> Status {
         Status {
-            available: store.is_some_and(|s| flags::check(s.root(), flags::keys::ATMOSPHERE_PERSONAL_SPACE)),
+            available: vault.is_some_and(|s| flags::check(s.root(), flags::keys::ATMOSPHERE_PERSONAL_SPACE)),
             on: saved.on,
             off: saved.off.clone(),
             synced_at: saved.synced_at,

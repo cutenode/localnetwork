@@ -90,7 +90,7 @@ fn a_nudged_grid_is_drawn_at_once_and_saved_once() {
     save(&mut app);
     assert_eq!(on_drive(&app), nudged);
     assert!(last_message(&app).contains("beat grid"), "{}", last_message(&app));
-    assert!(app.last_backup.is_some(), "u takes it back");
+    assert!(app.last_undo_copy.is_some(), "u takes it back");
 }
 
 /// The zoomed waveform's ruler follows each change to the grid: it's drawn as it would be afresh,
@@ -541,7 +541,7 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
             save(&mut app);
             assert_eq!(on_drive(&app), want);
             assert!(last_message(&app).starts_with("saved "), "{}", last_message(&app));
-            assert!(app.last_backup.is_some(), "u takes it back");
+            assert!(app.last_undo_copy.is_some(), "u takes it back");
             return;
         }
         End::Unplugged => {

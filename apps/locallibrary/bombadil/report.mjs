@@ -33,7 +33,7 @@ copyFileSync(
 	join(drive, 'PIONEER/rekordbox/export.pdb')
 );
 
-Object.assign(process.env, { LOCALLIBRARY_VOLUMES: join(work, 'no-volumes'), LOCALLIBRARY_STORE: join(work, 'store') });
+Object.assign(process.env, { LOCALLIBRARY_VOLUMES: join(work, 'no-volumes'), LOCALLIBRARY_VAULT: join(work, 'vault') });
 
 execFileSync(process.execPath, [join(import.meta.dirname, 'make-mix.mjs'), drive, join(site, 'set.wav')], {
 	input: execFileSync(bin, ['--json', 'tracks', drive]),
@@ -55,7 +55,7 @@ const isExecutable = (path) => {
 };
 
 // The newest of the executables a pattern matches (they sort oldest first).
-const newest = (patterns) => globSync(patterns).sort().filter(isExecutable).at(-1);
+const newest = (patterns) => globSync(patterns).sort().findLast(isExecutable);
 
 const caches = [join(homedir(), 'Library/Caches/ms-playwright'), join(homedir(), '.cache/ms-playwright')];
 

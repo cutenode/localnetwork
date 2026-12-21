@@ -33,7 +33,7 @@ impl Host {
     }
 }
 
-/// A drive's library, its tracks' analysis and artwork, and the drive itself, read through the
+/// A drive's export, its tracks' analysis and artwork, and the drive itself, read through the
 /// host ([`Host::drive`]). Each read is the library its players read, unless [`combined`].
 ///
 /// [`combined`]: DriveReads::combined
@@ -56,9 +56,9 @@ impl<'h> DriveReads<'h> {
         self.host.call("drive.info", &json!({ "drive": self.drive }))
     }
 
-    /// `drive.library`: every track, a page at a time.
+    /// `drive.contents`: every track, a page at a time.
     pub fn library(&self) -> Result<Library, RpcError> {
-        let (tracks, last) = self.pages("drive.library", json!({}), |p: &mut LibraryPage| {
+        let (tracks, last) = self.pages("drive.contents", json!({}), |p: &mut LibraryPage| {
             (&mut p.library.tracks, p.page.as_ref().map(|p| p.total))
         })?;
         Ok(Library { tracks, ..last.library })
@@ -115,7 +115,7 @@ impl<'h> DriveReads<'h> {
         Ok(all)
     }
 
-    /// The read `method` of this drive's library, with `params` besides the drive.
+    /// The read `method` of this drive's export, with `params` besides the drive.
     fn read<R: DeserializeOwned>(&self, method: &str, mut params: Value) -> Result<R, RpcError> {
         params["drive"] = self.drive.into();
         if self.combined {
@@ -158,8 +158,8 @@ pub struct DriveInfo {
     pub id: Option<String>,
     /// The name it was adopted as.
     pub name: Option<String>,
-    /// The library in locallibrary's store it's a copy of.
-    pub library_id: Option<String>,
+    /// The library in locallibrary's vault it's a copy of.
+    pub export_id: Option<String>,
     /// `export.pdb` is there (the Device Library every player but the newest reads).
     pub has_device_library: bool,
     /// OneLibrary's `exportLibrary.db` is there (the only database the newest players read).
@@ -264,7 +264,7 @@ pub struct ArtworkImage {
     pub base64: String,
 }
 
-/// `drive.library`'s answer, as far as the pages are read.
+/// `drive.contents`'s answer, as far as the pages are read.
 #[derive(Deserialize)]
 struct LibraryPage {
     library: Library,

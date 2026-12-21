@@ -47,6 +47,16 @@ describe('FormActions', () => {
 		await expect.element(page.getByText('Unsaved changes')).toBeVisible();
 	});
 
+	it('counts a hidden value a script rewrites, which raises no event, as a change', async () => {
+		const { container } = await render(FormActionsHarness, { guardNavigation });
+		const genres = container.querySelector<HTMLInputElement>('input[name="genres"]');
+
+		if (!genres) throw new Error('the harness has a hidden genres input');
+		genres.value = 'techno';
+
+		await expect.element(page.getByText('Unsaved changes')).toBeVisible();
+	});
+
 	it('says a draft keeps the changes, and lets people leave', async () => {
 		vi.stubGlobal('confirm', () => {
 			throw new Error('a kept form should not ask');

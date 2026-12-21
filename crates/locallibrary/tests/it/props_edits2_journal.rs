@@ -7,11 +7,11 @@ use std::fs;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
-use locallibrary::backup;
 use locallibrary::cue_edit::{self, CueEdit, CuePosition, HotCue, SetCue};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
+use locallibrary::undo_copy;
 
 /// A journal that isn't one this build can read or add to (not JSON, entries that aren't edits,
 /// a newer version, or not a list of entries) is refused by everything that reads it or adds to
@@ -21,10 +21,10 @@ use locallibrary::progress::Ctx;
 fn prop_a_journal_this_build_cant_use_is_refused_and_kept(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
-    // An edit, so the drive has a backup an undo could take the journal's edits off with.
+    // An edit, so the drive has an undo copy an undo could take the journal's edits off with.
     common::apply(&root, &[Edit::CreatePlaylist { path: "Made".into(), folder: false }]);
     let mut d = Device::open_export(&root).unwrap();
-    let info = backup::list(&d).unwrap().remove(0);
+    let info = undo_copy::list(&d).unwrap().remove(0);
     let at = tc.draw(gs::integers::<u32>().min_value(1_000).max_value(60_000));
     let cue = cue_edit::plan(
         &d,
@@ -105,12 +105,12 @@ fn prop_clearing_the_journal_before_a_time_takes_exactly_the_earlier_entries(tc:
     assert_eq!(left, kept);
 }
 
-/// Undoing with a backup that carries no journal (an earlier version took it) takes the edit it
+/// Undoing with an undo copy that carries no journal (an earlier version took it) takes the edit it
 /// was made for and every one recorded since off the journal, keeping the ones before in order,
-/// and says beforehand which go and that none come back. Entries whose own backup is gone, or that
+/// and says beforehand which go and that none come back. Entries whose own undo copy is gone, or that
 /// name none, are told apart by when they were recorded.
 #[hegel::test(test_cases = 5)]
-fn prop_undoing_with_a_backup_carrying_no_journal_takes_its_edit_and_later_ones_off(tc: TestCase) {
+fn prop_undoing_with_an_undo_copy_carrying_no_journal_takes_its_edit_and_later_ones_off(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
@@ -122,19 +122,19 @@ fn prop_undoing_with_a_backup_carrying_no_journal_takes_its_edit_and_later_ones_
     let file = d.state_dir().join("edits.json");
     let mut journal: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     let k = tc.draw(gs::integers::<usize>().max_value(n - 1));
-    let undone = journal["entries"][k]["backup"].as_str().unwrap().to_string();
+    let undone = journal["entries"][k]["undo_copy"].as_str().unwrap().to_string();
     for e in journal["entries"].as_array_mut().unwrap() {
         match tc.draw(gs::integers::<u8>().max_value(2)) {
             0 => {}
-            1 => e["backup"] = "pruned".into(),
-            _ => drop(e.as_object_mut().unwrap().remove("backup")),
+            1 => e["undo_copy"] = "pruned".into(),
+            _ => drop(e.as_object_mut().unwrap().remove("undo_copy")),
         }
     }
     fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
-    for b in backup::list(&d).unwrap() {
-        fs::remove_file(backup::dir(&d, &b.id).join("carried.json")).unwrap();
+    for b in undo_copy::list(&d).unwrap() {
+        fs::remove_file(undo_copy::dir(&d, &b.id).join("carried.json")).unwrap();
     }
-    let info = backup::list(&d).unwrap().into_iter().find(|b| b.id == undone).unwrap();
+    let info = undo_copy::list(&d).unwrap().into_iter().find(|b| b.id == undone).unwrap();
     let made = |entries: Vec<edit::journal::JournalEntry>| -> Vec<String> {
         (entries.into_iter().flat_map(|e| e.edits))
             .map(|e| match e {
@@ -145,6 +145,6 @@ fn prop_undoing_with_a_backup_carrying_no_journal_takes_its_edit_and_later_ones_
     };
     assert_eq!(made(edit::journal::taken_off(&d, &info).unwrap()), names[k..]);
     assert!(edit::journal::put_back(&d, &info).unwrap().is_empty());
-    backup::restore(&mut d, Some(&undone), false).unwrap();
+    undo_copy::restore(&mut d, Some(&undone), false).unwrap();
     assert_eq!(made(edit::journal::list(&d).unwrap()), names[..k]);
 }

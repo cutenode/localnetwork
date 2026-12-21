@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "export": {
+      "type": "string"
+    },
+    "kept": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeptSnapshot"
+      },
+      "description": "Newest first."
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SnapshotInfo"
+      },
+      "description": "Newest first."
+    }
+  },
+  "required": [
+    "export",
+    "kept",
+    "removed"
+  ]
+}

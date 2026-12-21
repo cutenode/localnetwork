@@ -3,7 +3,7 @@
 //! drive's players can't play is listed with why rather than used.
 
 use crate::common;
-use crate::upgrade::{recording, store};
+use crate::upgrade::{recording, vault};
 
 use std::fs;
 
@@ -24,7 +24,7 @@ fn prop_only_good_lossless_files_a_player_takes_are_used(tc: TestCase) {
     let broken = tc.draw(gs::booleans());
     let odd_m4a = tc.draw(gs::booleans());
     let dir = tempfile::tempdir().unwrap();
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     // The twelve-track drive, plus an "MP3" (a WAV named so) whose lossless file is in the folder.
     let root = common::bigger_drive(dir.path(), "Main");
     let track = NewTrack {

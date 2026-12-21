@@ -12,7 +12,7 @@ use locallibrary::doctor::{self, DoctorOptions, Problem, Section};
 use locallibrary::onelibrary;
 use locallibrary::progress::Ctx;
 use locallibrary::relocate::RelocateOptions;
-use locallibrary::{anlz, backup, paths, pdb};
+use locallibrary::{anlz, paths, pdb, undo_copy};
 use rekordbox_pdb::NewTrack;
 
 /// A tone track whose audio is `secs` long at `rate` Hz (mono, 16-bit), and its file's size.
@@ -70,10 +70,10 @@ fn missing_files_are_found_on_the_drive_and_in_folders_when_one_fits() {
     // Two the same: neither is picked.
     put(&music.join("a/Twins.wav"), &two);
     put(&music.join("b/Twins.wav"), &two);
-    // Never mistaken for audio, nor looked into: notes, OS clutter, a backup on the drive.
+    // Never mistaken for audio, nor looked into: notes, OS clutter, an undo copy on the drive.
     put(&music.join("a/Gone.txt"), b"notes");
     put(&music.join("._Gone.wav"), &two);
-    put(&root.join(".locallibrary/backups/1/Contents/Tones/Gone.wav"), &two);
+    put(&root.join(".locallibrary/undo-copies/1/Contents/Tones/Gone.wav"), &two);
     assert!([moved, copied, sized, timed, twins, gone].iter().all(|id| missing(&root).contains(id)));
 
     // The drive itself too: its own files are looked through once, as the drive's.
@@ -117,7 +117,7 @@ fn missing_files_are_found_on_the_drive_and_in_folders_when_one_fits() {
     // Undo points the moved track back (forced: the tracks it points at a missing file were
     // missing before too).
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, report.backup.as_deref(), true).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), true).unwrap();
     let lib = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
     assert_eq!(lib.track(moved).unwrap().file_path, "/Contents/Tones/Moved.wav");
 }
@@ -231,7 +231,7 @@ fn relocating_moves_the_analysis_where_rekordbox_puts_it() {
     }
 
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, report.backup.as_deref(), true).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), true).unwrap();
     let lib = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
     assert_eq!(lib.track(moved).unwrap().analyze_path, format!("{old}.DAT"));
     assert!(at(&root, &format!("{old}.DAT")).is_file());

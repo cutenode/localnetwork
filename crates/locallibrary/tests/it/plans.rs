@@ -8,7 +8,7 @@ use locallibrary::edit::{Edit, EditOptions};
 use locallibrary::fleet::{self, Role};
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::{Device, Error, Store, op, paths, sync};
+use locallibrary::{Device, Error, Vault, op, paths, sync};
 
 fn delete_track(root: &std::path::Path, id: u32) -> EditRequest {
     EditRequest {
@@ -79,13 +79,13 @@ fn a_sync_copies_exactly_what_was_confirmed() {
 #[test]
 fn archive_drives_are_refused_unless_allowed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
-    let root = common::bigger_drive(dir.path(), "Vault");
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
+    let root = common::bigger_drive(dir.path(), "Cold");
     let mut d = Device::open(&root).unwrap();
-    d.adopt(Some("Vault")).unwrap();
-    sync::register_drive(&store, &d, None).unwrap();
-    fleet::set_role(&store, d.id().unwrap(), Some(Role::Archive)).unwrap();
+    d.adopt(Some("Cold")).unwrap();
+    sync::register_drive(&vault, &d, None).unwrap();
+    fleet::set_role(&vault, d.id().unwrap(), Some(Role::Archive)).unwrap();
 
     let err = api::edit_plan(&delete_track(&root, 1), &Ctx::silent()).unwrap_err();
     assert!(matches!(err.inner(), Error::Conflict(m) if m.contains("archive")), "{err}");
@@ -94,7 +94,7 @@ fn archive_drives_are_refused_unless_allowed() {
     let planned = api::edit_plan(&delete_track(&root, 1), &Ctx::silent());
     op::allow_archive_writes(false);
     // A plan made to write to an archive drive keeps that permission.
-    planned.unwrap().apply(Some(&store), &Ctx::silent()).unwrap();
+    planned.unwrap().apply(Some(&vault), &Ctx::silent()).unwrap();
 }
 
 /// What a plan adds to its JSON doesn't hide the plan's own fields.

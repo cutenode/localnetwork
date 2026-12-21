@@ -10,7 +10,7 @@ use crate::model::Library;
 use crate::paths;
 use crate::query::TrackSelector;
 
-/// Where each track id and audio file (key) is in a library's tracks. Edits that change only
+/// Where each track id and audio file (key) is in an export's tracks. Edits that change only
 /// tracks' fields keep it true: no track comes or goes, or moves to another file.
 #[derive(Default)]
 pub(super) struct TrackIndex {

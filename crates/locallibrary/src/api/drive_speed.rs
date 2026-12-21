@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::{DriveRef, registry, resolve_one_drive};
 use crate::device::{Device, DriveLock};
 use crate::progress::Ctx;
-use crate::{Result, device, fleet, format, fsutil, library_write, op};
+use crate::{Result, device, export_write, fleet, format, fsutil, op};
 
 pub use words::estimate_lines;
 
@@ -55,7 +55,7 @@ impl Drive for Device {
         bytes: &[u8],
     ) -> io::Result<Vec<PathBuf>> {
         let items: Vec<usize> = (0..count).collect();
-        let (made, failed) = library_write::copy_each(
+        let (made, failed) = export_write::copy_each(
             &items,
             |_| bytes.len() as u64,
             |&i| {
@@ -96,8 +96,8 @@ fn disk_facts(device: &Device) -> (bool, Option<u64>) {
 }
 
 fn now(device: &Device, link_bps: Option<u64>) -> DriveNow {
-    let logged = registry().zip(device.id()).and_then(|(store, id)| {
-        let drives = store.drives().ok()?;
+    let logged = registry().zip(device.id()).and_then(|(vault, id)| {
+        let drives = vault.drives().ok()?;
         drives.get(&id).map(|record| record.log.bytes_written)
     });
     DriveNow { at: Utc::now(), logged_bytes: logged, capacity: fsutil::total_space(device.root()), link_bps }
