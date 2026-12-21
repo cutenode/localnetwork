@@ -72,6 +72,14 @@ pub fn fit_lines(lines: &[String], room: usize, len: impl Fn(&str) -> usize) -> 
     (kept, lines[..kept].iter().map(|l| format!("{l}\n")).collect::<String>() + &more(kept))
 }
 
+/// Cuts `text` to at most `max` bytes, on a character boundary, as a Lexicon's maxLength counts:
+/// whether it was cut.
+pub fn cut(text: &mut String, max: usize) -> bool {
+    let long = text.len() > max;
+    text.truncate(text.floor_char_boundary(max));
+    long
+}
+
 /// `text` on one line and trimmed, when there's anything left of it: a name is one line however
 /// it was written.
 fn plain(text: Option<&str>) -> Option<String> {

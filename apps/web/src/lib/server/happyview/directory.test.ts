@@ -629,8 +629,9 @@ describe('recording record script', () => {
 		const kept = await recording('3kept', {
 			audioBlob: AUDIO,
 			duration: 7_200,
+			title: 'Warehouse, 2026-10-03',
 			createdAt,
-			title: 'not in the lexicon'
+			album: 'not in the lexicon'
 		});
 
 		const unmeasured = await recording('3unmeasured', { audioBlob: AUDIO, duration: 0, createdAt });
@@ -645,7 +646,7 @@ describe('recording record script', () => {
 		const uris = [kept, unmeasured, ...skipped].map(({ uri }) => uri);
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { audioBlob: AUDIO, duration: 7_200, createdAt } },
+			{ ...kept, value: { audioBlob: AUDIO, duration: 7_200, title: 'Warehouse, 2026-10-03', createdAt } },
 			{ ...unmeasured, value: { audioBlob: AUDIO, createdAt } }
 		]);
 		expect(hv.logs).toEqual(skipped.map(({ uri }) => `skipped ${uri}: no audio blob`));

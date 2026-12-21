@@ -2,7 +2,7 @@
 //! tagged as a DJ mix, each within what plyr.fm's track record holds (`fm.plyr.track`'s lexicon,
 //! whose lengths are UTF-8 bytes).
 
-use loclib_plugin::{PublishedSet, TracklistEntry, fit_lines};
+use loclib_plugin::{PublishedSet, TracklistEntry, cut, fit_lines};
 
 /// The longest title a track has.
 pub(crate) const MAX_TITLE: usize = 256;
@@ -26,8 +26,7 @@ pub(crate) struct Track {
 pub(crate) fn of(set: &PublishedSet, tracklist: &[TracklistEntry]) -> Track {
     let mut title = set.name();
     let mut notes = Vec::new();
-    if title.len() > MAX_TITLE {
-        title.truncate(title.floor_char_boundary(MAX_TITLE));
+    if cut(&mut title, MAX_TITLE) {
         notes.push(format!("the title is cut to plyr.fm's {MAX_TITLE} bytes"));
     }
     let lines: Vec<String> = tracklist.iter().map(TracklistEntry::line).collect();

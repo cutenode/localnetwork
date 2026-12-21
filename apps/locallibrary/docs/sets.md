@@ -174,7 +174,8 @@ record for `sets publish SET` later, and a record that fails to publish says why
 set still published at the destination.
 
 `sets publish SET --to atmosphere:recording` puts the set's recording on your own Atmosphere
-account, as a `computer.localnetwork.dj.recording` record under the set's id, which you confirm,
+account, as a `computer.localnetwork.dj.recording` record under the set's id and
+titled as the set is (cut to 256 bytes), which you confirm,
 and then offers the set's record pointing to it. An MP3 or an AAC M4A goes up as it is; anything
 else (WAV, AIFF, FLAC, ALAC), or a file too big for the account's data server, is encoded first by
 [ffmpeg](https://ffmpeg.org/download.html), which has to be installed, as AAC in an M4A file at
