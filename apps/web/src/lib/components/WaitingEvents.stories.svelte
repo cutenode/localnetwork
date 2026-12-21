@@ -6,7 +6,7 @@
 
 	/**
 	 * What a venue's approvers see: upcoming events naming it that are waiting for the venue, each to approve, or nothing
-	 * waiting. Each at 1280px in the dark palette and at 390px in the light one.
+	 * waiting, and a line naming the parties whose events can't be read right now. Each at 1280px in the dark palette and at 390px in the light one.
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Waiting for the venue',
@@ -28,10 +28,14 @@
 	];
 </script>
 
-<Story name="Waiting" args={{ waiting }} globals={desktop} />
+<Story name="Waiting" args={{ waiting, unreadable: [] }} globals={desktop} />
 
-<Story name="Waiting, phone, light" args={{ waiting }} globals={phone} beforeEach={light} />
+<Story name="Waiting, phone, light" args={{ waiting, unreadable: [] }} globals={phone} beforeEach={light} />
 
-<Story name="Nothing waiting" args={{ waiting: [] }} globals={desktop} />
+<Story name="Some events unreadable" args={{ waiting, unreadable: ['Night Shift'] }} globals={desktop} />
 
-<Story name="Nothing waiting, phone, light" args={{ waiting: [] }} globals={phone} beforeEach={light} />
+<Story name="Some events unreadable, phone, light" args={{ waiting: [], unreadable: ['Night Shift', 'Warehouse'] }} globals={phone} beforeEach={light} />
+
+<Story name="Nothing waiting" args={{ waiting: [], unreadable: [] }} globals={desktop} />
+
+<Story name="Nothing waiting, phone, light" args={{ waiting: [], unreadable: [] }} globals={phone} beforeEach={light} />

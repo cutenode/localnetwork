@@ -60,19 +60,48 @@ export async function listedEvent(
 	};
 }
 
-/** The events listed at the venue in `space`, soonest first, as its page and card list them. */
-export async function venueEvents(app: Pick<Services, 'events' | 'parties'>, space: string): Promise<ListedEvent[]> {
-	const listed = await Promise.all((await app.events.listed(space)).map((shown) => listedEvent(app, shown)));
+/**
+ * The events listed at the venue in `space`, soonest first, as its page and card list them. With `unreadable`, a party
+ * whose space can't be read right now is left out and added to it (EventService.listed).
+ */
+export async function venueEvents(
+	app: Pick<Services, 'events' | 'parties'>,
+	space: string,
+	unreadable?: Set<string>
+): Promise<ListedEvent[]> {
+	const listed = await Promise.all(
+		(await app.events.listed(space, unreadable)).map((shown) => listedEvent(app, shown))
+	);
 
 	return listed.filter((shown): shown is ListedEvent => !!shown);
 }
 
+/** The names of the parties whose spaces are `unreadable`, for the line a list shows about them. A gone party lists nothing. */
+export async function partyNames(app: Pick<Services, 'parties'>, unreadable: Set<string>): Promise<string[]> {
+	const parties = await Promise.all([...unreadable].map((space) => app.parties.bySpace(space)));
+
+	return parties.flatMap((party) => (party ? [party.basics.name] : []));
+}
+
+/**
+ * Where the Events list looks, and with `unreadable`, where it notes each party it leaves out because its space can't
+ * be read right now (EventService.listed).
+ */
+type ListingsQuery = { near?: LatLng; radiusKm?: number; cursor?: string; events: boolean; unreadable?: Set<string> };
+
 /** The events listed after `after`, soonest first, within `radiusKm` of `near` when both are given. */
 async function eventsAfter(
 	app: Pick<Services, 'events' | 'parties'>,
-	{ after, near, radiusKm }: { after?: PageCursor['after']; near?: LatLng; radiusKm?: number }
+	{
+		after,
+		near,
+		radiusKm,
+		unreadable
+	}: Pick<ListingsQuery, 'near' | 'radiusKm' | 'unreadable'> & {
+		after?: PageCursor['after'];
+	}
 ): Promise<ListedEvent[]> {
-	const later = (await app.events.listed()).filter((event) => {
+	const later = (await app.events.listed(undefined, unreadable)).filter((event) => {
 		const at = Date.parse(event.record.startsAt ?? '');
 
 		return !after || at > after.at || (at === after.at && event.uri > after.uri);
@@ -93,9 +122,9 @@ async function eventsAfter(
  */
 export async function upcomingListings(
 	app: Pick<Services, 'events' | 'parties'> & { shows: Pick<Services['shows'], 'upcoming'> },
-	query: { near?: LatLng; radiusKm?: number; cursor?: string; events: boolean }
+	query: ListingsQuery
 ): Promise<{ items: Listing[]; cursor?: string }> {
-	const { near, radiusKm } = query;
+	const { near, radiusKm, unreadable } = query;
 	const decoded = query.cursor && Buffer.from(query.cursor, 'base64url').toString();
 	const from = pageCursor.safeParse(parseJson<unknown>(decoded, null)).data ?? { skip: 0 };
 
@@ -104,7 +133,7 @@ export async function upcomingListings(
 		: await app.shows.upcoming({ near, radiusKm, cursor: from.show, limit: PAGE });
 
 	const ahead = shows.items.slice(from.skip);
-	const events = query.events ? await eventsAfter(app, { after: from.after, near, radiusKm }) : [];
+	const events = query.events ? await eventsAfter(app, { after: from.after, near, radiusKm, unreadable }) : [];
 	const items: Listing[] = [];
 	let [s, e] = [0, 0];
 

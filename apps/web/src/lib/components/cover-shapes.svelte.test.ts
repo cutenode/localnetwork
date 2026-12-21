@@ -47,7 +47,17 @@ describe('thumbnails', () => {
 			geo: null
 		};
 
-		const data = { viewer: null, pendingRequests: 0, meta: PAGE_META, venue, credits: [], events: [], dashboard: [] };
+		const data = {
+			viewer: null,
+			pendingRequests: 0,
+			meta: PAGE_META,
+			venue,
+			credits: [],
+			events: [],
+			unreadable: [],
+			dashboard: []
+		};
+
 		await render(VenuePage, { data, params: { key: '3tresor', name: 'tresor' }, form: null });
 
 		await expect.element(page.getByRole('heading', { level: 1, name: 'Tresor' })).toBeVisible();

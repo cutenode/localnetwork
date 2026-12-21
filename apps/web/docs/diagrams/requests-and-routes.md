@@ -112,9 +112,11 @@ flowchart LR
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
   Events["A party's events can't<br/>be read on its page"] -- "SpaceUnavailableError" --> Unread["The page says its events<br/>can't be read right now"]
+  Lists["A party's events can't be read<br/>in the Shows list, a venue's page<br/>or its waiting list"] -- "SpaceUnavailableError" --> Rest["The list shows the other<br/>parties' events and names it"]
+  Lists -- "on a link preview card" --> Space
 ```
 
-Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
+Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts), [`src/lib/server/services/events.ts`](../../src/lib/server/services/events.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
 
 ## Rate limits
 

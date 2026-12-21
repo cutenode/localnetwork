@@ -1,11 +1,19 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { formatShowDate, pluralize, asShowDate } from '#lib/format.ts';
+	import UnreadableEvents from './UnreadableEvents.svelte';
 
-	/** Upcoming events naming a venue that are waiting for the venue, each with Approve, for the people who approve them. */
+	/**
+	 * Upcoming events naming a venue that are waiting for the venue, each with Approve, for the people who approve them,
+	 * and the `unreadable` parties whose events were left out because their spaces can't be read right now.
+	 */
 	let {
-		waiting
-	}: { waiting: { uri: string; name: string; startsAt: string; party: string | null; lineup: number }[] } = $props();
+		waiting,
+		unreadable
+	}: {
+		waiting: { uri: string; name: string; startsAt: string; party: string | null; lineup: number }[];
+		unreadable: string[];
+	} = $props();
 
 	type Waiting = (typeof waiting)[number];
 
@@ -24,6 +32,7 @@
 
 <section aria-labelledby="{id}-heading" class="card flex flex-col gap-4 p-5 sm:p-6">
 	<h2 id="{id}-heading" class="text-emphasis">Waiting for the venue</h2>
+	<UnreadableEvents parties={unreadable} />
 	{#if waiting.length}
 		<ul class="divide-y divide-line">
 			{#each waiting as event (event.uri)}
@@ -39,7 +48,7 @@
 				</li>
 			{/each}
 		</ul>
-	{:else}
+	{:else if !unreadable.length}
 		<p class="text-small text-muted">Nothing waiting. Events naming this venue show here until you approve them.</p>
 	{/if}
 </section>

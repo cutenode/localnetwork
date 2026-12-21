@@ -9,7 +9,7 @@ import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { HappyViewError } from '../happyview/client';
 import { performerUri } from '../performer-uri';
-import { SpaceUnavailableError } from '../sync/space-reader';
+import { SpaceNotFoundError, SpaceUnavailableError } from '../sync/space-reader';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
 import { pngBytes } from '../testing/images';
@@ -1090,6 +1090,46 @@ describe('EventService', () => {
 			t.net.spacesDown.clear();
 			vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
 			await expect(t.events.listed()).rejects.toBeInstanceOf(HappyViewError);
+		});
+
+		it("lists the other parties' events while one party's space can't be read, naming it and logging it once", async () => {
+			const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+			const kept = await t.events.create(host, other, input({ name: 'Day Opening' }));
+			await t.events.create(host, party, input());
+			await t.events.create(host, party, input({ date: '2026-12-12' }));
+			const { logger, notes } = writtenLog();
+			t.core.logger = logger;
+			t.net.spacesDown.add(party);
+
+			const listedOut = new Set<string>();
+			const waitingOut = new Set<string>();
+
+			expect((await t.events.listed(undefined, listedOut)).map((event) => event.uri)).toEqual([kept]);
+			expect((await t.events.waiting(venue.space, waitingOut)).map((event) => event.uri)).toEqual([kept]);
+			expect([...listedOut]).toEqual([party]);
+			expect([...waitingOut]).toEqual([party]);
+
+			const left = notes().filter(({ message }) => message.startsWith("leaving a party's events out of a list"));
+			// Once for each list, though the Shows list read both of its events.
+			expect(left).toEqual([
+				expect.objectContaining({ level: 'warn', party }),
+				expect.objectContaining({ level: 'warn', party })
+			]);
+		});
+
+		it("still fails a list while a venue's approvals can't be read, or a party's space is gone", async () => {
+			await t.events.create(host, party, input());
+			const unreadable = new Set<string>();
+
+			t.net.spacesDown.add(venue.space);
+			await expect(t.events.listed(undefined, unreadable)).rejects.toMatchObject({ space: venue.space });
+			await expect(t.events.waiting(venue.space, unreadable)).rejects.toMatchObject({ space: venue.space });
+
+			t.net.spacesDown.clear();
+			// A deleted space is no host being down: its events aren't coming back.
+			vi.spyOn(t.core.spaceReader, 'list').mockRejectedValue(new SpaceNotFoundError(party, true, null));
+			await expect(t.events.waiting(venue.space, unreadable)).rejects.toBeInstanceOf(SpaceNotFoundError);
+			expect(unreadable.size).toBe(0);
 		});
 
 		it('lists published public events soonest first by the instant they start, at a venue or anywhere', async () => {

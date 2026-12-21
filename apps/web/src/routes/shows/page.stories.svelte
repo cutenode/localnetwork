@@ -7,7 +7,10 @@
 	import ShowsPage from './+page.svelte';
 	import { page } from '$app/state';
 
-	/** The live Shows page in the real layout: its title with the description under it, over the shows near Berlin. */
+	/**
+	 * The live Shows page in the real layout: its title with the description under it, over the shows near Berlin, and
+	 * with a party's events left out because they can't be read right now.
+	 */
 	const { Story } = defineMeta({
 		title: 'Pages/Shows',
 		parameters: { layout: 'fullscreen' },
@@ -18,6 +21,8 @@
 
 	const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };
 
+	const items = [listedEvent('3lzwinter'), listedEvent('3lzclosing', { name: 'Closing Party', startsAt: '2026-12-12T23:00:00+01:00', endsAt: '2026-12-13T08:00:00+01:00', confirmed: true })];
+
 	const data = {
 		...layout,
 		following: false,
@@ -25,14 +30,20 @@
 		// The radii the server offers (RADII in lib/server/shows-place.ts, which the browser can't import).
 		radii: [10, 25, 50, 100, 250] as const,
 		geocoder: true,
-		shows: Promise.resolve({ items: [listedEvent('3lzwinter'), listedEvent('3lzclosing', { name: 'Closing Party', startsAt: '2026-12-12T23:00:00+01:00', endsAt: '2026-12-13T08:00:00+01:00', confirmed: true })] })
+		shows: Promise.resolve({ items })
 	};
+
+	const unreadable = { ...data, shows: Promise.resolve({ items, unreadable: ['Night Shift'] }) };
 </script>
 
-{#snippet showsPage()}
-	<Layout data={layout} params={{}}><ShowsPage {data} params={{}} form={null} /></Layout>
+{#snippet showsPage(shown = data)}
+	<Layout data={layout} params={{}}><ShowsPage data={shown} params={{}} form={null} /></Layout>
 {/snippet}
 
 <Story name="Shows" asChild>{@render showsPage()}</Story>
 
 <Story name="Shows on a phone" asChild globals={phone}>{@render showsPage()}</Story>
+
+<Story name="Some events unreadable" asChild>{@render showsPage(unreadable)}</Story>
+
+<Story name="Some events unreadable on a phone" asChild globals={phone}>{@render showsPage(unreadable)}</Story>

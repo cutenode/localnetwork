@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { capabilitiesIn } from '#lib/capabilities.ts';
+import { partyNames } from '#lib/server/events-list.ts';
 import { act, requireFlag, requireViewer, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -21,7 +22,9 @@ async function approver(locals: App.Locals, url: URL, key: string) {
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { venue } = await approver(locals, url, params.key);
-	const waiting = await locals.app.events.waiting(venue.space);
+	// A party whose space can't be read right now is left out, and named so the list says so.
+	const unreadable = new Set<string>();
+	const waiting = await locals.app.events.waiting(venue.space, unreadable);
 	const parties = await Promise.all(waiting.map((event) => locals.app.parties.bySpace(event.space)));
 
 	return {
@@ -33,7 +36,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			startsAt: event.record.startsAt!,
 			party: parties[index]?.basics.name ?? null,
 			lineup: event.record.lineup?.length ?? 0
-		}))
+		})),
+		unreadable: await partyNames(locals.app, unreadable)
 	};
 };
 

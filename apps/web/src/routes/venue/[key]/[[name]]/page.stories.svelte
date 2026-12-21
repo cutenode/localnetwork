@@ -11,7 +11,8 @@
 
 	/**
 	 * A venue's page: where it is, and its upcoming events, waiting for the venue until it confirms them. With events and
-	 * dashboard links, with none, and without coordinates, each at 1280px in the dark palette and at 390px in the light
+	 * dashboard links, with none, with a party's events left out because they can't be read right now, and without
+	 * coordinates, each at 1280px in the dark palette and at 390px in the light
 	 * one, and crediting OpenStreetMap, Foursquare and GeoNames for its fields at both widths in both palettes.
 	 */
 	const { Story } = defineMeta({
@@ -37,9 +38,11 @@
 		{ label: 'Settings', href: '/dashboard/venues/3tresor/settings' }
 	];
 
-	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, venue, credits: [], events, dashboard: [] };
+	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, venue, credits: [], events, unreadable: [], dashboard: [] };
 
 	const params = { key: '3tresor', name: 'tresor' };
+
+	const unreadable = "Events from Night Shift can't be read right now. Try again in a few minutes.";
 
 	const credits: PageData['credits'] = ['osm', 'fsq', 'geonames'];
 
@@ -55,6 +58,10 @@
 <Story name="No events" asChild globals={desktop} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
 
 <Story name="No events, phone, light" asChild globals={phone} beforeEach={light} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
+
+<Story name="Some events unreadable" asChild globals={desktop} play={shows(unreadable)}><VenuePage data={{ ...base, unreadable: ['Night Shift'] }} {params} form={null} /></Story>
+
+<Story name="Some events unreadable, phone, light" asChild globals={phone} beforeEach={light} play={shows(unreadable)}><VenuePage data={{ ...base, events: [], unreadable: ['Night Shift'] }} {params} form={null} /></Story>
 
 <Story name="No coordinates" asChild globals={desktop} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
 

@@ -80,12 +80,29 @@ it('lists a waiting event by itself while the index has no party for it', async 
 	expect((await opened(BOOKER)).waiting).toEqual([expect.objectContaining({ uri: event, party: null })]);
 });
 
+it("lists the other parties' waiting events while a party's space can't be read, naming that party", async () => {
+	const host = await t.viewer(HOST);
+	const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+	const kept = await t.events.create(host, other, night({ name: 'Day Opening' }));
+	t.net.spacesDown.add(party);
+
+	expect(await opened(BOOKER)).toMatchObject({
+		waiting: [{ uri: kept, party: 'Day Shift' }],
+		unreadable: ['Night Shift']
+	});
+
+	// A party gone from the index has no events to list, so it isn't named.
+	await t.db.deleteFrom('party').where('spaceUri', '=', party).execute();
+	expect((await opened(BOOKER)).unreadable).toEqual([]);
+});
+
 it("lists the venue's events waiting for the venue, and confirms one", async () => {
 	expect(await opened(BOOKER)).toEqual({
 		venue: { name: 'Tresor' },
 		waiting: [
 			{ uri: event, name: 'Winter Opening', startsAt: '2026-12-05T23:00:00+01:00', party: 'Night Shift', lineup: 0 }
-		]
+		],
+		unreadable: []
 	});
 
 	expect(await approve(BOOKER, event)).toEqual({ success: 'Confirmed Winter Opening.' });
