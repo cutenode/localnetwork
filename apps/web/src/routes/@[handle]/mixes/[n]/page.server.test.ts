@@ -5,7 +5,7 @@ import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
-import { load } from './+page.server.ts';
+import { actions, load } from './+page.server.ts';
 
 let f: Awaited<ReturnType<typeof mixPageServices>>;
 
@@ -142,4 +142,134 @@ it('lets an unexpected failure through as it is', async () => {
 	};
 
 	await expect(callRoute(load, { ...event('1'), app: { ...f.app(), tracklists } })).rejects.toBe(failing);
+});
+
+it('gives the DJ edit mode on their own mix, and opens its fields at ?edit', async () => {
+	const dj = await f.t.viewer(DJ);
+	const profile = (await f.t.profiles.get(DJ))!;
+	const viewing = await loadRoute<PageServerData>(load, event('2', dj));
+
+	expect(viewing).toMatchObject({
+		subject: { kind: 'profile', uri: `${profile.uri}#mix-2` },
+		can: ['page.edit'],
+		role: 'owner',
+		editing: false,
+		version: profile.cid,
+		editor: null
+	});
+
+	const editing = await loadRoute<PageServerData>(load, { ...event('2', dj), url: '/@dj.test/mixes/2?edit' });
+
+	expect(editing).toMatchObject({
+		editing: true,
+		editor: {
+			values: {
+				mixTitle: 'Warehouse',
+				mixUrl: 'https://mixes.test/warehouse',
+				mixDuration: '',
+				mixYear: '',
+				mixSet: `${f.set.uri} ${f.set.cid}`
+			}
+		}
+	});
+	expect((await editing.editor?.sets)?.map((set) => set.uri)).toEqual([f.set.uri]);
+});
+
+it('gives nobody else edit mode, staff included, since only the DJ can write their profile', async () => {
+	for (const viewer of [null, await f.t.viewer(STRANGER), await f.t.viewer(ADMIN)]) {
+		const data = await loadRoute<PageServerData>(load, { ...event('1', viewer), url: '/@dj.test/mixes/1?edit' });
+
+		expect(data).not.toHaveProperty('role');
+		expect(data).not.toHaveProperty('editor');
+	}
+});
+
+/** Posts the `n`th mix's save as `viewer` (DJ by default), with `form`. */
+const save = async (n: string, form: Record<string, string>, viewer: string = DJ) =>
+	callRoute(actions.save, {
+		...event(n, await f.t.viewer(viewer)),
+		url: `/@dj.test/mixes/${n}?edit&/save`,
+		form: { cid: (await f.t.profiles.get(DJ))!.cid, ...form }
+	});
+
+const fields = {
+	mixTitle: 'Warehouse, extended',
+	mixUrl: 'mixes.test/warehouse-ext',
+	mixDuration: '95',
+	mixYear: '2026'
+};
+
+it("saves the mix's fields to its DJ's profile, leaving the other mixes and fields as they were", async () => {
+	const before = (await f.t.profiles.get(DJ))!.record;
+	const [first, second, third] = before.performer!.mixes!;
+
+	await expect(save('2', { ...fields, mixSet: '' })).rejects.toMatchObject({
+		status: 303,
+		location: '/@dj.test/mixes/2'
+	});
+
+	const after = (await f.t.profiles.get(DJ))!.record;
+
+	expect(after.performer?.mixes).toEqual([
+		first,
+		{
+			title: 'Warehouse, extended',
+			url: 'https://mixes.test/warehouse-ext',
+			durationMinutes: 95,
+			year: 2026,
+			tracklist: second.tracklist
+		},
+		third
+	]);
+	expect(after.performer?.genres).toEqual(before.performer?.genres);
+	expect(after).toMatchObject({ basics: before.basics, takesInquiries: true });
+});
+
+it('keeps the set a mix links, and drops a length and year left empty', async () => {
+	const linked = `${f.set.uri} ${f.set.cid}`;
+
+	await expect(save('2', { ...fields, mixSet: linked })).rejects.toMatchObject({ status: 303 });
+	await expect(save('2', { ...fields, mixDuration: '', mixYear: '', mixSet: linked })).rejects.toMatchObject({
+		status: 303
+	});
+
+	const [, second] = await f.mixes();
+
+	expect(second).toMatchObject({ set: { uri: f.set.uri, cid: f.set.cid } });
+	expect(second).not.toHaveProperty('durationMinutes');
+	expect(second).not.toHaveProperty('year');
+});
+
+it("refuses a mix without a link, or with another of its mixes' link, at that field", async () => {
+	expect(await save('1', { mixTitle: 'Late Room', mixUrl: ' ' })).toMatchObject({
+		status: 400,
+		data: { error: 'Add a link to the mix', field: { name: 'mixUrl' }, values: { mixTitle: 'Late Room' } }
+	});
+	expect(await save('1', { mixTitle: 'Late Room', mixUrl: 'https://mixes.test/warehouse' })).toMatchObject({
+		status: 400,
+		data: { error: 'Another of your mixes has this link', field: { name: 'mixUrl' } }
+	});
+	expect((await f.mixes())[0].url).toBe('https://mixes.test/late-room');
+});
+
+it('hands back the latest mix when the profile changed since the form opened', async () => {
+	const result = await callRoute(actions.save, {
+		...event('1', await f.t.viewer(DJ)),
+		url: '/@dj.test/mixes/1?edit&/save',
+		form: { cid: 'bafystale', ...fields }
+	});
+
+	expect(result).toMatchObject({
+		status: 409,
+		data: { conflict: { version: (await f.t.profiles.get(DJ))!.cid, values: { mixTitle: 'Late Room' } } }
+	});
+});
+
+it("refuses anyone else's save, and a mix that isn't there", async () => {
+	await expect(save('1', fields, STRANGER)).rejects.toMatchObject({ status: 403 });
+	await expect(save('1', fields, ADMIN)).rejects.toMatchObject({ status: 403 });
+	await expect(save('9', fields)).rejects.toMatchObject({ status: 404 });
+	await expect(
+		callRoute(actions.save, { ...event('1'), url: '/@dj.test/mixes/1?edit&/save', form: fields })
+	).rejects.toMatchObject({ status: 303, location: expect.stringContaining('/login') });
 });

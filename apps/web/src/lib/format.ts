@@ -1,7 +1,7 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
 import { addressOf } from './places.ts';
-import type { AccountView, DjSetView, Fee, RecordLocation, RequestKind, RequestView } from './types';
+import type { AccountView, DjSetView, Fee, RecordLocation, RequestKind, RequestView, StrongRef } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -189,3 +189,6 @@ export function pluralize(count: number, singular: string, plural = `${singular}
 export function djSetLabel(set: Pick<DjSetView, 'title' | 'venue' | 'date'>): string {
 	return `${set.title ?? set.venue ?? 'Untitled set'} · ${formatShowDate(set.date)}`;
 }
+
+/** A mix's set picker value: the set's URI and the CID of the version picked (read by setRef in forms/sections.ts). */
+export const setPickerValue = (ref: StrongRef | undefined): string => (ref ? `${ref.uri} ${ref.cid}` : '');
