@@ -349,6 +349,15 @@ describe('GroupSessions', () => {
 			);
 		});
 
+		it('refuses what is not a space URI, before asking whether reads are paused', async () => {
+			await connect();
+			paused = true;
+
+			await expect(groups.list({ space: GROUP, collection: COLLECTION.event })).rejects.toThrow(
+				`Not a space URI: ${GROUP}`
+			);
+		});
+
 		it("says the space is unavailable when the group's host is down", async () => {
 			await connect();
 			const space = await written();
