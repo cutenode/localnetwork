@@ -99,9 +99,11 @@ flowchart TD
     all --> plan
     plan --> confirm["Confirm: y applies, esc stops"]
     confirm -->|"the set job"| rows["Each row: waiting, running, done, skipped,<br/>not run or failed; a halt selects its row"]
+    rows -->|"gone to its end"| doneline["The Done line under the steps: Ready only<br/>with player models and the sync not blocked,<br/>identical only when synced or matched"]
+    doneline -->|"a drive of it plugged in again,<br/>a write to one, the next run"| cleared["Gone"]
 ```
 
-Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
+Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/prepare/done.rs`](../../src/tui/prepare/done.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
 
 ## Panes and dialogs
 

@@ -1643,6 +1643,10 @@ impl App {
             c.changed = true;
             self.prepare_states.forget();
         }
+        // Nor does the last run's Done line (a run that ends now says its own).
+        if done && self.done.as_ref().is_some_and(|d| d.drives.iter().any(|r| touched.contains(r))) {
+            self.done = None;
+        }
         if let Ok(a) = &result
             && (a.report["undo_copy"].is_string() || a.operation == "undo")
         {

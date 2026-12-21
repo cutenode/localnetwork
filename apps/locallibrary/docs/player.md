@@ -387,7 +387,11 @@ needs.
   says where it stands as the job goes, and a step that fails, or a check that finds problems,
   stops the rest with its row selected. `t` runs from the step selected, the steps above it
   skipped (but for a save with work to do, so no history list is lost to the sync). `esc` asks to
-  stop it, which waits for the step under way, and once it's ejecting it can't stop. The first
+  stop it, which waits for the step under way, and once it's ejecting it can't stop. A run that
+  goes to its end leaves a **Done line** under the steps, such as "Ready: SD (E:)
+  and SPARE · saved 21:04 · identical · checked for CDJ-3000X, XDJ-AZ · ejected 21:14", until one
+  of its drives is plugged in again, written to, or run again. Without player models it starts
+  "Done:" and says "player models not set". The first
   run for an export with no player models opens the picker instead. Under 100 columns what a step
   does goes under it. The rule-based
   playlists' rules, a rule-based playlist from the search and exporting a list are in the palette

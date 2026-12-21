@@ -250,6 +250,9 @@ pub struct App {
     pub syncing: super::tonight::Syncing,
     /// Prepare's steps run as one job (`g`, `t`): each step's state, until the next job.
     pub set_run: Option<super::prepare::run::SetRun>,
+    /// What the last run of Prepare's steps that went to its end did, until one of its drives is
+    /// plugged in again or written to, or the next run begins (see `prepare::done`).
+    pub done: Option<super::prepare::done::Done>,
     /// The exports whose player models the first run of all asked for, once each.
     pub(super) players_asked: Vec<uuid::Uuid>,
     /// The drive the last sync this run copied from, which a pack then copies from too.
@@ -548,6 +551,7 @@ impl App {
             held_step: None,
             syncing: Default::default(),
             set_run: None,
+            done: None,
             players_asked: Vec::new(),
             synced_from: None,
             keybinds: Default::default(),
