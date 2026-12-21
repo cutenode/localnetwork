@@ -928,7 +928,7 @@ Anyone above who reads and works the tools with a screen reader, or with a keybo
 - On the website, a skip link goes to the main content ([+layout.svelte](apps/web/src/routes/+layout.svelte)), and single-key shortcuts can be turned off and never fire while typing in a field ([hotkeys.svelte.test.ts](apps/web/src/lib/hotkeys.svelte.test.ts)).
 - Pickers work from the keyboard as comboboxes ([place-picker.svelte.test.ts](apps/web/src/lib/components/place-picker.svelte.test.ts), [venue-picker.svelte.test.ts](apps/web/src/lib/components/venue-picker.svelte.test.ts)), and the set player skips tracks from the keyboard ([set-player.svelte.test.ts](apps/web/src/lib/components/mix/set-player.svelte.test.ts)).
 - A refused save hands focus to the reason ([form-actions.svelte.test.ts](apps/web/src/lib/components/form/form-actions.svelte.test.ts)). In edit mode, View as visitor is an icon button labelled for screen readers ([edit mode](apps/web/docs/edit-mode.md#the-edit-bar)).
-- In localtoolbox, focus moves to the heading of the view a click opened ([a11y.test.ts](apps/localtoolbox/test/a11y.test.ts)), and the queue button on a track's cover art shows when it has keyboard focus ([README](apps/localtoolbox/README.md)).
+- In localtoolbox, focus moves to the heading of the view a click opened ([a11y.test.ts](apps/localtoolbox/test/a11y.test.ts)), and the queue button on a track's cover art shows when it has keyboard focus ([On the SoundCloud page](apps/localtoolbox/docs/reference/page.md#queueing-from-the-page)).
 - In locallibrary, `NO_COLOR` says with reverse video, borders, marks and numbers what colour says otherwise, and `LOCALLIBRARY_REDUCED_MOTION=1` stops the animations ([player](apps/locallibrary/docs/player.md)). Commands take `--ascii`, `--color never` and `--format tsv` or `csv` ([commands](apps/locallibrary/docs/commands.md#output)). The mouse is optional.
 - Using the player with a screen reader: Not stated in the repo.
 
@@ -1437,7 +1437,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 
 - The diagram checks, and the drift check that asks a pull request changing a diagram's source to say why the diagram still holds ([readmes.ts](tools/readmes/readmes.ts)).
 - lychee with fragments, and typos ([Checks](.github/CONTRIBUTING.md#checks)).
-- localtoolbox's README, which is its spec and checked by its tests ([README](README.md#layout)).
+- localtoolbox's README and reference pages, which are its spec and checked by its tests ([README](README.md#layout)).
 - The link matrix tests ([link matrix](docs/link-matrix.md)).
 
 **Ask of a change**
@@ -1445,7 +1445,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 - Blocks: Does it change a diagram's `Source:` file without the diagram or a Diagrams checked row in its body? Guarded by [the diagrams job](.github/workflows/repo-checks.yml).
 - Blocks: Does a relative link or its anchor break, or a word fail typos? Guarded by [lychee](.github/workflows/repo-checks.yml) and [typos](.github/workflows/repo-checks.yml).
 - Blocks: Does a page fail axe or score under 1 for Lighthouse accessibility, or a localtoolbox view fail its audit? Guarded by [expectAccessible](apps/web/tests/e2e/axe.ts), [lighthouserc.cjs](apps/web/lighthouserc.cjs) and [localtoolbox's a11y test](apps/localtoolbox/test/a11y.test.ts).
-- Blocks: Does it leave a README, glossary, persona or ADR saying what the code no longer does? Guarded for PERSONAS.md's matrix by [personas.test.ts](tools/personas/personas.test.ts) and for localtoolbox's README by [docs.test.ts](apps/localtoolbox/test/docs.test.ts). Nothing checks the rest.
+- Blocks: Does it leave a README, glossary, persona or ADR saying what the code no longer does? Guarded for PERSONAS.md's matrix by [personas.test.ts](tools/personas/personas.test.ts) and for localtoolbox's README and reference pages by [docs.test.ts](apps/localtoolbox/test/docs.test.ts). Nothing checks the rest.
 - Note: Does it use a word the glossary says to avoid, or a new word the glossary doesn't have? Nothing checks this yet.
 
 **Leaves alone**

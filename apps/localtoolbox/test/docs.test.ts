@@ -1,16 +1,17 @@
 // @vitest-environment node
 //
-// The README against the code it describes.
+// The README and the reference pages against the code they describe.
 //
-// This README is the specification: how each gate site works, what every
-// option does, which permissions are asked for and why. That makes it the one
-// part of the repository that can be wrong without anything failing, and the
-// part most likely to be wrong, because it is the part a change does not force
-// anyone to open.
+// Together they are the specification: how each gate site works, what every
+// option does, which permissions are asked for and why. The README is the way
+// in, and docs/reference/ holds a page per tool and per shared part. That makes
+// them the one part of the repository that can be wrong without anything
+// failing, and the part most likely to be wrong, because it is the part a
+// change does not force anyone to open.
 //
 // So: every tool, option, format, size and site the code offers has to be
-// named in it, every file it points at has to be there, every command it
-// tells someone to run has to exist, and every link inside it has to lead
+// named in them, every file they point at has to be there, every command they
+// tell someone to run has to exist, and every link inside a page has to lead
 // somewhere.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -23,22 +24,28 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
 
 const README = read('README.md');
 
+const PAGES = [
+	README,
+	...readdirSync(resolve(ROOT, 'docs/reference'))
+		.filter((file) => file.endsWith('.md'))
+		.map((file) => read(`docs/reference/${file}`))
+];
+
+const SPEC = PAGES.join('\n');
+
 const pkg = JSON.parse(read('package.json'));
 
 const manifest = JSON.parse(read('src/manifest.json'));
 
 // Code fences, so prose can be checked without matching the samples inside it.
-const FENCES = [...README.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => ({
+const FENCES = [...SPEC.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => ({
 	language: m[1],
 	body: m[2]
 }));
 
-const PROSE = README.replace(/```[\s\S]*?```/g, '');
+const PROSE = SPEC.replace(/```[\s\S]*?```/g, '');
 
-const headings = [...README.matchAll(/^(#{1,6}) (.+)$/gm)].map((m) => ({
-	level: m[1].length,
-	text: m[2].trim()
-}));
+const headingsOf = (page: string) => [...page.matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1].trim());
 
 // GitHub's anchor for a heading: lower-cased, punctuation dropped, spaces to
 // dashes.
@@ -49,7 +56,7 @@ const anchor = (text: string) =>
 		.trim()
 		.replace(/\s+/g, '-');
 
-describe('what the README claims exists', () => {
+describe('what the README and the reference pages claim exists', () => {
 	it('names every tool the popup offers', () => {
 		const registry = read('src/lib/tools.ts');
 		const names = [...registry.matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
@@ -57,10 +64,12 @@ describe('what the README claims exists', () => {
 
 		for (const name of names) expect(PROSE, name).toContain(name);
 
-		// And gives each one a section of its own.
+		// And gives each one a heading of its own.
+		const headings = headingsOf(SPEC);
+
 		for (const name of names) {
 			expect(
-				headings.some((heading) => heading.text.includes(name)),
+				headings.some((heading) => heading.includes(name)),
 				`no heading for ${name}`
 			).toBe(true);
 		}
@@ -74,15 +83,15 @@ describe('what the README claims exists', () => {
 			expect(PROSE, label).toContain(label);
 		}
 
-		// The search badges are a file of their own, so the table in the README
-		// is checked against it rather than against any code: a site added there
+		// The search badges are a file of their own, so the table in the Manager's
+		// page is checked against it rather than against any code: a site added there
 		// is one nobody has to remember to write down, because this fails until
 		// it is.
 		for (const site of JSON.parse(read('src/lib/search-sites.json')).sites) {
 			expect(PROSE, site.name).toContain(site.name);
-			expect(README, site.url).toContain(site.url);
+			expect(SPEC, site.url).toContain(site.url);
 			// A cell of its own; the formatter pads a table's columns to one width.
-			expect(README, site.badge).toMatch(new RegExp(`\\| ${RegExp.escape(site.badge)} +\\|`));
+			expect(SPEC, site.badge).toMatch(new RegExp(`\\| ${RegExp.escape(site.badge)} +\\|`));
 		}
 	});
 
@@ -98,7 +107,7 @@ describe('what the README claims exists', () => {
 
 		expect(names.length).toBe(3);
 
-		for (const name of names) expect(README, name).toContain(`{${name}}`);
+		for (const name of names) expect(SPEC, name).toContain(`{${name}}`);
 	});
 
 	// The registry rather than a list of its files: a site added there is one
@@ -111,7 +120,7 @@ describe('what the README claims exists', () => {
 			expect(PROSE, `${site.id}: ${site.name}`).toContain(site.name);
 
 			for (const host of [...site.hosts, ...(site.aliases ?? [])]) {
-				expect(README, `${site.id}: ${host}`).toContain(host);
+				expect(SPEC, `${site.id}: ${host}`).toContain(host);
 			}
 		}
 	});
@@ -119,12 +128,12 @@ describe('what the README claims exists', () => {
 	// The settings sheet is the one place the extension itself can be changed
 	// from, and a switch nobody wrote down is a switch nobody knows they have.
 	// Each is looked for by the words on it, which is what somebody reading the
-	// README would go looking for.
+	// pages would go looking for.
 	it('names every setting the sheet offers, by the label on it', () => {
 		const sheet = read('src/lib/components/SettingsSheet.svelte');
 		// Every label in the sheet, not only the page's settings: the Downloader's
 		// address and marking, and title casing, are switches somebody reading
-		// the README goes looking for just the same.
+		// the pages goes looking for just the same.
 		const labels = [...sheet.matchAll(/<Label for="([^"]+)"[^>]*>\s*([^<]+?)\s*<\/Label>/g)];
 		expect(labels.length).toBeGreaterThanOrEqual(6);
 
@@ -149,14 +158,15 @@ describe('what the README claims exists', () => {
 		}
 
 		// The sheet types an apostrophe the way a screen wants one and this file
-		// types the one a keyboard has; they are the same word. And the README
-		// wraps its lines where the sheet does not.
+		// types the one a keyboard has; they are the same word. And the pages
+		// wrap their lines where the sheet does not.
 		const words = (s: string) => s.replace(/’/g, "'").replace(/\s+/g, ' ');
 		const prose = words(PROSE);
 
 		for (const [, id, label] of labels) expect(prose, `${id}: ${label}`).toContain(words(label));
 	});
 
+	// In the README itself, beside the privacy policy.
 	it('lists exactly the permissions the manifest asks for', () => {
 		for (const permission of manifest.permissions) {
 			expect(README, permission).toContain(permission);
@@ -198,7 +208,7 @@ describe('what the README claims exists', () => {
 		// Paths in backticks that look like real ones: a folder this repo has, or
 		// a file with an extension it uses.
 		const mentioned = new Set(
-			[...README.matchAll(/`([\w./-]+\.(?:ts|mts|js|json|css|html|svelte|mjs|md))`/g)].map((m) => m[1])
+			[...SPEC.matchAll(/`([\w./-]+\.(?:ts|mts|js|json|css|html|svelte|mjs|md))`/g)].map((m) => m[1])
 		);
 
 		expect(mentioned.size).toBeGreaterThan(10);
@@ -214,7 +224,7 @@ describe('what the README claims exists', () => {
 
 	it('draws a tree of the test suite that matches the suite', () => {
 		const tree = FENCES.find((fence) => fence.body.startsWith('test/'));
-		expect(tree, 'no test/ tree in the README').toBeTruthy();
+		expect(tree, 'no test/ tree in the pages').toBeTruthy();
 		// Every file it names, wherever on a line: some lines name two.
 		const named = [...tree!.body.matchAll(/(?:test\/)?([\w./-]+\.test\.ts)/g)].map((m) => m[1]);
 
@@ -234,20 +244,21 @@ describe('what the README claims exists', () => {
 				: []
 		);
 
-		for (const file of files) expect(named, `${file} is not in the README's tree`).toContain(file);
+		for (const file of files) expect(named, `${file} is not in the tree`).toContain(file);
 
 		for (const folder of folders) {
-			expect(tree!.body, `${folder}/ is not in the README's tree`).toMatch(new RegExp(`(^|\\s)${folder}/`));
+			expect(tree!.body, `${folder}/ is not in the tree`).toMatch(new RegExp(`(^|\\s)${folder}/`));
 		}
 	});
 
-	it('has no link that leads nowhere inside itself', () => {
-		for (const [, , target] of README.matchAll(/\[([^\]]+)\]\((#[^)]+)\)/g)) {
-			const wanted = target.slice(1);
-			expect(
-				headings.some((heading) => anchor(heading.text) === wanted),
-				`no heading for ${target}`
-			).toBe(true);
+	// Links from one page to another are lychee's to check (repo-checks.yml).
+	it('has no link that leads nowhere inside its own page', () => {
+		for (const page of PAGES) {
+			const anchors = headingsOf(page).map(anchor);
+
+			for (const [, target] of page.matchAll(/\[[^\]]+\]\(#([^)]+)\)/g)) {
+				expect(anchors, `no heading for #${target}`).toContain(target);
+			}
 		}
 	});
 
@@ -264,7 +275,7 @@ describe('what the package says about itself', () => {
 		expect(pkg.version).toBe(manifest.version);
 	});
 
-	it('offers a script for everything the README tells people to do', () => {
+	it('offers a script for everything the pages tell people to do', () => {
 		for (const script of ['build', 'dev', 'test', 'test:coverage', 'verify', 'zip', 'validate:state']) {
 			expect(Object.keys(pkg.scripts), script).toContain(script);
 		}
