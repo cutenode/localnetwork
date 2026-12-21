@@ -304,7 +304,8 @@ describe('venues, parties and events', () => {
 		timeZone: 'Europe/Berlin',
 		confirmed: true,
 		neverConfirmed: false,
-		lineup: ['Crew', '@dj.test', 'DJ Ada', 'Kiln'].map((name) => ({ name, href: null, value: name }))
+		lineup: ['Crew', '@dj.test', 'DJ Ada', 'Kiln'].map((name) => ({ name, href: null, value: name })),
+		media: []
 	};
 
 	it("shows a venue's card, with its address and whether it has nights coming up", () => {

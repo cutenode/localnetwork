@@ -6,6 +6,7 @@ import type { OsmElement } from '#lib/osm.ts';
 import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
+import type { lexicon } from './lexicons/community.ts';
 import type { localnetwork } from './lexicons/computer.ts';
 import type { ADDRESS } from './places.ts';
 import type { Theme } from './theme/record.ts';
@@ -247,6 +248,15 @@ export type PartyRecord = {
 /** A performer on an event's lineup (`computer.localnetwork.event#credit`), by their performer URI. */
 export type EventCredit = { performer: string; startsAt?: string; endsAt?: string };
 
+/**
+ * One of an event's pictures (`community.lexicon.calendar.event#media`): its role, its alt text (none for a decorative
+ * one) and its size in pixels. Another app's role reads as a string this app doesn't know.
+ */
+export type EventMedia = LexiconRead<
+	{ content: BlobRefJson; role: string; alt?: string; aspect_ratio?: { width: number; height: number } },
+	lexicon.calendar.event.Media
+>;
+
 /** A night a party puts on (`computer.localnetwork.event`), as the root wrote it into the party's space. */
 export type EventRecord = {
 	name: string;
@@ -269,6 +279,7 @@ export type EventRecord = {
 	/** Absent while it's a draft. */
 	publishedAt?: string;
 	lineup?: EventCredit[];
+	media?: EventMedia[];
 	cardColors?: CardColors;
 	createdBy: string;
 	createdAt: string;

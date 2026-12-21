@@ -53,6 +53,12 @@
 						"description": "When it was published. Absent while it's a draft, which only its party's people and staff see."
 					},
 					"lineup": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#credit" } },
+					"media": {
+						"type": "array",
+						"maxLength": 16,
+						"description": "Its hosts' pictures, each with its role (flyer, header or thumbnail) and its size in pixels. A listed event's calendar event carries the same. Without alt text, a picture is decorative.",
+						"items": { "type": "ref", "ref": "community.lexicon.calendar.event#media" }
+					},
 					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"theme": {
 						"type": "ref",

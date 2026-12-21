@@ -66,7 +66,8 @@ describe('text on a cover', () => {
 		timeZone: 'Europe/Berlin',
 		confirmed: false,
 		neverConfirmed: false,
-		lineup: []
+		lineup: [],
+		media: []
 	};
 
 	const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };

@@ -155,7 +155,8 @@ it('shows a published event to anyone at its own address under the party, waitin
 			timeZone: 'Europe/Berlin',
 			confirmed: false,
 			neverConfirmed: false,
-			lineup: []
+			lineup: [],
+			media: []
 		},
 		party: { name: 'Night Shift', href: `/party/${key}/night-shift` },
 		link: null,

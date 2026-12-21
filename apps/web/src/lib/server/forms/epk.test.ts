@@ -1,9 +1,9 @@
-import { deflateSync } from 'node:zlib';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { EpkPhoto } from '#lib/epk.ts';
 import type { Mix } from '#lib/types.ts';
 import { UserError } from '../core';
+import { pngBytes } from '../testing/images';
 import { epkFormValues, parseEpkForm, submittedValues } from './epk';
 
 const tracklist = { $type: 'blob' as const, ref: { $link: 'bafytracks' }, mimeType: 'application/json', size: 10 };
@@ -19,21 +19,6 @@ const photo = (cid: string): EpkPhoto => ({
 	alt: 'Neon Tide, press photo',
 	aspectRatio: { width: 3200, height: 1800 }
 });
-
-/** A PNG header with the given size: enough for type sniffing and reading dimensions. */
-function pngBytes(width: number, height: number): Uint8Array<ArrayBuffer> {
-	const ihdr = Buffer.alloc(25);
-	ihdr.writeUInt32BE(13, 0);
-	ihdr.write('IHDR', 4);
-	ihdr.writeUInt32BE(width, 8);
-	ihdr.writeUInt32BE(height, 12);
-	ihdr[16] = 8;
-	ihdr[17] = 2;
-
-	return Uint8Array.from(
-		Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ihdr, deflateSync(Buffer.alloc(8))])
-	);
-}
 
 const png = (width: number, height: number) => new File([pngBytes(width, height)], 'shot.png', { type: 'image/png' });
 

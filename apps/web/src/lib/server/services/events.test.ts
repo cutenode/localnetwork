@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import type { Address, Viewer } from '#lib/types.ts';
+import type { Address, EventMedia, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri } from '../atproto/spaces';
@@ -12,6 +12,7 @@ import { performerUri } from '../performer-uri';
 import { SpaceUnavailableError } from '../sync/space-reader';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
+import { pngBytes } from '../testing/images';
 import { BERLIN, givePoint } from '../testing/performers';
 import { writtenLog } from '../testing/written-log';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
@@ -687,6 +688,111 @@ describe('EventService', () => {
 				...input({ audience: 'private', name: 'Winter Closing' }),
 				swap: stored(uri).cid
 			});
+			expect([...t.net.records.keys()].filter((record) => record.includes(CALENDAR_EVENT))).toEqual([]);
+		});
+	});
+
+	describe('pictures', () => {
+		const copyOf = (uri: string) => t.net.records.get(`${ROOT}|${CALENDAR_EVENT}|${uri.split('/').at(-1)}`)?.value;
+
+		const upload = (width: number, height: number, seed: string) => ({
+			bytes: pngBytes(width, height, seed),
+			mimeType: 'image/png',
+			width,
+			height
+		});
+
+		const cidOf = (picture: EventMedia) => picture.content.ref.$link;
+
+		// SAFETY: each test reads an event it made.
+		const mediaOf = async (uri: string) => (await t.events.get(uri))!.record.media ?? [];
+
+		it('writes a flyer, a header and a thumbnail into the event and its calendar copy, with alt and size', async () => {
+			const uri = await t.events.create(host, party, {
+				...input(),
+				media: [
+					{ role: 'flyer', alt: 'The flyer: Winter Opening in white on black', upload: upload(1080, 1350, 'flyer') },
+					{ role: 'header', alt: 'The room from the booth', upload: upload(1500, 1000, 'header') },
+					{ role: 'thumbnail', upload: upload(600, 600, 'thumbnail') }
+				]
+			});
+
+			const media = [
+				{
+					content: expect.objectContaining({ $type: 'blob', mimeType: 'image/png' }),
+					role: 'flyer',
+					alt: 'The flyer: Winter Opening in white on black',
+					aspect_ratio: { width: 1080, height: 1350 }
+				},
+				{
+					content: expect.objectContaining({ $type: 'blob' }),
+					role: 'header',
+					alt: 'The room from the booth',
+					aspect_ratio: { width: 1500, height: 1000 }
+				},
+				// Decorative, so without alt text.
+				{
+					content: expect.objectContaining({ $type: 'blob' }),
+					role: 'thumbnail',
+					aspect_ratio: { width: 600, height: 600 }
+				}
+			];
+
+			expect(stored(uri).value.media).toEqual(media);
+			expect(copyOf(uri)?.media).toEqual(media);
+			expect(() => validateRecord(CALENDAR_EVENT, copyOf(uri)!)).not.toThrow();
+			// The root uploaded each, since the copy is in its repo.
+			expect((await mediaOf(uri)).map((picture) => t.net.blobHolders.get(cidOf(picture)))).toEqual(
+				Array.from({ length: 3 }, () => new Set([ROOT]))
+			);
+		});
+
+		it('rewrites both on an edit: kept ones by CID with new words, a removed one gone, one it never held skipped', async () => {
+			const uri = await t.events.create(host, party, {
+				...input(),
+				media: [
+					{ role: 'flyer', alt: 'The flyer', upload: upload(1080, 1350, 'flyer') },
+					{ role: 'header', alt: 'The room', upload: upload(1500, 1000, 'header') }
+				]
+			});
+
+			const [flyer, header] = (await mediaOf(uri)).map(cidOf);
+
+			await t.events.update(host, uri, {
+				...input(),
+				media: [
+					{ role: 'header', alt: 'The room at six', keep: header },
+					{ role: 'flyer', keep: 'bafynotheld' }
+				],
+				swap: stored(uri).cid
+			});
+
+			const media = [
+				{
+					content: expect.objectContaining({ ref: { $link: header } }),
+					role: 'header',
+					alt: 'The room at six',
+					aspect_ratio: { width: 1500, height: 1000 }
+				}
+			];
+
+			expect(stored(uri).value.media).toEqual(media);
+			expect(copyOf(uri)?.media).toEqual(media);
+			expect(JSON.stringify(copyOf(uri))).not.toContain(flyer);
+
+			// Removing the last leaves neither with any.
+			await t.events.update(host, uri, { ...input(), media: [], swap: stored(uri).cid });
+			expect(stored(uri).value.media).toBeUndefined();
+			expect(copyOf(uri)?.media).toBeUndefined();
+		});
+
+		it("keeps a private event's pictures in the party's space only", async () => {
+			const uri = await t.events.create(host, party, {
+				...input({ audience: 'private' }),
+				media: [{ role: 'flyer', alt: 'The flyer', upload: upload(1080, 1350, 'flyer') }]
+			});
+
+			expect(stored(uri).value.media).toEqual([expect.objectContaining({ role: 'flyer', alt: 'The flyer' })]);
 			expect([...t.net.records.keys()].filter((record) => record.includes(CALENDAR_EVENT))).toEqual([]);
 		});
 	});

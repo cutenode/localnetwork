@@ -4,6 +4,7 @@ import { silentLogger } from '../logger';
 import { ZoneChangeError } from '../services/events';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { createTestServices, ROOT } from '../testing/core';
+import { pngBytes } from '../testing/images';
 import { eventValues, parseEventForm, zoneChoice } from './event';
 
 const UNCLAIMED = 'https://localnetwork.test/dj/abcdefghijklm';
@@ -58,6 +59,70 @@ describe('parseEventForm', () => {
 		]);
 
 		await expect(parseEventForm(app(), form)).rejects.toThrow('index unreachable');
+	});
+
+	describe('images', () => {
+		const png = (name: string, width = 1080, height = 1350) =>
+			new File([pngBytes(width, height, name)], name, { type: 'image/png' });
+
+		/** One image row: a new file or a kept CID, with its role and alt text. */
+		const row = (image: File | string, role: string, alt: string): [string, string | File][] => [
+			['mediaCid', image instanceof File ? '' : image],
+			['mediaFile', image instanceof File ? image : ''],
+			['mediaRole', role],
+			['mediaAlt', alt]
+		];
+
+		const parsed = async (...entries: [string, string | File][]) =>
+			(await parseEventForm(app(), formOf([['name', 'Winter Opening'], ...entries]))).media;
+
+		it('reads each row as a kept image or a sized upload, a decorative one without alt, and skips empty rows', async () => {
+			const gif = new File([Buffer.from('GIF89a'), new Uint8Array([20, 0, 10, 0])], 'loop.gif', { type: 'image/gif' });
+
+			expect(
+				await parsed(
+					...row('bafykept', 'header', ' The room '),
+					...row(new File([], ''), 'flyer', ''),
+					...row(png('flyer.png'), 'flyer', 'The flyer'),
+					...row(gif, 'poster', 'Ignored, since it is decorative'),
+					['mediaDecorative', '3']
+				)
+			).toEqual([
+				{ role: 'header', alt: 'The room', keep: 'bafykept' },
+				{
+					role: 'flyer',
+					alt: 'The flyer',
+					upload: { bytes: expect.any(Uint8Array), mimeType: 'image/png', width: 1080, height: 1350 }
+				},
+				// A role this app doesn't give reads as a flyer.
+				{ role: 'flyer', upload: { bytes: expect.any(Uint8Array), mimeType: 'image/gif', width: 20, height: 10 } }
+			]);
+			expect(await parseEventForm(app(), formOf([['name', 'Winter Opening']]))).toMatchObject({ media: [] });
+		});
+
+		it('refuses an image without alt text, a 17th, a file over 10 MB, another type, and bytes that are not its type', async () => {
+			const refusal = (...entries: [string, string | File][]) => parsed(...entries).catch((cause: unknown) => cause);
+
+			expect(await refusal(...row('bafykept', 'flyer', ''))).toMatchObject({
+				message: 'Describe the image, or mark it decorative',
+				field: 'mediaAlt',
+				row: 0
+			});
+			expect(
+				await refusal(...Array.from({ length: 17 }, (_, index) => row(`bafy${index}`, 'flyer', 'A flyer')).flat())
+			).toMatchObject({ message: 'An event can have up to 16 images', row: 16 });
+			expect(
+				await refusal(
+					...row(new File([new Uint8Array(10_000_001)], 'huge.png', { type: 'image/png' }), 'flyer', 'Huge')
+				)
+			).toMatchObject({ message: 'huge.png is over 10 MB' });
+			expect(
+				await refusal(...row(new File(['<svg/>'], 'flyer.svg', { type: 'image/svg+xml' }), 'flyer', 'Flyer'))
+			).toMatchObject({ message: "flyer.svg isn't a PNG, JPEG, WebP or GIF image" });
+			expect(
+				await refusal(...row(new File(['not a png'], 'fake.png', { type: 'image/png' }), 'flyer', 'Fake'))
+			).toMatchObject({ message: "fake.png isn't the image type it claims to be" });
+		});
 	});
 });
 

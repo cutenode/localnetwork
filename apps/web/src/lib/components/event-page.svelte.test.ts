@@ -38,7 +38,8 @@ const event: EventPageView = {
 	lineup: [
 		{ name: 'Crew', href: null, value: '/act/3crew/crew', start: '23:00', end: '02:00' },
 		{ name: '@dj.test', href: '/@dj.test', value: 'dj.test' }
-	]
+	],
+	media: []
 };
 
 const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };
@@ -341,6 +342,85 @@ describe('EventPage', () => {
 		await expect.element(bar()).toMatchTextContent(/Unsaved changes/);
 		await page.getByRole('button', { name: 'Add to lineup' }).click();
 		expect(page.getByRole('combobox', { name: 'Performer' }).elements()).toHaveLength(2);
+	});
+
+	describe('images', () => {
+		// A 1x1 PNG, so each image draws without a server.
+		const src =
+			'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+		const pictured: EventPageView = {
+			...event,
+			media: [
+				{
+					cid: 'bafyflyer',
+					src,
+					role: 'flyer',
+					alt: 'The flyer: Winter Opening in white on black',
+					width: 1080,
+					height: 1350
+				},
+				{ cid: 'bafythumb', src, role: 'thumbnail', alt: '' }
+			]
+		};
+
+		it('shows each whole at its own shape, with its alt text, and a decorative one to no screen reader', async () => {
+			await render(EventPage, { event: pictured, party, status: 'listed', version: 'bafyreiopened' });
+
+			const flyer = page.getByRole('img', { name: 'The flyer: Winter Opening in white on black' });
+			await expect.element(flyer).toHaveAttribute('width', '1080');
+			await expect.element(flyer).toHaveAttribute('height', '1350');
+			expect(page.getByRole('heading', { name: 'Images' }).elements()).toHaveLength(1);
+			// Both draw, and only the flyer is named.
+			expect(document.querySelectorAll('li > img')).toHaveLength(2);
+			expect(page.getByRole('listitem').getByRole('img').elements()).toHaveLength(1);
+		});
+
+		it('edits them as rows: role, alt text or decorative, added and removed as a change', async () => {
+			await render(EventPage, { ...host, event: pictured, status: 'listed', editing: true });
+			await editorReady();
+
+			const alts = page.getByRole('textbox', { name: 'Alt text' });
+			await expect.element(alts.first()).toHaveValue('The flyer: Winter Opening in white on black');
+			await expect.element(page.getByRole('combobox', { name: 'Shown as' }).last()).toHaveValue('thumbnail');
+			await expect.element(page.getByRole('checkbox', { name: 'Decorative, no alt text' }).last()).toBeChecked();
+			await expect.element(alts.last()).toHaveAttribute('readonly');
+
+			await page.getByRole('button', { name: 'Remove image' }).last().click();
+			expect(alts.elements()).toHaveLength(1);
+			await expect.element(bar()).toMatchTextContent(/Unsaved changes/);
+
+			const file = new File([Uint8Array.from(atob(src.split(',')[1]), (char) => char.charCodeAt(0))], 'flyer.png', {
+				type: 'image/png'
+			});
+
+			await page.getByRole('button', { name: 'Add image' }).click();
+			await userEvent.upload(page.getByLabelText('Image', { exact: true }), file);
+
+			// The new one shows before it's saved.
+			expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(1);
+		});
+
+		it('says why a save refused one, under them', async () => {
+			const form = {
+				error: 'Describe the image, or mark it decorative',
+				reauth: false,
+				field: { name: 'mediaAlt', row: 0 }
+			};
+
+			await render(EventPage, { ...host, event: pictured, status: 'listed', editing: true, form });
+
+			await expect
+				.element(page.getByRole('textbox', { name: 'Alt text' }).first())
+				.toHaveAccessibleDescription('Describe the image, or mark it decorative');
+		});
+
+		it('starts an event without any on one empty row', async () => {
+			await render(EventPage, { ...host, event, status: 'listed', editing: true });
+
+			await expect.element(page.getByLabelText('Image', { exact: true })).toBeInTheDocument();
+			expect(page.getByRole('heading', { name: 'Images' }).elements()).toHaveLength(1);
+		});
 	});
 
 	it('draws an event being made empty, as a draft that needs a name, a venue and a date', async () => {
