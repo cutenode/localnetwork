@@ -309,13 +309,14 @@ describe('sniffImage on any bytes', () => {
 	const signatures = new Map<string, (number | null)[]>([
 		['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
 		['image/jpeg', [0xff, 0xd8, 0xff]],
+		['image/gif', [...Buffer.from('GIF8')]],
 		['image/webp', [...Buffer.from('RIFF'), null, null, null, null, ...Buffer.from('WEBP')]]
 	]);
 
 	const startsWith = (bytes: Uint8Array, signature: (number | null)[]) =>
 		signature.every((byte, i) => i < bytes.length && (byte === null || bytes[i] === byte));
 
-	const otherType = fc.oneof(fc.constantFrom('image/gif', 'image/svg+xml', 'IMAGE/PNG', ''), fc.string());
+	const otherType = fc.oneof(fc.constantFrom('image/bmp', 'image/svg+xml', 'IMAGE/PNG', ''), fc.string());
 
 	// Some or all of a signature, its open bytes filled in, then anything: truncated and real headers alike, claimed
 	// mostly as the signature's own type.

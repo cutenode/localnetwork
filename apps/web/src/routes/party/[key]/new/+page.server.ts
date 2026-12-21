@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageContext } from '#lib/components/edit/types.ts';
 import { parseSpaceRecordUri } from '#lib/server/atproto/spaces.ts';
 import { TIME_ZONES } from '#lib/server/event-page.ts';
-import { parseEventForm } from '#lib/server/forms/event.ts';
+import { parseEventForm, readEventForm } from '#lib/server/forms/event.ts';
 import { act, requireFlag, requireViewer, stringValues } from '#lib/server/http.ts';
 import { pageMeta } from '#lib/server/meta.ts';
 import { findParty } from '#lib/server/party-page.ts';
@@ -52,7 +52,9 @@ export const actions: Actions = {
 	/** Makes the event, as a draft or published, and goes to its own page: in edit mode for a draft. */
 	save: async (event) => {
 		const { viewer, party } = await partyFor(event);
-		const form = await event.request.formData();
+		const form = await readEventForm(event.request, event.locals.log);
+
+		if (!(form instanceof FormData)) return form;
 
 		return act(async () => {
 			const input = await parseEventForm(event.locals.app, form);

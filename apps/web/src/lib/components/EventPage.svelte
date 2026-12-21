@@ -23,11 +23,12 @@
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
 	import CardColorsField from './form/CardColorsField.svelte';
+	import EventMediaFields from './form/EventMediaFields.svelte';
 	import LineupFields from './form/LineupFields.svelte';
 
 	/**
-	 * An event's page, built in place like its party's: its name, night, venue, party, lineup, tickets and what it's
-	 * about, and whether the venue has confirmed it (or never did, for its people). In edit mode the same layout has each
+	 * An event's page, built in place like its party's: its name, night, venue, party, lineup, tickets, images and what
+	 * it's about, and whether the venue has confirmed it (or never did, for its people). In edit mode the same layout has each
 	 * part as its field. Times are on the venue's clock, or until there's a venue, on a time zone picked with them; a
 	 * save that would move them onto another clock comes back asking whether to keep them as entered or at the same
 	 * moments (`view.choice`). An event being made has no `event` yet and draws every field empty. Its people with
@@ -240,6 +241,10 @@
 						<h2 id="{id}-lineup" class="section-title">Lineup</h2>
 						<LineupFields saved={event?.lineup} error={view.error('performer')} readonly={view.busy} party={party.space ?? null} />
 					</section>
+					<section aria-labelledby="{id}-media" class="card flex flex-col gap-3 p-5">
+						<h2 id="{id}-media" class="section-title">Images</h2>
+						<EventMediaFields saved={event?.media} error={view.error('mediaAlt')} readonly={view.busy} />
+					</section>
 					<section aria-labelledby="{id}-tickets" class="card flex flex-col gap-3 p-5">
 						<h2 id="{id}-tickets" class="section-title">Tickets</h2>
 						<input type="url" name="tickets" class="input" maxlength="2000" placeholder="https://" aria-label="Ticket link" value={view.value('tickets', event?.tickets ?? '')} readonly={view.busy} />
@@ -276,6 +281,17 @@
 										{#if entry.href}<a class="link text-emphasis font-medium" href={entry.href}>{entry.name}</a>{:else}<span class="text-emphasis font-medium">{entry.name}</span>{/if}
 										{#if entry.start}<span class="shrink-0 font-mono text-small text-muted">{entry.end ? `${entry.start} to ${entry.end}` : entry.start}</span>{/if}
 									</li>
+								{/each}
+							</ul>
+						</section>
+					{/if}
+					{#if event.media.length}
+						<!-- Each at its own shape, so a portrait flyer shows whole. -->
+						<section aria-labelledby="{id}-media" class="flex flex-col gap-3">
+							<h2 id="{id}-media" class="section-title">Images</h2>
+							<ul class="grid items-start gap-4 sm:grid-cols-2">
+								{#each event.media as picture, index (index)}
+									<li><img src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} loading="lazy" class="h-auto w-full rounded-sm" /></li>
 								{/each}
 							</ul>
 						</section>

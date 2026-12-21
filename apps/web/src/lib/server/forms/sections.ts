@@ -418,6 +418,8 @@ export function sniffImage(bytes: Uint8Array, mimeType: string): boolean {
 
 	if (mimeType === 'image/jpeg') return starts(0xff, 0xd8, 0xff);
 
+	if (mimeType === 'image/gif') return starts(0x47, 0x49, 0x46, 0x38);
+
 	if (mimeType === 'image/webp')
 		return (
 			starts(0x52, 0x49, 0x46, 0x46) &&
