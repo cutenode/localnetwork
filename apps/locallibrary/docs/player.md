@@ -330,9 +330,9 @@ needs.
 - **Beat grid**: `g` edits the playing track's beat grid, and the deck says "editing grid". `<` and
   `>` nudge it 1 ms earlier or later ("nudge 10" in `:` moves it 10 ms), `{` and `}` move bar 1 a
   beat, `|` puts bar 1 at the playhead, `x` and `z` double and halve the tempo, and `r` puts it
-  back. Each change is drawn at once, phrases with it. `g` or esc saves it once, as does the track
-  changing: on a drive as an analysis edit, on rekordbox's collection only with rekordbox and its
-  agent closed. `u` takes it back.
+  back. Each change is drawn at once, phrases with it, and beats moved past the track's end are
+  dropped. `g` or esc saves it once, as does the track changing: on a drive as an analysis edit, on
+  rekordbox's collection only with rekordbox and its agent closed. `u` takes it back.
 - **Phrases**: rekordbox's phrase analysis (Intro, Up, Down, Chorus, Verse, Bridge, Outro) shows
   as the current phrase and bar in the player, with a countdown to the next one, and as a strip
   under player mode's overview. "next phrase" and "previous phrase" in the palette jump to them.
