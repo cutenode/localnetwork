@@ -22,7 +22,9 @@ export function groupNotices(t: Awaited<ReturnType<typeof createTestServices>>, 
 		rootDid: ROOT,
 		client: async (group) => t.net.client(group),
 		approve: async () => 'atproto',
-		notify: (space) => notices.registration(space)
+		notify: (space) => notices.registration(space),
+		// Straight from the test's statuses, so a change shows at once rather than after AccountStatuses asks again.
+		accountStatus: async (group) => t.accountStatus.get(group) ?? 'active'
 	});
 
 	const notices = new GroupNotices({

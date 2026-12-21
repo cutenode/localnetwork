@@ -21,6 +21,8 @@ const MEMBERS = spaceUri(GROUP, MEMBERS_SPACE, 'self');
 
 const WRITE = 'com.atproto.space.defs#repoWrite';
 
+const IGNORED = 'ignored a notice for a group without a session or an active account';
+
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
 let host: FakeGroupHost;
@@ -211,7 +213,22 @@ describe('GroupNotices', () => {
 		await notices.handle(spaceUri('did:plc:stranger', MEMBERS_SPACE, 'self'), { $type: WRITE, repo: GROUP });
 
 		expect(await told()).toEqual([]);
-		expect(logged.filter((line) => line.message === 'ignored a notice for a group without a session')).toHaveLength(2);
+		expect(logged.filter((line) => line.message === IGNORED)).toHaveLength(2);
+	});
+
+	it("ignores a notice for a group whose account isn't active, and hears it again once it is", async () => {
+		await host.setMember(GROUP, BO, ['member']);
+		t.accountStatus.set(GROUP, 'takendown');
+
+		await notice();
+
+		expect(await told()).toEqual([]);
+		expect(logged.filter((line) => line.message === IGNORED)).toHaveLength(1);
+
+		t.accountStatus.set(GROUP, 'active');
+		await notice();
+
+		expect(await told()).toEqual([BO]);
 	});
 
 	it("passes on a failure to list a writer's changes, and one a space URI that isn't one", async () => {

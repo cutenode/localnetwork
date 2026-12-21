@@ -149,7 +149,9 @@ export async function createApp(options: CreateAppOptions) {
 		client: (group) => oauth.groupClient(group),
 		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm)),
 		// Only called on a read, once `groupNotices` below exists.
-		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space)
+		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space),
+		// Only called from its methods, once `accountStatuses` below exists.
+		accountStatus: (group) => accountStatuses.status(group)
 	});
 
 	const { email } = config;
