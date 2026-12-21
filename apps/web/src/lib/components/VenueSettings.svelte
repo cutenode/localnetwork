@@ -8,13 +8,14 @@
 	import HandleInput from './HandleInput.svelte';
 
 	/**
-	 * A venue's settings for its owners: its name and address, how events that name it show and its card colors (with page.edit), and who
-	 * it blocks (with venue.block). Each section only shows to someone who can change it. `values` refills the form a
-	 * refusal came from.
+	 * A venue's settings for its owners: its name and address, how events that name it show, when its nights end and its
+	 * card colors (with page.edit), and who it blocks (with venue.block). Each section only shows to someone who can change
+	 * it. `values` refills the form a refusal came from.
 	 */
 	let {
 		place,
 		approval,
+		nightEnds,
 		cardColors = null,
 		can,
 		blocks,
@@ -22,6 +23,8 @@
 	}: {
 		place: Pick<VenueRecord, 'name' | 'address'>;
 		approval: VenueApproval;
+		/** When its nights end, HH:MM on its clock. */
+		nightEnds: string;
 		cardColors?: CardColors | null;
 		can: { edit: boolean; block: boolean };
 		blocks: { rkey: string; kind: string; name: string }[];
@@ -69,6 +72,20 @@
 					{/each}
 				</fieldset>
 				<button class="btn-primary btn-sm self-start">Save</button>
+			</form>
+		</section>
+
+		<section aria-labelledby="{id}-night" class="card flex flex-col gap-4 p-5 sm:p-6">
+			<div class="flex flex-col gap-1">
+				<h2 id="{id}-night" class="text-emphasis">When the night ends</h2>
+				<p class="text-small text-muted">Events leave listings at this time the morning after. One starting earlier counts as the night before.</p>
+			</div>
+			<form method="POST" action="?/night" use:enhance class="flex flex-wrap items-end gap-3">
+				<div>
+					<label class="label" for="{id}-night-ends">Nights end at</label>
+					<input id="{id}-night-ends" class="input" type="time" name="nightEnds" min="00:00" max="12:00" required value={nightEnds} />
+				</div>
+				<button class="btn-primary btn-sm">Save</button>
 			</form>
 		</section>
 

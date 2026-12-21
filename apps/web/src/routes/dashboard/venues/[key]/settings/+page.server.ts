@@ -4,13 +4,14 @@ import { UserError } from '#lib/server/core.ts';
 import { parseCardColors } from '#lib/server/forms/card-colors.ts';
 import { act, requireFlag, requireViewer, text } from '#lib/server/http.ts';
 import { blockSubject, blockViews } from '#lib/server/venue-blocks.ts';
+import { clockMinutes, clockTime, NIGHT_ENDS_MAX } from '#lib/server/venue-time.ts';
 import { BLOCK_KINDS, isOneOf, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
 import { VENUE_PLACE_FIELDS, type VenuePlaceField } from '#lib/venues.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The venue, and what the viewer can change on it: its name, address and approval mode with page.edit, its blocks with
- * venue.block.
+ * The venue, and what the viewer can change on it: its name, address, approval mode and when its nights end with
+ * page.edit, its blocks with venue.block.
  */
 async function settings(locals: App.Locals, url: URL, key: string) {
 	const viewer = requireViewer(locals, url);
@@ -37,7 +38,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { venue, can } = await settings(locals, url, params.key);
 
 	return {
-		venue: { name: venue.name, address: venue.address, approval: venue.approval, cardColors: venue.cardColors },
+		venue: {
+			name: venue.name,
+			address: venue.address,
+			approval: venue.approval,
+			nightEnds: clockTime(venue.nightEnds),
+			cardColors: venue.cardColors
+		},
 		can,
 		blocks: can.block ? await blockViews(locals.app, await locals.app.venues.blocks(venue.space)) : []
 	};
@@ -82,6 +89,23 @@ export const actions: Actions = {
 			await locals.app.events.reconcileCalendarCopies(venue.space);
 
 			return { success: `Saved: ${labelFor(VENUE_APPROVALS, approval)}.` };
+		});
+	},
+
+	night: async ({ request, params, locals, url }) => {
+		const { viewer, venue } = await settings(locals, url, params.key);
+		const form = await request.formData();
+
+		return act(async () => {
+			const time = text(form, 'nightEnds', 8);
+			const nightEnds = clockMinutes(time);
+
+			if (nightEnds === null || nightEnds > NIGHT_ENDS_MAX) throw new UserError('Pick a time from 00:00 to 12:00');
+			await locals.app.venues.setNightEnds(viewer, venue.space, nightEnds);
+			// An event whose night is now over while still waiting for the venue leaves listings, and its calendar copy too.
+			await locals.app.events.reconcileCalendarCopies(venue.space);
+
+			return { success: `Saved: nights end at ${time}.` };
 		});
 	},
 

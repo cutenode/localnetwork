@@ -311,6 +311,8 @@ export type VenueRecord = {
 	accessibility?: string;
 	/** Free text opening hours. */
 	hours?: string;
+	/** When its nights end, in minutes after midnight on its clock. Missing reads as 360 (6:00). */
+	nightEnds?: number;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */

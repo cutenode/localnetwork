@@ -82,6 +82,7 @@ const FIELDS = [
 			render(VenueSettings, {
 				place: { name: 'Tresor', address: { country: 'DE' } },
 				approval: 'open',
+				nightEnds: '06:00',
 				can: { edit: false, block: true },
 				blocks: []
 			})
