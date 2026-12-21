@@ -79,6 +79,13 @@ describe('venue page', () => {
 			.toMatchTextContent(/Waiting for the venue\s*Sat 5 Dec\s*23:00 to 06:00\s*·\s*Night Shift/);
 		await expect.element(row('New Year')).toMatchTextContent(/New Year\s*New date\s*Confirmed/);
 		await expect.element(row('Called Off')).toMatchTextContent(/Called Off\s*Cancelled\s*Sat 5 Dec/);
+		// Each row leads with its 1:1 cover.
+		expect(
+			page
+				.getByRole('listitem')
+				.elements()
+				.filter((item) => item.querySelector('canvas.aspect-square'))
+		).toHaveLength(3);
 		// Every event here is at this venue, so no row names it.
 		expect(page.getByRole('link', { name: 'Tresor' }).elements()).toHaveLength(0);
 	});
