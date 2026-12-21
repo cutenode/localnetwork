@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A set a DJ shared with their managers before publishing it, in the DJ's repo in the project's backstage (computer.localnetwork.space.backstage), so every manager there sees it. The record key is the set's id, which its computer.localnetwork.dj.set will have once it's published. locallibrary writes it when the DJ shares the set again, and deletes it when they stop sharing it.",
+			"description": "A set a DJ shared with their managers before publishing it, in the DJ's repo in their backstage (computer.localnetwork.space.backstage, keyed like their computer.localnetwork.space.performer space), so every manager there sees it. The record key is the set's id, which its computer.localnetwork.dj.set will have once it's published. locallibrary writes it when the DJ shares the set again, and deletes it when they stop sharing it.",
 			"record": {
 				"type": "object",
 				"required": ["set", "sharedAt"],

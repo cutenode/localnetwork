@@ -1,8 +1,9 @@
 //! Sharing a set with the DJ's managers before it's published. The personal space is the DJ's
 //! alone, so a shared set is a copy: the `dj.set` record publishing it would write now, and the
-//! DJ's notes, as a [`lexicon::SET_DRAFT`] in the DJ's repo in their project's backstage, a space
-//! under Local Network's root account that every current manager of the project reads. Sharing it
-//! again replaces the copy; [`unshare`] deletes it. Publishing is still the DJ's.
+//! DJ's notes, as a [`lexicon::SET_DRAFT`] in the DJ's repo in their backstage, a space under
+//! Local Network's root account keyed like their performer space, which every current manager of
+//! their press kits reads, as the website keeps press kit drafts. Sharing it again replaces the
+//! copy; [`unshare`] deletes it. Publishing is still the DJ's.
 
 use chrono::Utc;
 use schemars::JsonSchema;
@@ -34,10 +35,10 @@ fn account(vault: &Vault) -> Result<atmosphere::AccountInfo> {
     atmosphere::status(vault.root())?.ok_or_else(atmosphere::not_signed_in)
 }
 
-/// Shares the set `query` (as `sets` commands name one) with the managers of `project` (its
-/// `at://` URI) in its backstage.
-pub fn share(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
-    let backstage = backstage(project)?;
+/// Shares the set `query` (as `sets` commands name one) with the managers of the DJ whose
+/// performer space is `performer` (its `at:space` URI), in their backstage.
+pub fn share(vault: &Vault, query: &str, performer: &str) -> Result<Shared> {
+    let backstage = backstage(performer)?;
     let info = account(vault)?;
     let book = SetBook::load(vault)?;
     let set = book.find(query)?;
@@ -53,9 +54,9 @@ pub fn share(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
     Ok(Shared { set: set.id.clone(), backstage, removed: false })
 }
 
-/// Takes the set `query` back out of `project`'s backstage.
-pub fn unshare(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
-    let backstage = backstage(project)?;
+/// Takes the set `query` back out of the backstage of the DJ whose performer space is `performer`.
+pub fn unshare(vault: &Vault, query: &str, performer: &str) -> Result<Shared> {
+    let backstage = backstage(performer)?;
     let info = account(vault)?;
     let book = SetBook::load(vault)?;
     let set = book.find(query)?;
