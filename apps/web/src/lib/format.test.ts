@@ -15,6 +15,7 @@ import {
 	pluralize,
 	requestTitle,
 	shortDid,
+	stageName,
 	timeAgo
 } from './format';
 import { inLocale } from './testing/locale.ts';
@@ -47,6 +48,14 @@ describe('format helpers', () => {
 		expect(accountLabel({ did: 'did:plc:abcdefghijklmnopqrstuvwxyz', handle: null })).toBe('did:plc:abcdef…uvwxyz');
 		expect(accountLabel(null)).toBe('unknown');
 		expect(shortDid('did:plc:short')).toBe('did:plc:short');
+	});
+
+	it('names a profile by its alias while its performer section is on', () => {
+		const basics = { name: 'Mara Lind' };
+
+		expect(stageName({ basics, performer: {}, alias: 'Zephyr' })).toBe('Zephyr');
+		expect(stageName({ basics, alias: 'Zephyr' })).toBe('Mara Lind');
+		expect(stageName({ basics, performer: {} })).toBe('Mara Lind');
 	});
 
 	it('formats relative and absolute times', () => {

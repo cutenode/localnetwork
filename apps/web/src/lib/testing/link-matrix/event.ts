@@ -35,7 +35,8 @@ export default {
 					timeZone: 'Europe/Berlin',
 					confirmed: false,
 					neverConfirmed: false,
-					lineup: [{ name: `@${NEON.handle}`, href: `/@${NEON.handle}`, value: NEON.handle }]
+					lineup: [{ name: `@${NEON.handle}`, href: `/@${NEON.handle}`, value: NEON.handle }],
+					media: []
 				},
 				party: { name: 'Night Shift', href: '/party/3lzparty/night-shift' },
 				link: null,

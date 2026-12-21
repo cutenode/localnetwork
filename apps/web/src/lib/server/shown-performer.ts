@@ -1,3 +1,4 @@
+import { stageName } from '#lib/format.ts';
 import type { BasicsSection, Mix, PerformerSection, PerformerTeam, ProfileView } from '#lib/types.ts';
 import type { PerformerPage } from './structured-data';
 
@@ -26,7 +27,7 @@ export const djShown = (profile: ProfileView): ShownPerformer => ({
 	uri: profile.uri,
 	cid: profile.cid,
 	repo: profile.did,
-	name: profile.record.basics.name,
+	name: stageName(profile.record),
 	kind: 'DJ',
 	basics: profile.record.basics,
 	performer: profile.record.performer ?? {},

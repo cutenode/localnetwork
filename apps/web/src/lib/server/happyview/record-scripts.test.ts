@@ -563,7 +563,7 @@ async function fullRecord(hv: FakeHappyView, collection: string): Promise<JsonOb
 const SKIPPED_FOR = new Map<string, string[]>([
 	[COLLECTION.listing, ['bad managers']],
 	[`${COLLECTION.performer}.unclaimed`, ['bad claimedBy', 'bad createdAt', 'bad updatedAt']],
-	[COLLECTION.profile, ['bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
+	[COLLECTION.profile, ['bad alias', 'bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
 ]);
 
 describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {

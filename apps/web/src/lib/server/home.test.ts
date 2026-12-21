@@ -7,6 +7,7 @@ import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { showOf } from '#lib/testing/shows.ts';
 import type { BookingThreadView, PlannerShowView, RequestView, ShowView } from '#lib/types.ts';
 import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type NightWindow } from './home';
+import type { Plan } from './services/rsvps';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
@@ -360,6 +361,39 @@ describe('nextNights', () => {
 		});
 
 		expect(nights[0].detail).toBe('Planned · Kantine');
+	});
+
+	it('adds Going and Interested plans, marked by kind, beside a show the same night', async () => {
+		const plan = (name: string, answer: Plan['answer'], startsAt: string, more: Partial<Plan> = {}): Plan => ({
+			uri: `at://did:plc:root/community.lexicon.calendar.event/${name}`,
+			answer,
+			name,
+			startsAt,
+			venue: 'Tresor',
+			cancelled: false,
+			href: `/party/p/${name}/${name.toLowerCase()}`,
+			...more
+		});
+
+		const { nights, failed } = await open({
+			shows: [announced('Closing', '2026-11-07T23:30:00.000Z')],
+			window: {
+				plans: [
+					plan('Opening', 'interested', '2026-11-07T22:00:00+01:00'),
+					plan('Closing', 'going', '2026-11-07T23:30:00+01:00'),
+					plan('Matinee', 'going', '2026-11-09T15:00:00+01:00', { venue: null, cancelled: true }),
+					plan('Gone', 'going', '2026-10-01T22:00:00+01:00')
+				]
+			}
+		});
+
+		expect(nights.map(({ title, detail, tentative, href }) => [title, detail, tentative, href])).toEqual([
+			['Closing', 'You play 23:30', false, f.team.href],
+			['Opening', 'Interested · Tresor', true, '/party/p/Opening/opening'],
+			['Matinee', 'Going · Cancelled', false, '/party/p/Matinee/matinee']
+		]);
+		expect(failed).toBe(false);
+		expect((await open({ window: { plans: null } })).failed).toBe(true);
 	});
 
 	it('lists every night up to a horizon when asked to', async () => {

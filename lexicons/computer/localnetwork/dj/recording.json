@@ -6,7 +6,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "One per set whose recording the DJ uploaded to their own account, under the set's record key. The set's recording field points at it.",
+			"description": "One per set whose recording the DJ uploaded to their own account, under the set's record key. The set's recording field points at it. Its fields are named and typed as fm.plyr.track's are, so readers of plyr.fm tracks can read it.",
 			"record": {
 				"type": "object",
 				"required": ["audioBlob", "createdAt"],
@@ -21,6 +21,29 @@
 						"type": "integer",
 						"minimum": 1,
 						"description": "How long it plays, in whole seconds."
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 256,
+						"description": "What it's called: the set's title, else where and when it was played."
+					},
+					"artist": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 256,
+						"description": "Who played it, as it should be credited."
+					},
+					"imageUrl": {
+						"type": "string",
+						"format": "uri",
+						"description": "Its cover art, an https URL."
+					},
+					"downloadPolicy": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "Whether listeners may download it. open: anyone. ask: on request. supporters: the DJ's supporters only. off: no one. Without it, readers treat it as off.",
+						"knownValues": ["open", "ask", "supporters", "off"]
 					},
 					"createdAt": {
 						"type": "string",

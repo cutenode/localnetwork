@@ -2,8 +2,7 @@ import { FieldError, UserError } from '../core';
 import { isWebUrl } from '#lib/web-url.ts';
 import { CID, limit, optionalInt, optionalText, text } from '../http';
 import type { ShowEdit, ShowInput, Venue } from '../services/shows';
-
-const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+import { CLOCK } from '../venue-time';
 
 /** Parses the announce form. Times are on the venue's clock; an end at or before the start is the next day. */
 export function parseAnnouncement(form: FormData): ShowInput {

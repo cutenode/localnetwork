@@ -461,16 +461,16 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
 }
 
 #[test]
-fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
+fn a_set_shared_with_managers_is_a_copy_in_the_djs_backstage() {
     let pds = MockPds::start();
     let (dir, vault) = computer(&pds);
     let id = new_set(&vault, "check the second transition");
-    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let performer = "at:space/did:plc:root/computer.localnetwork.space.performer/3kperformer";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     // The root holds the backstage; the DJ, a manager, writes their own repo in it.
     pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
 
-    let shared = share::share(&vault, "last", project).unwrap();
+    let shared = share::share(&vault, "last", performer).unwrap();
     assert_eq!((shared.set.as_str(), shared.backstage.as_str(), shared.removed), (id.as_str(), backstage, false));
     let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).unwrap();
     assert_eq!(draft["set"]["$type"], lexicon::SET);
@@ -478,21 +478,22 @@ fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
     assert!(!draft.to_string().contains("set.wav"), "where the recording is stays here");
     assert!(pds.space_records(&uri(DID), DID, lexicon::DRAFT).is_empty(), "the personal space isn't touched");
 
-    let removed = share::unshare(&vault, &id, project).unwrap();
+    let removed = share::unshare(&vault, &id, performer).unwrap();
     assert!(removed.removed);
     assert!(pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).is_none());
 
-    let err = share::share(&vault, "last", "at://did:plc:root/computer.localnetwork.epk/3k").unwrap_err();
-    assert!(err.to_string().contains("isn't a project's at:// URI"), "{err}");
+    // A project's at:// URI, how a backstage was named before projects moved onto performers.
+    let err = share::share(&vault, "last", "at://did:plc:root/computer.localnetwork.project/3kperformer").unwrap_err();
+    assert!(err.to_string().contains("isn't a performer space's URI"), "{err}");
     flag(dir.path(), false);
-    let err = share::share(&vault, "last", project).unwrap_err();
+    let err = share::share(&vault, "last", performer).unwrap_err();
     assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
     assert_eq!(err.detail().fields["flag"], crate::flags::keys::ATMOSPHERE_PERSONAL_SPACE, "{err}");
     assert_eq!(err.to_string(), "sharing sets with your managers isn't available yet");
 }
 
 /// For any run of shares and unshares, with notes or none, and the flag on or off: a set shared is
-/// a copy in the project's backstage holding its notes when it has some, taken back it's gone, the
+/// a copy in the DJ's backstage holding its notes when it has some, taken back it's gone, the
 /// personal space is never touched, and without the flag each is refused with nothing written.
 #[hegel::test(test_cases = 8)]
 fn prop_a_set_is_shared_with_managers_only_as_a_copy_in_the_backstage(tc: TestCase) {
@@ -500,8 +501,8 @@ fn prop_a_set_is_shared_with_managers_only_as_a_copy_in_the_backstage(tc: TestCa
     let (dir, vault) = computer(&pds);
     let notes: &str = tc.draw(gs::sampled_from(vec!["", "  ", "check the second transition"]));
     let id = new_set(&vault, notes);
-    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let performer = "at:space/did:plc:root/computer.localnetwork.space.performer/3kperformer";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
     let steps: Vec<(bool, bool)> =
         tc.draw(gs::vecs(gs::tuples!(gs::booleans(), gs::booleans())).min_size(1).max_size(4));
@@ -510,7 +511,8 @@ fn prop_a_set_is_shared_with_managers_only_as_a_copy_in_the_backstage(tc: TestCa
     let mut there = false;
     for (sharing, on) in steps {
         flag(dir.path(), on);
-        let done = if sharing { share::share(&vault, "last", project) } else { share::unshare(&vault, &id, project) };
+        let done =
+            if sharing { share::share(&vault, "last", performer) } else { share::unshare(&vault, &id, performer) };
         let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id);
         if !on {
             let e = done.unwrap_err();

@@ -1,4 +1,5 @@
 import { TID } from '@atproto/common-web';
+import { z } from 'zod';
 import { RSVP_ANSWERS, type RsvpAnswer, type RsvpState } from '#lib/events.ts';
 import { CALENDAR_EVENT, CALENDAR_RSVP } from '#lib/nsid.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
@@ -9,7 +10,7 @@ import { parsePublicRecordUri } from '../atproto/spaces';
 import { type Core, UserError } from '../core';
 import { type HappyViewClient, HappyViewError } from '../happyview/client';
 import type { BackfillFlags } from '../happyview/backfills';
-import { awaitIndexed, INDEX_WAIT_MS, reindex } from '../happyview/indexed';
+import { awaitIndexed, INDEX_WAIT_MS, IndexedRepo, reindex } from '../happyview/indexed';
 import { calendarCopy, type EventView } from './events';
 import { writeOwn } from './own-repo';
 
@@ -17,6 +18,30 @@ const REAUTH = "Sign in again to say you're going";
 
 /** An answer as the RSVP lexicon's status token, `community.lexicon.calendar.rsvp#going`. */
 const statusOf = (answer: RsvpAnswer) => `${CALENDAR_RSVP}#${answer}`;
+
+/** What plans() reads of an RSVP, from this site or any other calendar app. */
+const rsvpFields = z.object({ subject: z.object({ uri: z.string() }), status: z.string() });
+
+/** What plans() reads of a calendar copy: what calendarCopy wrote into it. */
+const copyFields = z.object({
+	name: z.string(),
+	startsAt: z.string(),
+	status: z.string().optional(),
+	locations: z.array(z.object({ name: z.string().optional() })).default([]),
+	uris: z.array(z.object({ uri: z.string() })).default([])
+});
+
+/** An event someone said Going or Interested to, as its calendar copy has it, linking its page here. */
+export type Plan = {
+	/** The calendar copy the RSVP answers. */
+	uri: string;
+	answer: RsvpAnswer;
+	name: string;
+	startsAt: string;
+	venue: string | null;
+	cancelled: boolean;
+	href: string;
+};
 
 /**
  * Whether guests can answer an event now: listed (published, public, not never confirmed, and under Venue approves only
@@ -34,6 +59,8 @@ export function takesRsvps(event: EventView): boolean {
  * (happyview/dashboard/community.lexicon.calendar.rsvp.ts), and counts and looks them up.
  */
 export class RsvpService {
+	private readonly repos: IndexedRepo;
+
 	constructor(
 		private readonly core: Core,
 		private readonly directory: HappyViewClient,
@@ -42,7 +69,56 @@ export class RsvpService {
 		private readonly indexWaitMs = INDEX_WAIT_MS,
 		/** The app's, for pauseBackfills. */
 		private readonly flags?: BackfillFlags
-	) {}
+	) {
+		this.repos = new IndexedRepo(directory, core.logger, indexWaitMs, flags);
+	}
+
+	/**
+	 * The events `did` is going to or interested in, by their latest RSVP to each, from any app. Only the root's calendar
+	 * copies have RSVPs kept, and one whose copy is gone (unlisted since, or made private) drops out. Fails while the
+	 * directory is down.
+	 */
+	async plans(did: string): Promise<Plan[]> {
+		const pages = `${this.publicUrl}/party/`;
+		// Listed newest first, so the first RSVP to each event is its latest.
+		const latest = new Map<string, string>();
+
+		for (const { value } of await this.repos.listAll(did, CALENDAR_RSVP, { strict: true })) {
+			const rsvp = rsvpFields.safeParse(value).data;
+
+			if (rsvp && !latest.has(rsvp.subject.uri)) latest.set(rsvp.subject.uri, rsvp.status);
+		}
+
+		const answers = new Map(
+			latest.entries().flatMap(([uri, status]) => {
+				const answer = RSVP_ANSWERS.find((known) => statusOf(known) === status);
+
+				return answer ? [[uri, answer] as const] : [];
+			})
+		);
+
+		const copies = await this.repos.getRecords([...answers.keys()], { strict: true });
+
+		return [...copies.values()].flatMap(({ uri, value }): Plan[] => {
+			const copy = copyFields.safeParse(value).data;
+			const page = copy?.uris.find((link) => link.uri.startsWith(pages))?.uri;
+
+			if (!copy || !page) return [];
+
+			return [
+				{
+					uri,
+					// SAFETY: only the answered events' copies were read.
+					answer: answers.get(uri)!,
+					name: copy.name,
+					startsAt: copy.startsAt,
+					venue: copy.locations.find((location) => location.name)?.name ?? null,
+					cancelled: copy.status === EVENT_STATUS.cancelled,
+					href: page.slice(this.publicUrl.length)
+				}
+			];
+		});
+	}
 
 	/**
 	 * What a guest's RSVP to `event` answers: its calendar copy in the root's repo (calendarCopy), by URI and the CID it

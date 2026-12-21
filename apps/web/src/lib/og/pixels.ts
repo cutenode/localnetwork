@@ -1,5 +1,8 @@
 import { BAYER8, groundOf, palette, seedFor } from '#lib/cover/render.ts';
+import type { CardColors } from '#lib/types.ts';
+import { contrast, stepToward } from '#lib/ui/contrast.ts';
 import { UNDRAWABLE } from './drawable.ts';
+import { HEX } from './hex.ts';
 import { CARD, ink } from './style.ts';
 
 /**
@@ -141,14 +144,50 @@ export function pixelFrame(
 export const ramp = (value: number, from: number, to: number) => Math.min(1, Math.max(0, (value - from) / (to - from)));
 
 /**
- * A record's look, as its generated cover would have it: a seed from `key` (a name), the tinted near-black ground and
- * the three track colors that seed picks. The seed is of the letters and numbers a card draws, so a name differing
- * only in what can't be drawn (a flag, a right-to-left script) looks the same as one without it.
+ * How far apart a card's text and its ground must be (WCAG AA for text under 24 points, the cards' smallest being 22),
+ * and its backdrop and its ground (AA for what isn't text).
  */
-export function lookOf(key: string) {
-	const seed = seedFor(key.replace(UNDRAWABLE, '').replace(/[^\p{L}\p{N}]/gu, ''));
+export const TEXT_CONTRAST = 4.5;
 
-	return { seed, ground: groundOf({ style: 'dither', seed }), colors: palette(seed) };
+export const ACCENT_CONTRAST = 3;
+
+/** Every ink a card writes in straight on its ground. */
+const TEXT = [ink.fg, ink.fgSoft, ink.fgMuted, ink.fgSubtle];
+
+/**
+ * The look an owner's card colors give, or null without them or when either isn't #rrggbb (a reader keeps any seven
+ * characters): the background darkened until every ink in TEXT reads on it, and the accent lightened until it stands out
+ * from that, then a deeper and a lighter accent for the backdrops that draw in two or three colors. `adjusted` says
+ * whether the background or the accent had to move.
+ */
+export function cardLook(own: CardColors | null | undefined) {
+	if (!own || !HEX.test(own.background) || !HEX.test(own.accent)) return null;
+	const [background, accent] = [own.background.toLowerCase(), own.accent.toLowerCase()];
+
+	const ground = stepToward(background, '#000000', (moved) =>
+		TEXT.every((words) => contrast(words, moved) >= TEXT_CONTRAST)
+	);
+
+	const lit = stepToward(accent, '#ffffff', (moved) => contrast(moved, ground) >= ACCENT_CONTRAST);
+
+	const colors: [string, string, string] = [lit, shade(lit, ground, 0.4), shade(lit, '#ffffff', 0.4)];
+
+	return { ground, colors, adjusted: ground !== background || lit !== accent };
+}
+
+/**
+ * A record's look: its owner's card colors when it has them (cardLook), or else as its generated cover would have it,
+ * the tinted near-black ground and the three track colors its seed picks. The seed, from `key` (a name), is of the
+ * letters and numbers a card draws, so a name differing only in what can't be drawn (a flag, a right-to-left script)
+ * looks the same as one without it.
+ */
+export function lookOf(key: string, own?: CardColors | null) {
+	const seed = seedFor(key.replace(UNDRAWABLE, '').replace(/[^\p{L}\p{N}]/gu, ''));
+	const owned = cardLook(own);
+
+	return owned
+		? { seed, ground: owned.ground, colors: owned.colors }
+		: { seed, ground: groundOf({ style: 'dither', seed }), colors: palette(seed) };
 }
 
 /**
@@ -185,7 +224,27 @@ export const LIFT = 'og-backdrop-lift';
 /** `color` mixed `amount` of the way toward `ground`, both #rrggbb: a darker square of it, for depth Bayer can't give. */
 export function shade(color: string, ground: string, amount: number) {
 	const [from, to] = [rgb(color), rgb(ground)];
-	const mixed = from.map((value, i) => Math.round(value + (to[i] - value) * amount));
 
-	return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+	return hex(from.map((value, i) => Math.round(value + (to[i] - value) * amount)));
+}
+
+/** Red, green and blue, 0 to 255, as #rrggbb. */
+const hex = (values: number[]) => `#${values.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+
+/** An sRGB channel, 0 to 255, as linear light, 0 to 1. */
+const linear = (value: number) =>
+	value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
+
+/** Linear light, 0 to 1, as an sRGB channel, 0 to 255. */
+const encoded = (light: number) =>
+	Math.round(255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055));
+
+/**
+ * The color two lights of `a` and `b`, both #rrggbb, make where they overlap: each channel added in linear light, as
+ * light adds, held at full, and back to sRGB.
+ */
+export function addLight(a: string, b: string) {
+	const [from, to] = [rgb(a), rgb(b)];
+
+	return hex(from.map((value, i) => encoded(Math.min(1, linear(value) + linear(to[i])))));
 }

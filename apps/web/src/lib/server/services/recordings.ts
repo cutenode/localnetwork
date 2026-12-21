@@ -9,7 +9,7 @@ import { parsePublicRecordUri } from '../atproto/spaces';
 import { RECORDING_MAX_BYTES, RECORDING_TYPES } from '../audio';
 import type { IndexedRepo } from '../happyview/indexed';
 import type { Logger } from '../logger';
-import { type PlyrClient, plyrAudio } from '../plyr';
+import { https, type PlyrClient, plyrAudio } from '../plyr';
 
 /**
  * How long a lookup the audio route makes is reused. A playing <audio> asks for a new range on every seek, and each
@@ -23,7 +23,8 @@ const CACHE_SIZE = 500;
 const RECORDING_PAGES = 5;
 
 /**
- * The part of a `computer.localnetwork.dj.recording` the site reads: its audio, of a type and size the lexicon takes.
+ * The part of a `computer.localnetwork.dj.recording` the site reads: its audio, of a type and size the lexicon takes,
+ * and its cover art, shown as a plyr.fm track's is.
  * The player reads how long it plays from the audio itself, so a record without `duration` plays the same.
  */
 const recordingSchema = z.object({
@@ -36,7 +37,8 @@ const recordingSchema = z.object({
 			.regex(/^[\w.+-]+\/[\w.+-]+$/)
 			.refine((mime) => RECORDING_TYPES.matches({ mime })),
 		size: z.number().int().min(1).max(RECORDING_MAX_BYTES)
-	})
+	}),
+	imageUrl: z.string().optional()
 });
 
 /** A recording's audio blob as its record declares it, which the audio route serves by. */
@@ -204,7 +206,14 @@ export class RecordingService {
 
 		if (!(await this.isPerformer(did))) return null;
 
-		return { kind: 'audio', src: `/media/audio/${did}/${parsed.data.audioBlob.ref.$link}`, from: 'pds' };
+		const { audioBlob, imageUrl } = parsed.data;
+
+		return {
+			kind: 'audio',
+			src: `/media/audio/${did}/${audioBlob.ref.$link}`,
+			from: 'pds',
+			artwork: https(imageUrl)?.href
+		};
 	}
 
 	/** Whether `did` is active and performs here. A directory that can't say reads as no, and isn't remembered. */

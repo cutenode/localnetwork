@@ -2,10 +2,12 @@
 	import { Check, Minus, Plus } from '@lucide/svelte';
 	import type { ComponentProps, Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
+	import CardColorsField from '#lib/components/form/CardColorsField.svelte';
 	import FormActions from '#lib/components/form/FormActions.svelte';
 	import RemoveRow from '#lib/components/form/RemoveRow.svelte';
 	import { type EpkFormValues, photoSize, pressChecks, type Visibility } from '#lib/epk.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
+	import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import AccessMatrix from './AccessMatrix.svelte';
 
@@ -15,6 +17,7 @@
 	 */
 	let {
 		form,
+		name,
 		values,
 		action,
 		photoBase,
@@ -25,6 +28,8 @@
 	}: {
 		/** What the last send came back with. */
 		form?: ComponentProps<typeof FormActions>['form'];
+		/** The performer's name, which the card shows. */
+		name: string;
 		values: EpkFormValues;
 		action?: string;
 		/** Where saved photos are served from, for the thumbnails. */
@@ -63,6 +68,13 @@
 
 	const checksDone = $derived(checks.filter((check) => check.done).length);
 
+	// The card shows the first photo everyone sees, as the published one will.
+	const cardPhoto = $derived.by(() => {
+		const first = fields.photos.find((photo) => photo.visibility === 'public');
+
+		return photoBase && first ? `${photoBase}/${first.cid}` : null;
+	});
+
 	const SIZE_LABELS = { press: 'Press ready', web: 'Web size', small: 'Small' } as const;
 </script>
 
@@ -84,12 +96,15 @@
 	<section aria-labelledby="epk-basics" class="flex flex-col gap-4">
 		<h2 id="epk-basics" class="text-emphasis">The public part</h2>
 		<TextField id="title" name="title" label="Name" hint="What this press kit is for, like Clubs or Festivals 2027." required maxlength={100} value={values.title} />
-		<TextField id="headline" name="headline" label="Headline" hint="One line under your name." maxlength={300} value={values.headline} />
+		<TextField id="headline" name="headline" label="Headline" hint="One line under your name." maxlength={300} bind:value={fields.headline} />
 		<div class="flex flex-col gap-1.5">
 			<label for="bio" class="text-label font-medium text-fg-soft">Short bio</label>
 			<textarea id="bio" name="bio" rows="4" maxlength="1000" class="input" aria-describedby="bio-hint" bind:value={fields.bio}></textarea>
 			<p id="bio-hint" class="text-label text-fg-subtle">Five or six sentences anyone can read. Keep it current and plain; promoters skip hype.</p>
 		</div>
+		<CardColorsField {name} saved={values.cardColors}>
+			{#snippet preview(colors)}<PressKitCard performer={{ name, kind: 'DJ', city: '', tags: [], avatar: null, colors }} headline={fields.headline || null} photo={cardPhoto} />{/snippet}
+		</CardColorsField>
 	</section>
 
 	<AccessMatrix access={values.access} preset={values.preset} />

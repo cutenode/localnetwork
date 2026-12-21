@@ -317,11 +317,8 @@ describe('ManagerSpaces', () => {
 		const backstage = backstageSpace(ROOT, dj.skey);
 		const requests = epkRequestSpace(ROOT, dj.skey);
 
-		for (const [, type] of [
-			[backstage, SPACE_TYPE.backstage],
-			[requests, SPACE_TYPE.epkRequests]
-		] as const)
-			await root.createSpace({ spaceType: type, skey: dj.skey, policy: memberSpacePolicy() });
+		// The backstage starts with the DJ's space.
+		await root.createSpace({ spaceType: SPACE_TYPE.epkRequests, skey: dj.skey, policy: memberSpacePolicy() });
 
 		const access = (space: string) => Object.fromEntries(t.net.spaces.get(space)!.members);
 
@@ -390,7 +387,6 @@ describe('ManagerSpaces', () => {
 		const backstage = backstageSpace(ROOT, dj.skey);
 
 		for (const [type, skey] of [
-			[SPACE_TYPE.backstage, dj.skey],
 			[SPACE_TYPE.epkRequests, dj.skey],
 			[SPACE_TYPE.epk, rkey]
 		] as const)

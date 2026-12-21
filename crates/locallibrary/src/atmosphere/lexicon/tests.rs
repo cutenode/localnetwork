@@ -784,6 +784,41 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
     }
 }
 
+/// A recording's title and artist take 1 to 256 bytes and its cover art a URI, as
+/// `fm.plyr.track`'s do; its download policy takes any short word, the four it knows included.
+#[hegel::test(test_cases = 100)]
+fn prop_a_recordings_title_artist_cover_and_download_policy_fit_as_plyrs_do(tc: hegel::TestCase) {
+    let blob = serde_json::json!({ "$type": "blob",
+        "ref": { "$link": "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy" },
+        "mimeType": "audio/mp4", "size": 1000 });
+    let field = tc.draw(gs::sampled_from(vec!["title", "artist", "imageUrl", "downloadPolicy"]));
+    let value = tc.draw(gs::sampled_from(vec![
+        String::new(),
+        "\u{e9}".repeat(128),
+        "a".repeat(257),
+        "https://img.test/a.jpg".into(),
+        "not a uri".into(),
+        "supporters".into(),
+    ]));
+    let mut record =
+        serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
+    record[field] = value.clone().into();
+    let err = validate(RECORDING, &record).err().map(|e| e.to_string());
+    let want = match field {
+        "imageUrl" if !value.starts_with("https:") => Some("isn't a URI"),
+        "imageUrl" => None,
+        "downloadPolicy" if value.len() > 64 => Some("outside what the Lexicon allows"),
+        "downloadPolicy" => None,
+        _ if value.is_empty() || value.len() > 256 => Some("outside what the Lexicon allows"),
+        _ => None,
+    };
+    match (want, &err) {
+        (None, None) => {}
+        (Some(w), Some(e)) => assert!(e.contains(w), "{field} {value:?}, {w}: {e}"),
+        _ => panic!("{field} {value:?}: {want:?} but {err:?}"),
+    }
+}
+
 /// A plugin's Lexicon for `fm.plyr.track`: a title of 10 bytes at most, an album (a strongRef,
 /// this crate's document) and a credit (its own definition).
 fn shipped_track() -> Value {

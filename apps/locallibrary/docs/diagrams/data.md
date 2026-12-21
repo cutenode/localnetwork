@@ -149,7 +149,7 @@ flowchart TD
     book --> playlist["sets playlist: a playlist on a drive"]
     book --> played["sets played: when and where<br/>you played a track"]
     book --> publish["sets publish"]
-    book --> share["sets share: a copy in your<br/>project's backstage, for its managers"]
+    book --> share["sets share: a copy in your<br/>backstage, for your managers"]
     book <-->|"personal-space sync"| space[("Your personal space")]
     book --> profile["DJ profile"]
 ```

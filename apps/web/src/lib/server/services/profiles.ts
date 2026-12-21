@@ -76,6 +76,8 @@ export type ProfileInput = {
 	basics: Omit<BasicsSection, 'avatar'>;
 	performer?: PerformerSection;
 	promoter?: PromoterSection;
+	/** The name they play under, which only a profile with the performer section keeps. */
+	alias?: string;
 	/** Take inquiries, which only a profile with the performer section keeps. */
 	takesInquiries?: boolean;
 	avatar: { upload: Upload } | { blob: BlobRefJson } | 'keep' | 'remove';
@@ -259,6 +261,7 @@ export class ProfileService {
 				basics: avatar ? { ...input.basics, avatar } : input.basics,
 				...(performer && { performer }),
 				...(input.promoter && { promoter: input.promoter }),
+				...(performer && input.alias && { alias: input.alias }),
 				...(performer && input.takesInquiries && { takesInquiries: true }),
 				// The look their pages use is set from the Look editor, so a profile save keeps it.
 				...(existing?.record.theme && { theme: existing.record.theme }),

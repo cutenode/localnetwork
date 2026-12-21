@@ -1,7 +1,16 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
 import { addressOf } from './places.ts';
-import type { AccountView, DjSetView, Fee, RecordLocation, RequestKind, RequestView } from './types';
+import type {
+	AccountView,
+	DjSetView,
+	Fee,
+	ProfileRecord,
+	RecordLocation,
+	RequestKind,
+	RequestView,
+	StrongRef
+} from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -14,6 +23,10 @@ export function accountLabel(account: AccountView | null | undefined): string {
 
 	return account.handle ? `@${account.handle}` : shortDid(account.did);
 }
+
+/** The name a profile goes by: a DJ's alias while their performer section is on, else their own name. */
+export const stageName = (record: Pick<ProfileRecord, 'basics' | 'performer' | 'alias'>): string =>
+	(record.performer && record.alias) || record.basics.name;
 
 /** A performer's name on one line, as an option or chip holds it, with what tells them apart (LOC-639) when there's any. */
 export const withDetail = (name: string, detail?: string) => (detail ? `${name} (${detail})` : name);
@@ -189,3 +202,6 @@ export function pluralize(count: number, singular: string, plural = `${singular}
 export function djSetLabel(set: Pick<DjSetView, 'title' | 'venue' | 'date'>): string {
 	return `${set.title ?? set.venue ?? 'Untitled set'} · ${formatShowDate(set.date)}`;
 }
+
+/** A mix's set picker value: the set's URI and the CID of the version picked (read by setRef in forms/sections.ts). */
+export const setPickerValue = (ref: StrongRef | undefined): string => (ref ? `${ref.uri} ${ref.cid}` : '');

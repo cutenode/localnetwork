@@ -24,8 +24,8 @@ use uuid::Uuid;
 
 use super::autopull::{PullNext, new_history, pull_next, save_order};
 use super::{
-    CheckRequest, Direction, DriveRef, EjectDrives, SetPlayerIdentity, SettingsApplyRequest, StepError,
-    SyncManyRequest, SyncRequest, check, drive_eject, edits_replay_plan, known_drives, mounted_exports,
+    CheckRequest, Direction, DriveRef, EjectDrives, PackRequest, SetPlayerIdentity, SettingsApplyRequest, StepError,
+    SyncManyRequest, SyncRequest, check, drive_eject, edits_replay_plan, known_drives, mounted_exports, pack_plan,
     player_set_plan, registry, resolve_drive, settings_apply_plan, smart_fill_plan, sync_plan,
 };
 use crate::check::{CheckOptions, CheckReport};
@@ -68,6 +68,8 @@ pub enum StepKind {
     Pull,
     /// Copy the newest export onto the other drives (`sync`).
     Sync,
+    /// Pack a set onto its drive (`pack`).
+    Pack,
     /// Check the drives for the players (`check`).
     Check,
     /// Eject the drives (`eject`).
@@ -75,7 +77,7 @@ pub enum StepKind {
 }
 
 impl StepKind {
-    pub const ALL: [StepKind; 10] = [
+    pub const ALL: [StepKind; 11] = [
         StepKind::Clean,
         StepKind::Replay,
         StepKind::Smart,
@@ -84,6 +86,7 @@ impl StepKind {
         StepKind::Operations,
         StepKind::Pull,
         StepKind::Sync,
+        StepKind::Pack,
         StepKind::Check,
         StepKind::Eject,
     ];
@@ -99,6 +102,7 @@ impl StepKind {
             StepKind::Operations => "operations",
             StepKind::Pull => "pull",
             StepKind::Sync => "sync",
+            StepKind::Pack => "pack",
             StepKind::Check => "check",
             StepKind::Eject => "eject",
         }
@@ -122,6 +126,7 @@ impl StepKind {
             StepKind::Operations => "Run the plugins' operations",
             StepKind::Pull => "Save the drive in the vault",
             StepKind::Sync => "Copy the newest export onto the other drives",
+            StepKind::Pack => "Pack the set onto its drive",
             StepKind::Check => "Check the drives for the players",
             StepKind::Eject => "Eject the drives",
         }
@@ -513,22 +518,33 @@ fn run_work(
     Ok(true)
 }
 
-/// Eject the drives one at a time, noting each as it goes, so a failure part way still reports
-/// the ones already ejected.
+/// Eject the drives one at a time, noting each as it goes. One that fails doesn't keep the others
+/// in: each is tried, the first failure is the result, and any after it are warnings.
 fn eject_each(
     roots: &[PathBuf],
     done: &mut StepReport,
     mut eject: impl FnMut(&Path) -> Result<EjectReport>,
 ) -> Result<()> {
+    let mut failed = None;
     for root in roots {
-        let e = eject(root)?;
+        let e = match eject(root) {
+            Ok(e) => e,
+            Err(e) if failed.is_none() => {
+                failed = Some(e);
+                continue;
+            }
+            Err(e) => {
+                done.warnings.push(format!("{} wasn't ejected: {e}", root.display()));
+                continue;
+            }
+        };
         done.done.push(match e.powered_off {
             true => format!("{} ejected; it can be pulled out", e.name),
             false => format!("{} ejected (unmounted; power stays on)", e.name),
         });
         done.reports.push(serde_json::to_value(e).map_err(|e| Error::invalid(e.to_string()))?);
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 /// Apply one operation's plan, unless it changes nothing (any more).
@@ -1110,12 +1126,37 @@ pub struct SetJobRequest {
     /// Eject the drives once everything passed [default: yes].
     #[serde(default = "yes")]
     pub eject: bool,
+    /// Drives that are only checked and ejected, never saved or synced: a set drive, an archive.
+    #[serde(default)]
+    pub check_only: Vec<String>,
+    /// Pack a set onto a drive after the sync, from the drive the sync copies from, before the
+    /// check (which takes the drive packed too) [default: no pack].
+    #[serde(default)]
+    pub pack: Option<SetPack>,
 }
 
 impl Default for SetJobRequest {
     fn default() -> Self {
-        SetJobRequest { drives: Vec::new(), export: None, players: Vec::new(), audio: false, eject: true }
+        SetJobRequest {
+            drives: Vec::new(),
+            export: None,
+            players: Vec::new(),
+            audio: false,
+            eject: true,
+            check_only: Vec::new(),
+            pack: None,
+        }
     }
+}
+
+/// The pack a set job runs (see [`SetJobRequest::pack`]).
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetPack {
+    /// The drive the set goes onto: never one of the drives the job syncs.
+    pub target: String,
+    #[serde(default, flatten)]
+    pub options: crate::pack::PackOptions,
 }
 
 /// What getting drives ready for a set would do: save them in the vault (history lists first,
@@ -1138,10 +1179,34 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
             out
         }
     };
-    if let Some(d) = devices.iter().find(|d| !d.has_export()) {
+    // Only checked: each drive once in the whole job.
+    let mut checked: Vec<Device> = Vec::new();
+    for spec in &super::expand_exports(&req.check_only)?.0 {
+        let d = resolve_drive(spec)?;
+        if devices.iter().chain(&checked).any(|x| x.root() == d.root()) {
+            return Err(Error::invalid(format!("{spec:?} is listed twice")));
+        }
+        checked.push(d);
+    }
+    if let Some(d) = devices.iter().chain(&checked).find(|d| !d.has_export()) {
         return Err(Error::NotAnExport(d.root().to_path_buf()));
     }
-    let names: Vec<String> = devices.iter().map(Device::name).collect();
+    // The drive packed onto is checked and ejected with the rest, once it's packed.
+    let packed = match &req.pack {
+        Some(p) => {
+            let d = resolve_drive(&p.target)?;
+            if devices.iter().any(|x| x.root() == d.root()) {
+                return Err(Error::invalid(format!("can't pack onto {}: the job syncs it", d.name())));
+            }
+            Some(d)
+        }
+        None => None,
+    };
+    let pack_root = packed.as_ref().map(|d| d.root().to_path_buf());
+    if let Some(d) = packed.filter(|d| !checked.iter().any(|x| x.root() == d.root())) {
+        checked.push(d);
+    }
+    let names: Vec<String> = devices.iter().chain(&checked).map(Device::name).collect();
     // As `players set` takes them: a model it doesn't know would go unchecked, and still eject.
     let players = crate::equipment::canonical(&req.players)?;
     let mut steps = Vec::new();
@@ -1154,8 +1219,10 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
     };
     steps.push(pull.titled(title).unless_pulls("the vault holds every drive's state already"));
 
-    // The newest export onto the others.
+    // The newest export onto the others, from the drive a pack copies from too (none: the sync
+    // can't tell which).
     let mut targets = BTreeSet::new();
+    let mut source = (devices.len() == 1).then_some(0);
     let sync = if devices.len() < 2 {
         JobStep::new(StepKind::Sync).idle("one drive: nothing to copy")
     } else {
@@ -1177,6 +1244,7 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
         }
         match chosen {
             Some((c, mut step)) => {
+                source = Some(c);
                 if step.runs {
                     step.summary.insert(0, format!("{} holds the newest export", devices[c].name()));
                     targets.extend((0..devices.len()).filter(|i| *i != c));
@@ -1193,7 +1261,27 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
             }
         }
     };
+    let blocked = source.is_none();
     steps.push(sync);
+
+    // The set onto its drive, from the drive the sync copies from, which the sync leaves as it is.
+    if let Some(p) = &req.pack {
+        let step = JobStep::new(StepKind::Pack);
+        steps.push(match source {
+            None => step.idle("can't tell which drive to pack from"),
+            Some(c) => {
+                let req = PackRequest {
+                    source: devices[c].root().display().to_string(),
+                    target: p.target.clone(),
+                    options: p.options.clone(),
+                };
+                let again = replan(move |_, ctx| pack_plan(&req, ctx));
+                let mut step = step.titled(format!("Pack the set from {}", devices[c].name()));
+                step.op(again(Some(vault), ctx)?, again);
+                step.unless_runs("the drive holds the set already")
+            }
+        });
+    }
 
     // The players.
     let mut check_step = JobStep::new(StepKind::Check);
@@ -1210,7 +1298,7 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
         false => format!("check {} for the {}", names.join(", "), models.join(", ")),
     });
     check_step.runs = true;
-    let roots: Vec<PathBuf> = devices.iter().map(|d| d.root().to_path_buf()).collect();
+    let roots: Vec<PathBuf> = devices.iter().chain(&checked).map(|d| d.root().to_path_buf()).collect();
     check_step.work.push(Work::Check { roots: roots.clone(), options: CheckOptions { players, audio: req.audio } });
     steps.push(check_step);
 
@@ -1218,6 +1306,7 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
     let mut eject = JobStep::new(StepKind::Eject);
     let eject = match req.eject {
         false => eject.idle("kept mounted, as asked"),
+        true if blocked => eject.idle("kept mounted: the sync can't tell which drive holds the newest export"),
         true => {
             // Each with the other volumes of its disk, which go too. A drive that can't be ejected
             // fails when it's tried, after the check.
@@ -1240,10 +1329,11 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
     };
     steps.push(eject);
 
-    let targets_list = devices.iter().map(JobDrive::of).collect();
-    let mut planned = JobPlan::new(targets_list, steps, &devices).planned("set");
-    for (i, d) in devices.iter().enumerate() {
-        planned = planned.touches(Touched::library(d, targets.contains(&i)));
+    let all = || devices.iter().chain(&checked);
+    let mut planned = JobPlan::new(all().map(JobDrive::of).collect(), steps, all()).planned("set");
+    for (i, d) in all().enumerate() {
+        let writes = targets.contains(&i) || pack_root.as_deref() == Some(d.root());
+        planned = planned.touches(Touched::library(d, writes));
     }
     Ok(planned)
 }

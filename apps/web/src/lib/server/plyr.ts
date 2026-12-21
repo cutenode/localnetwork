@@ -37,7 +37,7 @@ const answerSchema = z.object({
 });
 
 /** An https URL, or undefined for anything else. */
-function https(url: string | undefined): URL | undefined {
+export function https(url: string | undefined): URL | undefined {
 	try {
 		const parsed = url ? new URL(url) : undefined;
 

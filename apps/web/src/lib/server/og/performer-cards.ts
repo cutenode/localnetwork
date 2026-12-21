@@ -78,7 +78,7 @@ export async function performerCardResponse(
 
 /**
  * What the card of a performer's mix shows but its line, from its published `report`: its own cover, or the performer's
- * picture without one.
+ * picture without one, in the mix's card colors.
  */
 async function mixCardProps(
 	core: Core,
@@ -97,7 +97,8 @@ async function mixCardProps(
 		performer: shown.name,
 		cover: embedded || (await performerAvatar(core, shown, COVER, drawing, log)),
 		tracks: report.plays.length,
-		waveform: report.waveform
+		waveform: report.waveform,
+		colors: mix.cardColors
 	};
 }
 

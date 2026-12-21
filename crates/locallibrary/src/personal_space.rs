@@ -17,7 +17,7 @@
 //! plays by track identity) and [`playlists`] (smart playlists' rules, and each library's
 //! playlists by track identity) and [`prep`] (each track's cues, loops, rating, colour and
 //! comment, by track identity). [`share`] copies a set
-//! into the DJ's project's backstage for their managers, outside the personal space.
+//! into the DJ's backstage for their managers, outside the personal space.
 
 pub mod exports;
 pub mod history;

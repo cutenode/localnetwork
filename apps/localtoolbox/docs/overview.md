@@ -42,5 +42,5 @@ in Settings when the gate asks for one.
 - [Artists](artists.md)
 - [Saving and restoring everything](saving.md)
 
-Developers: the [README](../README.md) describes how each part works, and how to build, test and
-change it.
+Developers: the [README](../README.md) says how to build, test and change it, and links to a
+reference page for each part.

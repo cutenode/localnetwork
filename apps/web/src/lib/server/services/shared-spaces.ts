@@ -21,6 +21,7 @@ import type { ActorRole, AuditAction, AuditChange } from '../audit/log';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import type { Upload } from '../forms/sections';
+import { KeyedLock } from '../keyed-lock';
 import { editedLangs, sectionsText, withLangs } from '../langs';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
@@ -184,10 +185,9 @@ export const hasCapability = (kind: SpaceKind, person: PersonRecord | undefined,
 export class SharedSpaces {
 	/**
 	 * One change at a time in each space, so a check like "someone can still manage its people" sees the change before
-	 * it, and any other key a caller locks on (`locked`). The lock is in this process, which assumes one app instance,
-	 * as the sync engine's space locks do.
+	 * it, and any other key a caller locks on (`locked`).
 	 */
-	private readonly locks = new Map<string, Promise<void>>();
+	private readonly locks = new KeyedLock();
 
 	/** The change running in this call's async context, so its audit entry can attribute what it wrote. */
 	private readonly changing = new AsyncLocalStorage<Changing>();
@@ -856,27 +856,8 @@ export class SharedSpaces {
 	}
 
 	/** Runs `task` once the last task under `key` has settled. */
-	async locked<T>(key: string, task: () => Promise<T>): Promise<T> {
-		const previous = this.locks.get(key);
-
-		const run = (async () => {
-			await previous;
-
-			return task();
-		})();
-
-		const settled = run.then(
-			() => undefined,
-			() => undefined
-		);
-
-		this.locks.set(key, settled);
-
-		try {
-			return await run;
-		} finally {
-			if (this.locks.get(key) === settled) this.locks.delete(key);
-		}
+	locked<T>(key: string, task: () => Promise<T>): Promise<T> {
+		return this.locks.run(key, task);
 	}
 
 	/** The space's people as the root's own repo has them, since the index can be behind. */

@@ -22,6 +22,10 @@ export const COLLECTION = {
 	djProfile: `${NS}.dj.profile`,
 	/** A DJ's set, written by locallibrary to the DJ's own repo. */
 	djSet: `${NS}.dj.set`,
+	/** A DJ's Picks, written by locallibrary to the DJ's own repo. */
+	djPicks: `${NS}.dj.picks`,
+	/** A playlist a DJ shares, written by locallibrary to the DJ's own repo. */
+	djPlaylist: `${NS}.dj.playlist`,
 	/** A DJ set's recording, uploaded by locallibrary to the DJ's own repo, which a set's `recording` can point at. */
 	djRecording: `${NS}.dj.recording`,
 	/** A DJ's rekordbox settings, written by locallibrary to the DJ's own repo. */

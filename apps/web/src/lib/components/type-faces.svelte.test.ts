@@ -73,7 +73,7 @@ describe('labels inside a heading', () => {
 			tempo: { low: 120, high: 124, median: 122 }
 		});
 
-		const account = (did: string, handle: string) => ({ did, handle, profile, sets: [] });
+		const account = (did: string, handle: string) => ({ did, handle, profile, sets: [], picks: null, playlists: [] });
 		await render(PressKitPage, {
 			epk: neonKit('3kclubs', 'Clubs'),
 			content: null,

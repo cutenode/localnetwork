@@ -34,7 +34,10 @@ fn prop_steps_parse_from_their_ids_in_any_case(tc: TestCase) {
         Some(k) => assert_eq!(StepKind::parse(&other).unwrap(), *k),
         None => {
             let e = StepKind::parse(&other).unwrap_err().to_string();
-            assert!(e.contains("clean, replay, smart, player, settings, operations, pull, sync, check, eject"), "{e}");
+            assert!(
+                e.contains("clean, replay, smart, player, settings, operations, pull, sync, pack, check, eject"),
+                "{e}"
+            );
         }
     }
 }
@@ -397,7 +400,7 @@ impl Pair {
 /// drive group; a drive named twice, or a player model nobody knows, is refused) ready for a set,
 /// for the player models given or none: the plan saves the drives the vault doesn't hold yet, copies the one that
 /// changed onto the other (not when both did, or there's one), checks them and ejects them only
-/// when asked; applied, it runs those steps, stops at an eject that can't be done here, and
+/// when asked and a sync could tell which is newest; applied, it runs those steps, stops at an eject that can't be done here, and
 /// leaves both drives holding the newest export, with nothing left to do but check them.
 #[hegel::test(test_cases = 4)]
 fn prop_a_set_job_runs_the_steps_the_drives_need(tc: TestCase) {
@@ -452,9 +455,15 @@ fn prop_a_set_job_runs_the_steps_the_drives_need(tc: TestCase) {
         _ => assert_eq!(reason(&plan, StepKind::Sync), Some("no drive is newer than all the others")),
     }
     want.push(StepKind::Check);
-    match eject {
-        true => want.push(StepKind::Eject),
-        false => assert_eq!(reason(&plan, StepKind::Eject), Some("kept mounted, as asked")),
+    // A sync that can't tell which drive is newest keeps them mounted.
+    let blocked = drives.len() == 2 && changed.len() == 2;
+    match (eject, blocked) {
+        (true, false) => want.push(StepKind::Eject),
+        (true, true) => assert_eq!(
+            reason(&plan, StepKind::Eject),
+            Some("kept mounted: the sync can't tell which drive holds the newest export")
+        ),
+        (false, _) => assert_eq!(reason(&plan, StepKind::Eject), Some("kept mounted, as asked")),
     }
     assert_eq!(running(&plan), want);
     let pull = &plan.steps[0];
@@ -474,7 +483,7 @@ fn prop_a_set_job_runs_the_steps_the_drives_need(tc: TestCase) {
         assert!(!report.problems, "{:?}", report.check.as_ref().map(|c| &c.items));
     }
     let stopped = report.stopped.as_ref().map(|s| (s.step.as_str(), s.message.contains("nothing to eject")));
-    assert_eq!(stopped, (eject && !report.problems).then_some(("eject", true)));
+    assert_eq!(stopped, (eject && !blocked && !report.problems).then_some(("eject", true)));
     if synced {
         assert_eq!(titles(&p.main), titles(&p.backup), "both hold the newest export");
     }

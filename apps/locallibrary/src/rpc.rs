@@ -101,6 +101,7 @@ const CAPABILITIES: &[&str] = &[
     "plan_id",
     "describe",
     "error.detail",
+    "prep.pack",
 ];
 
 /// What `initialize` says the sidecar can do: [`CAPABILITIES`], `account` in a build with the

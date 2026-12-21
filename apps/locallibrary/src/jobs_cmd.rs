@@ -389,8 +389,13 @@ the check finds problems (the drives stay mounted), 5 when a step failed after o
 pub fn prep(args: PrepArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let drives = drives_or_group(args.drives, vault_path, args.export.as_deref())?;
     let vault = crate::open_vault(vault_path)?;
-    let req =
-        api::SetJobRequest { drives, export: None, players: args.players, audio: args.audio, eject: !args.no_eject };
+    let req = api::SetJobRequest {
+        drives,
+        players: args.players,
+        audio: args.audio,
+        eject: !args.no_eject,
+        ..Default::default()
+    };
     let plan = api::set_job_plan(&vault, &req, ctx)?;
     let names: Vec<&str> = plan.targets.iter().map(|t| t.name.as_str()).collect();
     let heading = format!("Get {} ready for a set", names.join(", "));

@@ -22,14 +22,30 @@ export function contrast(a: string, b: string): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
-const scale = (hex: string, f: number) =>
-	`#${channels(hex)
-		.map((v) =>
-			Math.round(v * f)
-				.toString(16)
-				.padStart(2, '0')
-		)
-		.join('')}`;
+/**
+ * `hex` moved toward `target` 4% of the way at a time until `reads` passes, which `target` itself must pass. Toward
+ * black that's `hex` darkened a step at a time.
+ */
+export function stepToward(hex: string, target: string, reads: (hex: string) => boolean): string {
+	const [from, to] = [channels(hex), channels(target)];
+	let factor = 1;
+	let moved = hex;
+
+	while (!reads(moved)) {
+		factor = Math.max(0, factor - 0.04);
+		const step = factor;
+
+		moved = `#${from
+			.map((v, i) =>
+				Math.round(to[i] + (v - to[i]) * step)
+					.toString(16)
+					.padStart(2, '0')
+			)
+			.join('')}`;
+	}
+
+	return moved;
+}
 
 /** A DJ-data colour made readable, and the ink to write on it with. */
 export type Swatch = { background: string; ink: string };
@@ -42,16 +58,8 @@ export type Swatch = { background: string; ink: string };
 export function onColour(hex: string): Swatch {
 	const pick = (background: string) => (contrast(background, LIGHT) >= contrast(background, DARK) ? LIGHT : DARK);
 
-	let factor = 1;
-	let background = hex;
-	let ink = pick(background);
-
 	// Ends by black at the latest, where the light ink reads at over 4.5:1.
-	while (contrast(background, ink) < 4.5) {
-		factor -= 0.04;
-		background = scale(hex, factor);
-		ink = pick(background);
-	}
+	const background = stepToward(hex, '#000000', (moved) => contrast(moved, pick(moved)) >= 4.5);
 
-	return { background, ink };
+	return { background, ink: pick(background) };
 }

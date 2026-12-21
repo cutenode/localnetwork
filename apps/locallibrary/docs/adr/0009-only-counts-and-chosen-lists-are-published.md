@@ -40,8 +40,8 @@ What locallibrary keeps in a space isn't published, and this rule doesn't govern
 personal space (`computer.localnetwork.space.personal`, which only they read, holding the
 `computer.localnetwork.locallibrary` draft, preferences, history, playlist and prep records), and a
 set shared with the DJ's managers before it's published (`computer.localnetwork.dj.setDraft`, in
-the DJ's repository in their project's backstage, which only the project's managers read, notes
-and all). A personal-space record holds what locallibrary keeps as JSON text: the data server
+the DJ's repository in their backstage, which only they and their managers read, notes and
+all). A personal-space record holds what locallibrary keeps as JSON text: the data server
 checks nothing inside it, and its shape changes with locallibrary rather than through its Lexicon,
 so a record a newer version wrote is left as it is.
 

@@ -18,7 +18,9 @@ const status = (activity: DjActivity[]) =>
 	);
 
 it("leaves out a set's publish time it couldn't read, and says when none can be", async () => {
-	const activity = (sets: DjSet[]): DjActivity[] => [{ did: 'did:plc:neon', handle: null, profile: null, sets }];
+	const activity = (sets: DjSet[]): DjActivity[] => [
+		{ did: 'did:plc:neon', handle: null, profile: null, sets, picks: null, playlists: [] }
+	];
 
 	expect(
 		(await status(activity([set('a', '2026-11-07'), set('b', '2026-11-01', '2026-11-02T10:00:00Z')]))).sets

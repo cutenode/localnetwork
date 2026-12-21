@@ -6,11 +6,11 @@ import { type EventPageView, type LineupEntry, RSVP_ANSWERS } from '#lib/events.
 import { accountLabel, profileHref } from '#lib/format.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { venueClock } from '#lib/shows.ts';
-import { eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
+import { eventImagePath, eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
 import type { EventCredit, Viewer } from '#lib/types.ts';
-import { spaceRecordUri } from './atproto/spaces';
+import { parseSpaceUri, spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
-import { eventValues, parseEventForm, zoneChoice } from './forms/event';
+import { eventValues, parseEventForm, readEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
 import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
 import { eventMeta } from './meta';
@@ -102,12 +102,18 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 	return { name: 'Someone no longer here', href: null, value: '', ...times };
 }
 
-/** The event as its page (and its card) draws it, without its link token. */
+/**
+ * The event as its page (and its card) draws it, without its link token. Its pictures are served through it, with
+ * `token`, the one the page was opened with, so a private event's stay behind its link.
+ */
 export async function eventView(
 	app: Locals['app'],
-	{ rkey, record, venue, standing, neverConfirmed }: EventView
+	{ space, rkey, record, venue, standing, neverConfirmed }: EventView,
+	token: string | null
 ): Promise<EventPageView> {
-	const { name, description, startsAt, endsAt, tickets, status } = record;
+	const { name, description, startsAt, endsAt, tickets, status, cardColors } = record;
+	// SAFETY: events are only read from a party space under the root.
+	const party = parseSpaceUri(space)!.skey;
 
 	return {
 		name,
@@ -116,13 +122,21 @@ export async function eventView(
 		endsAt,
 		tickets,
 		status,
+		cardColors,
 		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),
 		timeZone: (venue ? venueZone(venue) : record.timeZone) ?? null,
 		confirmed: standing.confirmed,
 		neverConfirmed,
-		lineup: await Promise.all((record.lineup ?? []).map((credit) => lineupEntry(app, credit)))
+		lineup: await Promise.all((record.lineup ?? []).map((credit) => lineupEntry(app, credit))),
+		media: (record.media ?? []).map(({ content, role, alt, aspect_ratio }) => ({
+			cid: content.ref.$link,
+			src: eventImagePath(party, rkey, content.ref.$link, token),
+			role,
+			alt: alt ?? '',
+			...aspect_ratio
+		}))
 	};
 }
 
@@ -152,7 +166,7 @@ export async function eventPage(
 	if (isPrivate || locals.viewer) event.setHeaders({ 'cache-control': 'no-store', vary: 'Cookie' });
 	else cacheBriefly(event, 60, context.can ?? []);
 
-	const view = await eventView(locals.app, shown);
+	const view = await eventView(locals.app, shown, url.searchParams.get(LINK_TOKEN));
 	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
 	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
 
@@ -201,7 +215,9 @@ type ActionEvent = { locals: Locals; request: Request; url: URL };
 export async function saveEvent(event: ActionEvent, shown: EventView) {
 	const { locals, request, url } = event;
 	const viewer = requireViewer(locals, url);
-	const form = await request.formData();
+	const form = await readEventForm(request, locals.log);
+
+	if (!(form instanceof FormData)) return form;
 	let asked: ZoneChangeError | undefined;
 
 	const result = await savePage(

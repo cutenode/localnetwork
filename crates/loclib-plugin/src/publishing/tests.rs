@@ -169,3 +169,18 @@ fn a_clock_reads_minutes_then_hours() {
     let read = [0, 59, 60, 330, 3599, 3600, 3723, 36000].map(clock);
     assert_eq!(read, ["00:00", "00:59", "01:00", "05:30", "59:59", "1:00:00", "1:02:03", "10:00:00"]);
 }
+
+/// Cutting keeps text that fits as it is; longer text keeps the most whole characters that fit,
+/// and says it was cut.
+#[hegel::test(test_cases = 100)]
+fn prop_cut_keeps_the_most_whole_characters_that_fit(tc: TestCase) {
+    let piece = tc.draw(gs::sampled_from(vec!["a", "\u{e9}", "\u{1f3a7}", "\u{1f1ec}\u{1f1e7}"]));
+    let text = piece.repeat(tc.draw(gs::integers::<usize>().max_value(20)));
+    let max = tc.draw(gs::integers::<usize>().max_value(40));
+    let mut kept = text.clone();
+    let was_cut = cut(&mut kept, max);
+    assert_eq!(was_cut, text.len() > max);
+    assert!(kept.len() <= max && text.starts_with(&kept), "{kept:?} of {text:?}");
+    let next = text[kept.len()..].chars().next();
+    assert!(next.is_none_or(|c| kept.len() + c.len_utf8() > max), "{kept:?} could keep {next:?}");
+}
