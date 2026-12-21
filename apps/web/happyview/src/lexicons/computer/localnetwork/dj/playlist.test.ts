@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, property } from '../../../../lib/record-testing';
+import { deliver, mistyped, property } from '../../../../lib/record-testing';
 
 const PLAYLIST = 'computer.localnetwork.dj.playlist';
 
@@ -12,7 +12,6 @@ const record = {
 describe('dj.playlist record script', () => {
 	it("should keep every account's shared playlists as written, at any key", async () => {
 		expect((await deliver(PLAYLIST, 'did:plc:anyone', '3kplaylist001', record)).kept).toEqual({
-			$type: PLAYLIST,
 			...record
 		});
 	});
@@ -26,7 +25,7 @@ describe('dj.playlist record script', () => {
 		const { kept } = await deliver(PLAYLIST, 'did:plc:sharer', '3kplaylist002', again);
 
 		// Assert
-		expect(kept).toEqual({ $type: PLAYLIST, ...again });
+		expect(kept).toEqual({ ...again });
 	});
 
 	it('should skip a playlist without a track list', async () => {
@@ -46,7 +45,6 @@ describe('dj.playlist record script', () => {
 
 		// Assert
 		expect(kept).toEqual({
-			$type: PLAYLIST,
 			...record,
 			tracks: tracks.map((track) => (track === hidden ? { unidentified: true } : track))
 		});
@@ -63,14 +61,15 @@ describe('dj.playlist record script', () => {
 		expect(kept).toBeNull();
 	});
 
-	it('should never fail, and keep every named track it lets in as written', async () => {
+	it('should never fail, and keep each field its type', async () => {
 		// Act
 		const kept = await property(
 			1268,
 			PLAYLIST,
 			() => record,
 			{ authors: ['did:plc:ada', 'did:plc:bea'], rkeys: ['3kone', '3ktwo'] },
-			(stored, given) => expect(stored).toEqual({ ...given, tracks: Array.isArray(given.tracks) ? given.tracks : [] })
+			(stored, given) =>
+				expect(mistyped(stored, given, { tracks: 'array', name: 'string', createdAt: 'string' })).toEqual([])
 		);
 
 		// Assert

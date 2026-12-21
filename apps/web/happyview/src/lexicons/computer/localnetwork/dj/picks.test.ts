@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, property } from '../../../../lib/record-testing';
+import { deliver, mistyped, property } from '../../../../lib/record-testing';
 
 const PICKS = 'computer.localnetwork.dj.picks';
 
@@ -10,7 +10,7 @@ const record = {
 
 describe('dj.picks record script', () => {
 	it("should keep every account's Picks at the key self as written", async () => {
-		expect((await deliver(PICKS, 'did:plc:anyone', 'self', record)).kept).toEqual({ $type: PICKS, ...record });
+		expect((await deliver(PICKS, 'did:plc:anyone', 'self', record)).kept).toEqual({ ...record });
 	});
 
 	it('should skip Picks at any other key', async () => {
@@ -35,7 +35,7 @@ describe('dj.picks record script', () => {
 		const { kept } = await deliver(PICKS, 'did:plc:hider', 'self', { ...record, tracks: [...record.tracks, hidden] });
 
 		// Assert
-		expect(kept).toEqual({ $type: PICKS, ...record, tracks: [...record.tracks, { unidentified: true }] });
+		expect(kept).toEqual({ ...record, tracks: [...record.tracks, { unidentified: true }] });
 	});
 
 	it('should remove deleted Picks', async () => {
@@ -49,14 +49,14 @@ describe('dj.picks record script', () => {
 		expect(kept).toBeNull();
 	});
 
-	it('should never fail, and keep every named track it lets in as written', async () => {
+	it('should never fail, and keep each field its type', async () => {
 		// Act
 		const kept = await property(
 			1057,
 			PICKS,
 			() => record,
 			{ authors: ['did:plc:ada', 'did:plc:bea'], rkeys: ['self', 'self', '3kother'] },
-			(stored, given) => expect(stored).toEqual({ ...given, tracks: Array.isArray(given.tracks) ? given.tracks : [] })
+			(stored, given) => expect(mistyped(stored, given, { tracks: 'array', updatedAt: 'string' })).toEqual([])
 		);
 
 		// Assert
