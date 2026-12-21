@@ -5,6 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
+use hegel::TestCase;
+use hegel::generators as gs;
 use locallibrary::atmosphere::release;
 use locallibrary::plugin::pin;
 
@@ -92,68 +94,144 @@ fn listed(r: &Run) -> Vec<(String, Option<String>)> {
     all.map(|p| (p["id"].as_str().unwrap().into(), p["installed"].as_str().map(String::from))).collect()
 }
 
-/// A plugin installs from its release's link once you agree to what it asks for, after being told
-/// nobody reviewed it; it's listed with where it came from and runs its commands until it's
-/// removed. Its program is fetched only once you agree.
-#[test]
-fn a_plugin_installed_from_its_release_runs_until_removed() {
-    let (env, pds, installed, served) = setup();
-    let bytes = program();
-    let link = publish(&pds, manifest(), here(), &bytes, &pin::of(&bytes));
-
-    let r = run(&env, &pds, &installed, &served, &["plugin", "install", &link]);
+/// The echo plugin's release with the program `bytes` installs from its link once you agree to what
+/// it asks for, after being told nobody reviewed it, and its program is fetched only then; it's
+/// listed with where it came from, runs its commands, is said to replace itself when it's installed
+/// again, and is gone once it's removed.
+fn installs_and_runs_until_removed(env: &Env, pds: &MockPds, installed: &Path, served: &Path, bytes: &[u8]) {
+    let link = publish(pds, manifest(), here(), bytes, &pin::of(bytes));
+    let fetched = || pds.calls("com.atproto.sync.getBlob").len();
+    let before = fetched();
+    let r = run(env, pds, installed, served, &["plugin", "install", &link]);
     assert_eq!(r.code, 3, "{}\n{}", r.out, r.err);
-    assert!(r.out.contains(&format!("install the echo plugin 0.1.0 from {link}")), "{}", r.out);
+    assert!(r.out.contains(&format!("install the echo plugin 0.1.0 from {link}\n")), "{}", r.out);
     assert!(r.out.contains("nobody has reviewed this plugin: it runs as you"), "{}", r.out);
     assert!(r.out.contains("may read your exports' tracks and playlists  It reads a drive's tracks"), "{}", r.out);
-    let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "install", &link]);
+    let r = run(env, pds, installed, served, &["--json", "plugin", "install", &link]);
     let plan: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!(
         (plan["applied"].clone(), plan["plan"]["capabilities"][0]["capability"].clone()),
         (json!(false), json!("library:read"))
     );
-    assert!(pds.calls("com.atproto.sync.getBlob").is_empty(), "fetched before it was agreed to");
-    assert!(!installed.exists());
+    assert_eq!(fetched(), before, "fetched before it was agreed to");
+    assert!(!installed.join("echo").exists());
 
-    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "install", &link]);
+    let r = run(env, pds, installed, served, &["--yes", "plugin", "install", &link]);
     assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
     assert!(r.out.contains("installed the echo plugin 0.1.0"), "{}", r.out);
-    let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "list"]);
+    let r = run(env, pds, installed, served, &["--json", "plugin", "list"]);
     assert_eq!(listed(&r).last(), Some(&("echo".to_string(), Some(link.clone()))));
-    let r = run(&env, &pds, &installed, &served, &["plugin", "list"]);
+    let r = run(env, pds, installed, served, &["plugin", "list"]);
     assert!(r.out.contains(&format!("not reviewed: installed from {link}")), "{}", r.out);
     #[cfg(unix)]
     {
-        let r = run(&env, &pds, &installed, &served, &["--json", "echo", "echo", "--params", r#"{"n": 1}"#]);
+        let r = run(env, pds, installed, served, &["--json", "echo", "echo", "--params", r#"{"n": 1}"#]);
         assert_eq!(serde_json::from_str::<Value>(&r.out).ok().map(|v| v["n"].clone()), Some(json!(1)), "{}", r.err);
     }
+    let r = run(env, pds, installed, served, &["plugin", "install", &link]);
+    assert!(r.out.contains(&format!("install the echo plugin 0.1.0 from {link}, in place of 0.1.0")), "{}", r.out);
 
-    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", "echo"]);
+    let r = run(env, pds, installed, served, &["--yes", "plugin", "remove", "echo"]);
     assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
     assert!(r.out.contains("removed the echo plugin"), "{}", r.out);
-    let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "list"]);
+    let r = run(env, pds, installed, served, &["--json", "plugin", "list"]);
     assert!(listed(&r).iter().all(|(id, _)| id != "echo"));
-    let r = run(&env, &pds, &installed, &served, &["plugin", "uninstall", "echo"]);
+    let r = run(env, pds, installed, served, &["plugin", "uninstall", "echo"]);
     assert_eq!(r.code, 1, "{}", r.err);
     assert!(r.err.contains(r#"not found: an installed plugin "echo""#), "{}", r.err);
 }
 
-/// The plan says all a plugin asks for (the accounts it signs in with and the limits it keeps to)
-/// or that it asks for nothing, and an account plugin installs without a program.
-#[test]
-fn a_plan_says_what_a_plugin_asks_for() {
+/// A release that couldn't run here isn't installed, saying why and leaving nothing behind: its
+/// manifest's version isn't the release's, its id is one locallibrary ships, it has no program for
+/// this computer, or its program's bytes aren't the ones its CID names; a link to anything but a
+/// release isn't one. In whatever order they're tried, the release that can run installs
+/// ([`installs_and_runs_until_removed`]), and a plugin locallibrary ships can't be removed.
+#[hegel::test(test_cases = 3)]
+fn prop_only_a_release_that_could_run_installs(tc: TestCase) {
     let (env, pds, installed, served) = setup();
     let bytes = program();
+    let cid = pin::of(&bytes);
+    let shipped = SHIPPED[0];
+    let other: &[u8] = b"other bytes";
+    for case in tc.draw(gs::permutations(vec![0u8, 1, 2, 3, 4, 5])) {
+        let (change, target, stored, said) = match case {
+            0 => {
+                installs_and_runs_until_removed(&env, &pds, &installed, &served, &bytes);
+                continue;
+            }
+            1 => (
+                json!({ "version": "0.2.0" }),
+                here(),
+                &bytes[..],
+                "the release is version 0.1.0, but its manifest says 0.2.0".into(),
+            ),
+            2 => (
+                json!({ "id": shipped }),
+                here(),
+                &bytes[..],
+                format!("the {shipped} plugin is one locallibrary ships"),
+            ),
+            3 => {
+                let said = format!("the release has no program for this computer ({}, {})", here().0, here().1);
+                (json!({}), ("ios", "arm64"), &bytes[..], said)
+            }
+            4 => {
+                (json!({}), here(), other, "the plugin's program isn't the release's: its bytes aren't the ones".into())
+            }
+            _ => (
+                json!({}),
+                here(),
+                &bytes[..],
+                "isn't a release's link: give at://ACCOUNT/software.release.version/KEY".into(),
+            ),
+        };
+        let mut m = manifest();
+        m.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+        let link = match case {
+            5 => tc.draw(gs::sampled_from(vec![
+                "https://example.com/echo".to_string(),
+                format!("at://{PUBLISHER}/software.release.manifest/3m1"),
+            ])),
+            _ => publish(&pds, m, target, stored, &cid),
+        };
+        let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "install", &link]);
+        assert_eq!(r.code, 1, "{said}\n{}\n{}", r.out, r.err);
+        assert!(r.err.contains(&said), "{said}\n{}", r.err);
+        assert!(!installed.join("echo").exists() && !installed.join(shipped).exists(), "{said}");
+    }
+    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", shipped]);
+    assert!(
+        r.err.contains(&format!("the {shipped} plugin is one locallibrary ships: it can't be removed")),
+        "{}",
+        r.err
+    );
+}
+
+/// The plan says all a plugin asks for, each with its reason, whatever that says: the capabilities
+/// it needs, the accounts it signs in with and the rates it keeps to. An account plugin asks for
+/// nothing, and installs without a program.
+#[hegel::test(test_cases = 3)]
+fn prop_a_plan_says_all_a_plugin_asks_for(tc: TestCase) {
+    let (env, pds, installed, served) = setup();
+    let bytes = program();
+    let reason = || gs::text().alphabet("abcdefgh").min_size(1).max_size(12);
+    let (asked, limited, needed) = (tc.draw(reason()), tc.draw(reason()), tc.draw(reason()));
+    let per_second = tc.draw(gs::integers::<u8>().min_value(1).max_value(9));
     let mut m = manifest();
-    m["accounts"] = json!([{ "type": "discogs", "scopes": ["database"], "reason": "it searches Discogs" }]);
-    m["net"] = json!([{ "host": "api.discogs.com", "per_second": 1, "reason": "Discogs allows 60 a minute" }]);
-    let net = json!({ "capability": "net:api.discogs.com", "reason": "It searches Discogs." });
+    m["accounts"] = json!([{ "type": "discogs", "scopes": ["database"], "reason": asked }]);
+    m["net"] = json!([{ "host": "api.discogs.com", "per_second": per_second, "reason": limited }]);
+    let net = json!({ "capability": "net:api.discogs.com", "reason": needed });
     m["capabilities"].as_array_mut().unwrap().push(net);
     let link = publish(&pds, m, here(), &bytes, &pin::of(&bytes));
     let r = run(&env, &pds, &installed, &served, &["plugin", "install", &link]);
-    assert!(r.out.contains("asks for discogs accounts (database)  it searches Discogs"), "{}\n{}", r.out, r.err);
-    assert!(r.out.contains("limits itself to"), "{}", r.out);
-    assert!(r.out.contains("Discogs allows 60 a minute"), "{}", r.out);
+    let requests = if per_second == 1 { "request" } else { "requests" };
+    for line in [
+        format!("asks for discogs accounts (database)  {asked}\n"),
+        format!("limits itself to {per_second} {requests} a second to api.discogs.com  {limited}\n"),
+        format!("  {needed}\n"),
+    ] {
+        assert!(r.out.contains(&line), "{line}\n{}\n{}", r.out, r.err);
+    }
 
     let keys = json!({ "key": { "title": "API key" } });
     let scopes =
@@ -186,43 +264,6 @@ fn a_plan_says_what_a_plugin_asks_for() {
     assert!(listed(&r).contains(&("example-account".to_string(), Some(link))), "{}", r.out);
 }
 
-/// A release that couldn't run here isn't installed, saying why: its manifest's version isn't the
-/// release's, its id is one locallibrary ships, it has no program for this computer, or its
-/// program's bytes aren't the ones its CID names.
-#[test]
-fn a_release_that_couldnt_run_isnt_installed() {
-    let (env, pds, installed, served) = setup();
-    let bytes = program();
-    let cid = pin::of(&bytes);
-    let shipped = SHIPPED[0];
-    let cases: [(Value, Target, &[u8], &str); 4] = [
-        (json!({ "version": "0.2.0" }), here(), &bytes, "the release is version 0.1.0, but its manifest says 0.2.0"),
-        (json!({ "id": shipped }), here(), &bytes, &format!("the {shipped} plugin is one locallibrary ships")),
-        (
-            json!({}),
-            ("ios", "arm64"),
-            &bytes,
-            &format!("the release has no program for this computer ({}, {})", here().0, here().1),
-        ),
-        (json!({}), here(), b"other bytes", "the plugin's program isn't the release's: its bytes aren't the ones"),
-    ];
-    for (change, target, stored, said) in cases {
-        let mut m = manifest();
-        m.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
-        let link = publish(&pds, m, target, stored, &cid);
-        let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "install", &link]);
-        assert_eq!(r.code, 1, "{said}\n{}\n{}", r.out, r.err);
-        assert!(r.err.contains(said), "{said}\n{}", r.err);
-        assert!(!installed.join("echo").exists() && !installed.join(shipped).exists(), "{said}");
-    }
-    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", shipped]);
-    assert!(
-        r.err.contains(&format!("the {shipped} plugin is one locallibrary ships: it can't be removed")),
-        "{}",
-        r.err
-    );
-}
-
 /// The plugin `manifest` installed in `installed` as `id`, as `plugin install` would have.
 fn installed_as(installed: &Path, id: &str, manifest: Value) {
     let dir = installed.join(id);
@@ -232,32 +273,41 @@ fn installed_as(installed: &Path, id: &str, manifest: Value) {
     std::fs::write(dir.join("install.json"), record.to_string()).unwrap();
 }
 
-/// An installed plugin that can't run (its install record damaged, its manifest past a third
-/// party's rules, or clashing with another installed plugin) is left out, saying why, and every
-/// other plugin works; removing it takes it away.
-#[test]
-fn an_installed_plugin_that_cant_run_is_left_out() {
+/// An installed plugin that can't run is left out, saying why, and every other plugin works: its
+/// install record isn't one (whatever it holds instead), its manifest is past a third party's
+/// rules, or it clashes with another installed plugin. Removing it takes it away.
+#[hegel::test(test_cases = 5)]
+fn prop_an_installed_plugin_that_cant_run_is_left_out(tc: TestCase) {
     let (env, pds, installed, served) = setup();
-    std::fs::create_dir_all(installed.join("broken")).unwrap();
-    std::fs::write(installed.join("broken").join("install.json"), "{").unwrap();
-    let mut flagged = manifest();
-    flagged["id"] = "flagged".into();
-    flagged["flag"] = "no-such-flag".into();
-    installed_as(&installed, "flagged", flagged);
+    let id = || gs::text().alphabet("abcxyz").min_size(1).max_size(6);
+    let (broken, flagged) = (format!("broken-{}", tc.draw(id())), format!("flagged-{}", tc.draw(id())));
+    let record = match tc.draw(gs::booleans()) {
+        true => {
+            tc.draw(gs::sampled_from(vec!["{".to_string(), "[]".into(), "null".into(), r#"{"release": 1}"#.into()]))
+        }
+        false => tc.draw(gs::text().max_size(8)),
+    };
+    std::fs::create_dir_all(installed.join(&broken)).unwrap();
+    std::fs::write(installed.join(&broken).join("install.json"), record).unwrap();
+    let mut m = manifest();
+    m["id"] = flagged.clone().into();
+    m["flag"] = "no-such-flag".into();
+    installed_as(&installed, &flagged, m);
     let mut twin = manifest();
     twin["id"] = "twin".into();
     installed_as(&installed, "echo", manifest());
     installed_as(&installed, "twin", twin);
     let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "list"]);
     assert_eq!(r.code, 0, "{}", r.err);
-    for said in ["the broken plugin is left out:", "the flagged plugin is left out:", "the twin plugin is left out:"] {
-        assert!(r.err.contains(said), "{said}\n{}", r.err);
+    for id in [broken.as_str(), &flagged, "twin"] {
+        let said = format!("the {id} plugin is left out:");
+        assert!(r.err.contains(&said), "{said}\n{}", r.err);
     }
     let ids: Vec<String> = listed(&r).into_iter().map(|(id, _)| id).collect();
-    assert!(!ids.iter().any(|id| ["broken", "flagged", "twin"].contains(&id.as_str())), "{ids:?}");
-    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", "broken"]);
+    assert!(!ids.iter().any(|id| [broken.as_str(), &flagged, "twin"].contains(&id.as_str())), "{ids:?}");
+    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", &broken]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!(!installed.join("broken").exists());
+    assert!(!installed.join(&broken).exists());
 }
 
 /// With no folder named, installed plugins are kept in the home folder's data folder, beside the
