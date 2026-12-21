@@ -77,6 +77,19 @@ describe('DjStats', () => {
 		await expect.element(page.getByText('Mid 50%')).toBeInTheDocument();
 	});
 
+	it('shows a dash for a library size they keep to themselves', async () => {
+		await render(DjStats, {
+			profile: djProfileSchema.parse({
+				generatedAt: '2026-10-01T00:00:00Z',
+				precision: 'exact',
+				library: { playlists: { count: 3 } }
+			})
+		});
+
+		await expect.element(page.getByText('–', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('tracks, in 3 playlists', { exact: true })).toBeInTheDocument();
+	});
+
 	it('links the tool its numbers come from', async () => {
 		await render(DjStats, { profile: djProfileSchema.parse(DEMO_DJ_PROFILE) });
 

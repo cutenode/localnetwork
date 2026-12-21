@@ -83,7 +83,7 @@ describe('DjService', () => {
 		expect(activity.handle).toBe('neon.test');
 	});
 
-	it('reads Picks and shared playlists, newest first, a hidden track and one shared again included', async () => {
+	it('reads Picks and shared playlists, newest first, with a hidden track, one shared again and one with no name', async () => {
 		const named = { trackName: 'Night Bus', artist: 'Ferrule' };
 		const hidden = { trackName: 'Unreleased Dub', artist: 'Ferrule', unidentified: true };
 		const playlist = (name: string, createdAt: string, tracks: JsonObject[] = [named]) => ({ name, tracks, createdAt });
@@ -95,7 +95,8 @@ describe('DjService', () => {
 					['3kold', playlist('Warm-up', '2026-09-01T00:00:00Z')],
 					['3knew', playlist('Closing', '2026-10-01T00:00:00Z')],
 					['3kold', playlist('Warm-up, longer', '2026-09-01T00:00:00Z', [named, hidden])],
-					['3kempty', playlist('Nothing yet', '2026-10-03T00:00:00Z', [])]
+					['3kempty', playlist('Nothing yet', '2026-10-03T00:00:00Z', [])],
+					['3knameless', { tracks: [named], createdAt: '2026-10-04T00:00:00Z' }]
 				]
 			}
 		});
