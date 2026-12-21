@@ -23,38 +23,38 @@ Each feature has a file in [`docs/features/`](docs/features/), in a folder for e
 
 ## How data is stored
 
-| Data                                                                      | Where                                                             | Who writes                               | Who reads               |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------- | ----------------------- |
-| Where old project pages went (`computer.localnetwork.performer.formerly`) | Root account's public repo                                        | Root, once, by the move script           | Everyone, via HappyView |
-| DJ stats and sets (`computer.localnetwork.dj.profile`, `dj.set`)          | The DJ's own public repo                                          | The DJ, with locallibrary                | Everyone, via HappyView |
-| rekordbox settings (`computer.localnetwork.locallibrary.settings`)        | The DJ's own public repo                                          | The DJ, with locallibrary                | Everyone, via HappyView |
-| Player keys (`computer.localnetwork.locallibrary.keybinds`)               | The account's own public repo                                     | Its owner, with locallibrary             | Everyone, via HappyView |
-| Requests (`computer.localnetwork.moderation.request`)                     | Requester's repo in the root's moderation space                   | Requester, or root on their behalf       | Staff (via the app)     |
-| Decisions                                                                 | Root's repo in the moderation space                               | Root                                     | Staff                   |
-| Staff roles (`computer.localnetwork.staff.role`)                          | Root's repo in the staff space                                    | Root                                     | Staff                   |
-| Verifications (`app.bsky.graph.verification`)                             | Root account's public repo                                        | Root, after admin action                 | Everyone, via HappyView |
-| Private booking details                                                   | Root's repo in the performer's booking details space              | Root                                     | Via the app only        |
-| Audit entries (`computer.localnetwork.audit.entry`)                       | Both the actor's repo and the root's repo in the audit space      | Actor and root                           | Staff                   |
-| Booking threads                                                           | One booking space per thread; each party writes in their own repo | Each party, or root on their behalf      | Thread members only     |
-| Planner                                                                   | A personal planner space under the promoter's own DID             | The promoter                             | The promoter only       |
-| Press kits (`computer.localnetwork.epk`)                                  | Root account's public repo                                        | Root, when a press kit manager publishes | Everyone, via HappyView |
-| Shows (`community.lexicon.calendar.event` + `computer.localnetwork.show`) | The DJ's public repo                                              | The DJ                                   | Everyone, via HappyView |
-| Follows (`computer.localnetwork.follow`)                                  | The follower's public repo                                        | The follower                             | Everyone, via HappyView |
-| Press kits' private part                                                  | One space per press kit under the root                            | Root                                     | Its managers, granted   |
-| Press kit requests (`computer.localnetwork.epk.request`)                  | The performer's request space under the root                      | Askers, or root on their behalf          | Its press kit managers  |
-| Press kit grants (`computer.localnetwork.epk.grant`)                      | The performer's request space under the root                      | Root, when a manager lets someone in     | Its press kit managers  |
-| Press kit drafts (`computer.localnetwork.epk.draft`)                      | Each writer's repo in the performer's backstage space             | Managers, or root on their behalf        | Its press kit managers  |
-| People in acts, parties and venues (`computer.localnetwork.people.*`)     | One space per performer, party or venue under the root            | Root, for its people or staff            | Members (staff via app) |
-| Directory listing status (`computer.localnetwork.listing.status`)         | The same space                                                    | Root, after staff action                 | Members (staff via app) |
-| Who a performer is (`computer.localnetwork.performer`)                    | The performer's space, at the key `self`                          | Root, for page.edit holders or staff     | Members (staff via app) |
-| A performer's booking details (`computer.localnetwork.performer.details`) | One booking details space per performer under the root            | Root                                     | Via the app only        |
-| Venues (`computer.localnetwork.venue`)                                    | The venue's space, at the key `self`                              | Root, for anyone signed in or staff      | Members (staff via app) |
-| Parties (`computer.localnetwork.party`)                                   | The party's space, at the key `self`                              | Root, for page.edit holders or staff     | Members (staff via app) |
-| Events (`computer.localnetwork.event`)                                    | The party's space                                                 | Root, for events.manage or staff         | Members (staff via app) |
-| Venue approvals (`computer.localnetwork.venue.approval`)                  | The venue's space                                                 | Root, for venue.approve or staff         | Members (staff via app) |
-| Bluesky display names and pronouns (`app.bsky.actor.profile`)             | The account's own public repo                                     | The account, in any Bluesky app or here  | Everyone, via HappyView |
-| Managers' Bluesky follows (`app.bsky.graph.follow`)                       | The manager's public repo                                         | The manager, in any Bluesky app          | The app, via HappyView  |
-| The bug report space (`app.userinput.space`)                              | Its owner's public repo on userinput.app                          | userinput.app                            | The app, via HappyView  |
+| Data                                                                                                                 | Where                                                             | Who writes                               | Who reads               |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------- | ----------------------- |
+| Where old project pages went (`computer.localnetwork.performer.formerly`)                                            | Root account's public repo                                        | Root, once, by the move script           | Everyone, via HappyView |
+| DJ stats, sets, Picks and shared playlists (`computer.localnetwork.dj.profile`, `dj.set`, `dj.picks`, `dj.playlist`) | The DJ's own public repo                                          | The DJ, with locallibrary                | Everyone, via HappyView |
+| rekordbox settings (`computer.localnetwork.locallibrary.settings`)                                                   | The DJ's own public repo                                          | The DJ, with locallibrary                | Everyone, via HappyView |
+| Player keys (`computer.localnetwork.locallibrary.keybinds`)                                                          | The account's own public repo                                     | Its owner, with locallibrary             | Everyone, via HappyView |
+| Requests (`computer.localnetwork.moderation.request`)                                                                | Requester's repo in the root's moderation space                   | Requester, or root on their behalf       | Staff (via the app)     |
+| Decisions                                                                                                            | Root's repo in the moderation space                               | Root                                     | Staff                   |
+| Staff roles (`computer.localnetwork.staff.role`)                                                                     | Root's repo in the staff space                                    | Root                                     | Staff                   |
+| Verifications (`app.bsky.graph.verification`)                                                                        | Root account's public repo                                        | Root, after admin action                 | Everyone, via HappyView |
+| Private booking details                                                                                              | Root's repo in the performer's booking details space              | Root                                     | Via the app only        |
+| Audit entries (`computer.localnetwork.audit.entry`)                                                                  | Both the actor's repo and the root's repo in the audit space      | Actor and root                           | Staff                   |
+| Booking threads                                                                                                      | One booking space per thread; each party writes in their own repo | Each party, or root on their behalf      | Thread members only     |
+| Planner                                                                                                              | A personal planner space under the promoter's own DID             | The promoter                             | The promoter only       |
+| Press kits (`computer.localnetwork.epk`)                                                                             | Root account's public repo                                        | Root, when a press kit manager publishes | Everyone, via HappyView |
+| Shows (`community.lexicon.calendar.event` + `computer.localnetwork.show`)                                            | The DJ's public repo                                              | The DJ                                   | Everyone, via HappyView |
+| Follows (`computer.localnetwork.follow`)                                                                             | The follower's public repo                                        | The follower                             | Everyone, via HappyView |
+| Press kits' private part                                                                                             | One space per press kit under the root                            | Root                                     | Its managers, granted   |
+| Press kit requests (`computer.localnetwork.epk.request`)                                                             | The performer's request space under the root                      | Askers, or root on their behalf          | Its press kit managers  |
+| Press kit grants (`computer.localnetwork.epk.grant`)                                                                 | The performer's request space under the root                      | Root, when a manager lets someone in     | Its press kit managers  |
+| Press kit drafts (`computer.localnetwork.epk.draft`)                                                                 | Each writer's repo in the performer's backstage space             | Managers, or root on their behalf        | Its press kit managers  |
+| People in acts, parties and venues (`computer.localnetwork.people.*`)                                                | One space per performer, party or venue under the root            | Root, for its people or staff            | Members (staff via app) |
+| Directory listing status (`computer.localnetwork.listing.status`)                                                    | The same space                                                    | Root, after staff action                 | Members (staff via app) |
+| Who a performer is (`computer.localnetwork.performer`)                                                               | The performer's space, at the key `self`                          | Root, for page.edit holders or staff     | Members (staff via app) |
+| A performer's booking details (`computer.localnetwork.performer.details`)                                            | One booking details space per performer under the root            | Root                                     | Via the app only        |
+| Venues (`computer.localnetwork.venue`)                                                                               | The venue's space, at the key `self`                              | Root, for anyone signed in or staff      | Members (staff via app) |
+| Parties (`computer.localnetwork.party`)                                                                              | The party's space, at the key `self`                              | Root, for page.edit holders or staff     | Members (staff via app) |
+| Events (`computer.localnetwork.event`)                                                                               | The party's space                                                 | Root, for events.manage or staff         | Members (staff via app) |
+| Venue approvals (`computer.localnetwork.venue.approval`)                                                             | The venue's space                                                 | Root, for venue.approve or staff         | Members (staff via app) |
+| Bluesky display names and pronouns (`app.bsky.actor.profile`)                                                        | The account's own public repo                                     | The account, in any Bluesky app or here  | Everyone, via HappyView |
+| Managers' Bluesky follows (`app.bsky.graph.follow`)                                                                  | The manager's public repo                                         | The manager, in any Bluesky app          | The app, via HappyView  |
+| The bug report space (`app.userinput.space`)                                                                         | Its owner's public repo on userinput.app                          | userinput.app                            | The app, via HappyView  |
 
 Space policies (every space is a `com.atproto.memberspace.policy` with `publicRead: false`; a public write policy is `publicWrite: true`):
 
@@ -96,7 +96,7 @@ flowchart LR
   App -- "OAuth: repo writes" --> UP
   App -- "root session: putRecord" --> PUB
   App -- "root session: spaces" --> RS
-  App -- "group's shared session,<br/>once the writer holds the capability" --> GR
+  App -- "group's shared session, once the<br/>group is active and the writer<br/>holds the capability" --> GR
   Tool -- "its own session" --> DJ
 ```
 
@@ -477,8 +477,8 @@ src/lib/bluesky-share.page-only.ts  Share on Bluesky: which pages get it (their 
 src/lib/server/meta.ts          What each public page tells link previews and search engines, returned by its load as `meta`
 src/lib/server/meta-records.ts  The records behind a public page, written into its head as at-tags (`at:canonical`, `at:alternate`, `at:author`)
 src/lib/server/structured-data.ts  The schema.org structured data (JSON-LD) a performer, profile, mix or artist page adds to its `meta`
-src/lib/og/cards/               The link-preview pictures (laid out at 1200×630, drawn at twice that), one Svelte component each, with their stories
-src/lib/server/og/              Draws them as PNGs for src/routes/og/ in the site's faces, with Noto for Greek, CJK and emoji, keeping recent ones in memory; with `pauseOgCards` on, only the site's card is drawn and pages point to it. A mix's 6 s looping clip is made in the background from its card, encoded by ffmpeg and kept on the volume; `pauseOgClips` stops new ones
+src/lib/og/cards/               The link-preview pictures (laid out at 1200×630, drawn at twice that), one Svelte component each, with their stories and tests (cards.test.ts fails on a component without both)
+src/lib/server/og/              Draws them as PNGs for src/routes/og/ in the site's faces, with Noto for Greek, CJK and emoji, keeping recent ones in memory; with `pauseOgCards` on, only the site's card is drawn and pages point to it. A mix's 6 s looping clip, and each list page's 2 s loop, are made in the background from their cards, encoded by ffmpeg and kept on the volume; `pauseOgClips` stops new ones
 src/routes/                     SvelteKit 3 pages, form actions, and endpoints
 tests/integration/              Flows against an in-process spaces PDS and a HappyView container
 tests/e2e/                      Playwright

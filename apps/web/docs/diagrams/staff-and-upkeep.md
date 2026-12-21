@@ -229,8 +229,10 @@ flowchart TD
   Draw -- "the site's card or a performer's, set's,<br/>artist's, venue's, party's or press kit's,<br/>nothing missing,<br/>pauseOgClips off" --> Loop["Its loop made in the background: its words<br/>over its backdrop going round, then ffmpeg"]
   Loop --> Clip
   Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
+  Draw -- "a list page's card,<br/>pauseOgClips off" --> ListWarm["Its 2 s loop made in the background:<br/>the card at each frame as it moves, then ffmpeg"]
   Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
+  ListWarm --> Clip
   Clip -- "whole or a range" --> Mp4["Served, kept a year"]
 ```
 
-Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/lib/server/og/loops.ts`](../../src/lib/server/og/loops.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
+Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/lib/server/og/loops.ts`](../../src/lib/server/og/loops.ts), [`src/lib/server/og/list-loop.ts`](../../src/lib/server/og/list-loop.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)

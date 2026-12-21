@@ -9,12 +9,12 @@ import { versionOf } from './paths';
 const TRACKS = 3;
 
 /**
- * What a set's card shows, but for the DJ's picture, and the version that names the card: a hash of all of it, the
- * picture by its blob. The card draws from the set and from the DJ's name and picture, which change apart from
+ * What a set's card shows, but for the DJ's picture, and the version that names the card: a hash of all of it (its card
+ * colors too), the picture by its blob. The card draws from the set and from the DJ's name and picture, which change apart from
  * the set, so no one record's CID names it.
  */
 export function setCard(
-	set: Pick<DjSet, 'title' | 'venue' | 'location' | 'date' | 'tracks'>,
+	set: Pick<DjSet, 'title' | 'venue' | 'location' | 'date' | 'tracks' | 'cardColors'>,
 	dj: string,
 	profile: Pick<ProfileView, 'record'> | null
 ) {
@@ -40,7 +40,8 @@ export function setCard(
 		night: nightLabel(set.date, true),
 		place: setPlace(set),
 		count: set.tracks.length,
-		tracks
+		tracks,
+		colors: set.cardColors
 	} satisfies Omit<SetCardProps, 'avatar'>;
 
 	const avatar = profile?.record.basics.avatar?.ref.$link ?? null;

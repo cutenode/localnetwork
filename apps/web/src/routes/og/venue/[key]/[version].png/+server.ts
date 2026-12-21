@@ -31,7 +31,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	return cards.respond(log, path, async (drawing) =>
 		renderWithLoop(locals, { card: path, drawing }, SpaceCard, {
 			...props,
-			picture: await coverImage(venue.skey, size, size)
+			picture: await coverImage(venue.skey, size, size, props.colors)
 		})
 	);
 };

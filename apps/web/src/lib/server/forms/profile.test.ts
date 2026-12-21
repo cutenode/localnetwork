@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProfileForm, profileFormValues, sectionsOf } from './profile';
+import { parseProfileForm, profileFieldValues, profileFormValues, sectionsOf } from './profile';
 import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: [string, string][]): FormData {
@@ -111,6 +111,18 @@ describe('parseProfileForm', () => {
 		expect(await parsed(['takesInquiries', 'on'])).toBeUndefined();
 	});
 
+	it('reads the alias only with the performer section on, and only up to 64 characters', async () => {
+		const parsed = async (...fields: [string, string][]) =>
+			(await parseProfileForm(form([['name', 'Neon'], ...fields]), undefined)).alias;
+
+		expect(await parsed(['section', 'performer'], ['alias', ' Nightshift '])).toBe('Nightshift');
+		expect(await parsed(['section', 'performer'], ['alias', ''])).toBeUndefined();
+		expect(await parsed(['alias', 'Nightshift'])).toBeUndefined();
+		await expect(parsed(['section', 'performer'], ['alias', 'x'.repeat(65)])).rejects.toThrow(
+			'Alias can be at most 64 characters'
+		);
+	});
+
 	it('says what to fix', async () => {
 		await expect(parseProfileForm(form([['name', '']]), undefined)).rejects.toThrow('Add your name');
 		await expect(
@@ -198,6 +210,8 @@ describe('profileFormValues and sectionsOf', () => {
 		});
 		expect(profileFormValues(record).takesInquiries).toBe(false);
 		expect(profileFormValues({ ...record, takesInquiries: true }).takesInquiries).toBe(true);
+		expect(profileFormValues({ ...record, alias: 'Nightshift' }).alias).toBe('Nightshift');
+		expect(profileFieldValues({ ...record, alias: 'Nightshift' })).toMatchObject({ name: 'Neon', alias: 'Nightshift' });
 		expect(sectionsOf(record)).toEqual({ performer: true, promoter: true });
 		expect(sectionsOf({ ...record, performer: undefined, promoter: undefined })).toEqual({
 			performer: false,

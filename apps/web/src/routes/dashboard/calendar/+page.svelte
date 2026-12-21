@@ -57,7 +57,7 @@
 			</section>
 		{:else}
 			{#if !failed}
-				<EmptyState title="No nights coming up" body="Shows you announce, dated bookings and planned nights land here.">
+				<EmptyState title="No nights coming up" body="Shows you announce, dated bookings, planned nights and events you're going to land here.">
 					{#if announces || isPromoter}
 						<div class="flex flex-wrap justify-center gap-2">
 							{#if announces}<a class="btn-primary" href="/dashboard/shows/new">Announce a show</a>{/if}

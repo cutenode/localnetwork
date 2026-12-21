@@ -17,6 +17,7 @@ import type { BookingService } from './services/bookings';
 import type { EpkService } from './services/epk';
 import type { PlannerService } from './services/planner';
 import type { RequestService } from './services/requests';
+import type { Plan } from './services/rsvps';
 import type { ShowService } from './services/shows';
 
 type Log = Pick<Logger, 'warn'>;
@@ -204,19 +205,34 @@ const plannedNight = (show: PlannerShowView): NightRow => ({
 	tentative: true
 });
 
+/** A plan, marked Going or Interested, and dashed while it's only Interested. */
+const planNight = (plan: Plan): NightRow => ({
+	key: plan.uri,
+	date: dayOf(plan.startsAt),
+	title: plan.name,
+	detail: [plan.answer === 'going' ? 'Going' : 'Interested', plan.cancelled && 'Cancelled', plan.venue]
+		.filter(Boolean)
+		.join(' · '),
+	href: plan.href,
+	tentative: plan.answer === 'interested'
+});
+
 const closeness = (date: string, now: number): NightRow['when'] => {
 	if (date === today(now)) return 'Tonight';
 
 	return date === today(now + DAY_MS) ? 'Tomorrow' : undefined;
 };
 
-/** Which nights {@link nextNights} returns: `shown` caps the list, the rest only counted in `more`; `ahead` stops it that many days out. */
-export type NightWindow = { shown?: number; ahead?: number };
+/**
+ * Which nights {@link nextNights} returns: `shown` caps the list, the rest only counted in `more`; `ahead` stops it
+ * that many days out. `plans` adds the viewer's Going and Interested, null when they couldn't be read.
+ */
+export type NightWindow = { shown?: number; ahead?: number; plans?: Plan[] | null };
 
 /**
- * The viewer's next nights across shows they announced, bookings and their planner, soonest first. Each source can
- * fail alone: `failed` says some are missing, and the rest still show. A booking that became a show counts once, as
- * the show. The first of two or more unconfirmed bookings a performer of theirs was asked about for one night carries
+ * The viewer's next nights across shows they announced, bookings, their planner and any `plans`, soonest first. Each
+ * source can fail alone: `failed` says some are missing, and the rest still show. A booking that became a show counts
+ * once, as the show, and so does a plan for one. The first of two or more unconfirmed bookings a performer of theirs was asked about for one night carries
  * their count as `inquiries`, since that's a clash to sort out.
  */
 export async function nextNights(
@@ -235,7 +251,7 @@ export async function nextNights(
 	/** The DJ the viewer is, or null while that can't be read. */
 	performers: PerformerLink[] | null,
 	sections: { promoter: boolean } | null,
-	{ shown = 5, ahead = Infinity }: NightWindow = {},
+	{ shown = 5, ahead = Infinity, plans = [] }: NightWindow = {},
 	now = Date.now()
 ): Promise<{ nights: NightRow[]; more: number; failed: boolean }> {
 	const start = today(now);
@@ -272,7 +288,8 @@ export async function nextNights(
 	for (const night of [
 		...announced,
 		...booked.map((thread) => bookingNight(thread, viewer.did)),
-		...planned.map(plannedNight)
+		...planned.map(plannedNight),
+		...(plans ?? []).map(planNight)
 	]) {
 		const same = `${night.date} ${night.title.toLowerCase()}`;
 
@@ -300,6 +317,6 @@ export async function nextNights(
 	return {
 		nights: nights.slice(0, shown),
 		more: Math.max(nights.length - shown, 0),
-		failed: shows === null || performers === null || (!!planner && 'problem' in planner)
+		failed: shows === null || performers === null || plans === null || (!!planner && 'problem' in planner)
 	};
 }

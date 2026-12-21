@@ -13,4 +13,4 @@
 | Tracks in their sets | the tracks flag is on | new page | |
 | Followers and Following | always | new page | |
 | Send an inquiry | they're a listed DJ | on main | signed in only, not on their own page [routes/@\[handle\]/+page.svelte](../../apps/web/src/routes/%40%5Bhandle%5D/%2Bpage.svelte) |
-| locallibrary | they're a DJ | missing | only once they've published stats, under How they play [lib/components/DjStats.svelte](../../apps/web/src/lib/components/DjStats.svelte) |
+| locallibrary | they're a DJ | on main | "Get locallibrary" in the side column [routes/@\[handle\]/+page.svelte](../../apps/web/src/routes/%40%5Bhandle%5D/%2Bpage.svelte) |

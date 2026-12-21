@@ -84,6 +84,7 @@
 		{#if editor.notice && !form}<p role="status" class="notice notice-ok m-0">{editor.notice}</p>{/if}
 		{#if form?.reauth && form.error && viewerDid}<SignInAgain did={viewerDid} next={links.edit(rkey)} error={form.error} />{/if}
 		<EpkEditor
+			{name}
 			form={form?.error ? form : null}
 			values={form?.values ?? editor.values}
 			photoBase="{links.view(rkey)}/photos"

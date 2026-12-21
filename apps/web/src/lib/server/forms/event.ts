@@ -1,13 +1,37 @@
-import type { EditChoice, FieldValues } from '#lib/components/edit/types.ts';
+import { type ActionFailure, fail } from '@sveltejs/kit';
+import type { EditChoice, EditRefusal, FieldValues } from '#lib/components/edit/types.ts';
+import { MEDIA_MAX, MEDIA_ROLES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { venueClock, venueDay } from '#lib/shows.ts';
 import type { EventRecord } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { optionalText, text } from '../http';
-import type { EventInput, ZoneChangeError } from '../services/events';
+import { EVENT_MEDIA_MAX_BYTES, EVENT_MEDIA_TYPES } from '../images';
+import type { Logger } from '../logger';
+import type { EventInput, MediaInput, ZoneChangeError } from '../services/events';
+import { dimensions } from './epk';
+import { sniffImage } from './sections';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { blockSubject } from '../venue-blocks';
+import { parseCardColors } from './card-colors';
 
 const ZONE_CHANGES = ['clock', 'instant'] as const;
+
+/**
+ * An event save's form, or a refusal saying why when it's over the server's BODY_SIZE_LIMIT. adapter-node errors the
+ * body with a 413 as it's read, which would otherwise reach the editor as an error with no reason.
+ */
+export async function readEventForm(request: Request, log: Logger): Promise<FormData | ActionFailure<EditRefusal>> {
+	try {
+		return await request.formData();
+	} catch (cause) {
+		const isTooLarge = cause instanceof Error && 'status' in cause && cause.status === 413;
+
+		if (!isTooLarge) throw cause;
+		log.warn('an event save was over BODY_SIZE_LIMIT', { err: cause });
+
+		return fail(413, { error: SAVE_TOO_LARGE, reauth: false });
+	}
+}
 
 /**
  * An event page's form as what saving it writes. Each lineup row names its performer by a handle, an act's page link
@@ -49,8 +73,60 @@ export async function parseEventForm(app: Parameters<typeof blockSubject>[0], fo
 		zoneChange: ZONE_CHANGES.find((choice) => choice === form.get('zoneChange')),
 		audience: form.get('audience') === 'private' ? 'private' : 'public',
 		lineup,
+		cardColors: parseCardColors(form),
+		media: await parseEventMedia(form),
 		publish: form.get('publish') === 'on'
 	};
+}
+
+/** A form value as trimmed text, empty for a file or nothing. */
+const textOf = (value: FormDataEntryValue | undefined) => (value instanceof File ? '' : (value ?? '').trim());
+
+/**
+ * The event's pictures from its form, one row each: a picture it holds (`mediaCid`) or a new file (`mediaFile`), with
+ * its role, its alt text and whether it's decorative (`mediaDecorative` holds those rows' numbers). A row with neither
+ * is skipped. Each needs alt text unless it's decorative, and a new one has to be a PNG, JPEG, WebP or GIF of at most
+ * 10 MB, up to MEDIA_MAX in all.
+ */
+async function parseEventMedia(form: FormData): Promise<MediaInput[]> {
+	const [cids, files, alts, roles] = ['mediaCid', 'mediaFile', 'mediaAlt', 'mediaRole'].map((name) =>
+		form.getAll(name)
+	);
+
+	const decorative = new Set(form.getAll('mediaDecorative'));
+	const media: MediaInput[] = [];
+
+	for (const [row, value] of roles.entries()) {
+		const entry = files[row];
+		const file = entry instanceof File && entry.size > 0 ? entry : null;
+		const keep = textOf(cids[row]);
+		const isDecorative = decorative.has(String(row));
+		const alt = isDecorative ? '' : textOf(alts[row]).slice(0, 2000);
+		const refuse = (message: string) => new FieldError(message, 'mediaAlt', row);
+
+		if (!file && !keep) continue;
+
+		if (media.length === MEDIA_MAX) throw refuse(`An event can have up to ${MEDIA_MAX} images`);
+
+		if (!alt && !isDecorative) throw refuse('Describe the image, or mark it decorative');
+		const described = { role: MEDIA_ROLES.find((known) => known === value) ?? 'flyer', ...(alt && { alt }) };
+
+		if (!file) {
+			media.push({ ...described, keep });
+			continue;
+		}
+
+		if (!EVENT_MEDIA_TYPES.has(file.type)) throw refuse(`${file.name} isn't a PNG, JPEG, WebP or GIF image`);
+
+		if (file.size > EVENT_MEDIA_MAX_BYTES) throw refuse(`${file.name} is over 10 MB`);
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const size = sniffImage(bytes, file.type) && dimensions(bytes);
+
+		if (!size) throw refuse(`${file.name} isn't the image type it claims to be`);
+		media.push({ ...described, upload: { bytes, mimeType: file.type, ...size } });
+	}
+
+	return media;
 }
 
 /**

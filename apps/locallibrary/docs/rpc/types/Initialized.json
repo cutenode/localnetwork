@@ -16,7 +16,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Features a client can check for: `progress`, `progress.scope`, `cancel`, `jobs.list`,\n`shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, and `account` when the\nsidecar was built with the Atmosphere account (the `account.*` and `*.publish.*` methods,\nand `settings.import_published.*`)."
+      "description": "Features a client can check for: `progress`, `progress.scope`, `cancel`, `jobs.list`,\n`shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, `prep.pack` (`prep.plan`\ntakes `check_only` and `pack`), and `account` when the sidecar was built with the Atmosphere\naccount (the `account.*` and `*.publish.*` methods, and `settings.import_published.*`)."
     },
     "methods": {
       "type": "array",

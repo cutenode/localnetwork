@@ -12,7 +12,7 @@ import type { RequestHandler } from './$types';
 
 /**
  * A press kit's link-preview card: its first public photo (never one from the private part), or the DJ's card
- * without one. Its CID is the press kit's, which changes on every publish. Only a press kit whose DJ has a profile to
+ * without one, in the kit's own card colors. Its CID is the press kit's, which changes on every publish. Only a press kit whose DJ has a profile to
  * draw has one.
  */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -39,7 +39,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		const drawn = photo && (await cardImage(photo.bytes, { ...CARD, accept: PHOTO_TYPES }, log));
 
 		return renderWithLoop(locals, { card: path, did: shown.ref.did, drawing }, PressKitCard, {
-			performer: performerCard(shown, drawn ? null : await performerAvatar(app.core, shown, 360, drawing, log)),
+			performer: {
+				...performerCard(shown, drawn ? null : await performerAvatar(app.core, shown, 360, drawing, log)),
+				colors: kit.epk.record.cardColors
+			},
 			headline: kit.epk.record.headline ?? null,
 			photo: drawn || null
 		});

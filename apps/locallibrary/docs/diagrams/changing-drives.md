@@ -333,17 +333,19 @@ Source: [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/
 
 ## The prep job
 
-What `prep` runs the night before a set. One plan, one confirmation.
+What `prep` runs the night before a set. One plan, one confirmation. A sidecar client can add a
+pack onto the set drive and drives that are only checked.
 
 ```mermaid
 flowchart TD
     pull["pull<br/>save every drive, history lists first"] --> pick["Find the drive with the newest export"]
     pick --> sync["sync<br/>copy it onto the others"]
-    pick -->|"none is newest:<br/>a warning, no copy"| check
-    sync --> check["check<br/>against the players"]
+    pick -->|"none is newest:<br/>a warning, no copy, no pack, no eject"| check
+    sync --> pack["pack<br/>the set from that drive onto the set drive, when asked"]
+    pack --> check["check<br/>every drive against the players"]
     check --> ok{"Problems?"}
     ok -->|yes| stop["Stop, drives stay mounted"]
-    ok -->|no| eject["eject<br/>unless --no-eject"]
+    ok -->|no| eject["eject<br/>each drive, unless --no-eject"]
 ```
 
 Source: [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/src/api/jobs.rs), [`src/jobs_cmd.rs`](../../src/jobs_cmd.rs)

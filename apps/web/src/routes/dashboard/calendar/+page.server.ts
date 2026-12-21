@@ -20,12 +20,17 @@ export const load: PageServerLoad = async ({ locals, url, parent }) => {
 		...(await locals.app.performerRegistry.links([profileUri(viewer.did)])).values()
 	]);
 
-	// Home's next nights, all of them: the directory's shows can be slow, so this streams when they are.
-	const nights = locals.app.bookings
-		.threadsFor(viewer.did)
-		.then(async (threads) =>
-			nextNights(locals, viewer, threads, await performers, await sections, { shown: Infinity, ahead: DAYS_AHEAD })
-		);
+	// The events they said Going or Interested to, which only they see here.
+	const plans = unlessOffline(locals.log, () => locals.app.rsvps.plans(viewer.did));
+
+	// Home's next nights, all of them, and their plans: the directory's shows can be slow, so this streams when they are.
+	const nights = locals.app.bookings.threadsFor(viewer.did).then(async (threads) =>
+		nextNights(locals, viewer, threads, await performers, await sections, {
+			shown: Infinity,
+			ahead: DAYS_AHEAD,
+			plans: await plans
+		})
+	);
 
 	const { value } = await soon(nights);
 

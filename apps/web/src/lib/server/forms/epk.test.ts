@@ -1,9 +1,9 @@
-import { deflateSync } from 'node:zlib';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { EpkPhoto } from '#lib/epk.ts';
 import type { Mix } from '#lib/types.ts';
 import { UserError } from '../core';
+import { pngBytes } from '../testing/images';
 import { epkFormValues, parseEpkForm, submittedValues } from './epk';
 
 const tracklist = { $type: 'blob' as const, ref: { $link: 'bafytracks' }, mimeType: 'application/json', size: 10 };
@@ -19,21 +19,6 @@ const photo = (cid: string): EpkPhoto => ({
 	alt: 'Neon Tide, press photo',
 	aspectRatio: { width: 3200, height: 1800 }
 });
-
-/** A PNG header with the given size: enough for type sniffing and reading dimensions. */
-function pngBytes(width: number, height: number): Uint8Array<ArrayBuffer> {
-	const ihdr = Buffer.alloc(25);
-	ihdr.writeUInt32BE(13, 0);
-	ihdr.write('IHDR', 4);
-	ihdr.writeUInt32BE(width, 8);
-	ihdr.writeUInt32BE(height, 12);
-	ihdr[16] = 8;
-	ihdr[17] = 2;
-
-	return Uint8Array.from(
-		Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ihdr, deflateSync(Buffer.alloc(8))])
-	);
-}
 
 const png = (width: number, height: number) => new File([pngBytes(width, height)], 'shot.png', { type: 'image/png' });
 
@@ -94,6 +79,44 @@ describe('parseEpkForm', () => {
 			{ ...photo('bafyone'), alt: 'Neon Tide at Halle Nord', credit: 'Mara Okafor' }
 		]);
 		expect(parsed.access.anyone).toBe('auto');
+	});
+
+	it('reads the card colors only when the owner picks their own, and gives them back to the form', async () => {
+		const entries: [string, string][] = [
+			['title', 'Clubs'],
+			['cardBackground', '#1F3A5F'],
+			['cardAccent', '#f2a541']
+		];
+
+		const colors = { background: '#1f3a5f', accent: '#f2a541' };
+
+		expect((await parseEpkForm(form(entries), [], [])).cardColors).toBeUndefined();
+		const parsed = await parseEpkForm(form([...entries, ['cardColors', 'own']]), [], []);
+
+		expect(parsed.cardColors).toEqual(colors);
+		expect(epkFormValues([], { title: 'Clubs', cardColors: parsed.cardColors }).cardColors).toEqual(colors);
+		expect(submittedValues(form([...entries, ['cardColors', 'own']]), []).cardColors).toEqual(colors);
+		// A draft that clears them, and a submission with one that isn't a color, show them left to the name.
+		expect(epkFormValues([], { title: 'Clubs', cardColors: {} }).cardColors).toBeNull();
+		expect(
+			submittedValues(
+				form([
+					['cardColors', 'own'],
+					['cardBackground', 'red']
+				]),
+				[]
+			).cardColors
+		).toBeNull();
+		await expect(
+			parseEpkForm(
+				form([
+					['title', 'Clubs'],
+					['cardColors', 'own']
+				]),
+				[],
+				[]
+			)
+		).rejects.toThrow('Pick a background and an accent color');
 	});
 
 	it('reads its own mix of rules when no preset is picked', async () => {
@@ -414,10 +437,16 @@ describe('parseEpkForm on any submission', () => {
 		'quoteSource',
 		'quoteUrl',
 		'email',
-		'techRider'
+		'techRider',
+		'cardColors',
+		'cardBackground',
+		'cardAccent'
 	);
 
-	const value = fc.oneof(fc.string(), fc.constantFrom('', 'public', 'private', 'hidden', 'bafyone', 'https://x.test'));
+	const value = fc.oneof(
+		fc.string(),
+		fc.constantFrom('', 'public', 'private', 'hidden', 'bafyone', 'https://x.test', 'own', '#1f3a5f')
+	);
 
 	it('either reads it or says what to fix, and can always give it back to the form', async () => {
 		await fc.assert(

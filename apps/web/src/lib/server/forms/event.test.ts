@@ -1,10 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_MAX_BYTES, SAVE_TOO_LARGE } from '#lib/events.ts';
 import { IdentityResolver } from '../atproto/identity';
 import { silentLogger } from '../logger';
 import { ZoneChangeError } from '../services/events';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { createTestServices, ROOT } from '../testing/core';
-import { eventValues, parseEventForm, zoneChoice } from './event';
+import { pngBytes } from '../testing/images';
+import { oversizedPost } from '../testing/oversized';
+import { eventValues, parseEventForm, readEventForm, zoneChoice } from './event';
 
 const UNCLAIMED = 'https://localnetwork.test/dj/abcdefghijklm';
 
@@ -49,6 +53,18 @@ describe('parseEventForm', () => {
 		]);
 	});
 
+	it('reads the card colors the owner picked', async () => {
+		const picked = formOf([
+			['name', 'Winter Opening'],
+			['cardColors', 'own'],
+			['cardBackground', '#14213D'],
+			['cardAccent', '#fca311']
+		]);
+
+		expect((await parseEventForm(app(), picked)).cardColors).toEqual({ background: '#14213d', accent: '#fca311' });
+		expect((await parseEventForm(app(), formOf([['name', 'Winter Opening']]))).cardColors).toBeUndefined();
+	});
+
 	it('lets a lookup that fails for another reason than a missing act fail the save', async () => {
 		vi.spyOn(t.performerRegistry, 'byKey').mockRejectedValue(new Error('index unreachable'));
 
@@ -58,6 +74,100 @@ describe('parseEventForm', () => {
 		]);
 
 		await expect(parseEventForm(app(), form)).rejects.toThrow('index unreachable');
+	});
+
+	describe('images', () => {
+		const png = (name: string, width = 1080, height = 1350) =>
+			new File([pngBytes(width, height, name)], name, { type: 'image/png' });
+
+		/** One image row: a new file or a kept CID, with its role and alt text. */
+		const row = (image: File | string, role: string, alt: string): [string, string | File][] => [
+			['mediaCid', image instanceof File ? '' : image],
+			['mediaFile', image instanceof File ? image : ''],
+			['mediaRole', role],
+			['mediaAlt', alt]
+		];
+
+		const parsed = async (...entries: [string, string | File][]) =>
+			(await parseEventForm(app(), formOf([['name', 'Winter Opening'], ...entries]))).media;
+
+		it('reads each row as a kept image or a sized upload, a decorative one without alt, and skips empty rows', async () => {
+			const gif = new File([Buffer.from('GIF89a'), new Uint8Array([20, 0, 10, 0])], 'loop.gif', { type: 'image/gif' });
+
+			expect(
+				await parsed(
+					...row('bafykept', 'header', ' The room '),
+					...row(new File([], ''), 'flyer', ''),
+					...row(png('flyer.png'), 'flyer', 'The flyer'),
+					...row(gif, 'poster', 'Ignored, since it is decorative'),
+					['mediaDecorative', '3']
+				)
+			).toEqual([
+				{ role: 'header', alt: 'The room', keep: 'bafykept' },
+				{
+					role: 'flyer',
+					alt: 'The flyer',
+					upload: { bytes: expect.any(Uint8Array), mimeType: 'image/png', width: 1080, height: 1350 }
+				},
+				// A role this app doesn't give reads as a flyer.
+				{ role: 'flyer', upload: { bytes: expect.any(Uint8Array), mimeType: 'image/gif', width: 20, height: 10 } }
+			]);
+			expect(await parseEventForm(app(), formOf([['name', 'Winter Opening']]))).toMatchObject({ media: [] });
+		});
+
+		it('refuses an image without alt text, a 17th, a file over 10 MB, another type, and bytes that are not its type', async () => {
+			const refusal = (...entries: [string, string | File][]) => parsed(...entries).catch((cause: unknown) => cause);
+
+			expect(await refusal(...row('bafykept', 'flyer', ''))).toMatchObject({
+				message: 'Describe the image, or mark it decorative',
+				field: 'mediaAlt',
+				row: 0
+			});
+			expect(
+				await refusal(...Array.from({ length: 17 }, (_, index) => row(`bafy${index}`, 'flyer', 'A flyer')).flat())
+			).toMatchObject({ message: 'An event can have up to 16 images', row: 16 });
+			expect(
+				await refusal(
+					...row(new File([new Uint8Array(10_000_001)], 'huge.png', { type: 'image/png' }), 'flyer', 'Huge')
+				)
+			).toMatchObject({ message: 'huge.png is over 10 MB' });
+			expect(
+				await refusal(...row(new File(['<svg/>'], 'flyer.svg', { type: 'image/svg+xml' }), 'flyer', 'Flyer'))
+			).toMatchObject({ message: "flyer.svg isn't a PNG, JPEG, WebP or GIF image" });
+			expect(
+				await refusal(...row(new File(['not a png'], 'fake.png', { type: 'image/png' }), 'flyer', 'Fake'))
+			).toMatchObject({ message: "fake.png isn't the image type it claims to be" });
+		});
+	});
+});
+
+describe('readEventForm', () => {
+	it("refuses a body over the server's limit with the reason, and reads one under it", async () => {
+		expect(await readEventForm(oversizedPost('/party/3k/new?/save'), silentLogger)).toMatchObject({
+			status: 413,
+			data: { error: SAVE_TOO_LARGE, reauth: false }
+		});
+
+		const form = await readEventForm(
+			new Request('https://localnetwork.test/', { method: 'POST', body: formOf([['name', 'Winter']]) }),
+			silentLogger
+		);
+
+		expect(form instanceof FormData && form.get('name')).toBe('Winter');
+	});
+
+	it('leaves any other failure to read the body as the error it is', async () => {
+		const broken = new Request('https://localnetwork.test/', {
+			method: 'POST',
+			body: 'name=Winter',
+			headers: { 'content-type': 'text/plain' }
+		});
+
+		await expect(readEventForm(broken, silentLogger)).rejects.toThrow(TypeError);
+	});
+
+	it("matches the limit the server runs with (apps/web/Dockerfile's BODY_SIZE_LIMIT, in 1024s)", () => {
+		expect(readFileSync('Dockerfile', 'utf8')).toContain(`BODY_SIZE_LIMIT=${SAVE_MAX_BYTES / 1024 / 1024}M`);
 	});
 });
 

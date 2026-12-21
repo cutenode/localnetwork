@@ -21,33 +21,39 @@ const nights = (events: Night[]): SpaceCardProps['nights'] =>
 		.slice(0, NIGHTS);
 
 /**
- * What a venue's card shows, but for its cover, and the version that names the card: a hash of all of it. Its events
- * change apart from its record, so no one record's CID names it. Each night says which party puts it on.
+ * What a venue's card shows, but for its cover, and the version that names the card: a hash of all of it, its card
+ * colors too. Its events change apart from its record, so no one record's CID names it. Each night says which party puts
+ * it on.
  */
-export function venueCard({ name, address }: Pick<VenueView, 'name' | 'address'>, events: ListedEvent[]) {
+export function venueCard(
+	{ name, address, cardColors }: Pick<VenueView, 'name' | 'address' | 'cardColors'>,
+	events: ListedEvent[]
+) {
 	const props = {
 		name,
 		kind: 'Venue',
 		place: addressLabel(address),
-		nights: nights(events.map((event) => ({ ...event, with: event.party.name })))
+		nights: nights(events.map((event) => ({ ...event, with: event.party.name }))),
+		colors: cardColors
 	} satisfies Omit<SpaceCardProps, 'picture'>;
 
 	return { props, version: versionOf({ props }) };
 }
 
 /**
- * What a party's card shows, but for its picture, and the version that names the card: a hash of all of it, the
- * picture by its blob. Only the events anyone may see are on it, whoever's page `events` were listed for, and each
+ * What a party's card shows, but for its picture, and the version that names the card: a hash of all of it (its card
+ * colors too), the picture by its blob. Only the events anyone may see are on it, whoever's page `events` were listed for, and each
  * says where it is.
  */
-export function partyCard({ basics }: Pick<PartyView, 'basics'>, events: EventSummary[]) {
+export function partyCard({ basics, cardColors }: Pick<PartyView, 'basics' | 'cardColors'>, events: EventSummary[]) {
 	const visible = events.filter((event) => !event.draft && !event.private && !event.neverConfirmed);
 
 	const props = {
 		name: basics.name,
 		kind: 'Party',
 		place: placeLabel(basics.location),
-		nights: nights(visible.map((event) => ({ ...event, with: event.venue })))
+		nights: nights(visible.map((event) => ({ ...event, with: event.venue }))),
+		colors: cardColors
 	} satisfies Omit<SpaceCardProps, 'picture'>;
 
 	return { props, version: versionOf({ props, avatar: basics.avatar?.ref.$link ?? null }) };

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ExternalLink, Pause, Play } from '@lucide/svelte';
-	import { type DjSet, setPlace, trackBpm } from '#lib/dj.ts';
+	import { type DjSet, setPlace, trackBpm, trackTitle } from '#lib/dj.ts';
 	import { setHref } from '#lib/format.ts';
 	import { clock } from '#lib/mix/report.ts';
 	import { type PlayerSource, type PlayerTrack, playable } from '#lib/mix/source.ts';
@@ -41,8 +41,6 @@
 	};
 
 	const name = (set: DjSet) => set.title ?? setPlace(set) ?? 'Untitled set';
-
-	const trackTitle = (track: DjSet['tracks'][number]) => (track.unidentified ? 'Unreleased' : (track.trackName ?? 'Untitled'));
 
 	/** A set's tracks as the player names them, artist and all, for the system's media controls. */
 	const playerTracks = (set: DjSet): PlayerTrack[] =>

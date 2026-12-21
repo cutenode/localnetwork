@@ -1,5 +1,6 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { COLLECTION } from '#lib/nsid.ts';
+import { osmUrl } from '#lib/osm.ts';
 import type { VenueRecord } from '#lib/types.ts';
 import { isValidRecord } from '../atproto/lexicons';
 import { recordCid } from '../atproto/repo-client';
@@ -47,9 +48,23 @@ export async function indexVenue(db: Db, space: string, value: JsonObject): Prom
 }
 
 /**
- * What a venue's listing shows: its name and where it is, which are public since it's a public place, and which
- * datasets those came from, so anyone reusing them knows their license. The listing's key is the venue's space key,
- * which is what its page goes by. How it takes events and its Foursquare match stay in its space.
+ * The venue's OpenStreetMap element and Foursquare place as com.cultureblocs.defs#externalId entries, so other apps
+ * can tell which place it is. Undefined when it has neither.
+ */
+function externalIds({ osm, fsq }: VenueRecord) {
+	const ids = [
+		...(osm ? [{ scheme: 'osm', id: `${osm.elementType}/${osm.elementId}`, uri: osmUrl(osm) }] : []),
+		...(fsq ? [{ scheme: 'fsq', id: fsq.fsq_place_id }] : [])
+	];
+
+	return ids.length > 0 ? ids : undefined;
+}
+
+/**
+ * What a venue's listing shows: its name, where it is, how many it holds, its access notes and hours, which are public
+ * since it's a public place, the datasets the place details came from, so anyone reusing them knows their license, and
+ * its OpenStreetMap and Foursquare ids. The listing's key is the venue's space key, which is what its page goes by.
+ * How it takes events stays in its space.
  */
 export function venueListingSource(db: Db): ListingSource {
 	return {
@@ -58,8 +73,11 @@ export function venueListingSource(db: Db): ListingSource {
 			const record = parseJson<VenueRecord | null>(row?.record, null);
 
 			if (!record) return null;
-			const { name, address, geo, sources } = record;
-			const fields: JsonObject = JSON.parse(JSON.stringify({ address, geo, sources }));
+			const { name, address, geo, capacity, accessibility, hours, sources } = record;
+
+			const fields: JsonObject = JSON.parse(
+				JSON.stringify({ address, geo, capacity, accessibility, hours, externalIds: externalIds(record), sources })
+			);
 
 			return { name, fields };
 		}
