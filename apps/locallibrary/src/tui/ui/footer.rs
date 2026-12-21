@@ -100,9 +100,13 @@ impl Widget for &Footer {
             super::spread(left, self.place.clone(), area.width).render(status, buf);
         }
         let keys = *rows.last().unwrap_or(&area);
-        // The hints row comes made, its chip and all, so a hints frame builds nothing here.
+        // The hints row comes made, its chip and all, so a hints frame builds nothing here. It's
+        // written as kept: rendering a line copies each span, and copying an owned one allocates.
         let spans = match &self.keys {
-            Keys::Hints(row) => return (&row.line).render(keys, buf),
+            Keys::Hints(row) => {
+                buf.set_line(keys.x, keys.y, &row.line, keys.width);
+                return;
+            }
             Keys::Said(said) => {
                 let mut spans = lead(self.mode);
                 spans.extend(said.iter().cloned());
