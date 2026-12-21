@@ -200,6 +200,15 @@ export class VenueService {
 		}));
 	}
 
+	/** Sets the colors of the venue's card, or with none, leaves them to its name. Needs page.edit. */
+	async setCardColors(actor: Viewer, space: string, cardColors: CardColors | undefined): Promise<void> {
+		await this.rewrite(actor, space, ({ cardColors: _saved, ...current }) => ({
+			record: { ...current, ...(cardColors && { cardColors }) },
+			summary: `Changed ${current.name}'s card colors`,
+			details: cardColors ?? {}
+		}));
+	}
+
 	/**
 	 * Changes the venue's name and address by hand. Needs page.edit. A field that changes loses its source, since a
 	 * person entered it now, so the page stops crediting a dataset for it; one that stays the same keeps its source.

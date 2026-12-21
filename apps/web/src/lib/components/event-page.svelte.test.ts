@@ -271,6 +271,20 @@ describe('EventPage', () => {
 		expect(order.indexOf('Where')).toBeLessThan(order.indexOf('When'));
 	});
 
+	it('draws its link preview, cover and all, in the colors picked for it', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		await render(EventPage, { ...host, event: { ...event, cardColors: own }, status: 'listed', editing: true });
+
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Background')).toHaveValue(own.background);
+		const cover = () => document.querySelector<HTMLImageElement>('img[src^="data:image/png"]')?.src;
+		await expect.poll(cover).toBeTruthy();
+		const owned = cover();
+
+		await page.getByLabelText('Card colors').selectOptions('From its name');
+		await expect.poll(cover).not.toBe(owned);
+	});
+
 	it('puts the times on a time zone of their own once there is no venue, and counts that as a change', async () => {
 		await render(EventPage, { ...host, timeZones, event, status: 'listed', editing: true });
 		await editorReady();
