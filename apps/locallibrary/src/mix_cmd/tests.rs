@@ -26,6 +26,7 @@ fn tentative_and_ridden_plays_say_so() {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     };
     assert!(!played(&p).contains("tentative"), "{}", played(&p));
     p.confidence = 0.42;

@@ -1,0 +1,30 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "drive"
+        },
+        "name": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The drive's identity, to find it again by (absent for a drive locallibrary never\nadopted)."
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ]
+    }
+  ],
+  "description": "Where a mix's tracks were looked for. Only drives for now: tagged by `kind` so others (the\nrekordbox collection) can join."
+}

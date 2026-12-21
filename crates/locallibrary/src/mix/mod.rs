@@ -180,6 +180,8 @@ pub struct Play {
     pub jumps: u32,
     /// Other library tracks matching the same stretch of the mix.
     pub alternates: Vec<Alternate>,
+    /// Where its track was found: an index into [`MixReport::sources`].
+    pub source: usize,
 }
 
 impl Play {
@@ -339,10 +341,8 @@ pub struct MixWaveform {
 #[serde(deny_unknown_fields)]
 pub struct MixReport {
     pub mix: MixInfo,
-    pub drive: String,
-    /// The drive's identity, to find it again by (absent for a drive locallibrary never adopted).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drive_id: Option<Uuid>,
+    /// Where the mix's tracks were looked for. Each play's `source` points into it.
+    pub sources: Vec<MixSource>,
     pub library: IndexReport,
     pub plays: Vec<Play>,
     pub transitions: Vec<Transition>,
@@ -356,12 +356,47 @@ pub struct MixReport {
 }
 
 impl MixReport {
-    /// Whether `device` is the drive the mix was matched against: by identity, or by name for a
-    /// drive without one.
+    /// Whether `device` is one of the drives the mix was matched against.
     pub fn matched_against(&self, device: &Device) -> bool {
-        match self.drive_id {
-            Some(id) => device.id() == Some(id),
-            None => device.name() == self.drive,
+        self.sources.iter().any(|s| s.is(device))
+    }
+
+    /// `12 tracks from DNA`, for a tracklist's header.
+    pub fn tracks_from(&self) -> String {
+        let names: Vec<&str> = self.sources.iter().map(MixSource::name).collect();
+        format!("{} tracks from {}", self.plays.len(), names.join(", "))
+    }
+}
+
+/// Where a mix's tracks were looked for. Only drives for now: tagged by `kind` so others (the
+/// rekordbox collection) can join.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MixSource {
+    Drive {
+        name: String,
+        /// The drive's identity, to find it again by (absent for a drive locallibrary never
+        /// adopted).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<Uuid>,
+    },
+}
+
+impl MixSource {
+    pub fn of(device: &Device) -> MixSource {
+        MixSource::Drive { name: device.name(), id: device.id() }
+    }
+
+    pub fn name(&self) -> &str {
+        let MixSource::Drive { name, .. } = self;
+        name
+    }
+
+    /// Whether `device` is this drive: by identity, or by name for a drive without one.
+    pub fn is(&self, device: &Device) -> bool {
+        match self {
+            MixSource::Drive { id: Some(id), .. } => device.id() == Some(*id),
+            MixSource::Drive { name, id: None } => device.name() == *name,
         }
     }
 }
@@ -380,8 +415,7 @@ impl Default for Options {
 
 /// A drive's export, fingerprinted and indexed, ready to identify mixes against.
 pub struct Identifier {
-    pub drive: String,
-    pub drive_id: Option<Uuid>,
+    pub source: MixSource,
     pub library: Arc<Library>,
     pub report: IndexReport,
     index: LibraryIndex,
@@ -424,8 +458,7 @@ impl Identifier {
         ctx.phase_end(Phase::Index);
         report.hashes = index.hashes();
         Ok(Identifier {
-            drive: device.name(),
-            drive_id: device.id(),
+            source: MixSource::of(device),
             library,
             report,
             index,
@@ -455,8 +488,7 @@ impl Identifier {
             .collect();
         Ok(MixReport {
             mix: info,
-            drive: self.drive.clone(),
-            drive_id: self.drive_id,
+            sources: vec![self.source.clone()],
             library: self.report.clone(),
             transitions,
             unidentified,
@@ -509,6 +541,7 @@ impl Identifier {
             presence_step: matcher::PRESENCE_STEP,
             jumps: f.jumps,
             alternates,
+            source: 0,
         })
     }
 }
