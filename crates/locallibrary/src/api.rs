@@ -1890,7 +1890,7 @@ pub fn artwork_embed(vault: &Vault, req: &EmbedArtwork) -> Result<artwork::Embed
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UnembedRequest {
-    /// Which embed to take back [default: the latest].
+    /// Which embed to take back, by its id or a unique prefix of it [default: the latest].
     #[serde(default)]
     pub undo_copy: Option<String>,
 }
@@ -1903,24 +1903,35 @@ pub struct UnembedPlan {
     pub restored: Vec<PathBuf>,
     /// Files changed since the art went in (or gone): left as they are.
     pub skipped: Vec<Skip>,
+    /// Later embeds that rewrote some of the same files, newest first: take them back first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub later: Vec<String>,
 }
 
 pub fn artwork_unembed_plan(vault: &Vault, req: &UnembedRequest) -> Result<Planned<UnembedPlan>> {
-    let undo_copy = artwork::embed(vault, req.undo_copy.as_deref())?;
-    let (mut restored, mut skipped) = (Vec::new(), Vec::new());
+    let id = req.undo_copy.as_deref().map(|given| change_ids::embed_id(vault, given)).transpose()?;
+    let undo_copy = artwork::embed(vault, id.as_deref())?;
+    let (mut restored, mut skipped, mut later) = (Vec::new(), Vec::new(), Vec::<String>::new());
     for f in &undo_copy.files {
         match std::fs::metadata(&f.path) {
             Ok(m) if f.unchanged(&m) => restored.push(f.path.clone()),
-            Ok(_) => skipped.push(Skip::new(f.path.display().to_string(), "changed since the art went in")),
+            Ok(_) => {
+                let by = artwork::later_embed(vault, &undo_copy, &f.path);
+                skipped.push(artwork::changed_since_embed(&f.path, by.as_deref()));
+                if let Some(id) = by.filter(|id| !later.contains(id)) {
+                    later.push(id);
+                }
+            }
             Err(_) => skipped.push(Skip::new(f.path.display().to_string(), "gone")),
         }
     }
+    later.sort_by(|a, b| b.cmp(a));
     let line = format!("put back {} file(s) as they were before embed {}", restored.len(), undo_copy.id);
     let warnings: Vec<String> = skipped.iter().map(|s| format!("{}: {}", s.path, s.reason)).collect();
     let touched: Vec<Touched> =
         restored.iter().map(|f| Touched::path(f, true, vec![op::Probe::Stamp(vec![String::new()])])).collect();
     let noop = restored.is_empty();
-    let mut planned = Planned::new("art.unembed", UnembedPlan { undo_copy, restored, skipped }, ())
+    let mut planned = Planned::new("art.unembed", UnembedPlan { undo_copy, restored, skipped, later }, ())
         .line(line)
         .warnings(warnings)
         .destructive(true)
@@ -2100,6 +2111,8 @@ pub use sound::*;
 mod undo;
 pub use restore::*;
 pub use undo::*;
+mod change_ids;
+pub use change_ids::*;
 mod snapshots;
 pub use snapshots::*;
 mod collection;

@@ -33,8 +33,8 @@ pub struct UndoRequest {
     /// undo copies].
     #[serde(default)]
     pub drive: Option<String>,
-    /// Go back to before this change, by its id in [`undo_list`], taking back every later one on
-    /// its drive too [default: the last change].
+    /// Go back to before this change, by its id in [`undo_list`] or a unique prefix of it, taking
+    /// back every later one on its drive too [default: the last change].
     #[serde(default)]
     pub undo_copy: Option<String>,
     /// Put it back even if the drive changed since its change, an undo copy made since is gone, or its
@@ -133,9 +133,14 @@ fn same_file(from: &std::path::Path, recorded: Option<Hash>, now: &std::path::Pa
 /// What undoing would change: putting back the undo copy [`undo_copy::choose`] picks, or going back to
 /// before `undo_copy`'s change.
 pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
-    let d = undo_drive(req.drive.as_deref(), req.undo_copy.as_deref())?;
-    let whole = req.undo_copy.is_some();
-    let back = undo_copy::back(&d, req.undo_copy.as_deref(), whole, req.force)?;
+    let id = req
+        .undo_copy
+        .as_deref()
+        .map(|given| super::change_ids::drive_change_id(req.drive.as_deref(), given))
+        .transpose()?;
+    let d = undo_drive(req.drive.as_deref(), id.as_deref())?;
+    let whole = id.is_some();
+    let back = undo_copy::back(&d, id.as_deref(), whole, req.force)?;
     let missing_audio = undo_copy::missing_audio(&d, &back)?;
     let audio_without_undo_copy = undo_copy::audio_without_undo_copy(&d, &back)?;
     let undo_copy::Back { info, later, files: kept, removed, gone } = back;
@@ -256,16 +261,28 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
 impl Operation for UndoPlan {
     /// Forced (see [`UndoRequest::force`]).
     type Request = bool;
-    type Report = UndoCopyInfo;
+    type Report = Undone;
 
-    fn apply(planned: &Planned<Self, bool>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<UndoCopyInfo> {
+    fn apply(planned: &Planned<Self, bool>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Undone> {
         let id = Some(planned.plan.undo_copy.id.as_str());
-        undo_copy::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)
+        let (undo_copy, redo) =
+            undo_copy::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)?;
+        Ok(Undone { undo_copy, redo })
     }
 }
 
+/// What an undo did.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Undone {
+    /// The undo copy put back.
+    #[serde(flatten)]
+    pub undo_copy: UndoCopyInfo,
+    /// The id `undo ID` takes to redo it: the undo copy it took first of what it replaced.
+    pub redo: Option<String>,
+}
+
 /// Plan and undo in one go, for callers that don't confirm (see [`undo_plan`]).
-pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<UndoCopyInfo> {
+pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<Undone> {
     undo_plan(req)?.apply(None, ctx)
 }
 
@@ -301,6 +318,9 @@ pub enum KeptChange {
         journal: usize,
         /// It's the one `undo` takes back.
         next: bool,
+        /// Why `undo ID` on it needs `--force`, in a few words, if it does.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        force: Option<&'static str>,
     },
     /// Art embedded in audio files on this computer, with the files as they were kept in the
     /// vault.
@@ -327,13 +347,16 @@ pub fn undo_list(vault: Option<&Vault>, req: &UndoListRequest) -> Result<UndoLis
         // A drive's own order is its count of changes, as the computers it's been at have their
         // own clocks: each goes no higher than the one after it.
         let mut at = chrono::DateTime::<chrono::Utc>::MAX_UTC;
-        for undo_copy in undo_copy::list(&d)? {
+        let undo_copies = undo_copy::list(&d)?;
+        let forced = undo_copy::needs_force(&d, &undo_copies)?;
+        for (undo_copy, force) in undo_copies.into_iter().zip(forced) {
             at = at.min(undo_copy.created);
             let journal = journal::taken_off(&d, &undo_copy).map(|j| j.len()).unwrap_or(0);
             let next = next.as_deref() == Some(undo_copy.id.as_str());
             let drive = d.name();
             let root = d.root().into();
-            changes.push((at, KeptChange::Drive { drive, root, undo_copy: Box::new(undo_copy), journal, next }));
+            let undo_copy = Box::new(undo_copy);
+            changes.push((at, KeptChange::Drive { drive, root, undo_copy, journal, next, force }));
         }
     }
     let (embeds, warnings) = match (req.drive.is_none(), vault) {

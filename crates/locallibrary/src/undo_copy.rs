@@ -626,6 +626,27 @@ pub fn choose(device: &Device, id: Option<&str>, force: bool) -> Result<UndoCopy
     }
 }
 
+/// Why going back to before each of `undo_copies` (the drive's, as [`list`] gives them) needs
+/// forcing, in a few words: the drive changed since, as [`choose`] tells it, or undo copies made
+/// since are gone (see `back`). `None`: it doesn't.
+pub fn needs_force(device: &Device, undo_copies: &[UndoCopyInfo]) -> Result<Vec<Option<&'static str>>> {
+    let cut_off = device.state().and_then(|s| s.pending.as_ref()).and_then(|p| p.undo_copy.clone());
+    let (mut now, mut held, mut out) = (Contents::default(), false, Vec::new());
+    for (i, b) in undo_copies.iter().enumerate() {
+        let since = &undo_copies[..i];
+        // One that holds lets every older one through too ([`choose`]).
+        held = held
+            || cut_off.as_deref() == Some(b.id.as_str())
+            || changed(device, b, since, &mut now).is_some_and(|c| c.is_empty());
+        out.push(match held {
+            false => Some("the drive changed since"),
+            true if gone_since(device, since, b)?.is_some() => Some("changes made since are gone"),
+            true => None,
+        });
+    }
+    Ok(out)
+}
+
 /// Refusing to put `info` back over a drive that changed since its change, in `files` (`None`:
 /// its undo copy doesn't say what its change left).
 fn changed_since(device: &Device, info: &UndoCopyInfo, files: Option<Vec<String>>) -> Error {
@@ -684,17 +705,18 @@ pub fn restore(device: &mut Device, id: Option<&str>, force: bool) -> Result<Und
 
 /// [`restore`], reporting progress to `ctx`.
 pub fn restore_with(device: &mut Device, id: Option<&str>, force: bool, ctx: &Ctx<'_>) -> Result<UndoCopyInfo> {
-    put_back(device, id, id.is_some(), force, ctx)
+    put_back(device, id, id.is_some(), force, ctx).map(|(info, _)| info)
 }
 
-/// Make the change [`back`] works out.
+/// Make the change [`back`] works out: the undo copy put back, and the one taken of what it
+/// replaced first, which redoes it.
 pub(crate) fn put_back(
     device: &mut Device,
     id: Option<&str>,
     whole: bool,
     force: bool,
     ctx: &Ctx<'_>,
-) -> Result<UndoCopyInfo> {
+) -> Result<(UndoCopyInfo, Option<String>)> {
     let _lock = commit::lock(device, None)?;
     // The journal must be one this build can change, as the edits undone come off it.
     journal::list(device)?;
@@ -748,12 +770,12 @@ pub(crate) fn put_back(
     // reading it decrypts OneLibrary.
     let remembers = device.state().is_some_and(|s| s.player.is_some()) && carried(device, info)?.is_none();
     let shown = remembers.then(|| crate::player::db_identity(device.root())).flatten();
-    commit::commit(device, changes, opts, ctx)?;
+    let redo = commit::commit(device, changes, opts, ctx)?.undo_copy;
     // A merge it takes back no longer holds the other drive's state it took in.
     device.state_mut()?.lineage.retain(|e| e.op != LineageOp::MergedIn || e.at < info.created);
     device.save_state()?;
     put_back_carried(device, info, shown)?;
-    Ok(back.info)
+    Ok((back.info, redo))
 }
 
 /// Tracks an undo copy's database lists whose audio is neither on the drive nor put back, by name:

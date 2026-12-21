@@ -716,12 +716,9 @@ impl Vault {
         if prefix.len() < 4 {
             return Err(Error::invalid("snapshot id prefix must be at least 4 characters"));
         }
-        let mut found = Vec::new();
-        for id in self.snapshot_ids()? {
-            if id.to_hex().starts_with(&prefix) {
-                found.push(id);
-            }
-        }
+        let ids = self.snapshot_ids()?.into_iter().map(|id| (id.to_hex(), id));
+        let found: Vec<Hash> =
+            crate::prefix::by_prefix(ids, &prefix, |(hex, _)| hex).into_iter().map(|(_, id)| id).collect();
         if found.is_empty()
             && let Some((_, p)) = self.pruned()?.into_iter().find(|(id, _)| id.to_hex().starts_with(&prefix))
         {

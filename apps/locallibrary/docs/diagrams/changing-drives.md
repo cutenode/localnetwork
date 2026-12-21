@@ -245,7 +245,7 @@ flowchart TD
     pick["undo picks the last change's<br/>undo copy the drive still holds"] --> changed{"Drive changed since, or audio<br/>gone that no undo copy left out?"}
     changed -->|"yes, no --force"| refused["Refused"]
     changed -->|"no, or --force"| plan["Plan: files, playlists, history lists<br/>dropped, journal entries taken off,<br/>tracks coming back without audio"]
-    plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo"]
+    plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo,<br/>and the undo prints its id"]
     redo --> write["Put the undo copy back through<br/>the one write routine"]
     write --> journal["Put the undo copy's journal back"]
     journal --> clones["Copy onto the export's other clones"]
