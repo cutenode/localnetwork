@@ -16,7 +16,7 @@ use locallibrary::api::{
 use locallibrary::error::Reason;
 use locallibrary::fields::roles::{RoleField, RoleOrPart};
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields, Role};
-use locallibrary::mix::{MixInfo, MixReport, Play, report};
+use locallibrary::mix::{MixInfo, MixReport, MixSource, Play, report};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::{EntryOrigin, MusicBrainzIds, SETS_FILE, Set};
 use locallibrary::{Device, Track, Vault, paths};
@@ -63,6 +63,7 @@ pub(crate) fn report(plays: &[(&Track, f64, f64)], date: Option<&str>) -> MixRep
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     };
     MixReport {
         mix: MixInfo {
@@ -79,8 +80,7 @@ pub(crate) fn report(plays: &[(&Track, f64, f64)], date: Option<&str>) -> MixRep
             labels: Vec::new(),
             cover: None,
         },
-        drive: "Main".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "Main".into(), id: None }],
         library: Default::default(),
         plays: plays.iter().map(play).collect(),
         transitions: Vec::new(),

@@ -190,6 +190,32 @@ fn a_set_job_ejects_unless_told_not_to() {
     assert_eq!((pack.target.as_str(), pack.options.playlists.as_slice()), ("Club", ["Set".to_string()].as_slice()));
 }
 
+/// From a step on, the steps above it say "skipped" and leave the summary, but for a save with
+/// work to do. A step the plan doesn't have skips nothing.
+#[test]
+fn a_set_job_runs_from_a_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, main, backup) = two_drives(dir.path());
+    let ctx = Ctx::silent();
+    let req = api::SetJobRequest { drives: vec![path(&main), path(&backup)], ..Default::default() };
+    let plan = api::set_job_plan(&vault, &req, &ctx).unwrap().from_step(StepKind::Check);
+    assert_eq!(reason(&plan, StepKind::Pull).as_deref(), Some("skipped"));
+    assert_eq!(reason(&plan, StepKind::Sync).as_deref(), Some("skipped"));
+    let running: Vec<StepKind> = plan.running().map(|s| s.step).collect();
+    assert_eq!(running, [StepKind::Check, StepKind::Eject]);
+    assert!(plan.summary.iter().all(|l| l.starts_with("Check") || l.starts_with("Eject")), "{:?}", plan.summary);
+
+    common::export_new_track(&main, "Artist", "Fresh");
+    let plan = api::set_job_plan(&vault, &req, &ctx).unwrap();
+    let unchanged = plan.summary.clone();
+    let plan = plan.from_step(StepKind::Pack);
+    assert_eq!(plan.summary, unchanged, "no pack step: nothing skipped");
+    let plan = plan.from_step(StepKind::Eject);
+    let running: Vec<StepKind> = plan.running().map(|s| s.step).collect();
+    assert_eq!(running, [StepKind::Pull, StepKind::Eject], "the save's history kept");
+    assert_eq!(reason(&plan, StepKind::Check).as_deref(), Some("skipped"));
+}
+
 /// The set drive in the one plan: Main is newest, so it's copied onto Backup, then the set is
 /// packed from it onto Club, which the check and the eject take too. Archive, only checked, is
 /// never saved or synced.

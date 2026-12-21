@@ -434,7 +434,7 @@ fn prop_a_set_job_runs_the_steps_the_drives_need(tc: TestCase) {
     let changed: Vec<&PathBuf> = drives.iter().filter(|d| p.changed(d)).collect();
     let check = &plan.steps.iter().find(|s| s.step == StepKind::Check).unwrap().summary[0];
     match players.is_empty() {
-        true => assert!(check.ends_with("(no player models remembered: `players set` adds them)"), "{check}"),
+        true => assert!(check.ends_with("(no player models remembered)"), "{check}"),
         false => assert!(check.ends_with("for the CDJ-3000"), "{check}"),
     }
     let targets: Vec<&Path> = plan.targets.iter().map(|t| t.root.as_path()).collect();

@@ -982,7 +982,7 @@ fn smart_request(vault: &Vault, drive: &str) -> Result<EditRequest> {
     }
     let edits = vault.smart_playlists()?.edits_for(&ids);
     if edits.is_empty() {
-        return Err(Error::NotFound("no smart playlists apply to this drive (add one with `smart add`)".into()));
+        return Err(Error::NotFound("no smart playlists apply to this drive".into()));
     }
     Ok(EditRequest { drive: drive.to_string(), edits, options: EditOptions::default() })
 }

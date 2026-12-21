@@ -70,8 +70,7 @@ pub(crate) fn report(title: &str) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         plays: Vec::new(),
         transitions: Vec::new(),
@@ -105,6 +104,7 @@ pub(crate) fn play(track: Track) -> Play {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     }
 }
 
@@ -124,7 +124,7 @@ fn reports_are_kept_in_the_vault_and_listed() {
     assert!(ids.contains(&id.as_str()) && ids.contains(&"old-set"), "{ids:?}");
     let kept = listed.iter().find(|r| r.id == id).unwrap();
     assert_eq!(
-        (kept.title.as_str(), kept.tracks, kept.drive.as_deref()),
+        (kept.title.as_str(), kept.tracks, kept.sources.first().map(MixSource::name)),
         ("Live at the Warehouse", Some(0), Some("DNA"))
     );
     let old = listed.iter().find(|r| r.id == "old-set").unwrap();
@@ -138,6 +138,26 @@ fn reports_are_kept_in_the_vault_and_listed() {
     // Without the drive, the page has the report and no tracks' extras.
     let html = page(&back, None, None, &reports_dir(root).join("x.html"), &ProfilePrefs::default(), false);
     assert!(html.contains("<title>") && html.contains("Live at the Warehouse") && html.contains("\"extras\":[]"));
+}
+
+/// A report kept with one `drive` (as builds before `sources` wrote it) is refused, and listed
+/// as its files alone.
+#[test]
+fn a_report_with_one_drive_and_no_sources_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let vault = Vault::open_or_init(root).unwrap();
+    let r = report("Friday");
+    let mut old = serde_json::to_value(&r).unwrap();
+    let fields = old.as_object_mut().unwrap();
+    fields.remove("sources");
+    fields.insert("drive".into(), json!("DNA"));
+    fsutil::write_atomic(&report_file(&vault, &r, "json"), old.to_string().as_bytes()).unwrap();
+
+    let err = load(root, &id(&r)).unwrap_err().to_string();
+    assert!(err.contains("drive"), "{err}");
+    let listed = list(root).unwrap();
+    assert_eq!((listed[0].tracks, listed[0].sources.len()), (None, 0), "{listed:?}");
 }
 
 /// A report held for a dry run reads as a kept one does, in its own vault alone, until it's let go.

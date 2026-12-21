@@ -1,4 +1,4 @@
-use locallibrary::mix::{Alternate, MixInfo, Span as Gap};
+use locallibrary::mix::{Alternate, MixInfo, MixSource, Span as Gap};
 use locallibrary::tokens::bands::{HIGH, LOW, MID};
 use ratatui::crossterm::event::KeyCode;
 
@@ -33,6 +33,7 @@ fn play(i: usize, start: f64, end: f64, key: &str, bpm: f64) -> Play {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     }
 }
 
@@ -61,8 +62,7 @@ fn report() -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         transitions: vec![
             Transition {
@@ -148,11 +148,11 @@ fn writing_needs_the_drive_it_was_matched_against() {
     let (drive, vault) = (dir.path().join("drive"), dir.path().join("vault"));
     std::fs::create_dir_all(&drive).unwrap();
     let mut r = report();
-    r.drive = "drive".into();
+    r.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
     assert!(for_writing(&vault, &r, &dir.path().join("gone")).is_err(), "unplugged");
     assert!(for_writing(&vault, &r, &drive).is_ok());
     assert!(vault.join("vault.json").is_file());
-    r.drive_id = Some(uuid::Uuid::new_v4());
+    r.sources = vec![MixSource::Drive { name: "drive".into(), id: Some(uuid::Uuid::new_v4()) }];
     let err = for_writing(&vault, &r, &drive).err().unwrap();
     assert!(err.contains("isn't the one"), "{err}");
 }
@@ -717,7 +717,7 @@ fn the_set_is_exported_from_its_drive() {
     app.mix = tab();
     if let Some(Ok(o)) = &mut app.mix.opened {
         o.root = drive.clone();
-        o.report.drive = "drive".into();
+        o.report.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
     }
     press(&mut app, "ex");
     assert!(
@@ -756,7 +756,7 @@ fn a_report_that_cant_be_written_says_why() {
     app.mix = tab();
     if let Some(Ok(o)) = &mut app.mix.opened {
         o.root = drive;
-        o.report.drive = "drive".into();
+        o.report.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
     }
     let vault = Vault::open_or_init(&app.vault_root).unwrap();
     std::fs::write(vault.root().join("reports"), "not a folder").unwrap();
@@ -1169,15 +1169,14 @@ fn prop_a_sets_data_is_written_only_from_its_drive(tc: hegel::TestCase) {
             app.mix = tab();
             if let Some(Ok(o)) = &mut app.mix.opened {
                 o.root = drive.clone();
-                o.report.drive = "drive".into();
                 // Another drive's set, now and then.
-                if tc.draw(gs::booleans()) {
-                    o.report.drive_id = Some(uuid::Uuid::new_v4());
-                }
+                let id = tc.draw(gs::booleans()).then(uuid::Uuid::new_v4);
+                o.report.sources = vec![MixSource::Drive { name: "drive".into(), id }];
             }
         }
     }
-    let matched = drive.is_dir() && matches!(&app.mix.opened, Some(Ok(o)) if o.report.drive_id.is_none());
+    let matched = drive.is_dir()
+        && matches!(&app.mix.opened, Some(Ok(o)) if o.report.sources[0] == MixSource::Drive { name: "drive".into(), id: None });
     // What can be in the vault's way: nothing, a file where the vault goes, profile choices that
     // aren't JSON, a file where the reports folder goes.
     let vault = dir.path().join("vault");

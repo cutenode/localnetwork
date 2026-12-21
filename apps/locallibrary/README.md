@@ -93,7 +93,7 @@ Every change shows what it will do and asks first. It ends with the commands you
 | You want your library on another computer | `locallibrary vault serve` here, then `locallibrary vault fetch <code>` there |
 | You want your library without a drive rekordbox exported to | `locallibrary collection export ~/rekordbox-export`, then `locallibrary pull ~/rekordbox-export` |
 | You want every drive saved in the vault as soon as it's plugged in | `locallibrary watch --install` |
-| It's the night before a set | `locallibrary prep` (saves, syncs, checks and ejects your library's drives) |
+| It's the night before a set | `locallibrary prep` (saves, syncs, checks and ejects your library's drives), or `g` in the player's Prepare |
 | You want to check your drives for a particular player | `locallibrary check --players CDJ-3000X,CDJ-2000NXS2` |
 | You changed your mind about the last change | `locallibrary undo` |
 | You want to browse and listen | `locallibrary` |

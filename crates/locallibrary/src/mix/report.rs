@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::export::{UNNAMED, may_name};
-use super::{MixReport, Play};
+use super::{MixReport, MixSource, Play};
 use crate::anlz::{self, TrackAnalysis};
 use crate::artwork::{self, Artwork};
 use crate::cue_edit::HotCue;
@@ -488,8 +488,8 @@ pub struct SavedReport {
     pub artist: Option<String>,
     /// The recording it was made from.
     pub mix: Option<PathBuf>,
-    /// The drive whose library it was matched against.
-    pub drive: Option<String>,
+    /// Where its tracks were looked for (empty when only the HTML page is there).
+    pub sources: Vec<MixSource>,
     pub duration_secs: Option<f64>,
     /// Tracks found.
     pub tracks: Option<usize>,
@@ -579,7 +579,7 @@ fn describe(dir: &Path, id: &str) -> Option<SavedReport> {
         title: id.rsplit_once('_').map_or(id, |(slug, _)| slug).replace('-', " "),
         artist: None,
         mix: None,
-        drive: None,
+        sources: Vec::new(),
         duration_secs: None,
         tracks: None,
         coverage: None,
@@ -593,7 +593,7 @@ fn describe(dir: &Path, id: &str) -> Option<SavedReport> {
         saved.title = r.mix.title;
         saved.artist = r.mix.artist;
         saved.mix = Some(r.mix.path);
-        saved.drive = Some(r.drive);
+        saved.sources = r.sources;
         saved.duration_secs = Some(r.mix.duration_secs);
         saved.tracks = Some(r.plays.len());
         saved.coverage = Some(r.coverage);

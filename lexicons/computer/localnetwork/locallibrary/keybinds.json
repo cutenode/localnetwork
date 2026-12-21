@@ -212,7 +212,9 @@
 						"deck.grid-bar-here",
 						"deck.grid-double",
 						"deck.grid-halve",
-						"deck.grid-revert"
+						"deck.grid-revert",
+						"prepare.run-all",
+						"prepare.run-from"
 					]
 				},
 				"keys": {

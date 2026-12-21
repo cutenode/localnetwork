@@ -477,3 +477,48 @@ fn the_drives_menu_and_prepare_share_the_steps_and_letters() {
     press(&mut app, "c");
     assert!(app.modal.is_none() && app.job.is_some(), "check: {}", last_message(&app));
 }
+
+/// Everything a row can say, in each state the tests here set up: what its step does, why it
+/// can't run and where it stands. None of it is a flag, a command or a word the player doesn't use.
+#[test]
+fn a_rows_words_are_the_players_own() {
+    let said = |app: &mut App| -> Vec<String> {
+        let root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
+        let row = |s: &Step| {
+            let state = root.as_deref().map(|r| (s.state)(app, r)).unwrap_or_default();
+            [
+                s.act.map_or(s.about, keymap::about).to_string(),
+                s.act.and_then(|a| app.unavailable(a)).unwrap_or_default(),
+                state.iter().map(|span| span.content.as_ref()).collect(),
+            ]
+        };
+        STEPS.iter().flat_map(row).collect()
+    };
+    let (mut app, _dir) = blank(View::Prepare);
+    let mut all = said(&mut app);
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "2");
+    all.extend(said(&mut app));
+    app.status_loading = true;
+    all.extend(said(&mut app));
+    let root = two_drives(&mut app);
+    all.extend(said(&mut app));
+    let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
+    let drives = vec![root.clone(), root.join("SD")];
+    for (problems, players, changed) in [(1, true, false), (0, false, false), (0, true, false), (0, true, true)] {
+        app.checked = Some(Checked { drives: drives.clone(), problems, warnings: 1, players, changed, at });
+        all.extend(said(&mut app));
+    }
+    app.last_undo_copy = Some(DriveKey { root: root.clone(), id: None });
+    app.syncing = super::super::tonight::Syncing::Failed;
+    all.extend(said(&mut app));
+    app.job = Some(super::super::edits::Job { id: 5, ..job(false, false) });
+    all.extend(said(&mut app));
+    for line in &all {
+        let flag_or_command = line.contains("--") || line.contains('`');
+        assert!(!flag_or_command && !line.to_lowercase().contains("backup"), "{line:?}");
+    }
+    // What a drive changes is among them: why a row can't run, and where it stands.
+    let has = |start: &str| all.iter().any(|l| l.starts_with(start));
+    assert!(has("open a drive first") && has("wait for planning") && has("failed") && has("on DEMO"), "{all:?}");
+}

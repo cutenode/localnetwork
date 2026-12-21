@@ -392,6 +392,16 @@
       "rows": 2,
       "moves": false
     },
+    "footer/job-steps-narrow": {
+      "cols": 80,
+      "rows": 2,
+      "moves": false
+    },
+    "footer/job-steps-wide": {
+      "cols": 160,
+      "rows": 2,
+      "moves": false
+    },
     "keys/defaults-narrow": {
       "cols": 80,
       "rows": 24,

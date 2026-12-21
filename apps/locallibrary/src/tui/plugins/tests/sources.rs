@@ -165,7 +165,7 @@ fn prop_a_drive_is_built_from_a_source_once_confirmed(tc: TestCase) {
     }
     wait(&mut app, |a| a.job.is_none());
     let refused = match chosen {
-        Chosen::Relative | Chosen::Nowhere => Some("not found: the folder"),
+        Chosen::Relative | Chosen::Nowhere => Some("the folder"),
         _ if !replace => Some("wasn't built from echo:folder; replace it"),
         _ => None,
     };

@@ -23,12 +23,12 @@
       ],
       "description": "The recording it was made from."
     },
-    "drive": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "The drive whose library it was matched against."
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MixSource"
+      },
+      "description": "Where its tracks were looked for (empty when only the HTML page is there)."
     },
     "duration_secs": {
       "type": [
@@ -96,7 +96,7 @@
     "title",
     "artist",
     "mix",
-    "drive",
+    "sources",
     "duration_secs",
     "tracks",
     "coverage",

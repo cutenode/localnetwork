@@ -530,6 +530,8 @@ fn reached(act: Act) -> Reached {
         | Act::GridBarHere
         | Act::GridTempo(_)
         | Act::GridRevert
+        | Act::RunAll
+        | Act::RunFrom
         | Act::WriteCollection => Named,
     }
 }

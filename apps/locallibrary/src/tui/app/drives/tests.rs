@@ -697,7 +697,8 @@ fn a_grid_rekordbox_analysed_again_meanwhile_comes_back() {
     app.job = Some(job(true, false));
     let held = "Floorplan - Here: rekordbox analysed it again since, so it's left as it is";
     let report = serde_json::json!({ "written": 0, "tracks": 0, "waiting": 0, "warnings": [held] });
-    let result = Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report }));
+    let result =
+        Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report, job: None }));
     app.handle_msg(Msg::Applied { job: 99, root: collection_root(), result });
     assert_eq!(last_message(&app), format!("Floorplan - Here's beat grid wasn't saved: {held}"));
     assert_eq!(app.now.as_ref().unwrap().analysis.beats, beats);
@@ -715,7 +716,8 @@ fn a_grid_written_to_the_collection_is_said_saved() {
     app.modal = None;
     app.job = Some(job(true, false));
     let report = serde_json::json!({ "written": 1, "tracks": 1, "waiting": 0, "warnings": [] });
-    let result = Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report }));
+    let result =
+        Ok(Box::new(crate::tui::edits::Applied { operation: "collection.analysis".into(), report, job: None }));
     app.handle_msg(Msg::Applied { job: 99, root: collection_root(), result });
     assert!(last_message(&app).starts_with("saved Floorplan - Here's beat grid"), "{}", last_message(&app));
     assert_ne!(app.now.as_ref().unwrap().analysis.beats, beats);

@@ -137,6 +137,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "settings.schema",
         "settings.import.plan",
         "export.list",
+        "smart.set",
     ];
     // An action a front end can't call is no help: each names a method the sidecar answers.
     for m in methods {
@@ -192,7 +193,12 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "accounts.sign_in.begin" if again => &["with", "for"],
         "accounts.sign_in.begin" => &["type", "with", "for"],
         "accounts.access.set_default" | "accounts.access.give" => &["plugin"],
-        "undo.list" | "account.login.begin" | "settings.schema" | "settings.import.plan" | "export.list" => &[],
+        "undo.list"
+        | "account.login.begin"
+        | "settings.schema"
+        | "settings.import.plan"
+        | "export.list"
+        | "smart.set" => &[],
         _ => &["drive"],
     };
     let comes_back = |v: &str| assert!(words.iter().any(|w| w == v), "{v:?} doesn't come back from {cmd}: {words:?}");

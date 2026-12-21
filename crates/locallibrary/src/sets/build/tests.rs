@@ -1,5 +1,5 @@
 use super::*;
-use crate::mix::{MixInfo, Play};
+use crate::mix::{MixInfo, MixSource, Play};
 use crate::sets::Window;
 use loclib_model::test_util::track;
 
@@ -56,6 +56,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     };
     MixReport {
         mix: MixInfo {
@@ -72,8 +73,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         plays: plays.iter().map(play).collect(),
         transitions: Vec::new(),

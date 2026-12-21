@@ -134,7 +134,7 @@ impl App {
             let vault = Vault::open_or_init(&vault_root)?;
             let kept = plugins.kept_accounts(&vault)?;
             let a = kept.iter().find(|a| mark(a) == marked);
-            let a = a.ok_or_else(|| locallibrary::Error::NotFound("that account: it was signed out".into()))?;
+            let a = a.ok_or_else(|| locallibrary::Error::NotFound("that account was signed out".into()))?;
             let out = plugins.sign_out_account(&a.plugin, &a.subject, &vault)?;
             let said = match out.revoked {
                 true => format!("signed out of {}", a.name),

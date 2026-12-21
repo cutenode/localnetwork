@@ -84,6 +84,10 @@ drive whose history lists aren't in the vault (one step 1 couldn't save) counts 
 with `refresh`, a step that fails stops the rest (exit status 5 when some were done). With no
 drives, `pull` also saves each mounted drive of the library the way step 1 does.
 
+In the player, `g` in Prepare runs the same job on the drives marked tonight, packing a set drive
+again with last time's playlists, and `t` runs it from the step selected. See
+[Prepare](player.md).
+
 ## History and play counts
 
 Players start a history list every time a drive goes in, and log any track that plays for about a

@@ -29,6 +29,11 @@ use super::*;
 pub(super) type Watcher = Arc<std::sync::Mutex<Option<VolumeWatcher>>>;
 
 pub enum Msg {
+    /// The step with this id began, in the job with this id.
+    Step {
+        job: u64,
+        step: &'static str,
+    },
     /// What the volume watcher noticed since its last poll (drives coming and going), and
     /// whether the open drive is still there.
     Volumes(Vec<WatchEvent>, Option<(PathBuf, bool)>),
@@ -574,6 +579,7 @@ impl App {
                 self.replay_offer = (edits > 0).then(|| ReplayOffer { drive: self.drive_label(&root), root, edits });
             }
             Msg::Progress { job, detail, committed } => self.on_progress(job, detail, committed),
+            Msg::Step { job, step } => self.on_step(job, step),
             Msg::Failed(work, e) => {
                 // A poll that keeps failing is said once, not every second.
                 let again = work == Work::Volumes && std::mem::replace(&mut self.volumes_failing, true);

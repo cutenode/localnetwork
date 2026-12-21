@@ -422,13 +422,29 @@ pub fn point(app: &mut App, kind: MouseEventKind, text: &str) {
 /// Run the app's background work until `done` (failing after a minute).
 #[track_caller]
 pub fn wait(app: &mut App, done: impl Fn(&App) -> bool) {
+    waiting(app, done, None);
+}
+
+/// [`wait`], with `each` looking at the app after every message the background sends. It never
+/// ticks, since a tick handles every message waiting at once: what one message shows (a step
+/// running) can be gone by the next look.
+#[track_caller]
+pub fn watch(app: &mut App, done: impl Fn(&App) -> bool, each: &mut dyn FnMut(&App)) {
+    waiting(app, done, Some(each));
+}
+
+#[track_caller]
+fn waiting(app: &mut App, done: impl Fn(&App) -> bool, mut each: Option<&mut dyn FnMut(&App)>) {
     let t = Instant::now();
     while !done(app) && t.elapsed() < Duration::from_secs(60) {
         // Woken by what the background sends, and now and then for what it doesn't (playback).
         if let Ok(msg) = app.rx.recv_timeout(Duration::from_millis(5)) {
             app.handle_msg(msg);
+            each.iter_mut().for_each(|each| each(app));
         }
-        app.tick();
+        if each.is_none() {
+            app.tick();
+        }
     }
     if !done(app) {
         // Hegel keeps a failure's panic message to itself when its replays pass, so where it

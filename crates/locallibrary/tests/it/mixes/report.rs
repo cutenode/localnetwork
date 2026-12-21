@@ -11,7 +11,7 @@ use locallibrary::artwork::{self, Artwork};
 use locallibrary::device::Device;
 use locallibrary::mix::export::{self, UNNAMED};
 use locallibrary::mix::report::{self, Drive};
-use locallibrary::mix::{CoverSource, MixInfo, MixReport, Play};
+use locallibrary::mix::{CoverSource, MixInfo, MixReport, MixSource, Play};
 use locallibrary::model::{Library, Track};
 use locallibrary::paths;
 use locallibrary::profile::ProfilePrefs;
@@ -65,6 +65,7 @@ fn play(track: &Track, start: f64) -> Play {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     }
 }
 
@@ -87,8 +88,7 @@ fn mix(library: &Library, recording: PathBuf) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         plays: vec![play(&library.tracks[0], 0.0), play(&library.tracks[1], 110.0), play(&gone, 230.0)],
         transitions: Vec::new(),

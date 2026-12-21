@@ -65,7 +65,7 @@ pub fn rows(app: &App) -> Vec<Row> {
     let row = |label: String, stop, work| Row { label, detail: String::new(), since: None, stop, work };
     let mut rows = Vec::new();
     if let Some(j) = &app.job {
-        let stop = match (j.committed, j.cancel.is_cancelled()) {
+        let stop = match (app.too_late_to_stop(), j.cancel.is_cancelled()) {
             (true, _) => Stop::TooLate,
             (false, true) => Stop::Stopping,
             (false, false) => Stop::Can,

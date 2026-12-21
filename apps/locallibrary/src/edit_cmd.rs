@@ -1014,7 +1014,8 @@ fn smart_apply(
         }
     }
     if let (true, Some(e)) = (plans.is_empty(), none_apply) {
-        return Err(e.into());
+        let add = serde_json::json!({ "path": null, "filter": null });
+        return Err(e.action(locallibrary::error::Action::call("smart.set", add, "Add one")).into());
     }
     let show = |drive: &str, p: &Planned<EditPlan>| match p.noop {
         true => {

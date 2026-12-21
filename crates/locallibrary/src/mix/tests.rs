@@ -283,15 +283,19 @@ fn a_report_knows_the_drive_it_was_matched_against() {
     let dir = tempfile::tempdir().unwrap();
     let mut device = Device::open(dir.path()).unwrap();
     let mut r = crate::mix::report::tests::report("Friday");
-    r.drive = device.name();
+    let drive = |name: &str, id| vec![MixSource::Drive { name: name.into(), id }];
+    r.sources = drive(&device.name(), None);
     assert!(r.matched_against(&device));
-    r.drive = "Other".into();
+    r.sources = drive("Other", None);
     assert!(!r.matched_against(&device));
     let id = device.adopt(Some("Other")).unwrap().id;
-    r.drive_id = Some(Uuid::new_v4());
+    r.sources = drive("Other", Some(Uuid::new_v4()));
     assert!(!r.matched_against(&device), "the same name, another identity");
-    r.drive_id = Some(id);
+    r.sources = drive("Other", Some(id));
     assert!(r.matched_against(&device));
+    r.sources.insert(0, MixSource::Drive { name: "Backup".into(), id: None });
+    assert!(r.matched_against(&device), "any of its drives");
+    assert_eq!(r.tracks_from(), "0 tracks from Backup, Other");
 }
 
 /// What the matcher found becomes a play: the key heard moves with the speed unless key lock
@@ -307,8 +311,7 @@ fn plays_hear_the_key_moved_by_the_speed() {
     let tracks = vec![t, copy];
     let print = || index::TrackPrint { duration_secs: 60.0, peaks: Vec::new() };
     let id = Identifier {
-        drive: "DNA".into(),
-        drive_id: None,
+        source: MixSource::Drive { name: "DNA".into(), id: None },
         library: Arc::new(Library { tracks, ..Default::default() }),
         report: IndexReport::default(),
         index: LibraryIndex::build(vec![(1, print()), (2, print())]),
@@ -486,8 +489,7 @@ fn prop_plays_carry_the_track_at_its_speed(tc: TestCase) {
         .collect();
     let print = || index::TrackPrint { duration_secs: 60.0, peaks: Vec::new() };
     let id = Identifier {
-        drive: "DNA".into(),
-        drive_id: None,
+        source: MixSource::Drive { name: "DNA".into(), id: None },
         library: Arc::new(Library { tracks: tracks.clone(), ..Default::default() }),
         report: IndexReport::default(),
         index: LibraryIndex::build(tracks.iter().map(|t| (t.id, print())).collect()),
@@ -838,19 +840,19 @@ fn prop_reports_know_their_drive_by_identity_before_name(tc: TestCase) {
     let adopted = tc.draw(gs::optional(gs::sampled_from(names.clone())));
     let id = adopted.as_deref().map(|n| device.adopt(Some(n)).unwrap().id);
     let mut r = crate::mix::report::tests::report("Friday");
-    r.drive = tc.draw(hegel::one_of!(gs::sampled_from(names), gs::just(device.name())));
+    let name = tc.draw(hegel::one_of!(gs::sampled_from(names), gs::just(device.name())));
     let made_with = tc.draw(gs::integers::<u8>().max_value(2));
-    r.drive_id = match made_with {
+    let made_id = match made_with {
         0 => None,
         1 => id,
         _ => Some(Uuid::new_v4()),
     };
-    let same_name = r.drive == device.name();
-    let want = match r.drive_id {
-        None => same_name,
+    let want = match made_id {
+        None => name == device.name(),
         Some(i) => Some(i) == id,
     };
-    assert_eq!(r.matched_against(&device), want, "{:?} {:?} {}", r.drive_id, id, r.drive);
+    r.sources = vec![MixSource::Drive { name: name.clone(), id: made_id }];
+    assert_eq!(r.matched_against(&device), want, "{made_id:?} {id:?} {name}");
 }
 
 /// A mix with nothing in it to hear (an Audacity project whose clips hold no samples, wherever

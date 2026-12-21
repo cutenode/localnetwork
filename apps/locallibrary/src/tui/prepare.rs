@@ -20,6 +20,7 @@ use super::keymap::{self, Act, Scope};
 use super::theme::{self, bold, dim, faint, fg, text};
 use super::ui::{block, clip, fit, pane_title, wrap_text};
 
+pub mod run;
 mod state;
 
 /// Where a step sits.
@@ -238,7 +239,8 @@ fn refresh(app: &mut App) {
     if made {
         return;
     }
-    let spans = STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+    let state = |s: &Step, r: &Path| run::state(app, s.act).unwrap_or_else(|| (s.state)(app, r));
+    let spans = STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| state(s, r))).collect();
     app.prepare_states.made_for = Some((root.map(Path::to_path_buf), look));
     app.prepare_states.spans = spans;
 }
@@ -257,7 +259,14 @@ fn rows<'s>(
     let room = width.saturating_sub(3) as usize;
     let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
     let (heading, key_style) = (bold(theme::current().dim), theme::key());
-    let state_of = |i: usize| states.get(i).into_iter().flatten().map(|s| Span::styled(s.content.as_ref(), s.style));
+    // The step a run has under way turns its spinner each frame.
+    let running = app.set_run.as_ref().and_then(run::SetRun::running);
+    let turning = STEPS.iter().position(|s| running.is_some() && run::kind(s.act) == running);
+    let state_of = |i: usize| {
+        let turns = Some(i) == turning;
+        let kept = states.get(i).filter(|_| !turns).into_iter().flatten();
+        kept.map(|s| Span::styled(s.content.as_ref(), s.style)).chain(turns.then(|| run::running(app)))
+    };
     STEPS
         .iter()
         .zip(&*ROWS)
