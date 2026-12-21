@@ -318,7 +318,9 @@ pub fn unfit_beside_others(m: &Manifest) -> Option<String> {
 /// it's left out, and why.
 fn unread(id: &str) -> Manifest {
     let stand_in = serde_json::json!({ "id": id, "name": id, "version": "", "protocol": "" });
-    serde_json::from_value(stand_in).expect("a manifest's required keys")
+    // From text, as every other manifest is read: `from_value` builds a second copy of a
+    // manifest's whole deserializer into the binary (180 KB).
+    serde_json::from_str(&stand_in.to_string()).expect("a manifest's required keys")
 }
 
 fn load() -> Result<Loaded> {
