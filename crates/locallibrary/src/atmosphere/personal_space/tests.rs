@@ -102,7 +102,7 @@ fn how_the_server_answers_says_whether_the_space_can_be_there() {
 fn sharing_on_a_server_without_spaces_names_the_server() {
     let pds = MockPds::start();
     let dir = signed_in(&pds);
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     pds.set_spaces(false);
     let err = delete_in(dir.path(), DID, backstage, lexicon::SET_DRAFT, "3kaaaaaaaaaaa").unwrap_err().to_string();
     let host = pds.url.trim_start_matches("http://");
@@ -120,7 +120,7 @@ fn sharing_on_a_server_without_spaces_names_the_server() {
 fn a_refused_share_asks_to_sign_in_again_allowing_publishing() {
     let pds = MockPds::start();
     let dir = signed_in(&pds);
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     pds.set_writes(Writes::RefuseScope);
     let err = delete_in(dir.path(), DID, backstage, lexicon::SET_DRAFT, "3kaaaaaaaaaaa").unwrap_err();
     assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
@@ -242,38 +242,39 @@ fn a_refused_write_says_how_to_go_on() {
     assert_eq!(err.reason(), Some(Reason::Changed), "{err}");
 }
 
-/// A project's at:// URI names its backstage, under the same account and record key. Anything
-/// else (another scheme, record type or shape, no DID, no record key) is refused, quoting what
-/// it was given.
+/// A performer space's URI names its backstage, under the same account and key, as the website
+/// keys a DJ's. Anything else (another scheme, space type or shape, a record's at:// URI, no DID,
+/// no key) is refused, quoting what it was given.
 #[hegel::test(test_cases = 300)]
-fn prop_a_projects_uri_names_its_backstage_or_is_refused(tc: TestCase) {
+fn prop_a_performer_space_names_its_backstage_or_is_refused(tc: TestCase) {
     let did: String = tc.draw(gs::from_regex("did:(plc|web):[a-z0-9.]{1,24}").fullmatch(true));
-    let rkey: String = tc.draw(gs::from_regex("[a-z0-9]{0,13}").fullmatch(true));
-    let shape = tc.draw(gs::sampled_from(vec!["project", "https", "no did", "other type", "longer", "shorter"]));
+    let skey: String = tc.draw(gs::from_regex("[a-z0-9]{0,13}").fullmatch(true));
+    let shape = tc.draw(gs::sampled_from(vec!["performer", "at", "no did", "other type", "longer", "shorter"]));
     let padding: String = tc.draw(gs::from_regex("[ \t\n]{0,2}").fullmatch(true));
-    let project = match shape {
-        "project" => format!("at://{did}/computer.localnetwork.project/{rkey}"),
-        "https" => format!("https://{did}/computer.localnetwork.project/{rkey}"),
-        "no did" => format!("at://{}/computer.localnetwork.project/{rkey}", did.trim_start_matches("did:")),
-        "other type" => format!("at://{did}/{}/{rkey}", lexicon::SET),
-        "longer" => format!("at://{did}/computer.localnetwork.project/{rkey}/more"),
-        _ => format!("at://{did}/{rkey}"),
+    let performer = lexicon::PERFORMER_SPACE;
+    let given = match shape {
+        "performer" => format!("at:space/{did}/{performer}/{skey}"),
+        "at" => format!("at://{did}/{performer}/{skey}"),
+        "no did" => format!("at:space/{}/{performer}/{skey}", did.trim_start_matches("did:")),
+        "other type" => format!("at:space/{did}/{}/{skey}", lexicon::BACKSTAGE),
+        "longer" => format!("at:space/{did}/{performer}/{skey}/more"),
+        _ => format!("at:space/{did}/{skey}"),
     };
-    let given = format!("{padding}{project}{padding}");
+    let given = format!("{padding}{given}{padding}");
     match backstage(&given) {
         Ok(space) => {
-            assert!(shape == "project" && !rkey.is_empty(), "{given:?} gave {space}");
-            assert_eq!(space, format!("at:space/{did}/computer.localnetwork.space.backstage/{rkey}"));
+            assert!(shape == "performer" && !skey.is_empty(), "{given:?} gave {space}");
+            assert_eq!(space, format!("at:space/{did}/computer.localnetwork.space.backstage/{skey}"));
         }
         Err(e) => {
-            assert!(shape != "project" || rkey.is_empty(), "{given:?}: {e}");
+            assert!(shape != "performer" || skey.is_empty(), "{given:?}: {e}");
             assert_eq!(e.code(), "invalid");
-            assert!(e.to_string().contains(&format!("{given:?} isn't a project's at:// URI")), "{e}");
+            assert!(e.to_string().contains(&format!("{given:?} isn't a performer space's URI")), "{e}");
         }
     }
 }
 
-/// The account that holds every project's backstage.
+/// The account that holds every DJ's backstage.
 const ROOT: &str = "did:plc:root";
 
 /// One mock data server for all of a property's cases (a server per case would leave a thread
@@ -584,11 +585,11 @@ fn prop_writes_land_in_requests_the_server_takes_and_list_back(tc: TestCase) {
 /// sent, and a server without spaces, refusing the session, or failing says so and leaves
 /// the records as they were.
 #[hegel::test(test_cases = 60)]
-#[hegel::explicit_test_case(project = "3kprojectaaaa".to_string(), server = "accepts", wrong = true, steps = vec![(true, "3kaaaaaaaaaaa", "warm-up"), (true, "3kaaaaaaaaaaa", ""), (true, "3kbbbbbbbbbbb", ""), (false, "3kaaaaaaaaaaa", ""), (false, "3kccccccccccc", "")])]
+#[hegel::explicit_test_case(skey = "3kperformeraa".to_string(), server = "accepts", wrong = true, steps = vec![(true, "3kaaaaaaaaaaa", "warm-up"), (true, "3kaaaaaaaaaaa", ""), (true, "3kbbbbbbbbbbb", ""), (false, "3kaaaaaaaaaaa", ""), (false, "3kccccccccccc", "")])]
 fn prop_sets_shared_in_a_backstage_land_as_put_and_deleted(tc: TestCase) {
     static PDS: OnceLock<MockPds> = OnceLock::new();
     let pds = shared_pds(&PDS);
-    let project: String = tc.draw(gs::from_regex("[a-z2-7]{13}").fullmatch(true));
+    let skey: String = tc.draw(gs::from_regex("[a-z2-7]{13}").fullmatch(true));
     let server =
         tc.draw(gs::sampled_from(vec!["accepts", "has no spaces", "refuses scope", "refuses writes", "fails"]));
     let wrong: bool = tc.draw(gs::booleans());
@@ -602,7 +603,7 @@ fn prop_sets_shared_in_a_backstage_land_as_put_and_deleted(tc: TestCase) {
     );
     let (dir, did) = new_dj(pds);
     let root = dir.path();
-    let space = backstage(&format!("at://{ROOT}/computer.localnetwork.project/{project}")).unwrap();
+    let space = backstage(&format!("at:space/{ROOT}/{}/{skey}", lexicon::PERFORMER_SPACE)).unwrap();
     // The root account holds the backstage, which the DJ is a member of.
     pds.put_space_record(&space, ROOT, lexicon::SET_DRAFT, "x", None);
     let shared = |notes: &str| {

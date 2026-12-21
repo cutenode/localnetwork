@@ -40,7 +40,7 @@ writes records needs permission for each type it writes, which `account login --
   `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
   `repo:computer.localnetwork.dj.picks` and `repo:computer.localnetwork.dj.playlist` for creating,
   replacing and deleting them, your [personal space](#personal-space) and set drafts in your
-  project's backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
+  backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
   that one method of Local Network's website; see [Where records are read](#where-records-are-read)). A permission set
   can't allow uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
   other kind. Servers
@@ -206,7 +206,7 @@ locallibrary personal-space on               # keep all of it there
 locallibrary personal-space off settings     # keep settings on this computer only
 locallibrary personal-space sync             # bring this computer and the space up to date
 locallibrary personal-space sync --keep here # where both changed, keep this computer's
-locallibrary sets share last --project <at-uri>   # show your newest set to your project's managers
+locallibrary sets share last --performer <space-uri>   # show your newest set to your managers
 ```
 
 Your personal space is a private space on your Atmosphere account where locallibrary keeps what
@@ -256,11 +256,14 @@ The space is one per account, of the type `computer.localnetwork.space.personal`
 DID, on your account's data server. It's the personal space Local Network's apps share, and
 locallibrary keeps its records there in collections of its own.
 
-`sets share <set> --project <at-uri>` shows a set to your project's managers before you publish
-it: a copy of the record publishing would write, with your notes, as a
-`computer.localnetwork.dj.setDraft` in your repository in the project's backstage, a space Local
-Network keeps for each project that only its managers read. Sharing it again replaces the copy,
-and `--stop` takes it out. It waits on `atmospherePersonalSpace` too.
+`sets share <set> --performer <space-uri>` shows a set to your managers before you publish it: a
+copy of the record publishing would write, with your notes, as a
+`computer.localnetwork.dj.setDraft` in your repository in your backstage. Local Network keeps your
+backstage under the same key as your performer space
+(`at:space/<root>/computer.localnetwork.space.performer/<key>`), and only you and the people who
+manage your press kits read it. The website keeps press kit drafts there too, and makes it when
+someone saves the first one. Sharing it again replaces the copy, and `--stop` takes it out. It
+waits on `atmospherePersonalSpace` too.
 
 ## Where records are read
 

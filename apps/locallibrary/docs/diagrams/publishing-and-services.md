@@ -56,7 +56,7 @@ flowchart LR
     upload["sets publish --to atmosphere:recording"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
-    share["sets share --project"] --> draftrec["computer.localnetwork.dj.setDraft<br/>keyed by the set's id, in the project's<br/>backstage: only its managers read it"]
+    share["sets share --performer"] --> draftrec["computer.localnetwork.dj.setDraft<br/>keyed by the set's id, in your<br/>backstage: only your managers read it"]
     space["personal-space sync"] --> spacerecs["computer.localnetwork.locallibrary.draft,<br/>preferences, history, playlist, prep:<br/>in your personal space, never published"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
     ownunpublish["profile unpublish,<br/>settings unpublish"] --> owngone["Deletes your profile<br/>or My Settings"]

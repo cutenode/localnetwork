@@ -143,17 +143,17 @@ enum SetsCommand {
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
-    /// Share a set with your project's managers before you publish it: a copy in your project's
-    /// backstage, which only its managers read
+    /// Share a set with your managers before you publish it: a copy in your backstage, which only
+    /// you and your managers read
     #[cfg(feature = "account")]
     #[command(after_long_help = SHARE_HELP)]
     Share {
         /// The set: its id, title or day, or `last`
         #[arg(value_name = "SET")]
         set: String,
-        /// Your project, as its at:// URI
-        #[arg(long, value_name = "AT_URI")]
-        project: String,
+        /// Your performer space, as its at:space URI
+        #[arg(long, value_name = "SPACE_URI")]
+        performer: String,
         /// Take it back out of the backstage
         #[arg(long)]
         stop: bool,
@@ -162,8 +162,8 @@ enum SetsCommand {
 
 #[cfg(feature = "account")]
 const SHARE_HELP: &str = "Examples:
-  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/...
-  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/... --stop
+  locallibrary sets share last --performer at:space/did:plc:.../computer.localnetwork.space.performer/...
+  locallibrary sets share last --performer at:space/did:plc:.../computer.localnetwork.space.performer/... --stop
 
 Sharing it again replaces the copy. Your notes go with it; where its recording is stays here.";
 
@@ -578,11 +578,11 @@ pub fn run(args: SetsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             unreachable!("clap requires --to without the Atmosphere account");
         }
         #[cfg(feature = "account")]
-        SetsCommand::Share { set, project, stop } => {
+        SetsCommand::Share { set, performer, stop } => {
             let vault = vault()?;
             let shared = match stop {
-                true => share::unshare(&vault, &set, &project)?,
-                false => share::share(&vault, &set, &project)?,
+                true => share::unshare(&vault, &set, &performer)?,
+                false => share::share(&vault, &set, &performer)?,
             };
             out.emit(&shared, |s: &Shared| match s.removed {
                 true => ok(format!("Set {} is no longer shared with your managers", s.set)),
