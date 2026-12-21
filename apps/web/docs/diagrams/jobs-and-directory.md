@@ -126,7 +126,7 @@ flowchart LR
   Jet["Jetstream or<br/>the Network store"]
   Jet -- "the root's only" --> Root["listing, listing.profile,<br/>performer.unclaimed, performer.formerly,<br/>verification, city"]
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
-  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
+  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, dj.picks, dj.playlist,<br/>locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts with a profile" --> Events["calendar event"]
   Jet -- "a DJ's own, naming their profile<br/>and their event under its key" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
