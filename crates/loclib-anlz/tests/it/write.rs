@@ -247,6 +247,26 @@ fn prop_grids_nudge(tc: TestCase) {
     }
 }
 
+/// A grid whose first beat is more than a million beats in, which only a damaged file has, is
+/// nudged with nothing added before it.
+#[hegel::test(test_cases = 100)]
+fn prop_grids_far_in_nudge_without_filling(tc: TestCase) {
+    // From 14 BPM, a million beats fit in a u32 of milliseconds.
+    let bpm = f64::from(tc.draw(gs::integers::<u16>().min_value(1_400))) / 100.0;
+    let far = (1_000_000.0 * 60_000.0 / bpm).ceil() as u32 + 20_001;
+    let mut time = tc.draw(gs::integers::<u32>().min_value(far).max_value(u32::MAX - 1_000_000));
+    let n = tc.draw(gs::integers::<u32>().min_value(1).max_value(50));
+    let beats: Vec<Beat> = (0..n)
+        .map(|i| {
+            time += tc.draw(gs::integers::<u32>().min_value(1).max_value(2_000));
+            Beat { beat_number: (i % 4) as u16 + 1, bpm, time_ms: time }
+        })
+        .collect();
+    let ms = tc.draw(gs::integers::<i32>().min_value(-20_000).max_value(20_000));
+    let out = anlz::shifted_grid(&beats, ms);
+    assert_eq!(out.len(), beats.len(), "nothing added before a beat {} ms in", beats[0].time_ms);
+}
+
 /// Moving bar 1 renumbers every beat and moves none; four moves, or one and its opposite, give the
 /// grid back. Bar 1 set at a time puts a downbeat there.
 #[hegel::test(test_cases = 200)]
@@ -283,6 +303,14 @@ fn a_grid_nudged_to_the_start_and_back() {
     // With beats under a millisecond apart there is no counting back: nothing goes in before.
     let fast = [Beat { bpm: 100_000.0, ..beat(1, 100) }];
     assert_eq!(anlz::shifted_grid(&fast, 450), [Beat { bpm: 100_000.0, ..beat(1, 550) }]);
+    // A damaged file's first beat days in gets nothing in before it, where filling would take
+    // gigabytes; a million beats in, at 600 BPM's 100 ms a beat, still does.
+    let far = [Beat { bpm: 600.0, ..beat(1, u32::MAX - 1_000) }];
+    let nudged = anlz::shifted_grid(&far, 450);
+    assert_eq!(nudged.len(), 1, "nothing added before a beat days in");
+    assert_eq!(nudged[0], Beat { bpm: 600.0, ..beat(1, u32::MAX - 550) });
+    let edge = [Beat { bpm: 600.0, ..beat(1, 100_000_000 - 450) }];
+    assert_eq!(anlz::shifted_grid(&edge, 450).len(), 1_000_001);
 }
 
 /// The kinds a mood names, each as rekordbox names it.
