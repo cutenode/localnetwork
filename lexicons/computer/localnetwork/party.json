@@ -22,6 +22,7 @@
 						"format": "datetime",
 						"description": "When it was published. Absent while it's a draft, which only its people and staff see."
 					},
+					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }
 				}

@@ -398,18 +398,22 @@ const DRAW: Record<CoverStyle, Draw> = {
 	spectrum
 };
 
-/** Draws `spec` into `g` across `w` by `h` (in the context's own units), on its ground, leaning toward `ptr` if given. */
+/**
+ * Draws `spec` into `g` across `w` by `h` (in the context's own units), on its ground, leaning toward `ptr` if given.
+ * `own` is a ground and three colors to draw in instead of the spec's, as a card's owner picked them (og/pixels.ts).
+ */
 export function drawCover(
 	g: CanvasRenderingContext2D,
 	w: number,
 	h: number,
 	spec: CoverSpec,
-	ptr: Pointer | null = null
+	ptr: Pointer | null = null,
+	own: { ground: string; colors: [string, string, string] } | null = null
 ) {
-	const [c1, c2, c3] = palette(spec.seed, spec.colors);
+	const [c1, c2, c3] = own?.colors ?? palette(spec.seed, spec.colors);
 	g.globalAlpha = 1;
 	g.globalCompositeOperation = 'source-over';
-	g.fillStyle = groundOf(spec);
+	g.fillStyle = own?.ground ?? groundOf(spec);
 	g.fillRect(0, 0, w, h);
 	g.imageSmoothingEnabled = false;
 	DRAW[spec.style](g, w, h, { seed: spec.seed, c1, c2, c3, ptr });

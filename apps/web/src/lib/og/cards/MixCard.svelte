@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import type { CardColors } from '#lib/types.ts';
 	import { pluralize } from '#lib/format.ts';
 	import { clock } from '#lib/mix/report.ts';
 	import type { Swatch } from '#lib/ui/contrast.ts';
@@ -19,6 +20,8 @@
 		tracks: number;
 		waveform: CardBands;
 		swatch?: Swatch;
+		/** Its owner's card colors, or null for the ones its name gives (lookOf). */
+		colors?: CardColors | null;
 	};
 
 	/** The card's line: how long the mix runs and how many tracks it plays. */
@@ -38,8 +41,8 @@
 	 * with a dark gap between them, and a light catching it on two sides. It fades out under the words on its left. In its
 	 * loop the record turns once (30 rpm), its label in two halves and three glints in its grooves going round with it.
 	 */
-	function backdrop(title: string, tracks: number): Backdrop {
-		const { ground, colors } = lookOf(title);
+	function backdrop(title: string, own: CardColors | null, tracks: number): Backdrop {
+		const { ground, colors } = lookOf(title, own);
 		const grooves = Math.max(1, Math.min(tracks, GROOVES));
 
 		/** The record, with its label and grooves drawn by `label` and `groove` from the angle round its middle. */
@@ -88,7 +91,7 @@
 	import PixelField from './PixelField.svelte';
 
 	/** A mix's link preview: its cover, title and performer, its line, and its waveform, over its record. */
-	let { title, performer, line, cover, tracks, waveform, swatch }: MixCardProps = $props();
+	let { title, performer, line, cover, tracks, waveform, swatch, colors = null }: MixCardProps = $props();
 
 	// No wider than the line's room (mix-clip.ts's LINE_ROOM) with its padding, and on one line whatever the font.
 	const lineStyle = $derived(
@@ -103,7 +106,7 @@
 
 	const size = $derived(titleSize(title, { width: CARD.width - 2 * GUTTER - COVER - GAP, lines: 2, max: 72, min: 40 }));
 
-	const look = $derived(backdrop(title, tracks));
+	const look = $derived(backdrop(title, colors, tracks));
 
 </script>
 

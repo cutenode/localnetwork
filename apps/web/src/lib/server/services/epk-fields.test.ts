@@ -23,7 +23,14 @@ describe('press kit fields', () => {
 			'content.photos',
 			'content.techRider'
 		]);
-		expect([cleared('mixes'), cleared('content.contact'), cleared('bio')]).toEqual([[], {}, '']);
+		expect([cleared('mixes'), cleared('content.contact'), cleared('cardColors'), cleared('bio')]).toEqual([
+			[],
+			{},
+			{},
+			''
+		]);
+		expect(changedFields({ cardColors: {} })).toEqual(['cardColors']);
+		expect(valueOf({ cardColors: {} }, 'cardColors')).toBeUndefined();
 	});
 
 	it('applies only the changed fields, dropping the cleared ones', () => {

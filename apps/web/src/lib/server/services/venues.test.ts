@@ -7,6 +7,7 @@ import { ForbiddenError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { createTestServices, ROOT } from '../testing/core';
 import { ELSEWHERE, fixtureOsmPlaces, osmFixtures } from '../testing/osm';
+import { indexVenue } from './venue-index';
 import { type VenueInput, VenueService } from './venues';
 
 const ADMIN = 'did:plc:admin';
@@ -160,6 +161,21 @@ describe('VenueService', () => {
 		expect(entries.map(({ summary }) => summary)).toContain("Edited Tresor Berlin's name and address");
 	});
 
+	it('sets the card colors and leaves them to the name again, keeping the rest of the venue', async () => {
+		const staff = await t.viewer(ADMIN);
+		const venue = await t.venues.add(ada, TRESOR);
+		const own = { background: '#14213d', accent: '#fca311' };
+
+		await t.venues.setCardColors(staff, venue.space, own);
+		expect(await t.venues.bySpace(venue.space)).toEqual({ ...venue, cardColors: own, cid: expect.any(String) });
+
+		await t.venues.setCardColors(staff, venue.space, undefined);
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)?.value;
+		expect(stored).not.toHaveProperty('cardColors');
+		expect(await t.venues.bySpace(venue.space)).toEqual({ ...venue, cid: expect.any(String) });
+		await expect(t.venues.setCardColors(ada, venue.space, own)).rejects.toBeInstanceOf(ForbiddenError);
+	});
+
 	it('leaves sources off once every sourced field is edited, and refuses an empty name or someone without page.edit', async () => {
 		const staff = await t.viewer(ADMIN);
 		const venue = await t.venues.add(ada, { name: 'Golden Gate', address: BERLIN, sources: { address: 'osm' } });
@@ -291,6 +307,15 @@ describe('VenueService', () => {
 			await expect(down.pick(ada, ELSEWHERE)).rejects.toMatchObject({ status: 503 });
 			expect(await t.db.selectFrom('venue').selectAll().execute()).toEqual([]);
 		});
+	});
+
+	it('reads the card colors a venue record picks', async () => {
+		const venue = await t.venues.add(ada, TRESOR);
+		const own = { background: '#14213d', accent: '#fca311' };
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)!.value;
+
+		await indexVenue(t.db, venue.space, { ...stored, cardColors: own });
+		expect((await t.venues.bySpace(venue.space))?.cardColors).toEqual(own);
 	});
 });
 

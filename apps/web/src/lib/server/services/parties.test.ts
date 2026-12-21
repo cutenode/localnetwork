@@ -4,6 +4,7 @@ import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
+import { indexParty } from './party-index';
 
 const ADMIN = 'did:plc:admin';
 
@@ -77,6 +78,29 @@ describe('PartyService', () => {
 		expect(await audited('space.create')).toEqual([
 			{ actorDid: ADA, actorRole: 'member', summary: 'Started Night Shift' }
 		]);
+	});
+
+	it("keeps a party's own card colors, and leaves them to its name when a save leaves them out", async () => {
+		const ada = await t.viewer(ADA);
+		const own = { background: '#14213d', accent: '#fca311' };
+		const space = await t.parties.start(ada, { basics, cardColors: own, avatar: 'keep', publish: true });
+
+		expect(page(space)?.value.cardColors).toEqual(own);
+		expect(() => validateRecord(COLLECTION.party, page(space)!.value)).not.toThrow();
+		expect((await t.parties.bySpace(space))?.cardColors).toEqual(own);
+
+		await t.parties.updatePage(ada, space, { basics, avatar: 'keep', publish: true, swap: page(space)!.cid });
+		expect(page(space)?.value).not.toHaveProperty('cardColors');
+		expect(await t.parties.bySpace(space)).not.toHaveProperty('cardColors');
+
+		await t.parties.updatePage(ada, space, {
+			basics,
+			cardColors: own,
+			avatar: 'keep',
+			publish: true,
+			swap: page(space)!.cid
+		});
+		expect(page(space)?.value.cardColors).toEqual(own);
 	});
 
 	it('starts a draft with its picture, and lets two parties share a name', async () => {
@@ -217,5 +241,13 @@ describe('PartyService', () => {
 			name: 'Night Shift Late',
 			fields: { basics: { name: 'Night Shift Late' } }
 		});
+	});
+
+	it('reads the card colors a party record picks', async () => {
+		const space = await start();
+		const own = { background: '#14213d', accent: '#fca311' };
+
+		await indexParty(t.db, space, { ...page(space)!.value, cardColors: own });
+		expect((await t.parties.bySpace(space))?.cardColors).toEqual(own);
 	});
 });

@@ -65,9 +65,13 @@
 </Story>
 
 <Story name="Form" asChild>
-	<EpkForm {values} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
+	<EpkForm name="Neon Tide" {values} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
 </Story>
 
 <Story name="Form, nothing yet" asChild>
-	<EpkForm values={epkFormDefaults} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
+	<EpkForm name="Neon Tide" values={epkFormDefaults} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
+</Story>
+
+<Story name="Form, own card colors" asChild>
+	<EpkForm name="Neon Tide" values={{ ...values, cardColors: { background: '#1f3a5f', accent: '#f2a541' } }} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
 </Story>

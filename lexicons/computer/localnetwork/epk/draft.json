@@ -59,7 +59,16 @@
 					"items": { "type": "ref", "ref": "computer.localnetwork.epk.defs#photo" }
 				},
 				"access": { "type": "ref", "ref": "computer.localnetwork.epk.defs#access" },
+				"cardColors": { "type": "ref", "ref": "#cardColors" },
 				"content": { "type": "ref", "ref": "#contentFields" }
+			}
+		},
+		"cardColors": {
+			"type": "object",
+			"description": "A press kit's card colors (computer.localnetwork.defs#cardColors) as a draft changes them: both, or an empty object to go back to the colors from its name.",
+			"properties": {
+				"background": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"accent": { "type": "string", "minLength": 7, "maxLength": 7 }
 			}
 		},
 		"contentFields": {

@@ -98,6 +98,7 @@
 					"maxGraphemes": 500,
 					"description": "The kinds of bookings wanted."
 				},
+				"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 				"activeSince": {
 					"type": "integer",
 					"minimum": 1950,
