@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import type { Address, Viewer } from '#lib/types.ts';
+import type { Address, EventMedia, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri } from '../atproto/spaces';
@@ -12,6 +12,7 @@ import { performerUri } from '../performer-uri';
 import { SpaceUnavailableError } from '../sync/space-reader';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
+import { pngBytes } from '../testing/images';
 import { BERLIN, givePoint } from '../testing/performers';
 import { writtenLog } from '../testing/written-log';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
@@ -102,6 +103,17 @@ describe('EventService', () => {
 			changes: JSON.parse(changes ?? '[]')
 		}));
 	};
+
+	it('writes the card colors the form sends, and drops them when a save leaves them out', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		const uri = await t.events.create(host, party, { ...bare, cardColors: own });
+
+		expect(stored(uri).value.cardColors).toEqual(own);
+		expect(() => validateRecord(COLLECTION.event, stored(uri).value)).not.toThrow();
+
+		await t.events.update(host, uri, { ...bare, swap: stored(uri).cid });
+		expect(stored(uri).value).not.toHaveProperty('cardColors');
+	});
 
 	it('creates a published event in the party space, on the venue clock, for someone with events.manage', async () => {
 		const uri = await t.events.create(host, party, {
@@ -691,6 +703,111 @@ describe('EventService', () => {
 		});
 	});
 
+	describe('pictures', () => {
+		const copyOf = (uri: string) => t.net.records.get(`${ROOT}|${CALENDAR_EVENT}|${uri.split('/').at(-1)}`)?.value;
+
+		const upload = (width: number, height: number, seed: string) => ({
+			bytes: pngBytes(width, height, seed),
+			mimeType: 'image/png',
+			width,
+			height
+		});
+
+		const cidOf = (picture: EventMedia) => picture.content.ref.$link;
+
+		// SAFETY: each test reads an event it made.
+		const mediaOf = async (uri: string) => (await t.events.get(uri))!.record.media ?? [];
+
+		it('writes a flyer, a header and a thumbnail into the event and its calendar copy, with alt and size', async () => {
+			const uri = await t.events.create(host, party, {
+				...input(),
+				media: [
+					{ role: 'flyer', alt: 'The flyer: Winter Opening in white on black', upload: upload(1080, 1350, 'flyer') },
+					{ role: 'header', alt: 'The room from the booth', upload: upload(1500, 1000, 'header') },
+					{ role: 'thumbnail', upload: upload(600, 600, 'thumbnail') }
+				]
+			});
+
+			const media = [
+				{
+					content: expect.objectContaining({ $type: 'blob', mimeType: 'image/png' }),
+					role: 'flyer',
+					alt: 'The flyer: Winter Opening in white on black',
+					aspect_ratio: { width: 1080, height: 1350 }
+				},
+				{
+					content: expect.objectContaining({ $type: 'blob' }),
+					role: 'header',
+					alt: 'The room from the booth',
+					aspect_ratio: { width: 1500, height: 1000 }
+				},
+				// Decorative, so without alt text.
+				{
+					content: expect.objectContaining({ $type: 'blob' }),
+					role: 'thumbnail',
+					aspect_ratio: { width: 600, height: 600 }
+				}
+			];
+
+			expect(stored(uri).value.media).toEqual(media);
+			expect(copyOf(uri)?.media).toEqual(media);
+			expect(() => validateRecord(CALENDAR_EVENT, copyOf(uri)!)).not.toThrow();
+			// The root uploaded each, since the copy is in its repo.
+			expect((await mediaOf(uri)).map((picture) => t.net.blobHolders.get(cidOf(picture)))).toEqual(
+				Array.from({ length: 3 }, () => new Set([ROOT]))
+			);
+		});
+
+		it('rewrites both on an edit: kept ones by CID with new words, a removed one gone, one it never held skipped', async () => {
+			const uri = await t.events.create(host, party, {
+				...input(),
+				media: [
+					{ role: 'flyer', alt: 'The flyer', upload: upload(1080, 1350, 'flyer') },
+					{ role: 'header', alt: 'The room', upload: upload(1500, 1000, 'header') }
+				]
+			});
+
+			const [flyer, header] = (await mediaOf(uri)).map(cidOf);
+
+			await t.events.update(host, uri, {
+				...input(),
+				media: [
+					{ role: 'header', alt: 'The room at six', keep: header },
+					{ role: 'flyer', keep: 'bafynotheld' }
+				],
+				swap: stored(uri).cid
+			});
+
+			const media = [
+				{
+					content: expect.objectContaining({ ref: { $link: header } }),
+					role: 'header',
+					alt: 'The room at six',
+					aspect_ratio: { width: 1500, height: 1000 }
+				}
+			];
+
+			expect(stored(uri).value.media).toEqual(media);
+			expect(copyOf(uri)?.media).toEqual(media);
+			expect(JSON.stringify(copyOf(uri))).not.toContain(flyer);
+
+			// Removing the last leaves neither with any.
+			await t.events.update(host, uri, { ...input(), media: [], swap: stored(uri).cid });
+			expect(stored(uri).value.media).toBeUndefined();
+			expect(copyOf(uri)?.media).toBeUndefined();
+		});
+
+		it("keeps a private event's pictures in the party's space only", async () => {
+			const uri = await t.events.create(host, party, {
+				...input({ audience: 'private' }),
+				media: [{ role: 'flyer', alt: 'The flyer', upload: upload(1080, 1350, 'flyer') }]
+			});
+
+			expect(stored(uri).value.media).toEqual([expect.objectContaining({ role: 'flyer', alt: 'The flyer' })]);
+			expect([...t.net.records.keys()].filter((record) => record.includes(CALENDAR_EVENT))).toEqual([]);
+		});
+	});
+
 	describe('read from the spaces', () => {
 		/** Writes `record` into `space` as `repo`, the way another app writing to the space would. */
 		const written = (repo: string, space: string, collection: string, rkey: string, record: JsonRecord) =>
@@ -887,6 +1004,24 @@ describe('EventService', () => {
 			expect(await t.events.listed()).toEqual([]);
 			// Confirmed, it's just a past event, which still opens.
 			expect(await t.events.open(confirmed, null)).toMatchObject({ over: true, neverConfirmed: false });
+		});
+
+		it("ends its night when the venue's nights end, which moves an event across the boundary", async () => {
+			// 1:00 on Saturday: Friday's night, over at 6:00, until the venue's nights end at midnight.
+			const late = await t.events.create(host, party, input({ date: '2026-11-14', start: '01:00', end: undefined }));
+
+			// 6:30 in Berlin.
+			vi.setSystemTime(new Date('2026-11-14T05:30:00Z'));
+			expect(await t.events.get(late)).toMatchObject({ over: true });
+
+			await t.venues.setNightEnds(await t.viewer(OWNER), venue.space, 0);
+			expect(await t.venues.bySpace(venue.space)).toMatchObject({ nightEnds: 0 });
+			expect(await t.events.get(late)).toMatchObject({ over: false });
+			expect((await t.events.listed()).map((event) => event.uri)).toEqual([late]);
+
+			// Midnight in Berlin.
+			vi.setSystemTime(new Date('2026-11-14T23:00:00Z'));
+			expect(await t.events.get(late)).toMatchObject({ over: true, neverConfirmed: true });
 		});
 
 		it("ends a venue-less draft's night on its own time zone's clock, and never calls a draft never confirmed", async () => {

@@ -91,7 +91,7 @@ const post = async (action: keyof typeof actions, did: string, form: Record<stri
 
 it("shows a venue's owners its approval mode and blocks, by name", async () => {
 	expect(await opened(OWNER)).toEqual({
-		venue: { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, approval: 'open' },
+		venue: { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, approval: 'open', nightEnds: '06:00' },
 		can: { edit: true, block: true },
 		blocks: []
 	});
@@ -144,6 +144,30 @@ it('switches the approval mode', async () => {
 		status: 400,
 		data: { error: 'Choose how events show' }
 	});
+});
+
+it('sets when its nights end, from midnight to noon', async () => {
+	expect(await post('night', OWNER, { nightEnds: '04:30' })).toEqual({ success: 'Saved: nights end at 04:30.' });
+	expect((await opened(OWNER)).venue.nightEnds).toBe('04:30');
+
+	for (const nightEnds of ['12:01', '25:00', 'late'])
+		expect(await post('night', OWNER, { nightEnds })).toMatchObject({
+			status: 400,
+			data: { error: 'Pick a time from 00:00 to 12:00' }
+		});
+	await expect(post('night', BOOKER, { nightEnds: '05:00' })).rejects.toMatchObject({ status: 403 });
+	expect((await opened(OWNER)).venue.nightEnds).toBe('04:30');
+});
+
+it('picks the card colors, and gives them back to the name', async () => {
+	const own = { cardColors: 'own', cardBackground: '#14213D', cardAccent: '#fca311' };
+
+	expect(await post('card', OWNER, own)).toEqual({ success: 'Saved.' });
+	expect((await opened(OWNER)).venue.cardColors).toEqual({ background: '#14213d', accent: '#fca311' });
+
+	expect(await post('card', OWNER, { ...own, cardBackground: 'navy' })).toMatchObject({ status: 400 });
+	expect(await post('card', OWNER, { ...own, cardColors: '' })).toEqual({ success: 'Saved.' });
+	expect((await opened(OWNER)).venue.cardColors).toBeUndefined();
 });
 
 it("edits the name and address by hand, which stops crediting OpenStreetMap for the address, and keeps a refused edit's values", async () => {

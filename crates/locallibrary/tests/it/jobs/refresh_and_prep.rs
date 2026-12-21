@@ -177,10 +177,96 @@ fn a_set_job_stops_at_an_eject_that_cant_be_done() {
     assert!(stopped.message.contains("nothing to eject"), "{}", stopped.message);
 }
 
-/// A request that doesn't say ejects the drives once the check passes.
+/// A request that doesn't say ejects the drives once the check passes, and packs nothing and
+/// checks no other drive; one that packs takes the pack's options as `pack.plan` does.
 #[test]
 fn a_set_job_ejects_unless_told_not_to() {
     let req: api::SetJobRequest = serde_json::from_value(serde_json::json!({})).unwrap();
     assert!(req.eject);
-    assert!(req.drives.is_empty() && !req.audio);
+    assert!(req.drives.is_empty() && !req.audio && req.check_only.is_empty() && req.pack.is_none());
+    let req: api::SetJobRequest =
+        serde_json::from_value(serde_json::json!({"pack": {"target": "Club", "playlists": ["Set"]}})).unwrap();
+    let pack = req.pack.expect("a pack");
+    assert_eq!((pack.target.as_str(), pack.options.playlists.as_slice()), ("Club", ["Set".to_string()].as_slice()));
+}
+
+/// The set drive in the one plan: Main is newest, so it's copied onto Backup, then the set is
+/// packed from it onto Club, which the check and the eject take too. Archive, only checked, is
+/// never saved or synced.
+#[test]
+fn a_set_job_packs_the_set_drive_after_the_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, main, backup) = two_drives(dir.path());
+    let ctx = Ctx::silent();
+    let archive = common::blank(dir.path(), "Archive");
+    api::sync_apply(Some(&vault), &common::sync_pair(&main, &archive), &ctx).unwrap();
+    common::export_new_track(&main, "Artist", "Fresh");
+    let fresh = Device::open(&main).unwrap().library().unwrap().tracks.into_iter().find(|t| t.title == "Fresh");
+    let set = locallibrary::edit::Edit::SetTracks {
+        playlist: "Set".into(),
+        tracks: locallibrary::query::TrackSelector::paths([fresh.unwrap().file_path]),
+        sort: None,
+        limit: None,
+        create: true,
+    };
+    common::apply(&main, &[set]);
+    let club = common::blank(dir.path(), "Club");
+    let pack = |target: &Path| api::SetPack {
+        target: path(target),
+        options: locallibrary::pack::PackOptions { playlists: vec!["Set".into()], ..Default::default() },
+    };
+    let req = api::SetJobRequest {
+        drives: vec![path(&backup), path(&main)],
+        check_only: vec![path(&archive)],
+        pack: Some(pack(&club)),
+        ..Default::default()
+    };
+
+    let plan = api::set_job_plan(&vault, &req, &ctx).unwrap();
+    let running: Vec<StepKind> = plan.running().map(|s| s.step).collect();
+    assert_eq!(running, [StepKind::Pull, StepKind::Sync, StepKind::Pack, StepKind::Check, StepKind::Eject]);
+    let packs = plan.steps.iter().find(|s| s.step == StepKind::Pack).unwrap();
+    assert_eq!(packs.title, "Pack the set from Main");
+    assert!(!packs.summary.is_empty() && packs.plans.len() == 1, "{:?}", packs.summary);
+    assert!(plan.steps[0].summary.iter().all(|l| !l.contains("Archive")), "{:?}", plan.steps[0].summary);
+    let names: Vec<&str> = plan.targets.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Backup", "Main", "Archive", "Club"]);
+    assert_eq!(plan.steps.last().unwrap().summary, ["eject Backup, Main, Archive, Club once the check passes"]);
+
+    let report = plan.apply(Some(&vault), &ctx).unwrap();
+    let done: Vec<StepKind> = report.steps.iter().map(|s| s.step).collect();
+    assert_eq!(&done[..3], [StepKind::Pull, StepKind::Sync, StepKind::Pack], "{:?}", report.stopped);
+    assert_eq!(titles(&club), ["Fresh"], "the set, from Main as it was synced");
+    assert!(titles(&backup).contains(&"Fresh".to_string()));
+    assert!(!titles(&archive).contains(&"Fresh".to_string()), "only checked");
+    let checked = &report.check.as_ref().expect("checked").drives;
+    assert_eq!(checked.len(), 4, "{checked:?}");
+}
+
+/// A pack can't go onto a drive the job syncs, and a drive is named once across both lists.
+/// When the sync can't tell which drive is newest, nothing is packed and nothing is ejected.
+#[test]
+fn a_set_job_packs_and_ejects_only_from_a_drive_it_can_tell_is_newest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, main, backup) = two_drives(dir.path());
+    let ctx = Ctx::silent();
+    let club = common::blank(dir.path(), "Club");
+    let pack = |target: &Path| {
+        Some(api::SetPack { target: path(target), options: locallibrary::pack::PackOptions::default() })
+    };
+    let drives = vec![path(&main), path(&backup)];
+    let onto_backup = api::SetJobRequest { drives: drives.clone(), pack: pack(&backup), ..Default::default() };
+    let err = api::set_job_plan(&vault, &onto_backup, &ctx).err().expect("refused");
+    assert!(matches!(&err, Error::Invalid(m) if m == "can't pack onto Backup: the job syncs it"), "{err}");
+    let twice = api::SetJobRequest { drives: drives.clone(), check_only: vec![path(&main)], ..Default::default() };
+    let err = api::set_job_plan(&vault, &twice, &ctx).err().expect("refused");
+    assert!(err.to_string().contains("listed twice"), "{err}");
+
+    common::export_new_track(&main, "Artist", "Here");
+    common::export_new_track(&backup, "Artist", "There");
+    let req = api::SetJobRequest { drives, pack: pack(&club), ..Default::default() };
+    let plan = api::set_job_plan(&vault, &req, &ctx).unwrap();
+    assert_eq!(reason(&plan, StepKind::Pack).as_deref(), Some("can't tell which drive to pack from"));
+    let kept = "kept mounted: the sync can't tell which drive holds the newest export";
+    assert_eq!(reason(&plan, StepKind::Eject).as_deref(), Some(kept));
 }

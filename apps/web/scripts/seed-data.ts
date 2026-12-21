@@ -312,6 +312,26 @@ export const DEMO_DJ_SETS = [
 	}
 ];
 
+/** neon.test's Picks, one of them a promo they chose not to name. */
+export const DEMO_DJ_PICKS = {
+	tracks: [TRACK.copperWire, TRACK.fieldNotes, { unidentified: true }, TRACK.nightBus],
+	updatedAt: '2026-10-02T09:00:00.000Z'
+};
+
+/** The playlists neon.test shares, by the key their computer keeps for each. */
+export const DEMO_DJ_PLAYLISTS = {
+	'3kwarmup00001': {
+		name: 'Warm-up',
+		tracks: [TRACK.lowTide, TRACK.halogen, TRACK.staticBloom],
+		createdAt: '2026-09-20T09:00:00.000Z'
+	},
+	'3kpeaktime001': {
+		name: 'Peak time',
+		tracks: [TRACK.signalPath, { unidentified: true }, TRACK.copperWire, TRACK.fieldNotes],
+		createdAt: '2026-09-28T09:00:00.000Z'
+	}
+};
+
 /**
  * DJs besides neon.test with sets of their own (each with a profile in DEMO_DJ_PROFILES), so the charts rank tracks
  * several DJs played.

@@ -61,6 +61,7 @@
 						"type": "ref",
 						"ref": "computer.localnetwork.epk.defs#access"
 					},
+					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"createdAt": {
 						"type": "string",
 						"format": "datetime"

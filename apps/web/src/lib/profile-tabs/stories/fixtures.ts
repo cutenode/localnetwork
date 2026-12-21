@@ -15,7 +15,7 @@ export const neon = profile(
 	'Plays long techno sets in Berlin, and runs a monthly warehouse night with friends.'
 );
 
-export const dj = neonPlaying({ stats: true });
+export const dj = neonPlaying({ stats: true, lists: true });
 
 /** What streams in, never arriving. */
 export const waiting = new Promise<never>(() => {});

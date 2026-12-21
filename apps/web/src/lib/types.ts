@@ -6,6 +6,7 @@ import type { OsmElement } from '#lib/osm.ts';
 import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
+import type { lexicon } from './lexicons/community.ts';
 import type { localnetwork } from './lexicons/computer.ts';
 import type { ADDRESS } from './places.ts';
 import type { Theme } from './theme/record.ts';
@@ -76,6 +77,9 @@ export type ProfileLink = { kind: string; url: string; label?: string };
 /** A `com.atproto.repo.strongRef`: a record and the version of it that was meant. */
 export type StrongRef = { uri: string; cid: string };
 
+/** The colors an owner picked for a page's link-preview card (`computer.localnetwork.defs#cardColors`), each #rrggbb. */
+export type CardColors = { background: string; accent: string };
+
 /** A mix on a performer's page (`computer.localnetwork.defs#mix`). */
 export type Mix = {
 	title: string;
@@ -88,6 +92,7 @@ export type Mix = {
 	set?: StrongRef;
 	/** The DJ's `fm.plyr.track` the mix plays from, when `url` is that track on plyr.fm (see services/mix-recordings.ts). */
 	recording?: StrongRef;
+	cardColors?: CardColors;
 };
 
 /** A DJ's set as the directory serves it (`computer.localnetwork.directory.defs#setView`). */
@@ -160,6 +165,7 @@ type PerformerFields = {
 	mixes: Mix[];
 	highlights: string[];
 	lookingFor: string;
+	cardColors: CardColors;
 };
 
 /** Who a profile is (`computer.localnetwork.section.defs#basics`). */
@@ -184,6 +190,8 @@ export type ProfileRecord = LexiconRead<
 		basics: BasicsSection;
 		performer?: PerformerSection;
 		promoter?: PromoterSection;
+		/** The name the DJ plays under when it isn't their own (stageName). */
+		alias?: string;
 		/** Whether the DJ takes booking inquiries here, which they turn on themself. */
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
@@ -234,12 +242,22 @@ export type PartyRecord = {
 	langs?: string[];
 	/** Absent while it's a draft. */
 	publishedAt?: string;
+	cardColors?: CardColors;
 	createdAt: string;
 	updatedAt: string;
 };
 
 /** A performer on an event's lineup (`computer.localnetwork.event#credit`), by their performer URI. */
 export type EventCredit = { performer: string; startsAt?: string; endsAt?: string };
+
+/**
+ * One of an event's pictures (`community.lexicon.calendar.event#media`): its role, its alt text (none for a decorative
+ * one) and its size in pixels. Another app's role reads as a string this app doesn't know.
+ */
+export type EventMedia = LexiconRead<
+	{ content: BlobRefJson; role: string; alt?: string; aspect_ratio?: { width: number; height: number } },
+	lexicon.calendar.event.Media
+>;
 
 /** A night a party puts on (`computer.localnetwork.event`), as the root wrote it into the party's space. */
 export type EventRecord = {
@@ -263,6 +281,8 @@ export type EventRecord = {
 	/** Absent while it's a draft. */
 	publishedAt?: string;
 	lineup?: EventCredit[];
+	media?: EventMedia[];
+	cardColors?: CardColors;
 	createdBy: string;
 	createdAt: string;
 	updatedAt: string;
@@ -287,10 +307,19 @@ export type VenueRecord = {
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
 	/** `#osm`: its OpenStreetMap element. */
 	osm?: OsmElement;
+	/** About how many people it holds. */
+	capacity?: number;
+	/** Free text on getting in and around. */
+	accessibility?: string;
+	/** Free text opening hours. */
+	hours?: string;
+	/** When its nights end, in minutes after midnight on its clock. Missing reads as 360 (6:00). */
+	nightEnds?: number;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
 	approval?: string;
+	cardColors?: CardColors;
 	createdAt: string;
 	updatedAt: string;
 };
@@ -389,6 +418,7 @@ export type ProfileFormValues = {
 	travelNotes?: string;
 	/** The profile form's "Take inquiries" box. */
 	takesInquiries?: boolean;
+	alias?: string;
 	formats?: string[];
 	setTypes?: string[];
 	setMin?: number | string;
@@ -401,6 +431,8 @@ export type ProfileFormValues = {
 	mixes?: Mix[];
 	highlights?: string;
 	lookingFor?: string;
+	/** The performer's own card colors, when they picked some. */
+	cardColors?: CardColors;
 	/** A promoter's cities, one row each (the profile form's promoter section). */
 	cities?: CityFormRow[];
 	message?: string;
@@ -414,6 +446,7 @@ export type ProfileFormValues = {
 		| Mix[]
 		| FeeFormRow[]
 		| CityFormRow[]
+		| CardColors
 		| undefined;
 };
 

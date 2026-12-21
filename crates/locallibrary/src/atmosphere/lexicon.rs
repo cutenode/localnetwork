@@ -69,14 +69,19 @@ pub const SPACE_PLAYLIST: &str = "computer.localnetwork.locallibrary.playlist";
 /// An export's tracks' prep, batched, in the personal space (record key:
 /// `export.<export>.<batch>`).
 pub const PREP: &str = "computer.localnetwork.locallibrary.prep";
-/// A project's backstage: a space under Local Network's root account, keyed by the project's
-/// record key, that every current manager reads and writes. Not a record type.
+/// A performer's space: who it's for and its people, under Local Network's root account. A DJ's
+/// backstage shares its key. Not a record type.
+pub const PERFORMER_SPACE: &str = "computer.localnetwork.space.performer";
+/// A DJ's backstage: a space under Local Network's root account, keyed like their
+/// [`PERFORMER_SPACE`], that the DJ and every current manager read and write. Not a record type.
 pub const BACKSTAGE: &str = "computer.localnetwork.space.backstage";
 /// A set the DJ shared with their managers before publishing it, in the DJ's repo in their
-/// project's backstage (record key: the set's id).
+/// backstage (record key: the set's id).
 pub const SET_DRAFT: &str = "computer.localnetwork.dj.setDraft";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";
+/// What Local Network's records share, like card colors: a DJ set's come from here. Not a record type.
+pub const SHARED: &str = "computer.localnetwork.defs";
 /// A street address, from Lexicon Community: where a set was played. Not a record type.
 pub const ADDRESS: &str = "community.lexicon.location.address";
 /// A bug report (or any feedback) posted to a space on userinput.app (record key: a TID).
@@ -95,7 +100,7 @@ pub mod network;
 
 /// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share. Other
 /// authorities' come from the network ([`network::NETWORK`]).
-pub const DOCUMENTS: [(&str, &str); 15] = [
+pub const DOCUMENTS: [(&str, &str); 16] = [
     (SETTINGS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/settings.json")),
     (KEYBINDS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/keybinds.json")),
     (LOCK, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/lock.json")),
@@ -111,6 +116,7 @@ pub const DOCUMENTS: [(&str, &str); 15] = [
     (PREP, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/prep.json")),
     (SET_DRAFT, include_str!("../../../../lexicons/computer/localnetwork/dj/setDraft.json")),
     (DEFS, include_str!("../../../../lexicons/computer/localnetwork/dj/defs.json")),
+    (SHARED, include_str!("../../../../lexicons/computer/localnetwork/defs.json")),
 ];
 
 static PARSED: LazyLock<FxHashMap<&'static str, Value>> = LazyLock::new(|| {

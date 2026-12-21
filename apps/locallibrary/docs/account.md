@@ -40,7 +40,7 @@ writes records needs permission for each type it writes, which `account login --
   `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
   `repo:computer.localnetwork.dj.picks` and `repo:computer.localnetwork.dj.playlist` for creating,
   replacing and deleting them, your [personal space](#personal-space) and set drafts in your
-  project's backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
+  backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
   that one method of Local Network's website; see [Where records are read](#where-records-are-read)). A permission set
   can't allow uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
   other kind. Servers
@@ -117,7 +117,7 @@ never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`
 | `settings publish` | `computer.localnetwork.locallibrary.settings`, key `self` | the settings profile's base values |
 | the player, signed in, after a key changes | `computer.localnetwork.locallibrary.keybinds`, key `self` | the keys you set in the player that differ from its own, by action id, and who you imported them from |
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
-| `sets publish <set> --to atmosphere:recording` | `computer.localnetwork.dj.recording`, keyed by the set's id (the atmosphere plugin writes it, once you confirm it), then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
+| `sets publish <set> --to atmosphere:recording` | `computer.localnetwork.dj.recording`, keyed by the set's id (the atmosphere plugin writes it, once you confirm it), then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), how long it plays, and the set's title |
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
 | `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
@@ -138,8 +138,7 @@ A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> 
 link that destination gave before and keeps the others; an 11th is refused before anything is
 sent. `sets edit <set> --link URL` (repeatable) replaces the whole list. Signed in, `sets publish`
 also suggests the event a set was played at, from the shows on Local Network starting that day or
-the day before that you announced, or another manager of your project announced for it, past ones
-included. `sets edit <set> --event <at-uri>` links it.
+the day before that you announced, past ones included. `sets edit <set> --event <at-uri>` links it.
 
 A set's notes, its recording (unless you upload it), the histories it came from and the files'
 paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnamed 3`), tracks your profile hides
@@ -207,7 +206,7 @@ locallibrary personal-space on               # keep all of it there
 locallibrary personal-space off settings     # keep settings on this computer only
 locallibrary personal-space sync             # bring this computer and the space up to date
 locallibrary personal-space sync --keep here # where both changed, keep this computer's
-locallibrary sets share last --project <at-uri>   # show your newest set to your project's managers
+locallibrary sets share last --performer <space-uri>   # show your newest set to your managers
 ```
 
 Your personal space is a private space on your Atmosphere account where locallibrary keeps what
@@ -257,11 +256,14 @@ The space is one per account, of the type `computer.localnetwork.space.personal`
 DID, on your account's data server. It's the personal space Local Network's apps share, and
 locallibrary keeps its records there in collections of its own.
 
-`sets share <set> --project <at-uri>` shows a set to your project's managers before you publish
-it: a copy of the record publishing would write, with your notes, as a
-`computer.localnetwork.dj.setDraft` in your repository in the project's backstage, a space Local
-Network keeps for each project that only its managers read. Sharing it again replaces the copy,
-and `--stop` takes it out. It waits on `atmospherePersonalSpace` too.
+`sets share <set> --performer <space-uri>` shows a set to your managers before you publish it: a
+copy of the record publishing would write, with your notes, as a
+`computer.localnetwork.dj.setDraft` in your repository in your backstage. Local Network keeps your
+backstage under the same key as your performer space
+(`at:space/<root>/computer.localnetwork.space.performer/<key>`), and only you and the people who
+manage your press kits read it. The website keeps press kit drafts there too, and makes it when
+someone saves the first one. Sharing it again replaces the copy, and `--stop` takes it out. It
+waits on `atmospherePersonalSpace` too.
 
 ## Where records are read
 

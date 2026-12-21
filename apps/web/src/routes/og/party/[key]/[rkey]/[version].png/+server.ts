@@ -29,7 +29,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const shown = await app.events.open(uri, null);
 
 	if (!shown) error(404, 'Not found');
-	const view = await eventView(app, shown);
+	const view = await eventView(app, shown, null);
 	const card = eventCard(party.basics.name, view);
 
 	if (!card) error(404, 'Not found');

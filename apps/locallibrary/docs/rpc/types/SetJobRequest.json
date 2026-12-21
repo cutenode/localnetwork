@@ -36,6 +36,25 @@
       "description": "Eject the drives once everything passed [default: yes].",
       "default": true
     },
+    "check_only": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Drives that are only checked and ejected, never saved or synced: a set drive, an archive.",
+      "default": []
+    },
+    "pack": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SetPack"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Pack a set onto a drive after the sync, from the drive the sync copies from, before the\ncheck (which takes the drive packed too) [default: no pack]."
+    },
     "overwrite_archive": {
       "type": "boolean",
       "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",

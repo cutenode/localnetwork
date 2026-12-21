@@ -171,6 +171,7 @@ flowchart LR
   Public --> Party["/party/[key]/[...rest] (spacePages),<br/>drafts for its people and staff;<br/>/party/new signed in"]
   Party --> Event["/party/[key]/[event]/[name],<br/>drafts for the party's people and staff,<br/>private ones from their link's ?t=;<br/>/party/[key]/new for events.manage"]
   Event --> Rsvp["?/rsvp: Going or Interested,<br/>signed in, on a published public<br/>event until its night is over"]
+  Event --> Image["/party/[key]/[event]/image/[cid]:<br/>its images, for whoever can open it"]
   Public --> Venue["/venue/[key]/[[name]] (spacePages)"]
   Public --> Unclaimed["/dj/[rkey]/[[name]] (spacePages):<br/>a lineup DJ with no profile yet, and<br/>Claim it, through sign-in; a claimed<br/>one goes to their profile"]
   Public --> Music["/charts, /artists,<br/>/artists/[id], /artists/name/[[name]]"]
@@ -181,7 +182,7 @@ flowchart LR
   Public --> Report["/report, which sends signed-out<br/>visitors to GitHub"]
 ```
 
-Source: [`src/routes/projects/[slug]/[...rest]/+server.ts`](../../src/routes/projects/[slug]/[...rest]/+server.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/dj/[rkey]/[[name]]/+page.server.ts`](../../src/routes/dj/[rkey]/[[name]]/+page.server.ts)
+Source: [`src/routes/projects/[slug]/[...rest]/+server.ts`](../../src/routes/projects/[slug]/[...rest]/+server.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/party/[key]/[rkey]/image/[cid]/+server.ts`](../../src/routes/party/[key]/[rkey]/image/[cid]/+server.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/dj/[rkey]/[[name]]/+page.server.ts`](../../src/routes/dj/[rkey]/[[name]]/+page.server.ts)
 
 ## Dashboard routes
 

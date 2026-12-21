@@ -1,6 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import type { JsonObject } from '@atproto/lex-json';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION, EPK_CONTENT_KEY } from '#lib/nsid.ts';
 import { z } from 'zod';
 import { memberSpacePolicy, recordCid } from '../atproto/repo-client';
@@ -156,6 +156,32 @@ describe('EpkDrafts', () => {
 
 		expect((await publish(DJ, epk.rkey, { overwrite: ['headline'] })).kind).toBe('published');
 		expect(published(epk.rkey).value.headline).toBe("DJ's headline");
+	});
+
+	it('publishes the card colors a draft picks as a new version, stops at ones published since, and clears them', async () => {
+		const epk = await f.publish(DJ);
+		const colors = { background: '#1f3a5f', accent: '#f2a541' };
+
+		// Left to the name, the record has none, so its card is drawn as before.
+		expect(published(epk.rkey).value).not.toHaveProperty('cardColors');
+		await save(DJ, epk.rkey, { cardColors: colors });
+		await save(CODJ, epk.rkey, { cardColors: { background: '#202020', accent: '#40c0ff' } });
+		await publish(CODJ, epk.rkey);
+
+		expect(await publish(DJ, epk.rkey)).toMatchObject({
+			kind: 'conflict',
+			conflicts: [{ field: 'cardColors', published: { background: '#202020' }, previous: undefined, draft: colors }]
+		});
+		const result = await publish(DJ, epk.rkey, { overwrite: ['cardColors'] });
+
+		assert(result.kind === 'published');
+		expect(result.epk.record.cardColors).toEqual(colors);
+		// A new record version, so the card at its address is drawn again.
+		expect(result.epk.cid).not.toBe(epk.cid);
+
+		expect((await save(DJ, epk.rkey))?.changes).toEqual({ cardColors: {} });
+		await publish(DJ, epk.rkey);
+		expect(published(epk.rkey).value).not.toHaveProperty('cardColors');
 	});
 
 	it('keeps the published value from when a field first changed, across saves of the same draft', async () => {

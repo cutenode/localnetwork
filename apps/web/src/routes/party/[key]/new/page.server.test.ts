@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
+import { SAVE_TOO_LARGE } from '#lib/events.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { oversizedPost } from '#lib/server/testing/oversized.ts';
 import { BERLIN, givePoint } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
@@ -145,5 +147,21 @@ it('needs a name, and says what else publishing needs, keeping what was typed', 
 		status: 400,
 		data: { error: 'Add a date and a venue to publish it' }
 	});
+	expect(await t.events.ofParty(party)).toEqual([]);
+});
+
+it('says a save over what the server takes is too large, and makes nothing', async () => {
+	const url = `/party/${key}/new?/save`;
+
+	expect(
+		await callRoute(actions.save, {
+			app: app(),
+			viewer: await t.viewer(HOST),
+			url,
+			params: { key },
+			flags: on,
+			request: oversizedPost(url)
+		})
+	).toMatchObject({ status: 413, data: { error: SAVE_TOO_LARGE, reauth: false } });
 	expect(await t.events.ofParty(party)).toEqual([]);
 });

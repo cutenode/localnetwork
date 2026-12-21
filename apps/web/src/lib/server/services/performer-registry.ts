@@ -1,6 +1,6 @@
 import type { Selectable, SelectQueryBuilder } from 'kysely';
 import type { Capability } from '#lib/capabilities.ts';
-import { accountLabel, profileHref } from '#lib/format.ts';
+import { accountLabel, profileHref, stageName } from '#lib/format.ts';
 import { parsePerformerUri, performerUri } from '#lib/server/performer-uri.ts';
 import type { ActSubject, PerformerLink, PerformerRecord, PerformerRef } from '#lib/types.ts';
 import { sharedSpace } from '../atproto/spaces';
@@ -139,7 +139,7 @@ export class PerformerService {
 			return {
 				uri: performerUri(this.core.rootDid, { kind: 'dj', did }),
 				kind: 'dj',
-				name: profile?.record.basics.name ?? accountLabel(account),
+				name: profile ? stageName(profile.record) : accountLabel(account),
 				href: profileHref(account),
 				avatarUrl: profile?.avatarUrl ?? null
 			};

@@ -629,8 +629,9 @@ describe('recording record script', () => {
 		const kept = await recording('3kept', {
 			audioBlob: AUDIO,
 			duration: 7_200,
+			title: 'Warehouse, 2026-10-03',
 			createdAt,
-			title: 'not in the lexicon'
+			album: 'not in the lexicon'
 		});
 
 		const unmeasured = await recording('3unmeasured', { audioBlob: AUDIO, duration: 0, createdAt });
@@ -645,7 +646,7 @@ describe('recording record script', () => {
 		const uris = [kept, unmeasured, ...skipped].map(({ uri }) => uri);
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { audioBlob: AUDIO, duration: 7_200, createdAt } },
+			{ ...kept, value: { audioBlob: AUDIO, duration: 7_200, title: 'Warehouse, 2026-10-03', createdAt } },
 			{ ...unmeasured, value: { audioBlob: AUDIO, createdAt } }
 		]);
 		expect(hv.logs).toEqual(skipped.map(({ uri }) => `skipped ${uri}: no audio blob`));
@@ -1695,6 +1696,18 @@ describe('searchPerformers', () => {
 		expect(performerNames(await search(hv, { limit: 60, cursor: 'nonsense' }))).toEqual(['Three', 'Two', 'One']);
 		// HappyView refuses a limit past the lexicon's maximum, 60.
 		expect((await call(hv, 'searchPerformers', { limit: 99 })).status).toBe(400);
+	});
+
+	it('sorts a DJ by their alias, and finds them by it or by their own name', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:mara', 'Mara Lind', { performer: {}, alias: 'Zephyr' });
+		await listDj(hv, 'did:plc:yuki', 'Yuki');
+		const find = async (params: Params) => performerNames(await search(hv, { sort: 'name', ...params }));
+
+		// Zephyr sorts after Yuki, though Mara Lind would sort before.
+		expect(await find({})).toEqual(['Yuki', 'Mara Lind']);
+		expect(await find({ q: 'zephyr' })).toEqual(['Mara Lind']);
+		expect(await find({ q: 'lind' })).toEqual(['Mara Lind']);
 	});
 
 	it('orders names by their UTF-8 bytes, whatever their case, then by URI', async () => {

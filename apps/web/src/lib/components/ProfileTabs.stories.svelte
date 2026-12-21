@@ -22,7 +22,7 @@
 		const canvas = within(canvasElement);
 		const tab = (name: string) => canvas.getByRole('tab', { name });
 
-		await expect(canvas.getAllByRole('tab').map((link) => link.textContent)).toEqual(['About', 'Mixes', 'Sets', 'How they play']);
+		await expect(canvas.getAllByRole('tab').map((link) => link.textContent)).toEqual(['About', 'Mixes', 'Sets', 'Playlists', 'How they play']);
 		await expect(tab('About')).toHaveAttribute('aria-selected', 'true');
 		tab('About').focus();
 		await userEvent.keyboard('{ArrowRight}');

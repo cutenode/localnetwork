@@ -21,6 +21,7 @@ import { parsePublicRecordUri } from '../atproto/spaces';
 import { FieldError, UserError } from '../core';
 import { all, CID, limit, optionalInt, optionalText, text, wholeNumber } from '../http';
 import { AVATAR_TYPES } from '../images';
+import { parseCardColors } from './card-colors';
 
 const AVATAR_MAX_BYTES = 1_000_000;
 
@@ -136,23 +137,21 @@ export function parseBasics(form: FormData, unnamed: string): Omit<BasicsSection
 }
 
 /**
- * What promoters need to book a performer (`computer.localnetwork.section.defs#performer`), from PerformerFields, with
- * friendly errors. Every field is optional.
+ * The mixes in a form's mix rows (`mixUrl`, `mixTitle`, `mixDuration`, `mixYear`, `mixSet`, `mixCard*`), one for each distinct link,
+ * without their tracklists (withTracklists). A row with no link is skipped.
  */
-export function parsePerformer(form: FormData): PerformerSection {
-	const genres = normalizeGenres(all(form, 'genres', 40).flatMap((value) => value.split(',')));
-	const formats = all(form, 'formats').filter((value) => isOneOf(FORMATS, value));
-	const setTypes = all(form, 'setTypes').filter((value) => isOneOf(SET_TYPES, value));
-	const mixTitles = strings(form, 'mixTitle');
-	const mixDurations = strings(form, 'mixDuration');
-	const mixYears = strings(form, 'mixYear');
-	const mixSets = strings(form, 'mixSet');
+export function parseMixes(form: FormData): Mix[] {
+	const titles = strings(form, 'mixTitle');
+	const durations = strings(form, 'mixDuration');
+	const years = strings(form, 'mixYear');
+	const sets = strings(form, 'mixSet');
 
-	const mixes: Mix[] = [...linkRows(form, 'mixUrl', 'A mix link')].map(([url, row]) => {
-		const durationMinutes = wholeNumber((mixDurations[row] ?? '').trim(), 'mixDuration', 1, 1440);
-		const year = wholeNumber((mixYears[row] ?? '').trim(), 'mixYear', 1950, 2100);
-		const set = setRef((mixSets[row] ?? '').trim(), row);
-		const mix: Mix = { title: limit('Mix title', (mixTitles[row] ?? '').trim() || 'Mix', 120)!, url };
+	return [...linkRows(form, 'mixUrl', 'A mix link')].map(([url, row]) => {
+		const durationMinutes = wholeNumber((durations[row] ?? '').trim(), 'mixDuration', 1, 1440);
+		const year = wholeNumber((years[row] ?? '').trim(), 'mixYear', 1950, 2100);
+		const set = setRef((sets[row] ?? '').trim(), row);
+		const cardColors = parseCardColors(form, 'mixCard', row);
+		const mix: Mix = { title: limit('Mix title', (titles[row] ?? '').trim() || 'Mix', 120)!, url };
 
 		if (durationMinutes !== undefined) mix.durationMinutes = durationMinutes;
 
@@ -160,8 +159,21 @@ export function parsePerformer(form: FormData): PerformerSection {
 
 		if (set) mix.set = set;
 
+		if (cardColors) mix.cardColors = cardColors;
+
 		return mix;
 	});
+}
+
+/**
+ * What promoters need to book a performer (`computer.localnetwork.section.defs#performer`), from PerformerFields, with
+ * friendly errors. Every field is optional.
+ */
+export function parsePerformer(form: FormData): PerformerSection {
+	const genres = normalizeGenres(all(form, 'genres', 40).flatMap((value) => value.split(',')));
+	const formats = all(form, 'formats').filter((value) => isOneOf(FORMATS, value));
+	const setTypes = all(form, 'setTypes').filter((value) => isOneOf(SET_TYPES, value));
+	const mixes = parseMixes(form);
 
 	const lines = text(form, 'highlights', 20_000)
 		.split('\n')
@@ -252,6 +264,9 @@ export function parsePerformer(form: FormData): PerformerSection {
 	const lookingFor = limit('What you are looking for', optionalText(form, 'lookingFor', 5000), 500);
 
 	if (lookingFor) performer.lookingFor = lookingFor;
+	const cardColors = parseCardColors(form);
+
+	if (cardColors) performer.cardColors = cardColors;
 
 	return performer;
 }
@@ -403,6 +418,8 @@ export function sniffImage(bytes: Uint8Array, mimeType: string): boolean {
 
 	if (mimeType === 'image/jpeg') return starts(0xff, 0xd8, 0xff);
 
+	if (mimeType === 'image/gif') return starts(0x47, 0x49, 0x46, 0x38);
+
 	if (mimeType === 'image/webp')
 		return (
 			starts(0x52, 0x49, 0x46, 0x46) &&
@@ -444,7 +461,8 @@ export function performerToValues(performer: PerformerSection) {
 		fees: (performer.fees ?? []).map((fee) => ({ label: fee.label ?? '', tier: fee.tier })),
 		mixes: performer.mixes ?? [],
 		highlights: (performer.highlights ?? []).join('\n'),
-		lookingFor: performer.lookingFor
+		lookingFor: performer.lookingFor,
+		cardColors: performer.cardColors
 	} satisfies ProfileFormValues;
 }
 

@@ -17,6 +17,7 @@ import type { Performer } from './search';
 export type Listed = {
 	view: performerView;
 	uri: string;
+	/** What a search finds it by as its name: its alias, when it has one, and its own name. */
 	name: string;
 	basics: Basics;
 	section: PerformerSection;
@@ -74,7 +75,8 @@ const profiles = (place = performerPlace()) =>
 	CITY_POINT +
 	` WHERE p.collection = ? AND p.rkey = 'self' AND p.did IN (`;
 
-const DJ_NAME = `(p.record::jsonb #>> '{basics,name}')`;
+// A DJ's alias, which the profile record script keeps only as a string, names them in place of their own name.
+const DJ_NAME = `coalesce(p.record::jsonb ->> 'alias', p.record::jsonb #>> '{basics,name}')`;
 
 const DJ_ORDER: Record<Order, string> = {
 	name: ` ORDER BY lower(${DJ_NAME} COLLATE pg_c_utf8), ${DJ_NAME} COLLATE "C", p.uri COLLATE "C"`,
@@ -135,7 +137,7 @@ export async function listedProfiles(
 		return {
 			view: { profile: { uri: row.uri, cid: row.cid, record, listing: row.listing, genres } },
 			uri: row.uri,
-			name: record.basics.name,
+			name: record.alias ? `${record.alias} ${record.basics.name}` : record.basics.name,
 			basics: record.basics,
 			section,
 			genres,

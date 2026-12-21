@@ -71,7 +71,7 @@
 			throw cause;
 		}));
 
-	const labels = { name: 'Name', bio: 'Bio', pronouns: 'Pronouns', city: 'City', region: 'Region', country: 'Country', tagline: 'Tagline', genres: 'Sound' };
+	const labels = { name: 'Name', alias: 'Alias', bio: 'Bio', pronouns: 'Pronouns', city: 'City', region: 'Region', country: 'Country', tagline: 'Tagline', genres: 'Sound' };
 </script>
 
 {#snippet findDjsRows(row: Snippet<[title: string, body: Snippet]>, known: FindDjsStanding)}
@@ -120,6 +120,13 @@
 						<h1 class="text-title">
 							<InlineText name="name" label="Name" required placeholder="Your name" value={view.value('name', values.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-title" />
 						</h1>
+						{#if performer}
+							<div class="sm:max-w-80">
+								<label class="label" for="alias">Alias <span class="font-normal text-fg-subtle">(optional)</span></label>
+								<input id="alias" class="input" name="alias" aria-describedby="alias-hint" value={view.value('alias', values.alias ?? '')} maxlength="64" placeholder="The name you play under" readonly={view.busy} />
+								<p id="alias-hint" class="hint">Shows in place of your name wherever you're billed.</p>
+							</div>
+						{/if}
 						{#if editor.pronounsEdit === 'field'}
 							<div class="sm:max-w-60">
 								<label class="label" for="pronouns">Pronouns <span class="font-normal text-fg-subtle">(optional)</span></label>

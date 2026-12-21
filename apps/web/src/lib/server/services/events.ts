@@ -5,7 +5,16 @@ import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
-import type { EventCredit, EventRecord, RecordLocation, VenueApprovalRecord, Viewer } from '#lib/types.ts';
+import type { MediaRole } from '#lib/events.ts';
+import type {
+	CardColors,
+	EventCredit,
+	EventMedia,
+	EventRecord,
+	RecordLocation,
+	VenueApprovalRecord,
+	Viewer
+} from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid, type StoredRecord } from '../atproto/repo-client';
@@ -23,6 +32,7 @@ import { editedLangs } from '../langs';
 import { parsePerformerUri } from '../performer-uri';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
+import type { Upload } from '../forms/sections';
 import type { DirectoryRecord } from '../happyview/client';
 import type { IndexedRepo } from '../happyview/indexed';
 import {
@@ -78,11 +88,24 @@ export type EventInput = {
 	zoneChange?: ZoneChange;
 	tickets?: string;
 	audience: 'public' | 'private';
+	/** The owner's own card colors, or none for the ones its cover gives. */
+	cardColors?: CardColors;
 	/** Each performer's profile or act listing URI, with set times on the venue's clock. */
 	lineup?: { performer: string; start?: string; end?: string }[];
+	/** Its pictures, in order. Left out, it has none. */
+	media?: MediaInput[];
 	/** Whether this save publishes it. A draft stays one until a save publishes it. */
 	publish: boolean;
 };
+
+/**
+ * One of an event's pictures as its form sends it: one it holds, by its CID, or a new upload with its size in pixels,
+ * either with its role and alt text (none for a decorative one).
+ */
+export type MediaInput = { role: MediaRole; alt?: string } & (
+	| { keep: string }
+	| { upload: Upload & { width: number; height: number } }
+);
 
 /** Saving an event: its form, and the version of the event the form was opened on. */
 export type EventPageInput = EventInput & Pick<PageInput, 'swap'>;
@@ -101,7 +124,10 @@ export type EventView = {
 	 * was never confirmed is never listed.
 	 */
 	standing: EventStanding;
-	/** Whether its night is over, as of when it was read: 6:00 the next morning on the venue's clock (nightEnd). */
+	/**
+	 * Whether its night is over, as of when it was read: when the venue's nights end (6:00 unless it set another time),
+	 * the next morning on its clock (nightEnd).
+	 */
 	over: boolean;
 	/**
 	 * Published and still waiting for the venue when its night ended. It leaves listings, and only its party's people
@@ -210,7 +236,7 @@ const copyLinks = z.object({
  * approves only once confirmed), a `community.lexicon.calendar.event` the root keeps in its own repo under the
  * event's key, so other calendar apps can show it and guests' RSVPs have a record to answer: its name, what it's about,
  * its times with the venue's offset, its status, the venue's address, coordinates and page, and its ticket link and
- * page here. Null for any other event, which has none: a private one since anyone can read it, and one the venue
+ * page here, and its pictures. Null for any other event, which has none: a private one since anyone can read it, and one the venue
  * doesn't list since the copy would list it anyway.
  */
 export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent | null {
@@ -237,6 +263,7 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 			...(record.tickets ? [{ uri: record.tickets, name: TICKETS }] : []),
 			{ uri: `${publicUrl}${eventPagePath(party.skey, event.rkey, record.name)}`, name: 'Local Network' }
 		],
+		media: record.media,
 		createdAt: record.publishedAt
 	});
 }
@@ -658,6 +685,8 @@ export class EventService {
 
 		const { lineup, ...when } = times;
 		const description = input.description?.trim();
+		// Last, so a refused save uploads nothing.
+		const media = await this.media(input.media ?? [], current?.media ?? []);
 
 		return {
 			name,
@@ -668,8 +697,37 @@ export class EventService {
 			...(draftZone && { timeZone: draftZone }),
 			...(input.tickets && { tickets: input.tickets }),
 			audience: input.audience,
-			...(lineup.length > 0 && { lineup })
+			...(input.cardColors && { cardColors: input.cardColors }),
+			...(lineup.length > 0 && { lineup }),
+			...(media.length > 0 && { media })
 		};
+	}
+
+	/**
+	 * The event's pictures from its form: each one `current` holds that the form keeps, and each new upload, which the
+	 * root uploads, since it writes the calendar copy whose repo the blob has to be in. A kept CID the event doesn't hold
+	 * is dropped.
+	 */
+	private async media(input: MediaInput[], current: EventMedia[]): Promise<EventMedia[]> {
+		const held = new Map(current.map((picture) => [picture.content.ref.$link, picture]));
+		const media: EventMedia[] = [];
+
+		for (const { role, alt, ...image } of input) {
+			const picture: Omit<EventMedia, 'role'> | undefined =
+				'keep' in image
+					? held.get(image.keep)
+					: {
+							content: await (await this.core.root()).uploadBlob(image.upload.bytes, image.upload.mimeType),
+							aspect_ratio: { width: image.upload.width, height: image.upload.height }
+						};
+
+			if (!picture) continue;
+			const { alt: _replaced, ...kept } = picture;
+
+			media.push({ ...kept, role, ...(alt && { alt }) });
+		}
+
+		return media;
 	}
 
 	/** The time zone an event's times are on: its venue's, or while it has none, its own, when it has one. */
@@ -853,7 +911,7 @@ export class EventService {
 		const confirmed = !!rules?.confirmed;
 		// On the clock its times are on: its venue's, or a venue-less draft's own.
 		const zone = venue ? venueZone(venue) : record.timeZone;
-		const ends = record.startsAt && zone && nightEnd(record.startsAt, zone);
+		const ends = record.startsAt && zone && nightEnd(record.startsAt, zone, venue?.nightEnds);
 		const over = !!ends && Date.parse(ends) <= Date.now();
 		const published = !!record.publishedAt;
 		const neverConfirmed = over && published && !confirmed;

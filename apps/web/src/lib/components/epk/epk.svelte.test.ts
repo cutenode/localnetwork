@@ -145,7 +145,7 @@ describe('EpkPhotos', () => {
 
 describe('EpkForm', () => {
 	it('keeps what was entered in the rows it adds, and starts over from new values', async () => {
-		const props = { photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
+		const props = { name: 'Neon Tide', photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
 		const { rerender } = await render(EpkForm, { ...props, values: epkFormDefaults });
 		const extraMix = page.getByRole('textbox', { name: 'Extra mix 2 name' });
 		const quote = page.getByRole('textbox', { name: 'Quote 2', exact: true });
@@ -175,6 +175,7 @@ describe('EpkForm', () => {
 
 	it('drops a row when asked', async () => {
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			photoBase: null,
 			editHref: '/@me?edit',
 			submitLabel: 'Save changes',
@@ -196,8 +197,36 @@ describe('EpkForm', () => {
 		await expect.element(page.getByRole('textbox', { name: 'Extra mix 1 name' })).not.toBeInTheDocument();
 	});
 
+	it('draws the card in the saved colors, with the headline as typed and the first photo everyone sees', async () => {
+		const props = { name: 'Neon Tide', photoBase: '/kit/photos', editHref: '/@me?edit', submitLabel: 'Save changes' };
+
+		const photos = [
+			{ cid: 'bafytall', alt: 'Tall', credit: '', visibility: 'private' as const },
+			{ cid: 'bafywide', alt: 'Wide', credit: '', visibility: 'public' as const }
+		];
+
+		const screen = await render(EpkForm, {
+			...props,
+			values: { ...epkFormDefaults, photos, cardColors: { background: '#1f3a5f', accent: '#f2a541' } }
+		});
+
+		const cardPhotos = () =>
+			[...screen.container.querySelectorAll('img[alt=""][src^="/kit/photos/"]')].map((img) => img.getAttribute('src'));
+
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Background')).toHaveValue('#1f3a5f');
+		expect(cardPhotos()).toEqual(['/kit/photos/bafywide']);
+		await page.getByRole('textbox', { name: 'Headline' }).fill('Late rooms only');
+		await expect.element(page.getByText('Late rooms only', { exact: true })).toBeVisible();
+
+		await screen.rerender({ ...props, values: { ...epkFormDefaults, photos: [photos[0]] } });
+		expect(cardPhotos()).toEqual([]);
+		await expect.element(page.getByText('Neon Tide', { exact: true })).toBeVisible();
+	});
+
 	it('counts the press photo checks', async () => {
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			photoBase: null,
 			editHref: '/@me?edit',
 			submitLabel: 'Save changes',
@@ -209,6 +238,7 @@ describe('EpkForm', () => {
 
 	it('shows saved photos with their size, and the press checklist they pass', async () => {
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			values: {
 				...epkFormDefaults,
 				title: 'Clubs',
@@ -243,6 +273,7 @@ describe('EpkForm', () => {
 
 	it("lists the performer's mixes, each with who can play it", async () => {
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			values: {
 				...epkFormDefaults,
 				mixes: [{ title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord', visibility: 'public' }]
@@ -271,6 +302,7 @@ describe('EpkForm', () => {
 		});
 
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			values: {
 				...epkFormDefaults,
 				photos: [photo('bafywide', 4500, 3000), photo('bafytall', 3000, 4500), photo('bafysquare', 3000, 3000)]
@@ -284,11 +316,12 @@ describe('EpkForm', () => {
 		await expect.element(checks).toHaveLength(4);
 
 		for (const check of checks.all()) await expect.element(check).toHaveClass(/text-good/);
-		await expect.element(page.getByRole('img')).not.toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Photos' }).getByRole('img')).not.toBeInTheDocument();
 	});
 
 	it('shows no size for a photo saved without one, and can remove it', async () => {
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			values: { ...epkFormDefaults, photos: [{ cid: 'bafyold', alt: 'Old flyer', credit: '', visibility: 'public' }] },
 			photoBase: '/epk/did:plc:dj/3k/photos',
 			editHref: '/@me?edit',
@@ -305,7 +338,7 @@ describe('EpkForm', () => {
 		const mix = { title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord' };
 		const wide = { cid: 'bafywide', alt: 'Wide', credit: 'Mara', visibility: 'public' as const };
 		const tall = { cid: 'bafytall', alt: 'Tall', credit: 'Mara', visibility: 'private' as const };
-		const props = { photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
+		const props = { name: 'Neon Tide', photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
 
 		const { rerender } = await render(EpkForm, {
 			...props,
@@ -332,6 +365,7 @@ describe('EpkForm', () => {
 	it("sends what's entered, holding the button while it saves", async () => {
 		const action = stubFormAction();
 		await render(EpkForm, {
+			name: 'Neon Tide',
 			values: epkFormDefaults,
 			action: '?/publish',
 			photoBase: null,

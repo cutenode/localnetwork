@@ -117,6 +117,7 @@ fn an_mp3_goes_up_as_it_is_and_its_record_is_written_under_the_sets_key() {
     );
     assert_eq!(written.record["audioBlob"], blob("audio/mpeg", mp3(40).len() as u64));
     assert_eq!(written.record["duration"], 1);
+    assert_eq!(written.record["title"], "DJ set, 2026-10-03", "titled as the set is");
     assert_eq!(written.record["$type"], RECORDING);
     let created = written.record["createdAt"].as_str().unwrap();
     assert!(DateTime::parse_from_rfc3339(created).is_ok() && created.ends_with('Z'), "{created}");
@@ -148,6 +149,31 @@ fn prop_publishing_again_replaces_only_the_sets_own_recording(tc: TestCase) {
     answer.unwrap();
     let seen = seen.lock().unwrap();
     assert_eq!(seen.written[0].swap.as_deref(), ours.then_some("bafyreicurrent"));
+}
+
+/// Any set's recording is titled with its name, cut on a character boundary to the Lexicon's 256
+/// bytes, which is said exactly when it's cut, in a dry run too.
+#[hegel::test(test_cases = 20)]
+fn prop_a_recording_is_titled_as_its_set_within_the_lexicon(tc: TestCase) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("set.mp3");
+    std::fs::write(&path, mp3(40)).unwrap();
+    let piece = tc.draw(gs::sampled_from(vec!["Friday", " \u{e9}t\u{e9} ", "\u{1f3a7}"]));
+    let repeats = tc.draw(gs::sampled_from(vec![1usize, 63, 64, 65, 200]));
+    let title = piece.repeat(repeats);
+    let dry_run = tc.draw(gs::booleans());
+    let set = PublishedSet { title: Some(title.clone()), ..set(None) };
+    let (host, seen) = host();
+    let (answer, _) = publish(&host, &set, &path, &[], json!({}), dry_run);
+    host.stop();
+    let said_cut = answer.unwrap().warnings.contains(&"the recording's title is cut to 256 bytes".to_string());
+    let name = set.name();
+    assert_eq!(said_cut, name.len() > 256, "{name:?}");
+    let seen = seen.lock().unwrap();
+    let Some(written) = seen.written.first() else { return assert!(dry_run, "only a dry run writes nothing") };
+    let written = written.record["title"].as_str().unwrap();
+    assert!(written.len() <= 256 && name.starts_with(written), "{written:?}");
+    assert!(written == name || written.len() > 256 - 4, "cut only as far as a character boundary needs: {written:?}");
 }
 
 /// An MP3 with timed tracks goes up as a copy in the scratch folder with them as chapters, named

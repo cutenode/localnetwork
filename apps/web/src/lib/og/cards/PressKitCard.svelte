@@ -3,7 +3,10 @@
 	import { CARD, ink } from '../style.ts';
 	import type { PerformerCardProps } from './PerformerCard.svelte';
 
-	/** What a press kit's card shows: its first public photo (a data URL the server made), or the performer's card. */
+	/**
+	 * What a press kit's card shows: its first public photo (a data URL the server made), or the performer's card, which
+	 * carries the kit's card colors.
+	 */
 	export type PressKitCardProps = { performer: PerformerCardProps; headline: string | null; photo: string | null };
 
 	/** How far apart the halftone screen's dots are, on a 45° grid, in points. */
@@ -32,10 +35,10 @@
 		.join('');
 
 	/**
-	 * The halftone screen and crop marks over a press kit's photo, as SVG markup. In its loop, `t` from 0 to 1, the dots
-	 * breathe by BREATH, but for the bands across `clear`, which stay as they are.
+	 * The halftone screen and crop marks over a press kit's photo, as SVG markup, its dots in `canvas`. In its loop, `t` from 0
+	 * to 1, the dots breathe by BREATH, but for the bands across `clear`, which stay as they are.
 	 */
-	function screen(t: number, clear: readonly Box[] = []): string {
+	function screen(canvas: string, t: number, clear: readonly Box[] = []): string {
 		const breath = BREATH * Math.sin(2 * Math.PI * t);
 
 		const bands = SCREEN.map((r, i) => {
@@ -45,7 +48,7 @@
 			const radius = still ? r : +(r + Math.round(r * breath * 10) / 10).toFixed(2);
 
 			const dots = [[0, 0], [PITCH / 2, PITCH / 2], [PITCH, 0], [0, PITCH], [PITCH, PITCH]]
-				.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${ink.canvas}"/>`)
+				.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${canvas}"/>`)
 				.join('');
 
 			return [
@@ -57,19 +60,19 @@
 		return [
 			`<defs>${bands.map(([pattern]) => pattern).join('')}</defs>`,
 			...bands.map(([, rect]) => rect),
-			`<rect x="0" y="${SCREEN_TOP + SCREEN.length * BAND}" width="${CARD.width}" height="${CARD.height}" fill="${ink.canvas}"/>`,
+			`<rect x="0" y="${SCREEN_TOP + SCREEN.length * BAND}" width="${CARD.width}" height="${CARD.height}" fill="${canvas}"/>`,
 			`<path d="${MARKS}" stroke="${ink.fgSoft}" stroke-width="2" fill="none"/>`
 		].join('');
 	}
 
-	/** The screen as a whole SVG at the card's size, which a clip draws over the photo. */
-	const screenSvg = (t: number, clear: readonly Box[]) =>
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD.width}" height="${CARD.height}" viewBox="0 0 ${CARD.width} ${CARD.height}">${screen(t, clear)}</svg>`;
+	/** The screen in `canvas` as a whole SVG at the card's size, which a clip draws over the photo. */
+	const screenSvg = (canvas: string) => (t: number, clear: readonly Box[]) =>
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD.width}" height="${CARD.height}" viewBox="0 0 ${CARD.width} ${CARD.height}">${screen(canvas, t, clear)}</svg>`;
 </script>
 
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
-	import { type Lifted, LIFT } from '../pixels.ts';
+	import { cardLook, type Lifted, LIFT } from '../pixels.ts';
 	import { titleSize } from '../fit.ts';
 	import { clamp, TITLE } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
@@ -81,6 +84,9 @@
 	 */
 	let { performer, headline, photo }: PressKitCardProps = $props();
 
+	// What the halftone is printed in: the kit's ground when it has card colors (on `performer`).
+	const canvas = $derived(cardLook(performer.colors)?.ground ?? ink.canvas);
+
 	const WIDTH = 960;
 
 	const size = $derived(titleSize(performer.name, { width: WIDTH, lines: 2, max: 96, min: 52 }));
@@ -88,7 +94,7 @@
 	const lift = getContext<((backdrop: Lifted) => void) | undefined>(LIFT);
 
 	// A card is drawn once, on the server, so the photo it was first given is the one it has.
-	untrack(() => photo && lift?.({ picture: photo, svg: screenSvg }));
+	untrack(() => photo && lift?.({ picture: photo, svg: screenSvg(canvas) }));
 </script>
 
 {#if photo}
@@ -96,7 +102,7 @@
 		{#snippet background()}
 			{#if !lift}
 				<img src={photo} alt="" width={CARD.width} height={CARD.height} style={`position: absolute; top: 0; left: 0; width: ${CARD.width}px; height: ${CARD.height}px; object-fit: cover;`} />
-				<svg width={CARD.width} height={CARD.height} viewBox={`0 0 ${CARD.width} ${CARD.height}`} style="position: absolute; top: 0; left: 0;">{@html screen(0)}</svg>
+				<svg width={CARD.width} height={CARD.height} viewBox={`0 0 ${CARD.width} ${CARD.height}`} style="position: absolute; top: 0; left: 0;">{@html screen(canvas, 0)}</svg>
 			{/if}
 		{/snippet}
 		<div style={`display: flex; flex-direction: column; justify-content: flex-end; flex-grow: 1; max-width: ${WIDTH}px;`}>
