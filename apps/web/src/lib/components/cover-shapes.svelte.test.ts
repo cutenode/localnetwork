@@ -54,7 +54,7 @@ describe('thumbnails', () => {
 			venue,
 			credits: [],
 			events: [],
-			unreadable: [],
+			unreadable: { names: [], others: 0 },
 			dashboard: []
 		};
 

@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { type Capability, capabilitiesIn } from '#lib/capabilities.ts';
-import { partyNames, venueEvents } from '#lib/server/events-list.ts';
+import { unreadableParties, venueEvents } from '#lib/server/events-list.ts';
 import { pageContext } from '#lib/server/edit-mode.ts';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
 import { venueMeta, withLoop } from '#lib/server/meta.ts';
@@ -29,7 +29,7 @@ function dashboardLinks(venue: VenueView, viewer: Viewer, person: SpacePerson | 
  * `/venue/<key>/<name>`: a venue's page, behind `spacePages`. The key finds it and the name is only there to read (ADR
  * 0016), so any other name, or none, is sent on to the current one. It shows where the venue is, crediting the datasets
  * that came from, and the events listed there, but not its owners, who can't choose to show yet (LOC-510). A party whose
- * space can't be read right now is left out, and named in `unreadable`.
+ * space can't be read right now is left out, and noted in `unreadable`.
  */
 export const load: PageServerLoad = async (event) => {
 	const { locals, params, url } = event;
@@ -60,7 +60,7 @@ export const load: PageServerLoad = async (event) => {
 		venue: { name, address, geo: venue.geo ?? null },
 		credits: venueCredits(venue.sources),
 		events,
-		unreadable: await partyNames(app, unreadable),
+		unreadable: await unreadableParties(app, unreadable),
 		dashboard: flags.peopleSpaces && viewer ? dashboardLinks(venue, viewer, person, held) : [],
 		meta: await withLoop(locals, venueMeta(app.config.publicUrl, venue, events, path))
 	};

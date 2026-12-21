@@ -109,7 +109,7 @@ it('shows where a venue is and its upcoming public events, waiting for the venue
 		}),
 		expect.objectContaining({ uri: newYear, confirmed: true })
 	]);
-	expect(page.unreadable).toEqual([]);
+	expect(page.unreadable).toEqual({ names: [], others: 0 });
 	expect(page.dashboard).toEqual([]);
 	expect(page.meta).toMatchObject({
 		title: 'Tresor',
@@ -146,7 +146,7 @@ it("lists the other parties' events while a party's space can't be read, naming 
 
 	expect(await opened(`/venue/${venue.skey}/tresor`)).toMatchObject({
 		events: [expect.objectContaining({ uri: kept })],
-		unreadable: ['Night Shift']
+		unreadable: { names: ['Night Shift'], others: 0 }
 	});
 });
 

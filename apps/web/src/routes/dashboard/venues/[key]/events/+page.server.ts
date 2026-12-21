@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { capabilitiesIn } from '#lib/capabilities.ts';
-import { partyNames } from '#lib/server/events-list.ts';
+import { unreadableParties } from '#lib/server/events-list.ts';
 import { act, requireFlag, requireViewer, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			party: parties[index]?.basics.name ?? null,
 			lineup: event.record.lineup?.length ?? 0
 		})),
-		unreadable: await partyNames(locals.app, unreadable)
+		unreadable: await unreadableParties(locals.app, unreadable)
 	};
 };
 

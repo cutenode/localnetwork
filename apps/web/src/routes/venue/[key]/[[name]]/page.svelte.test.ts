@@ -21,7 +21,7 @@ const data = (overrides = {}) => ({
 	venue,
 	credits: [],
 	events: [],
-	unreadable: [],
+	unreadable: { names: [], others: 0 },
 	dashboard: [],
 	...overrides
 });
@@ -44,7 +44,7 @@ describe('venue page', () => {
 	});
 
 	it("names the parties whose events can't be read right now, instead of saying nothing is on", async () => {
-		await render(Page, { data: data({ unreadable: ['Night Shift'] }), params, form: null });
+		await render(Page, { data: data({ unreadable: { names: ['Night Shift'], others: 0 } }), params, form: null });
 
 		const events = page.getByRole('region', { name: 'Upcoming events' });
 		await expect

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ListedEvent, Listing } from '#lib/events.ts';
+import type { ListedEvent, Listing, UnreadableParties } from '#lib/events.ts';
 import { distanceKm, type LatLng } from '#lib/geo.ts';
 import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
 import type { ShowView } from '#lib/types.ts';
@@ -76,11 +76,21 @@ export async function venueEvents(
 	return listed.filter((shown): shown is ListedEvent => !!shown);
 }
 
-/** The names of the parties whose spaces are `unreadable`, for the line a list shows about them. A gone party lists nothing. */
-export async function partyNames(app: Pick<Services, 'parties'>, unreadable: Set<string>): Promise<string[]> {
-	const parties = await Promise.all([...unreadable].map((space) => app.parties.bySpace(space)));
+/**
+ * The parties whose spaces are `unreadable`, for the line a list shows about them. A list reads every party's space, so
+ * a draft is only counted: its name is its people's and staff's to see. A gone party lists nothing.
+ */
+export async function unreadableParties(
+	app: Pick<Services, 'parties'>,
+	unreadable: Set<string>
+): Promise<UnreadableParties> {
+	const parties = (await Promise.all([...unreadable].map((space) => app.parties.bySpace(space)))).filter(
+		(party) => party !== null
+	);
 
-	return parties.flatMap((party) => (party ? [party.basics.name] : []));
+	const names = parties.flatMap((party) => (party.publishedAt ? [party.basics.name] : []));
+
+	return { names, others: parties.length - names.length };
 }
 
 /**

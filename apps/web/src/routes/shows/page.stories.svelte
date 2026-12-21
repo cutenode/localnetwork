@@ -33,7 +33,7 @@
 		shows: Promise.resolve({ items })
 	};
 
-	const unreadable = { ...data, shows: Promise.resolve({ items, unreadable: ['Night Shift'] }) };
+	const unreadable = { ...data, shows: Promise.resolve({ items, unreadable: { names: ['Night Shift'], others: 0 } }) };
 </script>
 
 {#snippet showsPage(shown = data)}

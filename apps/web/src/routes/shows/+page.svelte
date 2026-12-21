@@ -98,7 +98,7 @@
 			{#await data.shows}
 				<ShowList shows={undefined} rows={3} {nearest} {empty} />
 			{:then result}
-				{#if result?.unreadable}<UnreadableEvents parties={result.unreadable} />{/if}
+				{#if result?.unreadable}<UnreadableEvents unreadable={result.unreadable} />{/if}
 				<ShowList shows={result?.items ?? null} {nearest} {empty} retryHref={here} children={action} />
 				{#if result?.cursor}<a class="btn-secondary self-start" href={later(result.cursor)}>Later shows</a>{/if}
 			{/await}

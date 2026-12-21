@@ -88,12 +88,20 @@ it("lists the other parties' waiting events while a party's space can't be read,
 
 	expect(await opened(BOOKER)).toMatchObject({
 		waiting: [{ uri: kept, party: 'Day Shift' }],
-		unreadable: ['Night Shift']
+		unreadable: { names: ['Night Shift'], others: 0 }
 	});
 
 	// A party gone from the index has no events to list, so it isn't named.
 	await t.db.deleteFrom('party').where('spaceUri', '=', party).execute();
-	expect((await opened(BOOKER)).unreadable).toEqual([]);
+	expect((await opened(BOOKER)).unreadable).toEqual({ names: [], others: 0 });
+});
+
+it("counts a draft party whose space can't be read without naming it, since its name isn't the venue's to see", async () => {
+	const host = await t.viewer(HOST);
+	const draft = await t.parties.start(host, { basics: { name: 'Secret Rave' }, avatar: 'keep', publish: false });
+	t.net.spacesDown.add(party).add(draft);
+
+	expect((await opened(BOOKER)).unreadable).toEqual({ names: ['Night Shift'], others: 1 });
 });
 
 it("lists the venue's events waiting for the venue, and confirms one", async () => {
@@ -102,7 +110,7 @@ it("lists the venue's events waiting for the venue, and confirms one", async () 
 		waiting: [
 			{ uri: event, name: 'Winter Opening', startsAt: '2026-12-05T23:00:00+01:00', party: 'Night Shift', lineup: 0 }
 		],
-		unreadable: []
+		unreadable: { names: [], others: 0 }
 	});
 
 	expect(await approve(BOOKER, event)).toEqual({ success: 'Confirmed Winter Opening.' });

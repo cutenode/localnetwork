@@ -12,7 +12,7 @@ describe('WaitingEvents', () => {
 			waiting: [
 				{ uri, name: 'Winter Opening', startsAt: '2026-12-05T23:00:00+01:00', party: 'Night Shift', lineup: 2 }
 			],
-			unreadable: []
+			unreadable: { names: [], others: 0 }
 		});
 
 		await expect.element(page.getByRole('heading', { name: 'Waiting for the venue' })).toBeVisible();
@@ -27,32 +27,32 @@ describe('WaitingEvents', () => {
 	it("names the parties whose events can't be read right now, instead of saying nothing is waiting", async () => {
 		const { rerender } = await render(WaitingEvents, {
 			waiting: [{ uri, name: 'Closing', startsAt: '2026-12-31T22:00:00+01:00', party: 'Day Shift', lineup: 0 }],
-			unreadable: ['Night Shift', 'Warehouse']
+			unreadable: { names: ['Night Shift'], others: 1 }
 		});
 
 		await expect
 			.element(
-				page.getByText("Events from Night Shift and Warehouse can't be read right now. Try again in a few minutes.")
+				page.getByText("Events from Night Shift and 1 more party can't be read right now. Try again in a few minutes.")
 			)
 			.toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Approve Closing' })).toBeVisible();
 
-		await rerender({ waiting: [], unreadable: ['Night Shift'] });
-		await expect.element(page.getByText(/^Events from Night Shift can't be read right now/)).toBeVisible();
+		await rerender({ waiting: [], unreadable: { names: [], others: 2 } });
+		await expect.element(page.getByText(/^Events from 2 parties can't be read right now/)).toBeVisible();
 		expect(page.getByText(/^Nothing waiting/).elements()).toHaveLength(0);
 	});
 
 	it('leaves out what it does not know, and says when nothing is waiting', async () => {
 		const { rerender } = await render(WaitingEvents, {
 			waiting: [{ uri, name: 'Closing', startsAt: '2026-12-31T22:00:00+01:00', party: null, lineup: 0 }],
-			unreadable: []
+			unreadable: { names: [], others: 0 }
 		});
 
 		await expect
 			.element(page.getByText(formatShowDate(asShowDate('2026-12-31T22:00:00+01:00'), true), { exact: true }))
 			.toBeVisible();
 
-		await rerender({ waiting: [], unreadable: [] });
+		await rerender({ waiting: [], unreadable: { names: [], others: 0 } });
 		await expect.element(page.getByText(/^Nothing waiting/)).toBeVisible();
 	});
 });

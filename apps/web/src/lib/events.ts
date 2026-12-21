@@ -5,6 +5,15 @@ import type { VenueOption } from './venues';
  * Someone on an event's lineup as its page shows them: their name, their page when they have one (a DJ's profile; acts
  * get theirs later), what the lineup editor puts in its field for them, and their set times on the venue's clock.
  */
+/**
+ * The parties a list left out because their spaces can't be read right now: the names of the published ones, which
+ * anyone can see, and how many drafts, whose names only their people and staff see.
+ */
+export type UnreadableParties = { names: string[]; others: number };
+
+/** How many parties `unreadable` holds. */
+export const leftOut = (unreadable: UnreadableParties): number => unreadable.names.length + unreadable.others;
+
 export type LineupEntry = { name: string; href: string | null; value: string; start?: string; end?: string };
 
 /** The roles an event's pictures take here: a portrait flyer shown whole, the 3:2 card image and the square one. */

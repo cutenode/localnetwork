@@ -151,7 +151,7 @@ it("lists the shows and the other parties' events while a party's space can't be
 	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/shows', flags: { spacePages: true } });
 
 	expect(await listed(data.shows)).toEqual([kept, hamburg.uri, berlin.uri]);
-	expect(await data.shows).toMatchObject({ unreadable: ['Night Shift'] });
+	expect(await data.shows).toMatchObject({ unreadable: { names: ['Night Shift'], others: 0 } });
 });
 
 it("shows no one's shows on the Following tab while signed out, without asking the directory", async () => {

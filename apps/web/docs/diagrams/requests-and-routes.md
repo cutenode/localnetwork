@@ -112,7 +112,7 @@ flowchart LR
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
   Events["A party's events can't<br/>be read on its page"] -- "SpaceUnavailableError" --> Unread["The page says its events<br/>can't be read right now"]
-  Lists["A party's events can't be read<br/>in the Shows list, a venue's page<br/>or its waiting list"] -- "SpaceUnavailableError" --> Rest["The list shows the other<br/>parties' events and names it"]
+  Lists["A party's events can't be read<br/>in the Shows list, a venue's page<br/>or its waiting list"] -- "SpaceUnavailableError" --> Rest["The list shows the other<br/>parties' events and notes it"]
   Lists -- "on a link preview card" --> Space
 ```
 

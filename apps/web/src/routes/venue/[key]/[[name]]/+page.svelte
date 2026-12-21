@@ -3,6 +3,7 @@
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
 	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import UnreadableEvents from '#lib/components/UnreadableEvents.svelte';
+	import { leftOut } from '#lib/events.ts';
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
@@ -41,7 +42,7 @@
 <div class="container-page flex flex-wrap gap-x-10 gap-y-8 py-10">
 	<section aria-labelledby="events" class="flex min-w-0 flex-[999_1_34rem] flex-col gap-3">
 		<h2 id="events" class="section-title">Upcoming events</h2>
-		<UnreadableEvents parties={data.unreadable} />
+		<UnreadableEvents unreadable={data.unreadable} />
 		{#if data.events.length}
 			<ul class="flex flex-col gap-2.5">
 				{#each data.events as event (event.uri)}
@@ -65,7 +66,7 @@
 					</li>
 				{/each}
 			</ul>
-		{:else if !data.unreadable.length}
+		{:else if !leftOut(data.unreadable)}
 			<p class="card p-5 text-small text-muted">No upcoming events here yet.</p>
 		{/if}
 	</section>
