@@ -679,7 +679,11 @@ describe('the exported state file', () => {
 	it('has a schema that the code and the docs both point at', () => {
 		expect(exists(schemaPath)).toBe(true);
 
-		for (const file of ['state-transfer.ts', 'src/lib/components/StateTransfer.svelte', 'README.md']) {
+		for (const file of [
+			'state-transfer.ts',
+			'src/lib/components/StateTransfer.svelte',
+			'docs/reference/saved-state.md'
+		]) {
 			expect(read(file), file).toContain('manager-state.schema.json');
 		}
 	});
