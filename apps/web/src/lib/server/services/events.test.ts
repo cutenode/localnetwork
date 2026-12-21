@@ -9,6 +9,7 @@ import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { HappyViewError } from '../happyview/client';
 import { performerUri } from '../performer-uri';
+import { GroupDisconnectedError, GroupInactiveError } from '../groups/sessions';
 import { SpaceNotFoundError, SpaceUnavailableError } from '../sync/space-reader';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
@@ -1115,6 +1116,46 @@ describe('EventService', () => {
 				expect.objectContaining({ level: 'warn', party }),
 				expect.objectContaining({ level: 'warn', party })
 			]);
+		});
+
+		it("leaves out a party whose group account isn't active from every list, and one whose session is gone like one that's down", async () => {
+			const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+			const kept = await t.events.create(host, other, input({ name: 'Day Opening' }));
+			await t.events.create(host, party, input());
+			const group = parseSpaceUri(party)!.authority;
+			const reader = t.core.spaceReader;
+			const [list, get] = [reader.list.bind(reader), reader.get.bind(reader)];
+
+			const failParty = (error: Error) => {
+				vi.spyOn(reader, 'list').mockImplementation(async (query) => {
+					if (query.space === party) throw error;
+
+					return list(query);
+				});
+				vi.spyOn(reader, 'get').mockImplementation(async (query) => {
+					if (query.space === party) throw error;
+
+					return get(query);
+				});
+			};
+
+			const uris = async (events: Promise<{ uri: string }[]>) => (await events).map((event) => event.uri);
+			const unreadable = new Set<string>();
+
+			failParty(new GroupInactiveError(group));
+			// Without a set too, as a link preview card reads it.
+			expect(await uris(t.events.listed())).toEqual([kept]);
+			expect(await uris(t.events.waiting(venue.space, unreadable))).toEqual([kept]);
+			expect(unreadable.size).toBe(0);
+
+			failParty(new GroupDisconnectedError(group));
+			await expect(t.events.listed()).rejects.toBeInstanceOf(GroupDisconnectedError);
+			expect(await uris(t.events.waiting(venue.space, unreadable))).toEqual([kept]);
+			expect([...unreadable]).toEqual([party]);
+
+			// Another group's account is none of this party's.
+			failParty(new GroupInactiveError('did:plc:another'));
+			await expect(t.events.waiting(venue.space, new Set())).rejects.toBeInstanceOf(GroupInactiveError);
 		});
 
 		it("still fails a list while a venue's approvals can't be read, or a party's space is gone", async () => {

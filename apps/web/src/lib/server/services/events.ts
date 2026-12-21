@@ -46,6 +46,7 @@ import {
 	venueTime,
 	zoneOf
 } from '../venue-time';
+import { GroupDisconnectedError, GroupInactiveError } from '../groups/sessions';
 import { SpaceUnavailableError } from '../sync/space-reader';
 import { authorOf, recordAttribution } from './attributions';
 import { type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
@@ -875,8 +876,9 @@ export class EventService {
 	}
 
 	/**
-	 * Runs `read` of `party`'s space. When the space can't be read right now and the caller gave `unreadable`, it logs
-	 * that, adds the party there and gives null, so a list shows the other parties' events. Anything else fails it.
+	 * Runs `read` of `party`'s space. When the space can't be read right now (its host is down, or its group's session
+	 * is gone) and the caller gave `unreadable`, it logs that, adds the party there and gives null, so a list shows the
+	 * other parties' events. A party whose group account isn't active gives null for any list. Anything else fails it.
 	 */
 	private async unlessUnreadable<T>(
 		party: string,
@@ -886,8 +888,17 @@ export class EventService {
 		try {
 			return await read();
 		} catch (error) {
+			const group = parseSpaceUri(party)?.authority;
+			const isPartyGroup = (thrown: { group: string }) => thrown.group === group;
+
+			// Every list leaves an inactive account's records out, as for a person's (ADR 0020), a card's too: it isn't
+			// a gap that's gone in a few minutes.
+			if (error instanceof GroupInactiveError && isPartyGroup(error)) return null;
+
 			// A venue whose approvals can't be read fails the list: those are the root's own spaces, on its own host.
-			const isPartyDown = error instanceof SpaceUnavailableError && error.space === party;
+			const isPartyDown =
+				(error instanceof SpaceUnavailableError && error.space === party) ||
+				(error instanceof GroupDisconnectedError && isPartyGroup(error));
 
 			if (!unreadable || !isPartyDown) throw error;
 
