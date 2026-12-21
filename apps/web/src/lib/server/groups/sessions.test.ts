@@ -5,9 +5,9 @@ import { ForbiddenError } from '../core';
 import { silentLogger } from '../logger';
 import { createTestServices, ROOT } from '../testing/core';
 import { FakeGroupHost } from '../testing/group-host';
-import { spaceUri } from '../atproto/spaces';
 import { SpaceNotFoundError, SpaceUnavailableError } from '../sync/space-reader';
-import { type GroupClient, GroupDisconnectedError, GroupSessions } from './sessions';
+import { type GroupClient, GroupDisconnectedError, GroupInactiveError, GroupSessions } from './sessions';
+import { spaceUri } from '../atproto/spaces';
 
 const GROUP = 'did:plc:actgroup';
 
@@ -42,7 +42,8 @@ const sessions = () =>
 		rootDid: ROOT,
 		client: (group) => restore(group),
 		approve: async (group, kind) => approve(group, kind),
-		paused: async () => paused
+		paused: async () => paused,
+		accountStatus: async (group) => t.accountStatus.get(group) ?? 'active'
 	});
 
 beforeEach(async () => {
@@ -190,6 +191,36 @@ describe('GroupSessions', () => {
 		expect(await entries('show.save')).toEqual([
 			{ actorDid: ADMIN, actorRole: 'admin', details: JSON.stringify({ group: GROUP }) }
 		]);
+	});
+
+	it("treats a group whose account isn't active as a person's: shown inactive, nothing of it read or written", async () => {
+		await connect();
+		// A read before the account went inactive leaves a credential in hand.
+		expect(await groups.capabilities(GROUP, BO)).toEqual(['page.edit']);
+		t.accountStatus.set(GROUP, 'deactivated');
+
+		expect(await groups.connection(GROUP)).toBe('inactive');
+		expect(await groups.connectedKind(GROUP)).toBeNull();
+		await expect(groups.capabilities(GROUP, BO)).rejects.toThrow(GroupInactiveError);
+		await expect(groups.read(GROUP, SPACE_TYPE.performer, COLLECTION.role, 'member')).rejects.toThrow(
+			GroupInactiveError
+		);
+		await expect(groups.changes({ space: spaceUri(GROUP, SPACE_TYPE.performer, 'self'), repo: GROUP })).rejects.toThrow(
+			GroupInactiveError
+		);
+		await expect(announce(ADMIN)).rejects.toThrow(GroupInactiveError);
+		expect(t.net.listed(GROUP, COLLECTION.show)).toEqual([]);
+
+		// One whose session also ended still reads as inactive, the way its pages say it.
+		await t.db.updateTable('groupSession').set({ endedAt: new Date().toISOString() }).execute();
+		t.accountStatus.set(GROUP, 'takendown');
+		expect(await groups.connection(GROUP)).toBe('inactive');
+
+		await connect();
+		t.accountStatus.set(GROUP, 'active');
+		expect(await groups.connection(GROUP)).toBe('connected');
+		await announce(ADA);
+		expect(t.net.listed(GROUP, COLLECTION.show)).toHaveLength(1);
 	});
 
 	it('refuses writes for a group that never granted a session', async () => {

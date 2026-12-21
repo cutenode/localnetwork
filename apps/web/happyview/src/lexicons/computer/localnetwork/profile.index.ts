@@ -16,6 +16,8 @@ function problem(value: Fields): string | undefined {
 
 	if (!(isString(value.createdAt) && isString(value.updatedAt))) return 'bad timestamps';
 
+	if (!optional(isString, value.alias)) return 'bad alias';
+
 	if (performer !== undefined) {
 		if (!isObject(performer)) return 'bad performer';
 		const why = performerProblem(performer);

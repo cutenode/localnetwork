@@ -147,6 +147,18 @@ it("asks to be listed in Find DJs from the bar's menu, in a form of its own the 
 	expect(new FormData(editForm).has('message')).toBe(false);
 });
 
+it('edits the alias beside the name, only while the DJ section is on', async () => {
+	await open(true, null, { values: { ...editor.values, alias: 'Zephyr' } });
+
+	const alias = page.getByRole('textbox', { name: 'Alias (optional)' });
+	await expect.element(alias).toHaveValue('Zephyr');
+	await expect.element(alias).toHaveAccessibleDescription("Shows in place of your name wherever you're billed.");
+
+	await page.getByRole('checkbox', { name: 'I play out as a DJ' }).click();
+
+	await expect.element(alias).not.toBeInTheDocument();
+});
+
 it('says that turning a section off deletes it, once the box is unticked', async () => {
 	await open(true);
 

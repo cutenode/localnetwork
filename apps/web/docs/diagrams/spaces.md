@@ -222,7 +222,9 @@ sequenceDiagram
     A-->>H: 401
   else pauseGroupNotifications on
     A-->>H: 200, nothing read
-  else repoWrite from a group with a session
+  else A group without a session or an active account
+    A-->>H: 200, nothing read
+  else repoWrite from an active group with a session
     A-->>H: 200
     A->>H: listRepoOps for the writer since its cursor, or only the write named without one
     A->>H: getRecord for each changed record a teller wants, checked against its MAC

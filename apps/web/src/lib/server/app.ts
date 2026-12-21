@@ -151,7 +151,9 @@ export async function createApp(options: CreateAppOptions) {
 		// Only called on a read, once `groupNotices` below exists.
 		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space),
 		// Only called on a read, once `flags` below exists. A kill switch that's only ever on for everyone.
-		paused: async () => (await flags.evaluate(null)).pauseGroupReads
+		paused: async () => (await flags.evaluate(null)).pauseGroupReads,
+		// Only called from its methods, once `accountStatuses` below exists.
+		accountStatus: (group) => accountStatuses.status(group)
 	});
 
 	const { email } = config;

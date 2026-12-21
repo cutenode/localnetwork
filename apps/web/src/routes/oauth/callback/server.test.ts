@@ -61,7 +61,8 @@ beforeEach(async () => {
 		audit: t.audit,
 		rootDid: ROOT,
 		client: async (group) => t.net.client(group),
-		approve: (group) => approveAsBot(group)
+		approve: (group) => approveAsBot(group),
+		accountStatus: async (group) => t.accountStatus.get(group) ?? 'active'
 	});
 	await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
 });

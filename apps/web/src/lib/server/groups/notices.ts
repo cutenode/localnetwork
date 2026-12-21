@@ -93,7 +93,10 @@ export class GroupNotices {
 		return sameToken(row?.notifyToken, token);
 	}
 
-	/** Acts on a notice for a registered `space`. A group whose session ended is told nothing more. */
+	/**
+	 * Acts on a notice for a registered `space`. A group whose session ended, or whose account isn't active, is told
+	 * nothing more.
+	 */
 	async handle(space: string, update: GroupUpdate): Promise<void> {
 		const { groups, db, logger } = this.deps;
 		const ref = parseSpaceUri(space);
@@ -102,7 +105,7 @@ export class GroupNotices {
 		const kind = await groups.connectedKind(ref.authority);
 
 		if (!kind) {
-			logger.info('ignored a notice for a group without a session', { space });
+			logger.info('ignored a notice for a group without a session or an active account', { space });
 
 			return;
 		}
