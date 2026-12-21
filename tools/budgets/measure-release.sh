@@ -24,7 +24,9 @@ cargo tree --color never --locked --target x86_64-unknown-linux-gnu -e normal,no
   sed 's/ .*//' | sort -u | jq -R -s '{"locallibrary": split("\n")[:-1]}' > "$measured/deps.json"
 
 cargo build --profile dist -p "$cli" --locked
-tar -C "$target/dist" -cJf "$measured/archive.tar.xz" locallibrary
+# With the file's time and owner fixed, so the archive holds only the binary: the time it was built
+# at alone moved one binary's archive by 20 bytes (LOC-1530).
+tar -C "$target/dist" --mtime=@0 --owner=0 --group=0 --numeric-owner -cJf "$measured/archive.tar.xz" locallibrary
 jq -n --argjson binary "$(wc -c < "$target/dist/locallibrary")" --argjson archive "$(wc -c < "$measured/archive.tar.xz")" \
   '{"locallibrary": $binary, "archive": $archive}' > "$measured/size-x86_64-unknown-linux-gnu.json"
 rm "$measured/archive.tar.xz"

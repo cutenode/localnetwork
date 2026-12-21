@@ -1,0 +1,7 @@
+id: no-sync-stdin-read-js
+valid:
+  - 'const { tracks } = await json(process.stdin);'
+  - "const config = readFileSync('config.json', 'utf8');"
+invalid:
+  - "const { tracks } = JSON.parse(readFileSync(0, 'utf8'));"
+  - "const input = fs.readFileSync('/dev/stdin', 'utf8');"

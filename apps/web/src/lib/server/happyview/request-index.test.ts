@@ -158,10 +158,10 @@ describe('requestIndex', () => {
 		expect(backfilled).toEqual([]);
 	});
 
-	it('says nothing was re-read by a HappyView that re-reads no account by itself', async () => {
+	it('says nothing was re-read by a HappyView that refuses to re-read accounts', async () => {
 		const hv = new FakeHappyView('did:plc:root');
 		hv.repo = () => [];
-		hv.skipsAccounts = true;
+		hv.refusesAccounts = true;
 		const client = new HappyViewClient({ url: 'http://happyview.test', apiKey: 'hv_test', fetch: hv.fetch });
 
 		const answer = await call(new Backfills(client, silentLogger), await token());

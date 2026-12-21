@@ -28,7 +28,7 @@ it('opens an empty press kit for the DJ, under their profile', async () => {
 	expect(await open(DJ)).toMatchObject({
 		name: 'Neon Tide',
 		href: '/@dj.test',
-		mixesHref: '/dashboard/profile',
+		mixesHref: '/@me?edit',
 		meta: { title: 'Editing New press kit', noindex: true }
 	});
 });

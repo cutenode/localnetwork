@@ -247,6 +247,29 @@ fn test_sign_in(root: &std::path::Path, from: &std::path::Path) -> Result<Accoun
     Ok(atmosphere::status(root)?.expect("the vault named has an account signed in"))
 }
 
+/// Signing `account` in again, asking for the scopes `more` too and keeping what its session may
+/// do now, with the same storage and (when it isn't locallibrary's own) the same client document.
+/// It names the account by its DID, never its handle: a handle can move to another account, whose
+/// server would then be asked for this session's scopes. The player signs in again with it too.
+pub fn again_request(account: &AccountInfo, more: &[String]) -> api::AccountLoginRequest {
+    let mut scopes = atmosphere::kept_scopes(account);
+    for s in more {
+        if !scopes.contains(s) {
+            scopes.push(s.clone());
+        }
+    }
+    api::AccountLoginRequest {
+        handle: Some(account.did.clone()),
+        client_id: match &account.client {
+            Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
+            _ => None,
+        },
+        session_file: Some(account.storage == Storage::File),
+        scopes,
+        ..Default::default()
+    }
+}
+
 /// Sign the signed-in account in again, asking for the scopes `more` too and keeping what its
 /// session may do now (with the same storage and, when it isn't locallibrary's own, the same
 /// client document): `allowing` says what for. The browser may approve another account: the
@@ -260,23 +283,7 @@ pub fn sign_in_again(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<AccountInfo> {
-    let mut scopes = atmosphere::kept_scopes(account);
-    for s in more {
-        if !scopes.contains(s) {
-            scopes.push(s.clone());
-        }
-    }
-    let req = api::AccountLoginRequest {
-        handle: Some(account.handle.clone().unwrap_or_else(|| account.did.clone())),
-        client_id: match &account.client {
-            Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
-            _ => None,
-        },
-        session_file: Some(account.storage == Storage::File),
-        scopes,
-        ..Default::default()
-    };
-    let info = sign_in(root, &req, browser, out, ctx)?;
+    let info = sign_in(root, &again_request(account, more), browser, out, ctx)?;
     if !out.json {
         ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
     }
@@ -338,7 +345,8 @@ fn render_account(a: &AccountInfo) {
 /// or that its session has likely ended.
 pub fn again(a: &AccountInfo) -> String {
     if a.days_left() >= 1 {
-        format!("sign in again by {} ({} days)", local_time(a.sign_in_again_by, "%Y-%m-%d"), a.days_left())
+        let days = crate::output::plural(a.days_left() as usize, "day");
+        format!("sign in again by {} ({days})", local_time(a.sign_in_again_by, "%Y-%m-%d"))
     } else if !a.expired() {
         format!("sign in again by {} (today)", local_time(a.sign_in_again_by, "%Y-%m-%d %H:%M"))
     } else {
@@ -346,8 +354,12 @@ pub fn again(a: &AccountInfo) -> String {
     }
 }
 
+/// `https://bsky.social/` as `bsky.social`.
+pub fn host(url: &str) -> &str {
+    url.split("://").nth(1).unwrap_or(url).trim_end_matches('/')
+}
+
 fn render_details(a: &AccountInfo) {
-    let host = |url: &str| url.split("://").nth(1).unwrap_or(url).trim_end_matches('/').to_string();
     say!("  {}", dim(format!("{} · data on {} · signed in at {}", a.did, host(&a.pds), host(&a.auth_server))));
     let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a));
     match a.due_soon() {
@@ -356,7 +368,7 @@ fn render_details(a: &AccountInfo) {
     }
     // The player's sign-in may publish its keys and nothing else.
     let keys = |s: &String| s == atmosphere::KEYBINDS_SCOPE;
-    let publishes = a.scopes.iter().any(|s| atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
+    let publishes = a.scopes.iter().any(|s| !keys(s) && atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
     let publishes_keys = a.scopes.iter().any(keys);
     let reports = a.scopes.iter().any(|s| s == atmosphere::REPORT_SCOPE);
     let known = |s: &String| {
@@ -387,3 +399,6 @@ fn render_details(a: &AccountInfo) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

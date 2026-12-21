@@ -219,7 +219,7 @@ fn draws_every_pane_and_dialog_at_any_size() {
         root: l.root().to_path_buf(),
         analysis: Default::default(),
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: std::time::Duration::from_secs(300),
         phrases: Vec::new(),
@@ -1778,14 +1778,14 @@ fn put_over(app: &mut App, over: u8) -> Vec<String> {
         // A name being typed, in the footer.
         4 => {
             let root = std::path::PathBuf::from("/Volumes/DNA");
-            let purpose = super::super::edits::PromptFor::RestorePlaylist;
+            let purpose = super::super::edits::PromptFor::NewPlaylist { with: Vec::new() };
             app.modal = Some(Modal::Prompt(super::super::edits::Prompt {
-                label: "Bring back the playlist or folder".into(),
+                label: "New playlist".into(),
                 text: "Sets/Friday".into(),
                 purpose,
                 root,
             }));
-            vec![" Bring back the playlist or folder: Sets/Friday".to_string(), "enter ok · esc cancel".into()]
+            vec![" New playlist: Sets/Friday".to_string(), "enter ok · esc cancel".into()]
         }
         _ => Vec::new(),
     }

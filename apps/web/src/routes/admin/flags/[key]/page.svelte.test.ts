@@ -141,6 +141,6 @@ function renderFlag(fields: Partial<FlagView>) {
 	return render(Page, {
 		params: { key: flag.key },
 		form: null,
-		data: { viewer: ada, pendingRequests: 0, grants: ['flags'], flag, groups: [] }
+		data: { viewer: ada, pendingRequests: 0, permissions: ['flags'], flag, groups: [] }
 	});
 }

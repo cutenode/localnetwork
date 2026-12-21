@@ -219,7 +219,9 @@ fn remembered_players() {
         "{said}"
     );
     let models = env.json(&["players", "models"]);
-    assert!(models.as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes"));
+    assert!(
+        models["result"].as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes")
+    );
     assert_eq!(env.json(&["players", "models", "cdj-3000"])["exfat"]["value"]["firmware"], "1.20");
 }
 
@@ -303,7 +305,7 @@ fn mix_keeps_its_fingerprints_in_a_vault_it_makes() {
     let out = env.root.join("out");
     let (v, ok) = env.run(&["mix", "export", path(&set), "--drive", path(&a), "-o", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
-    assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
+    assert_eq!(v["result"][0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
     assert!(env.root.join("vault/vault.json").is_file());
     assert!(env.run(&["status"]).1, "the vault works after mix");
 

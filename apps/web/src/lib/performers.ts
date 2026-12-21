@@ -1,4 +1,5 @@
 import { feeSummary, kindLabel, profileHref } from './format';
+import { addressOf } from './places.ts';
 import type { ListedDj, PerformerResult } from './types';
 
 /** What a listed DJ's card shows. */
@@ -22,6 +23,7 @@ export type PerformerSummary = {
 /** A listed DJ, a solo act by their own name, with the genres the directory found them by. */
 export function djSummary(dj: ListedDj): PerformerSummary {
 	const { basics, performer = {} } = dj.profile.record;
+	const city = addressOf(basics.location);
 
 	return {
 		uri: dj.profile.uri,
@@ -29,7 +31,7 @@ export function djSummary(dj: ListedDj): PerformerSummary {
 		name: basics.name,
 		avatarUrl: dj.profile.avatarUrl,
 		kind: kindLabel('solo'),
-		place: basics.location ? `${basics.location.city}, ${basics.location.country}` : null,
+		place: city?.locality ? `${city.locality}, ${city.country}` : null,
 		distanceKm: dj.distanceKm ?? null,
 		tagline: performer.tagline,
 		genres: dj.genres,

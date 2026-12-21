@@ -59,6 +59,8 @@ flowchart LR
     share["sets share --project"] --> draftrec["computer.localnetwork.dj.setDraft<br/>keyed by the set's id, in the project's<br/>backstage: only its managers read it"]
     space["personal-space sync"] --> spacerecs["computer.localnetwork.locallibrary.draft,<br/>preferences, history, playlist, prep:<br/>in your personal space, never published"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
+    ownunpublish["profile unpublish,<br/>settings unpublish"] --> owngone["Deletes your profile<br/>or My Settings"]
+    keysdown["The player's take down<br/>your published keys"] --> keysgone["Deletes your keys; the player<br/>publishes them again only when asked"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
     teal["teal.listened, with<br/>teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
@@ -183,6 +185,7 @@ flowchart LR
     schedule["A plugin's schedule, turned on"] --> timer["launchctl; systemctl; schtasks"]
     writes["Drive writes on macOS, from a terminal"] --> job["launchctl, and sh and cat<br/>to write the copy jobs run"]
     open["Opening a page or file"] --> opener["open, rundll32, xdg-open"]
+    copy["Copying a sign-in link"] --> clip["pbcopy, clip, wl-copy, xclip"]
     pager["Long lists"] --> less["sh running $PAGER, else less"]
 ```
 

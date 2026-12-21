@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "left_alone": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it isn't copied onto (it's newer, diverged, or back from a set), also among the\nplan's warnings."
+    }
+  },
+  "required": [
+    "name",
+    "root"
+  ],
+  "description": "A mounted clone of the export a plan writes, which applying the plan copies the drive it wrote\nonto unless it's left alone (see `Planned::reaching_clones`)."
+}

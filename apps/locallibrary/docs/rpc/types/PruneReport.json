@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "exports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportPrune"
+      }
+    },
+    "removed_snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "removed_objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Stored files removed: no snapshot left uses them. With `dry_run`, the ones that would\nbe."
+    },
+    "freed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "exports",
+    "removed_snapshots",
+    "removed_objects",
+    "freed_bytes",
+    "dry_run",
+    "warnings"
+  ]
+}

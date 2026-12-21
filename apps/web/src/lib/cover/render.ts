@@ -44,8 +44,11 @@ const PAIRS = [
 /** Each seed's ground: near black, tinted. */
 const GROUND = ['#14061f', '#1a0608', '#170c02', '#05140a', '#03121a', '#060a24', '#10061e'];
 
-/** The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters). */
-const INK = '#f5f7fb';
+/**
+ * The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters),
+ * which text set on a cover uses too, since a cover is dark in every mode.
+ */
+export const INK = '#f5f7fb';
 
 /** The mark over each bar's first beat on the waveform's grid, as locallibrary draws it. */
 const DOWNBEAT = '#f0509a';
@@ -79,7 +82,7 @@ export function defaultCover(rkey: string, trackColors?: TrackColor[]): CoverSpe
 }
 
 /** The cover's three colors: the two it was given, or a pair its seed picks, and a third a few steps around from the first. */
-function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
+export function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
 	const pair = PAIRS[seed % PAIRS.length];
 	const [first, second] = [given[0] ? NAMES.indexOf(given[0]) : pair[0], given[1] ? NAMES.indexOf(given[1]) : pair[1]];
 
@@ -174,8 +177,8 @@ function glow(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2,
 	g.globalAlpha = 1;
 }
 
-// An 8x8 ordered-dither threshold map.
-const BAYER8 = (() => {
+/** An 8x8 ordered-dither threshold map, 0 to 1 a cell, row by row. */
+export const BAYER8 = (() => {
 	const m = [
 		[0, 2],
 		[3, 1]
@@ -406,11 +409,14 @@ export function drawCover(
 	const [c1, c2, c3] = palette(spec.seed, spec.colors);
 	g.globalAlpha = 1;
 	g.globalCompositeOperation = 'source-over';
-	g.fillStyle = GROUND[spec.seed % GROUND.length];
+	g.fillStyle = groundOf(spec);
 	g.fillRect(0, 0, w, h);
 	g.imageSmoothingEnabled = false;
 	DRAW[spec.style](g, w, h, { seed: spec.seed, c1, c2, c3, ptr });
 }
+
+/** The ground a cover is drawn on, which anything set on it fades into. */
+export const groundOf = (spec: CoverSpec) => GROUND[spec.seed % GROUND.length];
 
 /** The two shapes a cover is saved in: 1:1 for a thumbnail, 3:2 for a header. */
 export const STILL_RATIOS = { thumbnail: [1, 1], header: [3, 2] } as const;

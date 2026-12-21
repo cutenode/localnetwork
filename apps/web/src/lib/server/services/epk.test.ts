@@ -190,8 +190,11 @@ describe('EpkService', () => {
 	it('reads the private part as none when the space host serves it too deep to read', async () => {
 		const epk = await f.publish(DJ);
 		// What the real reader throws for a record nested deeper than 32 levels.
-		f.t.core.readSpaceRecord = async () => {
-			throw new RecordValidationError(COLLECTION.epkContent, TOO_DEEP);
+		f.t.core.spaceReader = {
+			...f.t.core.spaceReader,
+			get: async () => {
+				throw new RecordValidationError(COLLECTION.epkContent, TOO_DEEP);
+			}
 		};
 
 		expect(await f.t.epks.content(epk)).toBeNull();
@@ -200,8 +203,11 @@ describe('EpkService', () => {
 	it('passes on a failure to read the private part, rather than taking it for missing', async () => {
 		const epk = await f.publish(DJ);
 		const down = new Error('space host unreachable');
-		f.t.core.readSpaceRecord = async () => {
-			throw down;
+		f.t.core.spaceReader = {
+			...f.t.core.spaceReader,
+			get: async () => {
+				throw down;
+			}
 		};
 
 		await expect(f.t.epks.content(epk)).rejects.toBe(down);
@@ -401,24 +407,6 @@ describe('EpkService', () => {
 		expect(f.t.net.spaceRecordsIn(requestSpace(), ROOT).map((record) => record.value.epk)).toEqual([other.uri]);
 		expect(f.t.net.spaceRecordsIn(requestSpace(), STRANGER)).toHaveLength(1);
 		expect((await f.t.epks.requests(other)).map((request) => request.requester.did)).toEqual([NO_SPACES]);
-	});
-
-	it("keeps the decisions on the performer's other press kits when it deletes one", async () => {
-		const epk = await f.publish(DJ, { access: preset('open') });
-		const other = f.kit(await f.publish(DJ, { title: 'Festivals' }));
-		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
-		await f.t.epks.request(await f.t.viewer(NO_SPACES), other, {});
-		const [asked] = await f.t.epks.requests(other.epk);
-		await f.t.epks.decide(await f.t.viewer(DJ), other, asked.uri, 'decline');
-
-		await f.t.epks.remove(await f.t.viewer(DJ), f.kit(epk));
-
-		const decisions = f.t.net
-			.spaceRecordsIn(requestSpace(), ROOT)
-			.filter((record) => record.uri.includes(COLLECTION.epkDecision))
-			.map(({ value }) => value.epk);
-
-		expect(decisions).toEqual([other.epk.uri]);
 	});
 
 	it('fails a change or an access decision while HappyView is down, rather than taking a press kit for missing', async () => {

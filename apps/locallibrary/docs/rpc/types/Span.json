@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double"
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "start",
+    "end"
+  ],
+  "description": "Stretch of the mix with no track found."
+}

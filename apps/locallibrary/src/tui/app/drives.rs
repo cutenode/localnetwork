@@ -125,6 +125,7 @@ impl App {
             return;
         }
         self.status_loading = true;
+        self.prepare_states.forget();
         let root = self.vault_root.clone();
         // Saving a snapshot is in the drive's actions menu.
         let menu = keymap::key_name(&[Scope::Drives, Scope::Global], Act::DriveActions)
@@ -375,9 +376,7 @@ impl App {
         if self.show_tags_column {
             self.read_my_tags();
         }
-        if !self.field_columns.is_empty() {
-            self.read_fields();
-        }
+        self.read_fields_shown();
     }
 
     /// Whether rekordbox exported over edits recorded on the open drive, in the background: it

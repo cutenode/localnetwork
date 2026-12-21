@@ -12,13 +12,36 @@ export type ToolDoc = {
 	markdown: string;
 };
 
-export type InstallStep = { text: string; command?: string; link?: { href: string; label: string } };
+export type InstallLink = { href: string; label: string };
 
-/** One way to install a tool: a line before its steps, then the steps. */
-export type InstallGuide = { note?: string; steps: InstallStep[] };
+/** The systems a visitor's browser can say it runs on, which pick a step's first choice. */
+export type VisitorOs = 'macos' | 'linux' | 'windows';
 
-/** What a tool's page shows of installing it (`installShown`), with `ready` and `status` left out when there's none. */
-export type InstallShown = { install: { ready?: InstallGuide; source: InstallGuide }; status?: string };
+/** A step's command for one kind of computer: the one shown first `for` those systems, and `where` it puts the tool. */
+export type InstallChoice = { label: string; command: string; where: string; for?: VisitorOs[] };
+
+export type InstallStep = {
+	text: string;
+	command?: string;
+	/** A command for each kind of computer, of which the page shows one at a time. */
+	choices?: [InstallChoice, ...InstallChoice[]];
+	/** A link after the line under `choices` that says where the tool goes. */
+	more?: InstallLink;
+	link?: InstallLink;
+};
+
+/** One way to install a tool: a line before its steps, with a link after it, then the steps. */
+export type InstallGuide = { note?: string; more?: InstallLink; steps: InstallStep[] };
+
+/**
+ * What a tool's page shows of installing it (`installShown`), with `ready`, `status` and `release` left out when there's
+ * none. `release` links the version the installers install.
+ */
+export type InstallShown = {
+	install: { ready?: InstallGuide; source: InstallGuide };
+	status?: string;
+	release?: InstallLink;
+};
 
 /**
  * A picture of the tool at work, from `captures/<tool>/` (which `pnpm atstore` takes), imported with
@@ -45,9 +68,10 @@ export type Tool = {
 	install: {
 		/**
 		 * The ready-made way to install it (installers, a store listing), shown ahead of building from source once
-		 * `flag` is on, so it can merge before the thing it points to exists. `status` replaces the tool's while it's on.
+		 * `flag` is on, so it can merge before the thing it points to exists. `status` replaces the tool's while it's on,
+		 * after `release`, the version it installs.
 		 */
-		ready?: InstallGuide & { flag: FlagKey; status: string };
+		ready?: InstallGuide & { flag: FlagKey; status: string; release?: InstallLink };
 		/** Building it from source: the only way until `ready`'s flag is on, then the second. */
 		source: InstallGuide;
 	};
@@ -61,4 +85,6 @@ export type Tool = {
 	hosts?: () => string[];
 	/** The OAuth client document served at `/oauth-client-metadata.json` on the tool's hosts. */
 	clientMetadata?: string;
+	/** A few seconds of the tool at work, from `clips/` (tools/clips makes them), which its page's link preview plays. */
+	clip?: string;
 };

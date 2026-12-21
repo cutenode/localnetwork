@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "importer": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string",
+      "description": "The file it read."
+    },
+    "tracks": {
+      "$ref": "#/$defs/ImportSummary",
+      "description": "How many of the tracks it read were found on the drive: one track (`found`), several it\ncould be (`ambiguous`) or none (`missing`); only those found are edited."
+    },
+    "plays": {
+      "$ref": "#/$defs/ImportSummary",
+      "description": "The same, of its sessions' plays: those not found are kept as the log names them."
+    },
+    "edits": {
+      "$ref": "#/$defs/EditPlan",
+      "description": "What's added to the tracks found, planned on the drive."
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ImportedSession"
+      },
+      "description": "The sessions it keeps in the vault, as `sessions.list` will list them."
+    }
+  },
+  "required": [
+    "plugin",
+    "importer",
+    "file",
+    "tracks",
+    "plays",
+    "edits",
+    "sessions"
+  ],
+  "description": "An import a plugin read, as the host plans it."
+}

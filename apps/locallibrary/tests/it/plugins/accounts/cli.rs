@@ -655,7 +655,7 @@ fn a_destination_warns_of_an_account_signing_itself_out_soon() {
     let warned = "! the Mock account a@mock.example signs itself out on ";
     let (code, out, err) = m.run(&COPY);
     assert_eq!(code, 0, "{err}");
-    assert!(out.contains(warned) && out.contains(" (1 days)\n"), "{out}");
+    assert!(out.contains(warned) && out.contains(" (1 day)\n"), "{out}");
     assert!(!err.contains("Sign in again now?"), "asked without a terminal: {err}");
     let (code, out, err) = m.typed(&COPY, "y\n", "a");
     assert_eq!(code, 0, "{err}");
@@ -827,8 +827,10 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_only_in_a_terminal(tc: TestCase
     };
     assert_eq!(code, 0, "{said}");
     let allow = if given { "Allow it?" } else { "Sign in again to allow it?" };
-    let question = format!("? Echo wants to write with the Mock account a@mock.example (More). {allow} [y/N]");
+    let question = format!("? Echo wants to write with the mock account a@mock.example (More). {allow} [y/N]");
     assert!(err.contains(&question), "{said}");
+    // Named by its type's name, never the title the account plugin gives it (CodeQL alert 431).
+    assert!(!err.contains("Mock account"), "{said}");
     let answer: Value = serde_json::from_str(&out).unwrap();
     let (allowing, declining) = if yes { (json!(["write"]), json!([])) } else { (json!([]), json!(["write"])) };
     assert_eq!((&answer["allowed"], &answer["declined"]), (&allowing, &declining), "{said}");
@@ -915,7 +917,7 @@ fn joined(values: &Value, sep: &str) -> String {
 /// the type, and its scopes.
 fn echo_accesses(m: &Mock, two: bool) -> Value {
     let (_, answered, _) = m.run(&["--json", "plugin", "access", "echo"]);
-    let answered: Value = serde_json::from_str(&answered).unwrap();
+    let answered = serde_json::from_str::<Value>(&answered).unwrap()["result"].clone();
     let lines: Vec<String> = answered
         .as_array()
         .unwrap()
@@ -1032,9 +1034,9 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
     // what it provides; an account plugin isn't served.
     let none = "mock: Tests\n  no access: `locallibrary account mock sign-in --for echo` gives it one\n";
     assert_eq!(m.run(&["plugin", "access", "echo"]).1, none);
-    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
     assert_eq!(m.run(&["plugin", "access", WITH]).1, format!("{WITH} asks for no accounts.\n"));
-    assert_eq!(m.run(&["--json", "plugin", "access", WITH]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", WITH]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
     let (_, info, _) = m.run(&["plugin", "info", WITH]);
     let provides = "  Account type:\n    mock  Mock\n  Scopes:\n    read   read\n    write  write\n    peek   peek\n";
     assert!(info.contains(provides), "{info}");
@@ -1139,7 +1141,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
             Lasting::Refreshed => "signed in, refreshed on its own".to_string(),
             Lasting::RunsOut => {
                 assert!((at - then - chrono::Duration::seconds(129_600)).num_seconds().abs() < 60, "{one}");
-                format!("signed in, refreshed on its own · signs itself out on {} (1 days)", day(at))
+                format!("signed in, refreshed on its own · signs itself out on {} (1 day)", day(at))
             }
             Lasting::Hour => {
                 assert_eq!(signs_out, time("expires"), "{one}");
@@ -1212,7 +1214,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
         true => assert_eq!(report(&out)["account"]["subject"], json!("b"), "{out}"),
         false => assert_eq!(out, format!("✓ Took echo's access to the {} away\n", called(&b))),
     }
-    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
 
     #[cfg(unix)]
     {

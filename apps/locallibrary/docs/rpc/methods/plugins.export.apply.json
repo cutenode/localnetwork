@@ -1,0 +1,21 @@
+{
+  "name": "plugins.export.apply",
+  "kind": "apply",
+  "pair": "plugins.export.plan",
+  "operation": "plugins.export",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanPluginExport"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/Exported"
+  }
+}

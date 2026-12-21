@@ -133,6 +133,15 @@ describe('reconcileMembers', () => {
 		expect(access(uri)).toEqual({ [BO]: readWrite, [CY]: readWrite });
 	});
 
+	it("changes nothing in a space with no ledger whose members it can't read", async () => {
+		const uri = await space({ [ADA]: readWrite });
+		vi.spyOn(FakeRootClient.prototype, 'listMembers').mockRejectedValueOnce(new Error('space host is down'));
+
+		await sync(uri, { [BO]: readWrite });
+
+		expect(access(uri)).toEqual({ [ADA]: readWrite });
+	});
+
 	it('ends with the wanted members and the others as they were, and a second run writes nothing', async () => {
 		const accessArb = fc.record({ read: fc.boolean(), write: fc.boolean() });
 		const membersArb = fc.dictionary(fc.constantFrom(...DIDS), accessArb);

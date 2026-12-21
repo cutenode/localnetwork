@@ -1,7 +1,8 @@
 //! The Atmosphere account in the Profile view: the bar at its top says who's signed in, and
 //! signing in (by name in `:` or the view's `e` menu) asks for the handle; signed in, the same
-//! asks whether to sign out. Signing in and out run on threads, which report back as
-//! [`AccountEvent`]s. Signing in asks to publish the player's keys too, and loads the account's.
+//! asks whether to sign out, or, once its session is about to end or has, signs it in again.
+//! Signing in and out run on threads, which report back as [`AccountEvent`]s. Signing in asks to
+//! publish the player's keys too, and loads the account's.
 
 use std::path::Path;
 
@@ -91,10 +92,21 @@ impl Account {
 
     /// What signing in or out is called now: what the actions menu offers.
     pub fn action(&self) -> String {
+        if matches!(self.sign_in, Some(SignIn::Waiting { .. })) {
+            return "copy the sign-in link".into();
+        }
         match &self.info {
+            Some(a) if a.due_soon() => format!("sign in again as {}", a.name()),
             Some(a) => format!("sign out of {}", a.name()),
             None => "sign in…".into(),
         }
+    }
+
+    /// Signing out, offered beside signing in again while that's what [`Account::action`] does:
+    /// in the session's last days, or once it has ended.
+    pub fn sign_out_too(&self) -> Option<String> {
+        let a = self.info.as_ref().filter(|a| a.due_soon() && self.sign_in.is_none())?;
+        Some(format!("sign out of {}", a.name()))
     }
 
     /// Whether a handle is being typed.
@@ -149,50 +161,54 @@ impl Account {
                 ]
                 .concat(),
             ),
-            (Some(SignIn::Waiting { server, url, opened, local_app, .. }), _) => {
-                let mut spans = vec![Span::styled(
-                    format!(" {} Approve in your browser at {server}", icons::BUSY.get()),
-                    fg(theme::current().info),
-                )];
+            // The link is too long for the bar: the key copies it, for a browser that opened it out
+            // of sight or didn't open at all.
+            (Some(SignIn::Waiting { server, opened, local_app, .. }), _) => {
+                let info = fg(theme::current().info);
+                let (says, at) = if *opened {
+                    ("Approve in your browser", "at")
+                } else {
+                    ("The browser didn't open the sign-in page", "for")
+                };
+                let mut parts = vec![
+                    (Span::styled(format!(" {} {says}", icons::BUSY.get()), info), None),
+                    (Span::styled(format!(" {at} {}", crate::account_cmd::host(server)), info), Some(1)),
+                ];
                 if *local_app {
-                    spans.push(Span::styled(
-                        " as a local development app (locallibrary's page isn't online yet)",
-                        dim(),
-                    ));
+                    parts.push((Span::styled(" as a local development app", dim()), Some(0)));
                 }
-                if !opened {
-                    spans.push(Span::styled(format!(" (the browser didn't open: {url})"), dim()));
-                }
-                spans.extend(key(&PROFILE, Act::Escape, " stop"));
-                Line::from(spans)
+                let keys = [account_key("copy link"), key(&PROFILE, Act::Escape, " stop")].concat();
+                parts.extend(keys.into_iter().map(|s| (s, None)));
+                fitted(parts, width)
             }
             (Some(SignIn::SigningOut), _) => {
                 Line::styled(format!(" {} Signing out…", icons::BUSY.get()), fg(theme::current().info))
             }
             (None, Some(a)) => {
-                // When to sign in again, only once it's close.
-                let again = if a.expired() {
-                    let again = account.as_ref().map_or_else(|| " in :".to_string(), |k| format!(" from {k}"));
-                    Some(format!(" · the session has likely ended; sign in again{again}"))
-                } else if a.due_soon() {
-                    let by = crate::tui::ui::shown_time(a.sign_in_again_by, "%Y-%m-%d");
-                    Some(format!(" · sign in again by {by} ({} days)", a.days_left()))
-                } else {
-                    None
-                };
-                let mut spans = vec![
-                    Span::styled(icons::DOT.padded(), fg(theme::current().good)),
-                    Span::styled("Atmosphere account ", dim()),
-                    Span::styled(a.name(), bold(theme::current().text)),
+                let mut parts = vec![
+                    (Span::styled(icons::DOT.padded(), fg(theme::current().good)), None),
+                    (Span::styled("Atmosphere account ", dim()), Some(1)),
+                    (Span::styled(a.name(), bold(theme::current().text)), None),
                 ];
                 if a.client == Client::Loopback {
-                    spans.push(Span::styled(" as the development client", dim()));
+                    parts.push((Span::styled(" as the development client", dim()), Some(0)));
                 }
-                if let Some(again) = again {
-                    spans.push(Span::styled(again, fg(theme::current().warning)));
+                // When the session ends, only once it's close; then the key signs in again.
+                let warning = fg(theme::current().warning);
+                if a.expired() {
+                    parts.push((Span::styled(" · session ended", warning), None));
+                } else if a.due_soon() {
+                    let by = crate::tui::ui::shown_time(a.sign_in_again_by, "%Y-%m-%d");
+                    let left = match a.days_left() {
+                        0 => "today".to_string(),
+                        days => crate::output::plural(days as usize, "day"),
+                    };
+                    parts.push((Span::styled(format!(" · session ends {by}"), warning), None));
+                    parts.push((Span::styled(format!(" ({left})"), warning), Some(2)));
                 }
-                spans.extend(account_key("sign out"));
-                Line::from(spans)
+                let says = if a.due_soon() { "sign in again" } else { "sign out" };
+                parts.extend(account_key(says).into_iter().map(|s| (s, None)));
+                fitted(parts, width)
             }
             (None, None) => Line::from(
                 [
@@ -207,6 +223,18 @@ impl Account {
     }
 }
 
+/// `parts` on one line of `width` columns: while they don't fit, the part ranked lowest goes
+/// first, and a part ranked `None` (what it says, and its keys) always stays.
+fn fitted(mut parts: Vec<(Span<'static>, Option<u8>)>, width: u16) -> Line<'static> {
+    let wide = |parts: &[(Span, Option<u8>)]| parts.iter().map(|(s, _)| s.width()).sum::<usize>();
+    while wide(&parts) > width as usize
+        && let Some((_, i)) = parts.iter().enumerate().filter_map(|(i, (_, rank))| Some(((*rank)?, i))).min()
+    {
+        parts.remove(i);
+    }
+    Line::from(parts.into_iter().map(|(s, _)| s).collect::<Vec<_>>())
+}
+
 /// Keys the account takes before the Profile view's own: typing a handle takes every key until
 /// enter or esc, and esc stops a sign-in under way. Returns whether the key was used.
 pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
@@ -219,7 +247,10 @@ pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
                 if input.is_empty() {
                     app.toast("type your handle (alice.bsky.social) or your server (https://…)", Level::Info);
                 } else {
-                    start_sign_in(app, input);
+                    // Typing a handle only starts signed out (`press`), so there's no session whose
+                    // scopes to keep.
+                    let scopes = atmosphere::player_scopes();
+                    start_sign_in(app, api::AccountLoginRequest { handle: Some(input), scopes, ..Default::default() });
                 }
             }
             _ => {
@@ -237,9 +268,16 @@ pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
     }
 }
 
-/// Sign in/out: sign in (type the handle); signed in, asks whether to sign out.
+/// Sign in/out: sign in (type the handle); signed in, asks whether to sign out, or signs in again
+/// once the session is about to end or has.
 pub fn press(app: &mut App) {
     let t = &mut app.profile.account;
+    if let Some(SignIn::Waiting { url, .. }) = &t.sign_in {
+        let url = url.clone();
+        let copied = locallibrary::opener::copy_url(&url);
+        copy_link(app, url, copied);
+        return;
+    }
     // Signing in or out already.
     if t.sign_in.is_some() {
         return;
@@ -248,19 +286,61 @@ pub fn press(app: &mut App) {
         t.sign_in = Some(SignIn::Typing(t.last_handle.clone().unwrap_or_default()));
         return;
     };
+    if a.due_soon() {
+        start_sign_in(app, crate::account_cmd::again_request(&a, &[]));
+        return;
+    }
+    sign_out(app);
+}
+
+/// Ask whether to sign out of the account signed in: what sign in/out does signed in, and what
+/// "sign out of @handle" does beside signing in again near the session's end.
+pub fn sign_out(app: &mut App) {
+    let Some(a) = &app.profile.account.info else { return };
     let question = format!("Sign out of {}?", a.name());
     app.modal = Some(Modal::Ask(question, Box::new(start_sign_out)));
 }
 
-fn start_sign_in(app: &mut App, input: String) {
+/// Say the sign-in link was put on the clipboard. When the system's clipboard program couldn't
+/// take it, it's sent to the terminal's clipboard (OSC 52, which most terminals take, over SSH
+/// too), and since that can't be checked, a panel says how to sign in from a terminal instead,
+/// where the link is printed whole to open or select. The panel never shows the link itself: a
+/// bordered panel would break it across lines.
+fn copy_link(app: &mut App, url: String, copied: locallibrary::Result<()>) {
+    use super::drives::{Report, Tone};
+    let Err(e) = copied else {
+        app.toast("copied the sign-in link: paste it into just one browser", Level::Info);
+        return;
+    };
+    {
+        use std::io::Write;
+        let mut out = std::io::stdout();
+        let _ = out.write_all(osc52(&url).as_bytes()).and_then(|()| out.flush());
+    }
+    let login = super::cli::command_line("account login --no-browser", None, &app.vault_root);
+    let lines = vec![
+        (Tone::Text, format!("It couldn't go on the clipboard ({e}), so it was sent to the terminal's.")),
+        (Tone::Text, "Paste it into just one browser.".to_string()),
+        (Tone::Text, String::new()),
+        (Tone::Text, "If nothing pastes, stop this sign-in (esc twice), then in a terminal run:".to_string()),
+        (Tone::Row, login),
+        (Tone::Faint, "It prints the link for the terminal to open or select.".into()),
+    ];
+    app.modal = Some(Modal::Report(Report { title: "Sign-in link".into(), lines, scroll: 0 }));
+}
+
+/// The escape sequence that puts `text` on the terminal's clipboard (OSC 52).
+fn osc52(text: &str) -> String {
+    use base64::Engine;
+    format!("\x1b]52;c;{}\x07", base64::engine::general_purpose::STANDARD.encode(text))
+}
+
+fn start_sign_in(app: &mut App, req: api::AccountLoginRequest) {
     let root = app.vault_root.clone();
     let cancel = CancelToken::new();
     app.profile.account.sign_in = Some(SignIn::Starting(cancel.clone()));
     let started = app.profile.tx.clone();
-    // Typing a handle only starts signed out (`press`), so there's no session whose scopes to keep.
-    let scopes = atmosphere::player_scopes();
     let job = move || {
-        let req = api::AccountLoginRequest { handle: Some(input), scopes, ..Default::default() };
         let start = match api::account_login_begin(&root, &req) {
             Ok(s) => s,
             // The player takes no `--session-file`: the setting does it.

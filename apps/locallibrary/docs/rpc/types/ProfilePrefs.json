@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "sections": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ProfileSection"
+      },
+      "description": "Sections the document includes (`None`: the defaults, see\n[`Section::published_by_default`]). One that isn't [publishable](Section::publishable)\n(saved before it stopped being) is ignored."
+    },
+    "precision": {
+      "$ref": "#/$defs/Precision",
+      "default": "rounded"
+    },
+    "pinned": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks (\"Artist - Title\") to list first among signature tracks, in this order.",
+      "default": []
+    },
+    "hidden": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks never named (unreleased promos, edits, dubplates). They still count in the numbers.",
+      "default": []
+    },
+    "hidden_artists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Artists never named, wherever they're credited.",
+      "default": []
+    },
+    "genre_aliases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The DJ's genre spellings: genre text as tagged → genre as shown.",
+      "default": {}
+    },
+    "artists_together": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations kept as one act whoever is credited alone (\"Above & Beyond\"), here and in\nthe player's Browse ([`crate::model::CollabRule`])."
+    },
+    "artists_apart": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations split into their acts whoever is credited alone."
+    },
+    "headline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The DJ's own one-line description, instead of the generated one."
+    }
+  },
+  "required": [
+    "precision",
+    "pinned",
+    "hidden",
+    "hidden_artists",
+    "genre_aliases"
+  ],
+  "description": "The DJ's choices about their profile, kept in the vault."
+}

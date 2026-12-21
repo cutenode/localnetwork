@@ -1,4 +1,4 @@
-//! The Lexicon documents locallibrary's records use from other authorities ([`NETWORK`]), found
+//! The Lexicon documents other authorities publish that `lexicons/network.json` pins ([`NETWORK`]), found
 //! where the AT Protocol says each is published: the `_lexicon` TXT record of its NSID's
 //! authority names a DID, and that account's repository holds the document as a
 //! `com.atproto.lexicon.schema` record keyed by the NSID. Local Network's directory isn't asked
@@ -17,6 +17,7 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
 use jacquard_common::types::cid::Cid;
@@ -27,13 +28,15 @@ use serde_json::Value;
 use sha2::Digest;
 
 use super::super::identity::Resolver;
-use super::{ADDRESS, DISCUSSION, STRONG_REF};
 use crate::export::one_line;
 use crate::{Error, Result, fsutil};
 
-/// The documents fetched from the network: an address (where a set was played), a bug report,
-/// and a record's at:// URI and CID, which both use.
-pub const NETWORK: [&str; 3] = [ADDRESS, DISCUSSION, STRONG_REF];
+/// The documents fetched from the network: every one `lexicons/network.json` lists, so a document
+/// pinned there for Local Network's records is one locallibrary's can refer to too.
+pub static NETWORK: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    let listed = PINNED["lexicons"].as_array().expect("lexicons/network.json lists its lexicons");
+    listed.iter().map(|nsid| nsid.as_str().expect("lexicons/network.json lists NSIDs")).collect()
+});
 
 /// How long a document kept is used before it's fetched again.
 pub const FRESH_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -44,6 +47,8 @@ const SCHEMA: &str = "com.atproto.lexicon.schema";
 /// The repository's `lexicons/network.json`: each document's NSID, with the CID of the record it
 /// was installed from.
 const PINS: &str = include_str!("../../../../../lexicons/network.json");
+
+static PINNED: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(PINS).expect("lexicons/network.json is JSON"));
 
 /// The CID's codec for DAG-CBOR, and its hash's code for SHA-256, as a record's CID has them.
 const DAG_CBOR: u64 = 0x71;
@@ -136,8 +141,7 @@ pub fn document(nsid: &str) -> Result<Value> {
 /// Records are still checked against `doc`. Its record's CID is worked out here, the way a data
 /// server does (DAG-CBOR, SHA-256, with its `$type`), rather than taken from the server's answer.
 pub fn unpinned(nsid: &str, doc: &Value) -> Option<String> {
-    let pins: Value = serde_json::from_str(PINS).ok()?;
-    let pin = pins["resolutions"][nsid]["cid"].as_str()?;
+    let pin = PINNED["resolutions"][nsid]["cid"].as_str()?;
     let mut record = doc.clone();
     record.as_object_mut()?.insert("$type".into(), SCHEMA.into());
     let digest = serde_ipld_dagcbor::to_vec(&record).ok().map(|bytes| sha2::Sha256::digest(bytes).to_vec());

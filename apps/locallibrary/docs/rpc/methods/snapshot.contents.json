@@ -1,0 +1,12 @@
+{
+  "name": "snapshot.contents",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SnapshotContentsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/LibraryPage"
+  }
+}

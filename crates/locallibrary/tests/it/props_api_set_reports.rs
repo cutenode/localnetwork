@@ -95,6 +95,6 @@ fn prop_sets_from_kept_reports_play_in_recording_order(tc: TestCase) {
     want.sort_by(|x, y| x.1.total_cmp(&y.1));
     assert_eq!(list.track_ids, want.iter().map(|&(i, _)| tracks[i].id).collect::<Vec<_>>());
 
-    let e = api::track_plays(&vault, &TrackPlaysQuery { track: "  ".into() }).unwrap_err();
+    let e = api::track_plays(Some(&vault), &TrackPlaysQuery { track: "  ".into() }).unwrap_err();
     assert!(matches!(e, Error::Invalid(_)), "{e}");
 }

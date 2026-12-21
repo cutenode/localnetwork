@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "playlist": {
+      "type": "string",
+      "description": "The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the\nsnapshot or undo copy has it."
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's export that has it].",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "playlist"
+  ]
+}

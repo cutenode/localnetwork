@@ -1,0 +1,21 @@
+{
+  "name": "plugins.source.plan",
+  "kind": "plan",
+  "pair": "plugins.source.apply",
+  "operation": "plugins.source",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SourceExport"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/CollectionExportPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

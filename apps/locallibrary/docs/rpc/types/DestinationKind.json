@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "vault",
+      "description": "Copies of the vault: `blobs/*` and `manifest/*`."
+    },
+    {
+      "type": "string",
+      "const": "set",
+      "description": "Sets, published: `set/publish`."
+    }
+  ],
+  "description": "What a destination keeps."
+}

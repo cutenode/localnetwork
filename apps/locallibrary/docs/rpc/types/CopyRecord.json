@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "vault": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The vault copied: its id, and where it was."
+    },
+    "from": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the latest copy started."
+    },
+    "finished": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the latest copy finished; `None` while one runs, or after one was stopped."
+    },
+    "last_complete": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contents": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A hash of what the copy held besides stored files (snapshots, exports, labels, the\nvault's other records) when the latest copy finished: one that changed since was written\nto."
+    }
+  },
+  "required": [
+    "path",
+    "vault",
+    "from",
+    "started",
+    "finished",
+    "last_complete",
+    "snapshots",
+    "objects",
+    "bytes"
+  ],
+  "description": "A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`."
+}

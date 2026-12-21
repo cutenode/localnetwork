@@ -193,10 +193,10 @@ export class EpkService {
 
 	/** The private part, read with the root account's membership. */
 	async content(epk: EpkView): Promise<EpkContent | null> {
-		let stored: StoredRecord | null | undefined;
+		let stored: StoredRecord | null;
 
 		try {
-			stored = await this.core.readSpaceRecord?.({
+			stored = await this.core.spaceReader.get({
 				space: epk.space,
 				repo: epk.did,
 				collection: COLLECTION.epkContent,
@@ -288,7 +288,7 @@ export class EpkService {
 				.selectFrom('bookingThread')
 				.select('spaceUri')
 				.where('promoterDid', '=', did)
-				.where('projectUri', '=', kit.owner.uri)
+				.where('performerUri', '=', kit.owner.uri)
 				.executeTakeFirst()
 		]);
 

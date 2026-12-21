@@ -26,10 +26,11 @@ pub fn places() -> &'static [Place] {
         let focuses = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Queue];
         let panes = [DrivePane::List, DrivePane::Snapshots, DrivePane::History];
         for view in View::ALL {
-            for (replay, deck, pads, empty) in (0..16).map(|n| (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0)) {
+            for n in 0..32 {
+                let (replay, deck, pads, empty, grid) = (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0, n & 16 > 0);
                 for (focus, drive_pane) in focuses.into_iter().flat_map(|f| panes.map(|p| (f, p))) {
                     let deck = deck && view == View::Library;
-                    let s = Situation { replay, deck, view, focus, empty, pads: pads || deck, drive_pane };
+                    let s = Situation { replay, deck, view, focus, empty, pads: pads || deck, grid, drive_pane };
                     let scopes = scopes_of(&s);
                     if !out.iter().any(|p| p.scopes == scopes) {
                         // The replay offer is up over a view, which names it: every situation
@@ -78,6 +79,7 @@ fn place_name(s: Scope) -> Option<&'static str> {
         Scope::Details => "the details",
         Scope::QueuePanel => "the queue",
         Scope::Pads => "pads on",
+        Scope::Grid => "grid edit",
         Scope::Tracks | Scope::Library => "Library",
         Scope::Prepare => "Prepare",
         Scope::Drives => "Drives",
@@ -140,7 +142,8 @@ fn as_it_came() -> &'static [(usize, Act)] {
 /// the pads on: the pads take the keys they're given there, as they take the digits.
 pub fn clashes(e: &Effective) -> Vec<Clash> {
     let came = as_it_came();
-    let kept = |c: &Clash| c.taker != Act::HotCue && !came.contains(&(c.place, c.owner));
+    let pads = |a: Act| matches!(a, Act::HotCue | Act::DeleteHotCue);
+    let kept = |c: &Clash| !pads(c.taker) && !came.contains(&(c.place, c.owner));
     all_clashes(e).into_iter().filter(kept).collect()
 }
 

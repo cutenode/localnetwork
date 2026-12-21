@@ -1,11 +1,10 @@
 // Keeps tools/linear's config in step with what the repository says about the same things: the
-// PR issue check's magic words, the labeler's shared look rule, labels.yml, CONTRIBUTING, the
+// labeler's shared look rule, labels.yml, CONTRIBUTING, the
 // pinned document's text and the workflow that runs the event rules.
 import { readFileSync } from 'node:fs';
 import picomatch from 'picomatch';
 import { describe, expect, it } from 'vitest';
 import { BOT, DOCUMENT, GIT_AUTOMATION, LABELS, SHARED_LOOK, TEMPLATES, VIEWS } from './config.ts';
-import { MAGIC_WORDS } from './issues.ts';
 import { repoLabels } from './labels.ts';
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -13,14 +12,6 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 const document = readFileSync(DOCUMENT.file, 'utf8');
 
 describe('tools/linear and the rest of the repository', () => {
-	it("uses the PR issue check's magic words", () => {
-		const workflow = read('.github/workflows/pr-issue.yml');
-
-		const words = [...workflow.matchAll(/words\+?='\|?([^']+)'/g)].flatMap((match) => match[1].split('|'));
-
-		expect(words).toEqual(MAGIC_WORDS);
-	});
-
 	it("matches the files the labeler's shared look rule matches", () => {
 		const rule = read('.github/labeler/shared-look.yml');
 

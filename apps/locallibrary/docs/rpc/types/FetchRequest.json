@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "The share code the other computer's `vault.serve` gave (its `ready` event)."
+    },
+    "exports": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Exports to fetch, by name or id on the other computer. Empty: all of them.",
+      "default": []
+    },
+    "local_only": {
+      "type": "boolean",
+      "description": "Stay on the local network: no relays.",
+      "default": false
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Say what would be copied, and copy nothing.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "code"
+  ],
+  "description": "`vault.fetch`: the code to fetch with, and what to fetch."
+}

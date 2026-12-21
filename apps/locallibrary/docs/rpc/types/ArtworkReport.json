@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks_updated": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "artwork_rows_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "files_written": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tracks_updated",
+    "artwork_rows_added",
+    "files_written",
+    "undo_copy",
+    "fingerprint"
+  ]
+}

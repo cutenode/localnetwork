@@ -21,13 +21,7 @@
 		"node": true,
 		"es2024": true
 	},
-	"ignorePatterns": [
-		"coverage/**",
-		"node_modules/**",
-		".*/**",
-		"!.railway/**",
-		"tools/oxlint/anti-slop/**"
-	],
+	"ignorePatterns": ["coverage/**", "node_modules/**", ".*/**", "!.railway/**", "tools/oxlint/anti-slop/**"],
 	"rules": {
 		"no-unused-vars": [
 			"error",
@@ -86,6 +80,9 @@
 		"typescript/await-thenable": "error",
 		"typescript/no-unnecessary-type-conversion": "off",
 		"typescript/consistent-return": "off",
+		// A type parameter the caller names is how a parse with a SAFETY comment types its result here (readJson<T>,
+		// isValidRecord<T>), since anti-slop/no-unknown-returns rules out returning `unknown` for the caller to assert.
+		"typescript/no-unnecessary-type-parameters": "off",
 		"oxc/no-accumulating-spread": "error",
 		"anti-slop/no-array-filter-map": "error",
 		"anti-slop/no-reduce-accumulator-copy": "error",
@@ -144,6 +141,13 @@
 			"rules": {
 				"typescript/no-explicit-any": "off",
 				"typescript/no-non-null-assertion": "off"
+			}
+		},
+		{
+			// Command-line tools, whose output is what they print.
+			"files": ["tools/**", "apps/locallibrary/bombadil/**"],
+			"rules": {
+				"no-console": "off"
 			}
 		},
 		{

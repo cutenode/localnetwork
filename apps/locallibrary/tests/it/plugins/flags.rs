@@ -31,7 +31,7 @@ fn plugin_list_shows_what_the_flags_cache_last_knew_without_asking() {
     let site = website();
     let env = Env::new().with_directory(&site.url);
     cached(&env, TimeDelta::hours(3), &["youtubeDestination", "pauseMusicbrainzLookups"]);
-    let listed = env.json(&["plugin", "list"]);
+    let listed = env.json(&["plugin", "list"])["result"].take();
     let held = |id: &str| listed.as_array().unwrap().iter().find(|p| p["id"] == id).unwrap()["held_back"].clone();
     assert_eq!(held("youtube"), Value::Null, "its flag is on");
     assert_eq!(held("mixcloud"), json!("not available yet (its flag mixcloudDestination is off, as last known)"));

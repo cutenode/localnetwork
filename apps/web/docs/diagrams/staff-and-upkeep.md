@@ -90,28 +90,28 @@ What each part of the staff console changes. Changes to records go in the audit 
 ```mermaid
 flowchart LR
   Console["Staff console"]
-  Console -- "/admin/requests" --> T1["Decision, and the performer<br/>or listing it publishes"]
+  Console -- "/admin/requests" --> T1["Decision, and the listing<br/>or claim it approves"]
   Console -- "/admin/listings/[did]" --> T3["Deletes listing.profile"]
   Console -- "/admin/spaces" --> T4["People records,<br/>list and unlist"]
-  Console -- "/admin/staff" --> T5["staff.role with a moderator's grants,<br/>and membership of the four root spaces"]
+  Console -- "/admin/staff" --> T5["staff.role with a moderator's permissions,<br/>and membership of the three root spaces"]
   Console -- "/admin/flags" --> T9["staff.flag and staff.group<br/>in the staff space, a preview cookie"]
   Console -- "/admin/verifications" --> T6["app.bsky.graph.verification<br/>in the root's repo"]
   Console -- "/admin/system" --> T7["Bootstrap, resync,<br/>retry audit delivery"]
   Console -- "/admin/audit" --> T8["Read only: filter, verify<br/>the chain, export JSONL"]
 ```
 
-Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
+Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
 
 ## Bluesky verifications
 
-How an admin verifies a manager's account from the root. Apps that trust the root show a badge while the handle and display name still match.
+How an admin verifies a performer's account from the root. Apps that trust the root show a badge while the handle and display name still match.
 
 ```mermaid
 flowchart TD
-  Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
+  Claim["An approved claim on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
   Verify --> Admin["requireAdmin: 403 for anyone else"]
-  Admin --> Who["Manages a performer,<br/>or is verified already?"]
-  Who -- "no" --> Refused["Only project managers can be verified"]
+  Admin --> Who["Performs here,<br/>or is verified already?"]
+  Who -- "no" --> Refused["Only performers can be verified"]
   Who -- "yes" --> Live["Handle from their DID document,<br/>display name from HappyView"]
   Live -- "either is missing,<br/>or nothing changed" --> Stop["Error on the form"]
   Live --> Write["Root writes the verification,<br/>a re-issue over the version HappyView serves"]
@@ -214,14 +214,23 @@ flowchart TD
   Meta -- "a profile's picture" --> Avatar["/media/[did]/[cid]"]
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
-  Card -- "an act's or its mix's,<br/>no manager active" --> Hidden["404, or 410 once<br/>every manager was deleted"]
-  Card -- "a DJ's, their mix's or press kit's,<br/>the DJ's account not active" --> Hidden
+  Meta -- "a tool with a clip" --> Clip["og:video: its MP4 from src/lib/tools/clips/,<br/>the site's card as poster"]
+  Meta -- "its card's loop made,<br/>pauseOgClips off" --> Video["og:video: the card's loop"]
+  Video --> Clip
+  Card -- "a DJ's, their mix's, set's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
-  Cached -- "no" --> Draw["Drawn from a Svelte card, then kept,<br/>or 503 when too many are waiting"]
+  Cached -- "no" --> Draw["Drawn from a Svelte card at 2400×1260<br/>(1200×630 when too heavy), then kept,<br/>or 503 when too many are waiting"]
+  Draw -- "a picture, tracklist, next gig or the<br/>site's DJ count doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
+  Partial --> Png
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png
   Draw --> Png
+  Draw -- "the site's card or a performer's, set's,<br/>artist's, venue's, party's or press kit's,<br/>nothing missing,<br/>pauseOgClips off" --> Loop["Its loop made in the background: its words<br/>over its backdrop going round, then ffmpeg"]
+  Loop --> Clip
+  Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
+  Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
+  Clip -- "whole or a range" --> Mp4["Served, kept a year"]
 ```
 
-Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
+Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/lib/server/og/loops.ts`](../../src/lib/server/og/loops.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)

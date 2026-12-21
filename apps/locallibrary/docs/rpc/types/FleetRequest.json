@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "all": {
+      "type": "boolean",
+      "description": "Include drives that aren't mounted.",
+      "default": false
+    },
+    "retired": {
+      "type": "boolean",
+      "description": "Include retired drives.",
+      "default": false
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string"
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`None`: not set."
+    },
+    "to": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "key",
+    "from",
+    "to"
+  ],
+  "description": "One setting in the settings profile's base, before and after importing."
+}

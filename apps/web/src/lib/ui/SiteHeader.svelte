@@ -103,8 +103,8 @@
 {/snippet}
 
 <!-- Stays at the top of the window as the page scrolls, above the page's own popovers (z-30) and under the edit bar
-(z-40). -->
-<header class="@container sticky top-0 z-35 border-b border-line bg-bg print:hidden">
+(z-40). Named, so it holds still over the page while a navigation changes the page under it (routes/layout.css). -->
+<header class="@container sticky top-0 z-35 border-b border-line bg-bg print:hidden" style:view-transition-name="site-header" style:view-transition-class="still">
 	<div class="flex min-h-16 items-center gap-x-8 px-4 @min-[40rem]:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-nav leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />

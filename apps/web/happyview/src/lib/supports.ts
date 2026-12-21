@@ -136,13 +136,13 @@ type NamedTrack = {
 	artists: { artistName: string; artistMbId?: string }[];
 };
 
-/** A track (JSON, as a set has it) as a supportedTrack, with its id and `supports`. */
+/** A track (JSON, as a set has it) as a supportedTrack, with its ID as its `key`, and `supports`. */
 export function trackViewOf(id: string, encoded: string, supports: number): supportedTrack {
 	// Only a track whose artists are a list has a credits row (PLAYS), and every play's track comes from one.
 	const track: NamedTrack = JSON.parse(encoded);
 
 	return {
-		id,
+		key: id,
 		title: track.title,
 		artist: track.artist,
 		artists: track.artists.map((artist) => ({ name: artist.artistName, mbid: artist.artistMbId })),

@@ -1,0 +1,12 @@
+{
+  "name": "export.rename",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RenameExport"
+  },
+  "result": {
+    "$ref": "#/$defs/ExportRecord"
+  }
+}

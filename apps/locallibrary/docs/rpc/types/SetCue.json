@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "hot_cue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HotCue"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The hot cue slot; a memory cue when absent."
+    },
+    "at": {
+      "$ref": "#/$defs/CuePosition"
+    },
+    "snap": {
+      "type": "boolean",
+      "description": "Move a time to the nearest beat of the grid."
+    },
+    "loop_beats": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Make it a loop this many beats long (a whole number, or 0.5, 0.25...)."
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "See [`set_color`]."
+    }
+  },
+  "required": [
+    "at"
+  ],
+  "description": "Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced\ncue keeps its name and colour unless new ones are given."
+}

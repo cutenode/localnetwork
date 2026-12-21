@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "hash_audio": {
+      "type": "boolean",
+      "description": "Also find duplicates by audio content. Only files whose size matches another track's are\nhashed, through the drive's hash cache.",
+      "default": false
+    },
+    "by_sound": {
+      "type": "boolean",
+      "description": "Also find the same recording in other files and encodings (a FLAC and an MP3 of it) by its\nsound: every track is fingerprinted (once: the vault keeps the prints) and tracks of about\nthe same length are compared. Decoding a library's audio the first time takes a while.",
+      "default": false
+    },
+    "only": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DoctorSection"
+      },
+      "description": "Sections to run (all but [`Section::Audio`] when empty).",
+      "default": []
+    },
+    "audio": {
+      "type": "boolean",
+      "description": "Also run [`Section::Audio`].",
+      "default": false
+    },
+    "analyze": {
+      "type": "boolean",
+      "description": "Also run [`Section::Analysis`].",
+      "default": false
+    },
+    "sure_only": {
+      "type": "boolean",
+      "description": "Duplicates only by file, audio, sound or Sync Manager copy: leave out tracks that only share\nartist, title and length (they may be different edits), also from groups the others join.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

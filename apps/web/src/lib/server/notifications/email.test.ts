@@ -179,8 +179,8 @@ describe('confirmationSender', () => {
 
 		const confirm = confirmationSender(
 			{
-				send: async (email, key) => {
-					sent.push({ email, key });
+				send: async (message, key) => {
+					sent.push({ email: message, key });
 
 					return sent.length > 1 ? { kind: 'failed', error: 'down' } : { kind: 'sent', providerId: null };
 				}
@@ -192,14 +192,14 @@ describe('confirmationSender', () => {
 		await confirm('neon@example.test', 'a+b');
 		await confirm('neon@example.test', 'c');
 
-		const [{ email, key }] = sent;
-		expect(email).toMatchObject({
+		const [{ email: confirmation, key }] = sent;
+		expect(confirmation).toMatchObject({
 			to: 'neon@example.test',
 			subject: 'Confirm your email for Local Network',
 			headers: {}
 		});
-		expect(email.text).toContain('https://localnetwork.computer/notifications/confirm?t=a%2Bb');
-		expect(email.text).not.toContain('unsubscribe');
+		expect(confirmation.text).toContain('https://localnetwork.computer/notifications/confirm?t=a%2Bb');
+		expect(confirmation.text).not.toContain('unsubscribe');
 		expect(key).toMatch(/^confirm-[0-9a-f]{64}$/);
 		expect(sent[1].key).not.toBe(key);
 	});

@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "databases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "description": "The databases written."
+    },
+    "tracks_changed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "databases",
+    "tracks_changed",
+    "undo_copy",
+    "fingerprint"
+  ]
+}

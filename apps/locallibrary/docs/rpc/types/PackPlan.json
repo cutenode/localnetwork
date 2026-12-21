@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "target_root": {
+      "type": "string"
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "library_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of the packed library's files."
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileCopy"
+      }
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "deletes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileCopy"
+      },
+      "description": "Files on the target the packed library doesn't use."
+    },
+    "delete_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "replaces_export": {
+      "type": "boolean",
+      "description": "The target holds a library that isn't an earlier pack of this source."
+    },
+    "unsaved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unsaved"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the target holds that only it has: saved in the vault before packing."
+    },
+    "transcodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PackTranscode"
+      },
+      "description": "Tracks the players can't play, packed as copies they can."
+    },
+    "transcode_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "About how much the copies to make take (not those current already)."
+    },
+    "transcode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TranscodeOutput"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The copies' players and how they're made, as the target will remember them."
+    },
+    "unplayable": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PackUnplayable"
+      },
+      "description": "Tracks none of the players play that the pack leaves as they are."
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space the pack needs on the target: the files it copies, the copies it makes, its new\ndatabases and the undo copy of what it replaces."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "source",
+    "target",
+    "target_root",
+    "playlists",
+    "tracks",
+    "library_bytes",
+    "copies",
+    "copy_bytes",
+    "deletes",
+    "delete_bytes",
+    "unchanged",
+    "replaces_export",
+    "unsaved",
+    "transcodes",
+    "transcode_bytes",
+    "transcode",
+    "unplayable",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings"
+  ]
+}

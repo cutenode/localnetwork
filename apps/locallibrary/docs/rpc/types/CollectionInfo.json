@@ -1,0 +1,100 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The `master.db`."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of `master.db`, and of its WAL when there is one."
+    },
+    "wal_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of its WAL, when there is one."
+    },
+    "db_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`djmdProperty.DBVersion`, when there is one."
+    },
+    "summary": {
+      "$ref": "#/$defs/LibrarySummary",
+      "description": "Tracks, playlists and the rest, counted."
+    },
+    "history_lists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "History lists."
+    },
+    "smart_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths of intelligent playlists (not evaluated, so listed empty)."
+    },
+    "hot_cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Hot cues."
+    },
+    "memory_cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Memory cues that aren't loops."
+    },
+    "loops": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Loops, hot or memory."
+    },
+    "tag_categories": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "My Tag categories."
+    },
+    "tags": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "My Tags."
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks with at least one My Tag."
+    }
+  },
+  "required": [
+    "path",
+    "bytes",
+    "wal_bytes",
+    "db_version",
+    "summary",
+    "history_lists",
+    "smart_playlists",
+    "hot_cues",
+    "memory_cues",
+    "loops",
+    "tag_categories",
+    "tags",
+    "tagged_tracks"
+  ],
+  "description": "What `master.db` holds, in numbers."
+}

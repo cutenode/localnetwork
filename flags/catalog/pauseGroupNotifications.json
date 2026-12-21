@@ -1,0 +1,6 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseGroupNotifications",
+	"description": "Stops acting on group hosts' notices: a notice is answered, but nothing it names is read and nobody is told. Turn it on for everyone: the notice comes signed out.",
+	"type": "ops"
+}

@@ -45,7 +45,7 @@ A city that events are browsed by, taken from each venue's location. Everyone ha
 _Avoid_: region, scene, location (when meaning the city)
 
 **Private spaces**:
-The four spaces staff can read from any client: audit, moderation, staff and industry. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
+The three spaces staff can read from any client: audit, moderation and staff. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
 _Avoid_: staff spaces, root spaces (those include public ones)
 
 **Staff console**:
@@ -81,6 +81,22 @@ _Avoid_: percentage (in copy), canary, staged release
 **Profile**:
 A person's page on the site. Every account has exactly one, and it's who others follow. Being a DJ or a promoter is something a profile opts into, which adds to the same profile.
 _Avoid_: account (when meaning what others see), user page, DJ page
+
+**Look**:
+The colors, title font and corners someone picks for their own pages, made in the dashboard's Look editor and kept on their profile. The record and the code call it a theme. Pages don't draw it yet.
+_Avoid_: theme (in copy), skin, style
+
+**Theme code**:
+A look written out as text: a few settings, then a block for each palette. The Look editor prints it from its controls and reads it back when it's typed or pasted.
+_Avoid_: CSS, stylesheet
+
+**Palette**:
+The colors a look has for one scheme, dark or light. A look has one or both, and the default is the one a page opens in.
+_Avoid_: color scheme, theme
+
+**Accent wash**:
+A faint tint of the accent color, drawn behind things like genre chips, so text has to read on it too.
+_Avoid_: accent soft (the code's `accentSoft`), highlight
 
 **Atmosphere account**:
 An AT Protocol account, at Bluesky or any other host, that someone signs in with. An Atmosphere group is one too, though its people sign in with their own.
@@ -287,7 +303,7 @@ Code the directory runs on a record from the network before keeping it, which de
 _Avoid_: gate, hook, filter
 
 **Query script**:
-Code the directory runs to answer one of its questions, like a search or how many people follow an act.
+Code the directory runs to answer one of its questions, like a search or how many people follow someone.
 _Avoid_: handler, endpoint
 
 **HappyView project**:

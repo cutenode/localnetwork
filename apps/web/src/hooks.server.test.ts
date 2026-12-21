@@ -14,6 +14,7 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
+import { SpaceNotFoundError, SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
 import { type WrittenLine, writtenLog } from '#lib/server/testing/written-log.ts';
 import type { Logger } from '#lib/server/logger.ts';
@@ -636,7 +637,7 @@ it("keeps the locale cookie out of a public immutable answer's Vary, so caches s
 	const s = await services();
 	const { handle } = hooksWith(async () => s.app);
 	const image = { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' };
-	const request = { url: '/og/project/3proj.png', cookies: { ln_locale: 'en' } };
+	const request = { url: '/og/act/3act/bafy.png', cookies: { ln_locale: 'en' } };
 
 	// Act
 	const { response } = await handledWithLocals(handle, request, 200, image);
@@ -704,6 +705,32 @@ it("tells the visitor the directory is down when HappyView doesn't answer, and h
 		['error', '/broken', 'req-2'],
 		['error', '/broken', 'req-2']
 	]);
+});
+
+it("tells the visitor a space is gone or can't be read right now, without logging it again", async () => {
+	const { handleError } = hooksWith(async () => ({}));
+	const logs: WrittenLine[] = [];
+	const locals = { requestId: 'req-3', log: capturingLogger(logs) };
+	const space = 'ats://did:plc:root/computer.localnetwork.space.booking/gig';
+	const shown = (error: Error) => handleError(errorInput({ kind: 'unknown', error }, locals));
+
+	expect(shown(new SpaceUnavailableError(space, new Error('fetch failed')))).toEqual({
+		status: 503,
+		title: "Can't load this page",
+		message: "This space can't be read right now. Try again in a few minutes.",
+		requestId: 'req-3'
+	});
+	expect(shown(new SpaceNotFoundError(space, true, new Error('SpaceDeleted')))).toEqual({
+		status: 404,
+		message: 'This space was deleted.',
+		requestId: 'req-3'
+	});
+	expect(shown(new SpaceNotFoundError(space, false, new Error('SpaceNotFound')))).toEqual({
+		status: 404,
+		message: "This space doesn't exist.",
+		requestId: 'req-3'
+	});
+	expect(logs).toEqual([]);
 });
 
 it("passes on the status and message of SvelteKit's own errors, with a request id even before the hook set one", async () => {

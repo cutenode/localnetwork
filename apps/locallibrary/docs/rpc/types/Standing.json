@@ -1,0 +1,70 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "standing": {
+          "type": "string",
+          "const": "up_to_date"
+        }
+      },
+      "required": [
+        "standing"
+      ],
+      "description": "It held the latest snapshot."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "standing": {
+          "type": "string",
+          "const": "behind"
+        },
+        "snapshots": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "held": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "standing",
+        "snapshots",
+        "held"
+      ],
+      "description": "It held an older state: `snapshots` newer ones have been saved since. `held` is the\nsnapshot holding it, none when the export's latest went through it unsaved."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "standing": {
+          "type": "string",
+          "const": "unsaved"
+        }
+      },
+      "required": [
+        "standing"
+      ],
+      "description": "It held a state the vault never saved, which the export's latest never went through (a\nlater export or edit that wasn't pulled)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "standing": {
+          "type": "string",
+          "const": "unknown"
+        }
+      },
+      "required": [
+        "standing"
+      ],
+      "description": "Not linked to an export, or the export has no snapshots."
+    }
+  ],
+  "description": "Where a drive stood against its export's latest snapshot when it was last seen."
+}

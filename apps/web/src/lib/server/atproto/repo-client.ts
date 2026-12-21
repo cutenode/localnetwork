@@ -103,6 +103,8 @@ export interface RootRepoClient extends RepoClient {
 	/** Replaces the whole policy. A policy of another type drops the old one's member list. */
 	updateSpace(input: { space: string; policy: MemberSpacePolicy }): Promise<void>;
 	getDelegationToken(space: string): Promise<string>;
+	/** A short-lived inter-service token from the root's PDS for calling `lxm` at the service `aud`. */
+	getServiceAuth(aud: string, lxm: string): Promise<string>;
 	/** Spaces the root holds a repo in (used to rediscover booking spaces). */
 	listSpaces(spaceType: string): Promise<string[]>;
 	/** Every record in one collection of the root's own public repo. Unlike a public read, a PDS that's down throws. */
@@ -139,10 +141,10 @@ export async function createSpaceIfMissing(
 	}
 }
 
-/** Every record of one collection in `repo`'s repo in a space, read page by page. */
+/** Every record in `repo`'s repo in a space, of one collection or of all, read page by page. */
 export async function listAllSpaceRecords(
 	client: RepoClient,
-	input: { space: string; repo: string; collection: string }
+	input: { space: string; repo: string; collection?: string }
 ): Promise<ListedSpaceRecord[]> {
 	const records: ListedSpaceRecord[] = [];
 	let cursor: string | undefined;
@@ -159,7 +161,7 @@ export async function listAllSpaceRecords(
 const NOT_FOUND = new Set(['RecordNotFound', 'SpaceNotFound', 'RepoNotFound']);
 
 // XRPCError types `status` as its ResponseType enum, where an HTTP 404 is the member `XRPCNotSupported` (404).
-const isNotFound = (cause: unknown) =>
+export const isNotFound = (cause: unknown) =>
 	cause instanceof XRPCError && (NOT_FOUND.has(cause.error) || Number(cause.status) === 404);
 
 /** A record value as the agent decodes it: lex form, with CIDs and `BlobRef`s. */
@@ -356,6 +358,12 @@ export class AgentRootClient extends AgentRepoClient implements RootRepoClient {
 
 	async getDelegationToken(space: string) {
 		const { data } = await this.agent.com.atproto.space.getDelegationToken({ space });
+
+		return data.token;
+	}
+
+	async getServiceAuth(aud: string, lxm: string) {
+		const { data } = await this.agent.com.atproto.server.getServiceAuth({ aud, lxm });
 
 		return data.token;
 	}

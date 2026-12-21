@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { HappyViewClient } from '../../src/lib/server/happyview/client.ts';
@@ -10,6 +10,13 @@ const SHOW = 'computer.localnetwork.show';
 
 const SHOW_SCRIPT = `record.index:${SHOW}`;
 
+/** A collection and a query LOC-370 took out of the project, whose Lua dashboard copies production still serves. */
+const OLD_LEXICON = 'computer.localnetwork.project';
+
+const OLD_SCRIPT = `record.index:${OLD_LEXICON}`;
+
+const OLD_QUERY = 'xrpc.query:computer.localnetwork.directory.getProject';
+
 const ROOT = 'did:plc:root';
 
 const ACCEPTED = { root: ROOT, acceptGap: true };
@@ -18,21 +25,50 @@ describe('prunePlan', () => {
 	it('lists the dashboard copies the project shadows', async () => {
 		const hv = new FakeInstance();
 
-		expect(await prunePlan(hv.client())).toEqual({ scripts: [SHOW_SCRIPT], lexicons: [SHOW] });
+		expect(await prunePlan(hv.client(), PROJECT)).toEqual({
+			scripts: [SHOW_SCRIPT],
+			lexicons: [SHOW],
+			removed: { scripts: [], lexicons: [] }
+		});
+	});
+
+	it('lists the Lua scripts and lexicons in our namespace that the project no longer has as removed', async () => {
+		const hv = new FakeInstance();
+		hv.dashboard.set(OLD_SCRIPT, 'lua');
+		hv.dashboard.set(OLD_QUERY, 'lua');
+		hv.dashboardLexicons.add(OLD_LEXICON);
+
+		expect(await prunePlan(hv.client(), PROJECT)).toEqual({
+			scripts: [SHOW_SCRIPT],
+			lexicons: [SHOW],
+			removed: { scripts: [OLD_SCRIPT, OLD_QUERY], lexicons: [OLD_LEXICON] }
+		});
+	});
+
+	it('still refuses for a Lua script outside our namespace when removed ones are there too', async () => {
+		const hv = new FakeInstance();
+		hv.dashboard.set(OLD_SCRIPT, 'lua');
+		hv.dashboard.set('record.index:app.bsky.graph.follow', 'lua');
+
+		await expect(prunePlan(hv.client(), PROJECT)).rejects.toThrow(
+			'HappyView still serves scripts in Lua, so happyview-lua stays: record.index:app.bsky.graph.follow'
+		);
 	});
 
 	it('leaves out a lexicon no project file covers, such as a network one tracked from the dashboard', async () => {
 		const hv = new FakeInstance();
 		hv.dashboardLexicons.add('dev.keytrace.claim');
 
-		expect((await prunePlan(hv.client())).lexicons).toEqual([SHOW]);
+		expect((await prunePlan(hv.client(), PROJECT)).lexicons).toEqual([SHOW]);
 	});
 
 	it('refuses while HappyView serves a script in Lua that no project file covers', async () => {
 		const hv = new FakeInstance();
 		hv.dashboard.set('record.index:app.bsky.graph.follow', 'lua');
 
-		await expect(prunePlan(hv.client())).rejects.toThrow(/still serves scripts in Lua.*app\.bsky\.graph\.follow/);
+		await expect(prunePlan(hv.client(), PROJECT)).rejects.toThrow(
+			/still serves scripts in Lua.*app\.bsky\.graph\.follow/
+		);
 	});
 });
 
@@ -51,7 +87,12 @@ describe('emptyProject', () => {
 		expect(readFileSync(join(dir, 'happyview.lock'), 'utf8')).toBe(
 			readFileSync(join(PROJECT, 'happyview.lock'), 'utf8')
 		);
-		expect(readdirSync(join(dir, 'src'))).toEqual([]);
+	});
+
+	it("keeps a src/ once bundled, with only a file HappyView's build skips", () => {
+		const src = bundled(emptyProject(PROJECT)).filter((path) => path.startsWith('src/'));
+
+		expect(src).toEqual(['src/.keep']);
 	});
 });
 
@@ -59,7 +100,7 @@ describe('prune', () => {
 	it('frees the copies with an empty deploy, deletes lexicons before scripts, deploys again pruning Lua, then re-reads the root', async () => {
 		const hv = new FakeInstance();
 
-		await prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client()), ACCEPTED);
+		await prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client(), PROJECT), ACCEPTED);
 
 		const reads = [...readCollections(PROJECT)].map((collection) => `BACKFILL ${collection} ${ROOT}`);
 
@@ -74,9 +115,40 @@ describe('prune', () => {
 		expect(hv.lua).toBe(false);
 	});
 
+	it('deletes the removed lexicons with the other lexicons and the removed scripts with the other scripts', async () => {
+		const hv = new FakeInstance();
+		hv.dashboard.set(OLD_QUERY, 'lua');
+		hv.dashboardLexicons.add(OLD_LEXICON);
+
+		await prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client(), PROJECT), ACCEPTED);
+
+		expect(hv.log.slice(0, 6)).toEqual([
+			'deploy empty',
+			`DELETE lexicon ${SHOW}`,
+			`DELETE lexicon ${OLD_LEXICON}`,
+			`DELETE script ${SHOW_SCRIPT}`,
+			`DELETE script ${OLD_QUERY}`,
+			'deploy project --prune-plugins'
+		]);
+		expect([...hv.dashboard.keys(), ...hv.dashboardLexicons]).toEqual([]);
+	});
+
+	it("deletes only the dashboard copies, never the project's own files, which a delete reaches while it's deployed", async () => {
+		const hv = new FakeInstance();
+
+		const [outcome] = await Promise.allSettled([
+			prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client(), PROJECT), ACCEPTED)
+		]);
+
+		expect(hv.log.filter((entry) => entry.startsWith('DELETE project'))).toEqual([]);
+		expect(outcome).toEqual({ status: 'fulfilled', value: undefined });
+		expect(hv.dashboard.size + hv.dashboardLexicons.size).toBe(0);
+		expect(hv.projectFiles).toEqual(new Set([SHOW_SCRIPT, SHOW]));
+	});
+
 	it('changes nothing until losing what arrives between its deploys is accepted, and says which collections lose it', async () => {
 		const hv = new FakeInstance();
-		const plan = await prunePlan(hv.client());
+		const plan = await prunePlan(hv.client(), PROJECT);
 
 		await expect(prune(hv.client(), hv.hpy, PROJECT, plan, { root: ROOT, acceptGap: false })).rejects.toThrow(
 			new RegExp(`records of .*${SHOW}.*won't re-read them.*--accept-gap`)
@@ -87,7 +159,7 @@ describe('prune', () => {
 	it('deploys the project again without pruning when a delete fails, and removes the empty copy', async () => {
 		const hv = new FakeInstance();
 		hv.refuseDeletes = true;
-		const plan = await prunePlan(hv.client());
+		const plan = await prunePlan(hv.client(), PROJECT);
 
 		await expect(prune(hv.client(), hv.hpy, PROJECT, plan, ACCEPTED)).rejects.toThrow(/HTTP 403/);
 		expect(hv.log).toEqual(['deploy empty', 'deploy project']);
@@ -99,7 +171,7 @@ describe('prune', () => {
 		const hv = new FakeInstance();
 		hv.failPruning = true;
 
-		await expect(prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client()), ACCEPTED)).rejects.toThrow(
+		await expect(prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client(), PROJECT), ACCEPTED)).rejects.toThrow(
 			'hpy failed'
 		);
 		expect(hv.log).toEqual([
@@ -115,7 +187,7 @@ describe('prune', () => {
 		const hv = new FakeInstance();
 		hv.keepCopies = true;
 
-		await expect(prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client()), ACCEPTED)).rejects.toThrow(
+		await expect(prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client(), PROJECT), ACCEPTED)).rejects.toThrow(
 			`HappyView still serves Lua, inert or shadowing scripts: ${SHOW_SCRIPT}`
 		);
 	});
@@ -124,9 +196,24 @@ describe('prune', () => {
 // Helpers
 
 /**
+ * The paths `hpy happyview deploy` bundles from `project`: happyview.toml and every regular file under src/. Directories
+ * get no entry of their own, and HappyView makes only those a bundled file sits in, so an empty src/ arrives as none.
+ * HappyView's build skips names starting with a dot.
+ */
+function bundled(project: string): string[] {
+	const src = readdirSync(join(project, 'src'), { recursive: true, withFileTypes: true });
+
+	return [
+		'happyview.toml',
+		...src.filter((entry) => entry.isFile()).map((entry) => relative(project, join(entry.parentPath, entry.name)))
+	];
+}
+
+/**
  * A HappyView whose deployed project serves the show script and lexicon over the dashboard's Lua copies of both, the way
- * production is after the TypeScript deploy. `hpy` deploys either the empty project or the real one. A delete is
- * refused while the project shadows its copy, as HappyView refuses it. Backfills are logged and left running.
+ * production is after the TypeScript deploy. `hpy` deploys either the empty project or the real one. A delete of an id
+ * the deployed project has deletes the project's file and keeps the copy, as HappyView does since 3.0.0-beta.37.
+ * Backfills are logged and left running.
  */
 class FakeInstance {
 	/** Dashboard scripts, by id, with their language. */
@@ -134,7 +221,8 @@ class FakeInstance {
 	readonly dashboardLexicons = new Set([SHOW]);
 	readonly log: string[] = [];
 	readonly emptyDirs: string[] = [];
-	deployed = true;
+	/** The ids of the deployed project's script and lexicon files. */
+	projectFiles = new Set([SHOW_SCRIPT, SHOW]);
 	lua = true;
 	refuseDeletes = false;
 	/** Deletes answer 204 and keep the copy, a HappyView that drops them silently. */
@@ -153,7 +241,7 @@ class FakeInstance {
 		}
 
 		if (!isProject) this.emptyDirs.push(dir);
-		this.deployed = isProject;
+		this.projectFiles = new Set(isProject ? [SHOW_SCRIPT, SHOW] : []);
 
 		if (prunes) this.lua = false;
 		this.log.push(`deploy ${isProject ? 'project' : 'empty'}${prunes ? ' --prune-plugins' : ''}`);
@@ -186,9 +274,9 @@ class FakeInstance {
 
 		if (path === '/admin/lexicons')
 			return Response.json(
-				[...new Set([...(this.deployed ? [SHOW] : []), ...this.dashboardLexicons])].map((id) => ({
+				[...new Set([...(this.projectFiles.has(SHOW) ? [SHOW] : []), ...this.dashboardLexicons])].map((id) => ({
 					id,
-					shadows_stored: this.deployed && id === SHOW && this.dashboardLexicons.has(id)
+					shadows_stored: this.projectFiles.has(id) && this.dashboardLexicons.has(id)
 				}))
 			);
 
@@ -205,7 +293,7 @@ class FakeInstance {
 			runnable: language !== 'lua' || this.lua
 		}));
 
-		if (!this.deployed) return stored;
+		if (!this.projectFiles.has(SHOW_SCRIPT)) return stored;
 
 		const project = {
 			id: SHOW_SCRIPT,
@@ -221,11 +309,17 @@ class FakeInstance {
 
 	private delete(path: string): Response {
 		const [, , kind, id] = path.split('/');
+		const what = `${kind === 'scripts' ? 'script' : 'lexicon'} ${id}`;
 
 		if (this.refuseDeletes) return new Response('missing permission', { status: 403 });
 
-		if (this.deployed) return Response.json({ error: 'defined by the project file' }, { status: 409 });
-		this.log.push(`DELETE ${kind === 'scripts' ? 'script' : 'lexicon'} ${id}`);
+		if (this.projectFiles.delete(id)) {
+			this.log.push(`DELETE project ${what}`);
+
+			return new Response(null, { status: 204 });
+		}
+
+		this.log.push(`DELETE ${what}`);
 
 		if (this.keepCopies) return new Response(null, { status: 204 });
 

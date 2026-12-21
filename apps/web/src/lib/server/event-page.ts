@@ -1,3 +1,4 @@
+import { TID } from '@atproto/common-web';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Capability } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
@@ -11,8 +12,8 @@ import { spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
-import { act, cacheBriefly, requireViewer, text } from './http';
-import { pageMeta } from './meta';
+import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
+import { eventMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
 import { type EventView, venueZone, ZoneChangeError } from './services/events';
@@ -42,7 +43,11 @@ export async function findEvent(
 	token: string | null
 ): Promise<EventView | null> {
 	const { events, core } = locals.app;
-	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rest.split('/')[0]);
+	const rkey = rest.split('/')[0];
+
+	// An event's key is a TID, so the party's own name never sends a read to its space.
+	if (!TID.is(rkey)) return null;
+	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rkey);
 	const event = await events.get(uri);
 
 	if (!event || inside) return event;
@@ -85,22 +90,22 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 		return { name: unclaimed.name, href: path, value: path, ...times };
 	}
 
-	const act = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
+	const listedAct = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
 
-	if (act?.kind === 'act') {
-		const { name } = act.act.basics;
+	if (listedAct?.kind === 'act') {
+		const { name } = listedAct.act.basics;
 
-		return { name, href: null, value: spacePagePath('act', act.skey, name), ...times };
+		return { name, href: null, value: spacePagePath('act', listedAct.skey, name), ...times };
 	}
 
 	// Whoever it named has left the site, and the event's service won't save them again, so their row is empty.
 	return { name: 'Someone no longer here', href: null, value: '', ...times };
 }
 
-/** The event as its page draws it, without its link token. */
-async function eventView(
+/** The event as its page (and its card) draws it, without its link token. */
+export async function eventView(
 	app: Locals['app'],
-	{ record, venue, standing, neverConfirmed }: EventView
+	{ rkey, record, venue, standing, neverConfirmed }: EventView
 ): Promise<EventPageView> {
 	const { name, description, startsAt, endsAt, tickets, status } = record;
 
@@ -111,6 +116,7 @@ async function eventView(
 		endsAt,
 		tickets,
 		status,
+		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),
 		timeZone: (venue ? venueZone(venue) : record.timeZone) ?? null,
@@ -136,7 +142,7 @@ export async function eventPage(
 	const { record } = shown;
 	const path = eventPagePath(party.skey, shown.rkey, record.name);
 
-	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
+	if (url.pathname !== path) redirect(308, `${path}${keptSearch(url)}`);
 	const isPrivate = record.audience !== 'public';
 	const context = pageContext(locals, 'event', shown.uri, eventCan(can));
 	const status: PageStatus = !record.publishedAt ? 'draft' : isPrivate ? 'private' : 'listed';
@@ -146,12 +152,9 @@ export async function eventPage(
 	if (isPrivate || locals.viewer) event.setHeaders({ 'cache-control': 'no-store', vary: 'Cookie' });
 	else cacheBriefly(event, 60, context.can ?? []);
 
-	const meta = pageMeta(locals.app.config.publicUrl, {
-		title: record.name,
-		description: record.description ?? `${record.name}, a night by ${party.basics.name}.`,
-		path,
-		noindex: isPrivate || !record.publishedAt
-	});
+	const view = await eventView(locals.app, shown);
+	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
+	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
 
 	const editing = await openEditor(locals, url, context, record.name);
 
@@ -161,7 +164,7 @@ export async function eventPage(
 		timeZones: editing ? TIME_ZONES : [],
 		version: shown.cid,
 		status,
-		event: await eventView(locals.app, shown),
+		event: view,
 		party: {
 			name: party.basics.name,
 			href: spacePagePath('party', party.skey, party.basics.name),

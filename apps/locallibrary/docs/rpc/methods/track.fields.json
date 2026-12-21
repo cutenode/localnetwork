@@ -1,0 +1,12 @@
+{
+  "name": "track.fields",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PluginFieldsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/PluginFields"
+  }
+}

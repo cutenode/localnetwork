@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size in bytes."
+    },
+    "sample_rate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Sample rate, in Hz."
+    },
+    "bit_depth": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Bits per sample."
+    },
+    "bitrate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "kbps."
+    }
+  },
+  "required": [
+    "size",
+    "sample_rate",
+    "bit_depth",
+    "bitrate"
+  ],
+  "description": "What a track's rows say about its audio file, for a track pointed at another encoding."
+}

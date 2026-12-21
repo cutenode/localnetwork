@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EmbedTarget"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Skip"
+      },
+      "description": "Files left alone, and why (on a rekordbox export, missing...)."
+    },
+    "undo_copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Kept in the vault before they're rewritten, so `art unembed` can put them back."
+    }
+  },
+  "required": [
+    "image",
+    "files",
+    "skipped",
+    "undo_copy_bytes"
+  ],
+  "description": "What embedding art in files would rewrite."
+}

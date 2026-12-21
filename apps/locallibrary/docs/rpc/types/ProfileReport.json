@@ -1,0 +1,129 @@
+{
+  "type": "object",
+  "properties": {
+    "generated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "options": {
+      "$ref": "#/$defs/ProfileOptions"
+    },
+    "basis": {
+      "$ref": "#/$defs/Basis"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SourceInfo"
+      }
+    },
+    "summary": {
+      "$ref": "#/$defs/ProfileSummary"
+    },
+    "sets": {
+      "$ref": "#/$defs/SetsSection"
+    },
+    "tempo": {
+      "$ref": "#/$defs/TempoSection"
+    },
+    "arc": {
+      "$ref": "#/$defs/ArcSection"
+    },
+    "mixing": {
+      "$ref": "#/$defs/MixingSection"
+    },
+    "keys": {
+      "$ref": "#/$defs/KeysSection"
+    },
+    "energy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EnergySection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` without analysis files."
+    },
+    "genres": {
+      "$ref": "#/$defs/RankedSection",
+      "description": "Collection tracks with a genre."
+    },
+    "labels": {
+      "$ref": "#/$defs/RankedSection",
+      "description": "Plays (or tracks) with a label."
+    },
+    "artists": {
+      "$ref": "#/$defs/RankedSection",
+      "description": "Collection tracks with an artist, each credited artist counted."
+    },
+    "era": {
+      "$ref": "#/$defs/EraSection"
+    },
+    "signature": {
+      "$ref": "#/$defs/SignatureSection"
+    },
+    "prep": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrepSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` without analysis files."
+    },
+    "library": {
+      "$ref": "#/$defs/LibrarySection"
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models the DJ plays on, as the vault remembers them (`players.json`): what `check`\nchecks drives against."
+    },
+    "style": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StyleSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` when no drive has My Settings files and the vault has no settings profile."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "generated",
+    "options",
+    "basis",
+    "sources",
+    "summary",
+    "sets",
+    "tempo",
+    "arc",
+    "mixing",
+    "keys",
+    "energy",
+    "genres",
+    "labels",
+    "artists",
+    "era",
+    "signature",
+    "prep",
+    "library",
+    "players",
+    "style",
+    "warnings"
+  ]
+}

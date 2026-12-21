@@ -12,7 +12,7 @@ const SHOWS = 3;
 const TRACKS = 5;
 
 /** The locallibrary captures the page shows, by the name of their hot cue on its tool page. */
-const CUES = ['Sync', 'Tracklist'];
+const CUES = new Set(['Sync', 'Tracklist']);
 
 export const load: PageServerLoad = ({ locals }) => {
 	const { performers, shows, supports, config } = locals.app;
@@ -26,7 +26,7 @@ export const load: PageServerLoad = ({ locals }) => {
 			(await supports.charts(chartFilters(new URLSearchParams(), new Date()))).tracks.slice(0, TRACKS)
 		),
 		captures: (findTool('locallibrary')?.cues ?? [])
-			.filter((cue) => CUES.includes(cue.name))
+			.filter((cue) => CUES.has(cue.name))
 			.map((cue) => ({ line: cue.line, capture: slimCapture(cue.capture) })),
 		meta: pageMeta(config.publicUrl, {
 			title: 'For DJs',

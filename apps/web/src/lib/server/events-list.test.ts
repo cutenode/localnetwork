@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Listing } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import { djLink } from '#lib/testing/shows.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
 import type { ShowView } from '#lib/types.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from './atproto/spaces';
-import { upcomingListings } from './events-list';
+import { upcomingListings, venueEvents } from './events-list';
 import type { EventInput } from './services/events';
 import type { ShowQuery } from './services/shows';
 import type { VenueView } from './services/venues';
@@ -28,22 +28,8 @@ let hafen: VenueView;
 const NEON_TIDE = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
 /** A show announced for Neon Tide, starting at `startsAt`. */
-const show = (rkey: string, startsAt: string): ShowView => ({
-	uri: `at://did:plc:neon/computer.localnetwork.show/${rkey}`,
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey,
-	performer: NEON_TIDE,
-	record: {
-		performer: NEON_TIDE.uri,
-		event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
-		name: rkey,
-		startsAt,
-		location: { city: 'Berlin', country: 'DE' },
-		status: EVENT_STATUS.scheduled,
-		createdAt: '2026-10-01T00:00:00Z'
-	}
-});
+const show = (rkey: string, startsAt: string): ShowView =>
+	showOf(rkey, NEON_TIDE, { name: rkey, startsAt, endsAt: undefined, venue: undefined, tickets: undefined });
 
 /** The directory with `shows` upcoming, paged as listShows pages them: its cursor is where the next page starts. */
 const directory = (shows: ShowView[], queries: ShowQuery[] = []) => ({
@@ -168,7 +154,7 @@ describe('upcomingListings', () => {
 
 		const pages = await everyPage({ ...t, shows: directory(shows) }, { events: true });
 		const listed = pages.flat();
-		const starts = listed.map((item) => Date.parse('kind' in item ? item.startsAt : item.record.startsAt));
+		const starts = listed.map((item) => Date.parse('kind' in item ? item.startsAt : item.event.startsAt));
 
 		expect(pages.every((page) => page.length > 0 && page.length <= 30)).toBe(true);
 		expect(listed).toHaveLength(shows.length + events.length);
@@ -205,5 +191,22 @@ describe('upcomingListings', () => {
 		expect(pages.map((page) => page.length)).toEqual([30, 2]);
 		expect(pages[0][0].uri).toBe('at://did:plc:neon/computer.localnetwork.show/first');
 		expect(restart.items).toEqual(pages[0]);
+	});
+});
+
+describe('venueEvents', () => {
+	it('lists the events listed at a venue, leaving out one whose party is gone or one with no date', async () => {
+		const winter = await create();
+		const [view] = await t.events.listed(tresor.space);
+		const partyGone = { events: t.events, parties: { bySpace: async () => null } };
+		const undated = { listed: async () => [{ ...view, record: { ...view.record, startsAt: undefined } }] };
+
+		expect((await venueEvents(t, tresor.space)).map((event) => event.uri)).toEqual([winter]);
+		// SAFETY: venueEvents reads only parties.bySpace from them.
+		expect(await venueEvents(partyGone as never, tresor.space)).toEqual([]);
+		// SAFETY: the list reads only events.listed from them.
+		expect(
+			(await upcomingListings({ ...t, events: undated as never, shows: directory([]) }, { events: true })).items
+		).toEqual([]);
 	});
 });
