@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { titleSize } from '../fit.ts';
-	import { COLS, lookOf, type Paint, ROWS, shade } from '../pixels.ts';
+	import { addLight, COLS, lookOf, type Paint, ROWS } from '../pixels.ts';
 	import { clamp, ink, MONO, TITLE } from '../style.ts';
 	import { TAU, turn } from './list.ts';
 
@@ -30,12 +30,12 @@
 
 	/**
 	 * The backdrop at `frame` of the loop: two stage lights from the bottom corners in the title's first two colors,
-	 * each beam swinging in and back once a loop, brightest near its lamp, and a third color where they cross.
+	 * each beam swinging in and back once a loop, brightest near its lamp, and where they cross, the two lights added.
 	 */
-	function stageLights(title: string, frame: number): Paint {
-		const { colors, ground } = lookOf(title);
+	export function stageLights(title: string, frame: number): Paint {
+		const { colors } = lookOf(title);
 		const t = turn(frame);
-		const crossed = shade(colors[2], ground, 0.1);
+		const crossed = addLight(colors[0], colors[1]);
 
 		const lamps = [
 			{ x: -4, aim: -Math.PI / 3.1 + 0.32 * Math.sin(TAU * t), color: colors[0] },
@@ -50,7 +50,8 @@
 				return off > BEAM ? [] : [{ color: lamp.color, strength: (1 - off / BEAM) * 0.5 + 0.5 * (1 - far) }];
 			});
 
-			if (lit.length === 2) return [crossed, Math.max(lit[0].strength, lit[1].strength)];
+			// Two lights add up in brightness as well as color.
+			if (lit.length === 2) return [crossed, Math.min(1, (lit[0].strength + lit[1].strength) * 0.85)];
 
 			return lit.length ? [lit[0].color, lit[0].strength * 0.85] : null;
 		};
