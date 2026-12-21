@@ -8,12 +8,12 @@ const withMixes = neonProfile({
 	performer: { mixes: [{ title: 'Warehouse Hours', url: 'https://soundcloud.com/neon/warehouse' }] }
 });
 
-/** Neon's tabs opened at `requested`: Mixes and Sets, with How they play too given `stats`. */
-const open = (requested: string | null, { stats = false } = {}) =>
+/** Neon's tabs opened at `requested`: Mixes and Sets, with How they play too given `stats` and Playlists given `lists`. */
+const open = (requested: string | null, { stats = false, lists = false } = {}) =>
 	render(ProfileTabs, {
 		profile: withMixes,
 		sets: undefined,
-		dj: neonPlaying({ stats }),
+		dj: neonPlaying({ stats, lists }),
 		requested
 	});
 
@@ -44,6 +44,15 @@ it('opens how they play from their library stats', async () => {
 	await expect.element(tab('How they play')).toHaveAttribute('aria-selected', 'true');
 	await expect
 		.element(page.getByRole('tabpanel', { name: 'How they play' }).getByText('dub techno', { exact: true }))
+		.toBeInTheDocument();
+});
+
+it('opens their Picks and shared playlists only when they publish some', async () => {
+	await open('playlists', { lists: true });
+
+	await expect.element(tab('Playlists')).toHaveAttribute('aria-selected', 'true');
+	await expect
+		.element(page.getByRole('tabpanel', { name: 'Playlists' }).getByRole('region', { name: 'Picks' }))
 		.toBeInTheDocument();
 });
 

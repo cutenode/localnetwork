@@ -44,7 +44,7 @@ Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.t
 
 ## DJ stats on a page
 
-How a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
+How a profile or Overview's locallibrary card gets the stats, recent sets, Picks and shared playlists DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
@@ -52,12 +52,15 @@ flowchart TD
   Fresh -- "yes" --> Now["Rendered with the page"]
   Fresh -- "no" --> Stream["Streamed in after the page"]
   Fresh -- "no, ?tab= in the URL" --> Waited["Fetched first,<br/>rendered with the page"]
-  Stream --> Stats["dj.profile from getRecords"]
+  Stream --> Stats["dj.profile and dj.picks<br/>from one getRecords"]
   Stream --> Sets["25 latest dj.set per account<br/>from listRecords"]
+  Stream --> Playlists["25 dj.playlist per account<br/>from listRecords"]
   Waited --> Stats
   Waited --> Sets
+  Waited --> Playlists
   Stats --> Cache["Kept in memory,<br/>200 accounts at most"]
   Sets --> Cache
+  Playlists --> Cache
 ```
 
 Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)

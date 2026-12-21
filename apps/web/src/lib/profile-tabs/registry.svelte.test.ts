@@ -8,6 +8,7 @@ it('collects every tab in its folder, in their order', () => {
 		'Shows',
 		'Mixes',
 		'Sets',
+		'Playlists',
 		'How they play',
 		'Press kits'
 	]);

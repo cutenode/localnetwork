@@ -30,6 +30,8 @@ import { startGroupHost } from './lib/group-host.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
 	DEMO_CITY_POINTS,
+	DEMO_DJ_PICKS,
+	DEMO_DJ_PLAYLISTS,
 	DEMO_DJ_PROFILE,
 	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
@@ -195,7 +197,7 @@ async function main() {
 		});
 	}
 
-	// neon.test's own records, as locallibrary would publish them: library stats and recent sets.
+	// neon.test's own records, as locallibrary would publish them: library stats, Picks, shared playlists and recent sets.
 	const neon = new AtpAgent({ service: pds.url });
 	await neon.login({ identifier: 'neon.test', password: 'neon-pass' });
 	await neon.com.atproto.repo.putRecord({
@@ -204,6 +206,15 @@ async function main() {
 		rkey: 'self',
 		record: DEMO_DJ_PROFILE
 	});
+	await neon.com.atproto.repo.putRecord({
+		repo: dids['neon.test'],
+		collection: COLLECTION.djPicks,
+		rkey: 'self',
+		record: DEMO_DJ_PICKS
+	});
+
+	for (const [rkey, record] of Object.entries(DEMO_DJ_PLAYLISTS))
+		await neon.com.atproto.repo.putRecord({ repo: dids['neon.test'], collection: COLLECTION.djPlaylist, rkey, record });
 	const profiled = new Date().toISOString();
 
 	// pat.test's profile, a promoter's, so they can send inquiries and plan.
@@ -486,6 +497,8 @@ async function main() {
 	// before this finished would leave them off its pages that long.
 	const unread = await backfill(directory, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
+		{ collection: COLLECTION.djPicks, did: dids['neon.test'] },
+		{ collection: COLLECTION.djPlaylist, did: dids['neon.test'] },
 		...['neon.test', DEMO_LISTED_DJ.handle, 'pat.test', ...DEMO_DJ_PROFILES.map(({ handle }) => handle)].map(
 			(handle) => ({
 				collection: COLLECTION.profile,
