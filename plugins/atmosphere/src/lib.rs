@@ -1,9 +1,10 @@
 //! The atmosphere plugin: a set destination, `recording`, that uploads a set's recording to the
 //! DJ's own Atmosphere account (see `audio`: as it is when browsers play it and it fits, else
 //! encoded by ffmpeg, with the set's timed tracks as chapters) and writes it as the set's recording
-//! record, `computer.localnetwork.dj.recording`, under the set's key. It answers that record,
-//! which the set's record then points at. The host uploads the file and writes the record with the
-//! account's session, once the user confirms the record; the plugin never sees the session.
+//! record, `computer.localnetwork.dj.recording`, under the set's key and titled as the set is. It
+//! answers that record, which the set's record then points at. The host uploads the file and writes
+//! the record with the account's session, once the user confirms the record; the plugin never sees
+//! the session.
 
 mod audio;
 mod chapters;
@@ -11,7 +12,7 @@ mod chapters;
 use std::io::{Read, Write};
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use loclib_plugin::{Hooks, Host, PublishSet, Published, PutRecord, RpcError, StrongRef, UploadBlob};
+use loclib_plugin::{Hooks, Host, PublishSet, Published, PutRecord, RpcError, StrongRef, UploadBlob, cut};
 use serde_json::{Value, json};
 
 use audio::Encoding;
@@ -21,6 +22,9 @@ pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// The record type a recording is kept as, the one the manifest may write.
 const RECORDING: &str = "computer.localnetwork.dj.recording";
+
+/// The longest title a recording has, in bytes: the recording Lexicon's, as `fm.plyr.track`'s.
+const MAX_TITLE: usize = 256;
 
 /// Serves the plugin over `input` and `output` (stdin and stdout, for a real plugin) until `input`
 /// closes.
@@ -52,11 +56,11 @@ fn replaced(req: &PublishSet) -> Option<String> {
     req.set.recording.as_ref().filter(|r| r.uri.ends_with(&at)).map(|r| r.cid.clone())
 }
 
-/// The recording record for an uploaded file (`blob`, as the data server answered it) that plays
-/// for `duration_secs`.
-pub(crate) fn record(blob: Value, duration_secs: u64, now: DateTime<Utc>) -> Value {
+/// The recording record titled `title` for an uploaded file (`blob`, as the data server answered it)
+/// that plays for `duration_secs`.
+pub(crate) fn record(blob: Value, title: &str, duration_secs: u64, now: DateTime<Utc>) -> Value {
     let created = now.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let mut r = json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": created });
+    let mut r = json!({ "$type": RECORDING, "audioBlob": blob, "title": title, "createdAt": created });
     if duration_secs >= 1 {
         r["duration"] = duration_secs.into();
     }
@@ -69,10 +73,14 @@ fn publish_set(req: PublishSet, host: &Host) -> Result<Published, RpcError> {
     let limit = limit(&req)?;
     let audio = audio::probe(&req.recording)?;
     let how = audio::encoding(audio.playable.is_some(), audio.bytes, audio.duration_secs, limit)?;
-    let (chapters, notes) = match audio::takes_chapters(&audio, how) {
+    let (chapters, mut notes) = match audio::takes_chapters(&audio, how) {
         true => chapters::of(&req.tracklist, audio.duration_secs),
         false => Default::default(),
     };
+    let mut title = req.set.name();
+    if cut(&mut title, MAX_TITLE) {
+        notes.push(format!("the recording's title is cut to {MAX_TITLE} bytes"));
+    }
     if req.dry_run {
         let name = audio.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let goes = match how {
@@ -101,7 +109,7 @@ fn publish_set(req: PublishSet, host: &Host) -> Result<Published, RpcError> {
     let written: StrongRef = host.put_record(&PutRecord {
         collection: RECORDING.into(),
         rkey: Some(req.set.id.clone()),
-        record: record(blob, audio.duration_secs, Utc::now()),
+        record: record(blob, &title, audio.duration_secs, Utc::now()),
         swap: replaced(&req),
     })?;
     Ok(Published { record: Some(written), warnings: notes, ..Published::default() })

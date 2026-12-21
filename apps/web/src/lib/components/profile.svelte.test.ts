@@ -3,10 +3,12 @@ import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
+import { neonPlaying } from '#lib/testing/profiles.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
 import type { PerformerSection, Viewer } from '#lib/types.ts';
 import DjSets from './DjSets.svelte';
 import DjStats from './DjStats.svelte';
+import DjTrackLists from './DjTrackLists.svelte';
 import ManageLink from './ManageLink.svelte';
 import PerformerFacts from './PerformerFacts.svelte';
 
@@ -20,6 +22,8 @@ describe('DjStats', () => {
 
 		await expect.element(page.getByText('Half the library came out by then', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByText('Sets on file')).not.toBeInTheDocument();
+		await expect.element(page.getByText('Library')).not.toBeInTheDocument();
+		await expect.element(page.getByText('Players')).not.toBeInTheDocument();
 		await expect.element(page.getByText('Energy')).not.toBeInTheDocument();
 		await expect.element(page.getByRole('region', { name: 'Genres in their library' })).not.toBeInTheDocument();
 	});
@@ -28,6 +32,10 @@ describe('DjStats', () => {
 		await render(DjStats, { profile: djProfileSchema.parse(DEMO_DJ_PROFILE) });
 
 		await expect.element(page.getByText('Sets on file')).toBeInTheDocument();
+		await expect.element(page.getByText('3,000+', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('tracks, in 48 playlists', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('CDJ-3000', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('DJM-A9', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByRole('region', { name: 'Energy' })).toBeInTheDocument();
 		await expect.element(page.getByRole('region', { name: 'Genres in their library' })).toBeInTheDocument();
 		await expect.element(page.getByRole('region', { name: 'Artists in their library' })).toBeInTheDocument();
@@ -58,13 +66,28 @@ describe('DjStats', () => {
 				generatedAt: '2026-10-01T00:00:00Z',
 				precision: 'exact',
 				sets: { since: 2019 },
-				energy: { high: 20, mid: 50, low: 30 }
+				energy: { high: 20, mid: 50, low: 30 },
+				library: { tracks: { count: 812 } }
 			})
 		});
 
 		await expect.element(page.getByText('–', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByText('since 2019')).toBeInTheDocument();
+		await expect.element(page.getByText('tracks', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByText('Mid 50%')).toBeInTheDocument();
+	});
+
+	it('shows a dash for a library size they keep to themselves', async () => {
+		await render(DjStats, {
+			profile: djProfileSchema.parse({
+				generatedAt: '2026-10-01T00:00:00Z',
+				precision: 'exact',
+				library: { playlists: { count: 3 } }
+			})
+		});
+
+		await expect.element(page.getByText('–', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('tracks, in 3 playlists', { exact: true })).toBeInTheDocument();
 	});
 
 	it('links the tool its numbers come from', async () => {
@@ -73,6 +96,46 @@ describe('DjStats', () => {
 		await expect
 			.element(page.getByRole('link', { name: 'locallibrary' }))
 			.toHaveAttribute('href', '/tools/locallibrary');
+	});
+});
+
+describe('DjTrackLists', () => {
+	const [{ picks, playlists }] = neonPlaying({ lists: true });
+
+	it('shows Picks in full and each shared playlist, newest first, a hidden track as Unreleased with nothing else', async () => {
+		await render(DjTrackLists, { picks, playlists });
+
+		const shown = page.getByRole('region', { name: 'Picks' });
+		await expect.element(shown.getByText('4 tracks · updated Oct 2, 2026')).toBeInTheDocument();
+		expect(
+			shown
+				.getByRole('listitem')
+				.elements()
+				.map((row) => row.textContent?.replace(/\s+/g, ' ').trim())
+		).toEqual([
+			'1 Copper Wire Ava Lind 130 7A',
+			'2 Field Notes Mira Okonkwo, Ferrule 127 9A',
+			'3 Unreleased',
+			'4 Night Bus Ferrule 124 8A'
+		]);
+		expect(
+			page
+				.getByRole('region', { name: 'Shared playlists' })
+				.getByText(/ tracks · shared /)
+				.elements()
+				.map((line) => line.textContent)
+		).toEqual(['4 tracks · shared Sep 28, 2026', '3 tracks · shared Sep 20, 2026']);
+	});
+
+	it('leaves out what the DJ publishes none of', async () => {
+		const screen = await render(DjTrackLists, { picks: null, playlists: playlists.slice(1) });
+
+		await expect.element(page.getByRole('region', { name: 'Picks' })).not.toBeInTheDocument();
+		await expect.element(page.getByText('Warm-up')).toBeInTheDocument();
+
+		await screen.rerender({ picks: { ...picks!, tracks: picks!.tracks.slice(0, 1) }, playlists: [] });
+		await expect.element(page.getByText('1 track · updated Oct 2, 2026')).toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Shared playlists' })).not.toBeInTheDocument();
 	});
 });
 

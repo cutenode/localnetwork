@@ -244,6 +244,27 @@ describe('RecordingService.source', () => {
 		});
 	});
 
+	it("shows a PDS recording's https cover art, as a plyr.fm track's is shown", async () => {
+		const { recordings } = await service([
+			{
+				collection: COLLECTION.djRecording,
+				rkey: '3art',
+				record: recording({}, { imageUrl: 'https://img.test/a.jpg' })
+			},
+			{
+				collection: COLLECTION.djRecording,
+				rkey: '3http',
+				record: recording({}, { imageUrl: 'http://img.test/a.jpg' })
+			}
+		]);
+
+		const source = (rkey: string) =>
+			recordings.source({ recording: ref(`at://${DJ}/${COLLECTION.djRecording}/${rkey}`) }, flagsOff);
+
+		expect(await source('3art')).toMatchObject({ from: 'pds', artwork: 'https://img.test/a.jpg' });
+		expect(await source('3http')).toEqual({ kind: 'audio', src: `/media/audio/${DJ}/${AUDIO_CID}`, from: 'pds' });
+	});
+
 	it("plays the set's links instead of a PDS recording while pauseRecordingStream is on, and plyr.fm's as before", async () => {
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording() }], {
 			plyrTrack: plyrRecord()

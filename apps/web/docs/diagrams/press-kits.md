@@ -49,10 +49,10 @@ flowchart TD
   Audiences -- "most open rule: none" --> Closed["Not taking requests"]
   Audiences -- "review" --> Pending["epk.request in the performer's<br/>request space, waits for a manager"]
   Audiences -- "auto" --> Auto["epk.request, then a grant at once<br/>"]
-  Pending -- "manager approves" --> Grant["Root adds them to the press kit's space<br/>and writes epk.grant to the request space"]
-  Pending -- "manager declines" --> Declined["Root writes epk.decision, declined,<br/>to the request space; they can't ask again"]
+  Pending -- "one manager approves" --> Grant["Root writes epk.grant to the request space,<br/>then adds them to the press kit's space"]
+  Pending -- "one manager declines" --> Declined["Root writes epk.decision, declined,<br/>to the request space; they can't ask again,<br/>from this app or any other"]
   Auto --> Grant
-  Grant -- "it answered a request" --> Approved["Root writes epk.decision, approved,<br/>which outlasts the grant"]
+  Grant -- "it answered a request" --> Approved["epk.decision, approved, written with the grant<br/>in one batch, outlasts it"]
   Invite["A manager invites them"] --> Grant
 ```
 
@@ -60,7 +60,7 @@ Source: [`src/lib/epk.ts`](../../src/lib/epk.ts), [`src/lib/server/services/epk.
 
 ## Press kit grant lifecycle
 
-Where someone stands with one press kit. Someone declined can't ask again, but a manager can still invite them. The root's decision record keeps a decline through a re-sync, even after the asker deletes their request.
+Where someone stands with one press kit. Someone declined can't ask again, but a manager can still invite them. The root's decision record keeps a decline through a re-sync, even after the asker deletes their request, and a request they write from another app reads declined too.
 
 ```mermaid
 stateDiagram-v2

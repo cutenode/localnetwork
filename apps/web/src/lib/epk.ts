@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { epkContentSchema, epkFieldsSchema, epkRecordSchema } from './epk-schema.ts';
 import type { localnetwork } from './lexicons/computer.ts';
-import type { AccountView, LexiconRead, PerformerSection, PromoterSection } from './types.ts';
+import type { AccountView, CardColors, LexiconRead, PerformerSection, PromoterSection } from './types.ts';
 import type { VenueRole } from './venues.ts';
 
 /**
@@ -148,7 +148,7 @@ export type EpkFieldValue =
 	| NonNullable<PublicValues[keyof PublicValues]>
 	| NonNullable<ContentValues[keyof ContentValues]>;
 
-export const EPK_PUBLIC_FIELDS = ['title', 'headline', 'bio', 'mixes', 'photos', 'access'] as const;
+export const EPK_PUBLIC_FIELDS = ['title', 'headline', 'bio', 'mixes', 'photos', 'access', 'cardColors'] as const;
 
 export const EPK_CONTENT_FIELDS = ['bio', 'mixes', 'photos', 'quotes', 'contact', 'techRider'] as const;
 
@@ -326,6 +326,8 @@ export type EpkFormValues = {
 	phone: string;
 	contactNote: string;
 	techRider: string;
+	/** The card colors its owner picked, or null for the ones the performer's name gives. */
+	cardColors: CardColors | null;
 };
 
 /** The long edge press asks for, and the smallest that still works on the web. */
@@ -381,5 +383,6 @@ export const epkFormDefaults: EpkFormValues = {
 	email: '',
 	phone: '',
 	contactNote: '',
-	techRider: ''
+	techRider: '',
+	cardColors: null
 };

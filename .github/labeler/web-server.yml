@@ -33,6 +33,7 @@
           - "apps/web/src/lib/server/env-files.*"
           - "apps/web/src/lib/server/crawler-head.*"
           - "apps/web/src/lib/server/images.*"
+          - "apps/web/src/lib/server/keyed-lock.*"
           - "apps/web/src/lib/server/utf8.*"
           - "apps/web/src/lib/server/moved-pages.*"
           - "apps/web/src/lib/server/meta.*"

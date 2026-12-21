@@ -52,9 +52,9 @@ pub struct Initialized {
     /// The sidecar's version.
     pub version: String,
     /// Features a client can check for: `progress`, `progress.scope`, `cancel`, `jobs.list`,
-    /// `shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, and `account` when the
-    /// sidecar was built with the Atmosphere account (the `account.*` and `*.publish.*` methods,
-    /// and `settings.import_published.*`).
+    /// `shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, `prep.pack` (`prep.plan`
+    /// takes `check_only` and `pack`), and `account` when the sidecar was built with the Atmosphere
+    /// account (the `account.*` and `*.publish.*` methods, and `settings.import_published.*`).
     pub capabilities: Vec<String>,
     /// Every method's name (`rpc.describe` says more about each).
     pub methods: Vec<String>,

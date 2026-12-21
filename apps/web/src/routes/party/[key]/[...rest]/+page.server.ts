@@ -47,6 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		party: {
 			basics: party.basics,
 			avatarUrl: party.avatarUrl,
+			...(party.cardColors && { cardColors: party.cardColors }),
 			point: await locals.app.points.pointOf(party.basics.location)
 		},
 		events,

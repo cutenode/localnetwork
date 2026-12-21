@@ -30,6 +30,8 @@ import { startGroupHost } from './lib/group-host.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
 	DEMO_CITY_POINTS,
+	DEMO_DJ_PICKS,
+	DEMO_DJ_PLAYLISTS,
 	DEMO_DJ_PROFILE,
 	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
@@ -195,7 +197,7 @@ async function main() {
 		});
 	}
 
-	// neon.test's own records, as locallibrary would publish them: library stats and recent sets.
+	// neon.test's own records, as locallibrary would publish them: library stats, Picks, shared playlists and recent sets.
 	const neon = new AtpAgent({ service: pds.url });
 	await neon.login({ identifier: 'neon.test', password: 'neon-pass' });
 	await neon.com.atproto.repo.putRecord({
@@ -204,6 +206,15 @@ async function main() {
 		rkey: 'self',
 		record: DEMO_DJ_PROFILE
 	});
+	await neon.com.atproto.repo.putRecord({
+		repo: dids['neon.test'],
+		collection: COLLECTION.djPicks,
+		rkey: 'self',
+		record: DEMO_DJ_PICKS
+	});
+
+	for (const [rkey, record] of Object.entries(DEMO_DJ_PLAYLISTS))
+		await neon.com.atproto.repo.putRecord({ repo: dids['neon.test'], collection: COLLECTION.djPlaylist, rkey, record });
 	const profiled = new Date().toISOString();
 
 	// pat.test's profile, a promoter's, so they can send inquiries and plan.
@@ -335,12 +346,14 @@ async function main() {
 	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
 	const now = new Date().toISOString();
 
-	// neon.test's own space, which the site starts with their first press kit draft: people ask to see their press kits
+	// neon.test's own space, which the site starts the first time they need it: people ask to see their press kits
 	// through it. Written as the site writes one: the space under the root, its listing status, their person record and
-	// membership, and the performer record naming them.
+	// membership, the performer record naming them, and their backstage under the same key, which they read and write.
+	const neonKey = TID.nextStr();
+
 	const neonSpace = await rootClient.createSpace({
 		spaceType: SPACE_TYPE.performer,
-		skey: TID.nextStr(),
+		skey: neonKey,
 		policy: memberSpacePolicy()
 	});
 
@@ -389,6 +402,14 @@ async function main() {
 		read: true,
 		write: isWriter(neonCapabilities)
 	});
+
+	const neonBackstage = await rootClient.createSpace({
+		spaceType: SPACE_TYPE.backstage,
+		skey: neonKey,
+		policy: memberSpacePolicy()
+	});
+
+	await rootClient.putMember({ space: neonBackstage, did: dids['neon.test'], read: true, write: true });
 
 	// neon.test's press kits, written as the site writes them: a space per press kit under the root, which neon.test
 	// reads and only the root writes, the private part in it, then the public record.
@@ -476,6 +497,8 @@ async function main() {
 	// before this finished would leave them off its pages that long.
 	const unread = await backfill(directory, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
+		{ collection: COLLECTION.djPicks, did: dids['neon.test'] },
+		{ collection: COLLECTION.djPlaylist, did: dids['neon.test'] },
 		...['neon.test', DEMO_LISTED_DJ.handle, 'pat.test', ...DEMO_DJ_PROFILES.map(({ handle }) => handle)].map(
 			(handle) => ({
 				collection: COLLECTION.profile,

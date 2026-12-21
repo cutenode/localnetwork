@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { countLabel, type DjProfile } from '#lib/dj.ts';
 	import { formatDate } from '#lib/format.ts';
+	import Tag from '#lib/ui/Tag.svelte';
 
 	/**
-	 * A DJ's stats from their locallibrary profile: how many sets, and their library stats (energy, genres, artists,
-	 * era). Every block only shows when its section is on file.
+	 * A DJ's stats from their locallibrary profile: how many sets, their library stats (size, era, energy, genres,
+	 * artists) and the players they play on. Every block only shows when its section is on file.
 	 */
 	let { profile }: { profile: DjProfile } = $props();
 
@@ -37,11 +38,24 @@
 				<dd class="text-label text-muted">{[profile.sets.since && `since ${profile.sets.since}`, profile.sets.medianTracks && `about ${profile.sets.medianTracks} tracks each`].filter(Boolean).join(', ')}</dd>
 			</div>
 		{/if}
+		{#if profile.library}
+			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-card p-4">
+				<dt class="section-title">Library</dt>
+				<dd class="font-mono text-heading font-normal">{countLabel(profile.library.tracks) ?? '–'}</dd>
+				<dd class="text-label text-muted">tracks{#if profile.library.playlists}, in {countLabel(profile.library.playlists)} playlists{/if}</dd>
+			</div>
+		{/if}
 		{#if profile.era?.medianYear}
 			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-card p-4">
 				<dt class="section-title">Era</dt>
 				<dd class="font-mono text-heading font-normal">{profile.era.medianYear}</dd>
 				<dd class="text-label text-muted">Half the library came out by then{#if profile.era.recent !== undefined}; {profile.era.recent}% are from the last two years{/if}</dd>
+			</div>
+		{/if}
+		{#if profile.players?.length}
+			<div class="flex flex-[1_1_9rem] flex-col gap-2 bg-card p-4">
+				<dt class="section-title">Players</dt>
+				<dd class="flex flex-wrap gap-1.5">{#each profile.players as player, i (i)}<Tag variant="quiet">{player.model}</Tag>{/each}</dd>
 			</div>
 		{/if}
 	</dl>

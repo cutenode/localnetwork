@@ -1,7 +1,7 @@
 //! `locallibrary personal-space`, against a pretend data server on 127.0.0.1 that keeps spaces
 //! (standing in for the website's feature flags too): what it says at each step from off to
 //! synced, how two computers' changes meet, a library the vault can't read now, and sharing a set
-//! with a project's managers.
+//! with the DJ's managers.
 
 #![cfg(feature = "account")]
 
@@ -154,15 +154,15 @@ fn a_set_is_shared_with_managers_and_taken_back() {
     pds.set_flags(&[(FLAG, true, 0)], &[]);
     let env = Env::new().with_directory(&pds.url);
     sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     pds.put_space_record(backstage, "did:plc:root", "computer.localnetwork.dj.setDraft", "x", None);
     env.ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
-    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
+    let performer = "at:space/did:plc:root/computer.localnetwork.space.performer/3kperformer";
 
-    let out = env.ok(&["sets", "share", "last", "--project", project]);
+    let out = env.ok(&["sets", "share", "last", "--performer", performer]);
     assert!(out.contains("with your managers") && out.contains("Shared set "), "{out}");
     assert_eq!(pds.space_records(backstage, DID, "computer.localnetwork.dj.setDraft").len(), 1);
-    let out = env.ok(&["sets", "share", "last", "--project", project, "--stop"]);
+    let out = env.ok(&["sets", "share", "last", "--performer", performer, "--stop"]);
     assert!(out.contains("is no longer shared with your managers"), "{out}");
     assert!(pds.space_records(backstage, DID, "computer.localnetwork.dj.setDraft").is_empty());
 }
@@ -186,7 +186,7 @@ fn prop_the_personal_space_commands_say_what_they_did(tc: hegel::TestCase) {
     for env in &envs {
         sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     }
-    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kperformer";
     pds.put_space_record(backstage, "did:plc:root", "computer.localnetwork.dj.setDraft", "x", None);
     envs[0].ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03", "--notes", "first"]);
     let kinds = vec!["sets", "settings", "history", "playlists", "prep"];
@@ -212,8 +212,8 @@ fn prop_the_personal_space_commands_say_what_they_did(tc: hegel::TestCase) {
             }
             "share" => {
                 let stop: bool = tc.draw(gs::booleans());
-                let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
-                let mut args = vec!["sets", "share", "last", "--project", project];
+                let performer = "at:space/did:plc:root/computer.localnetwork.space.performer/3kperformer";
+                let mut args = vec!["sets", "share", "last", "--performer", performer];
                 if stop {
                     args.push("--stop");
                 }

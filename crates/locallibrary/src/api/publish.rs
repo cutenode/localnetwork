@@ -306,10 +306,9 @@ pub fn set_publish_plan(vault_root: &Path, req: &SetPublishRequest) -> Result<Pl
     Ok(planned("sets.publish", "this set", vault_root, plan).touches(read_from))
 }
 
-/// The events `set` may have been played at, from the shows announced on Local Network by
-/// `info`'s account or another manager of its projects ([`announced_shows`]), as notes saying how
-/// to link one: the DJ decides. A directory that can't answer only means no suggestion, so it
-/// doesn't stop the plan.
+/// The events `set` may have been played at, from the shows `info`'s account announced on Local
+/// Network ([`announced_shows`]), as notes saying how to link one: the DJ decides. A directory
+/// that can't answer only means no suggestion, so it doesn't stop the plan.
 fn event_suggestions(set: &Set, info: &AccountInfo) -> Vec<String> {
     events::matching(set, &announced_shows(&info.did))
         .into_iter()
@@ -325,29 +324,18 @@ fn event_suggestions(set: &Set, info: &AccountInfo) -> Vec<String> {
         .collect()
 }
 
-/// Every show `did` announced, and every show another manager of one of its projects announced
-/// for that project (a show lives in the repo of whoever announced it), past ones too: the
-/// directory's `listShows` lists only upcoming ones. A show counts only when the project's record
-/// names its author as a manager, so nobody else's show claims the project. A list the directory
-/// can't answer leaves out only its own shows.
-fn announced_shows(did: &str) -> Vec<serde_json::Value> {
-    let by = |did: &str| directory::list_records(did, events::SHOW).unwrap_or_default().into_iter().map(|s| s.value);
-    let mut shows: Vec<serde_json::Value> = by(did).collect();
-    let projects = directory::projects_managed(did).unwrap_or_default();
-    let managed_by = |manager: &str, project: &str| {
-        projects
-            .iter()
-            .any(|p| p.uri == project && p.value["managers"].as_array().is_some_and(|m| m.iter().any(|m| m == manager)))
-    };
-    let others: std::collections::BTreeSet<&str> = projects
-        .iter()
-        .flat_map(|p| p.value["managers"].as_array().into_iter().flatten().filter_map(|m| m.as_str()))
-        .filter(|m| *m != did)
-        .collect();
-    for manager in others {
-        shows.extend(by(manager).filter(|s| s["project"].as_str().is_some_and(|p| managed_by(manager, p))));
+/// The calendar event of every show `did` announced, past ones too: the directory's `listShows`
+/// lists only upcoming ones. Only a DJ announces their own shows, each naming the event that holds
+/// its name and times, so a calendar event `did` wrote without a show isn't one. Nothing when the
+/// directory can't answer.
+fn announced_shows(did: &str) -> Vec<directory::Fetched> {
+    let list = |collection: &str| directory::list_records(did, collection).unwrap_or_default();
+    let shows: FxHashSet<String> =
+        list(events::SHOW).iter().filter_map(|s| s.value["event"]["uri"].as_str().map(String::from)).collect();
+    if shows.is_empty() {
+        return Vec::new();
     }
-    shows
+    list(events::CALENDAR_EVENT).into_iter().filter(|e| shows.contains(&e.uri)).collect()
 }
 
 /// Publish a set (planned and published in one go). Publishing it again replaces its record.

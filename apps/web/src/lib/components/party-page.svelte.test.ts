@@ -180,6 +180,14 @@ describe('PartyPage', () => {
 		expect(page.getByText('This is a draft. Only its people can see it.').elements()).toHaveLength(0);
 	});
 
+	it('offers its card colors in edit mode, starting from the ones it saved', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		await render(PartyPage, { ...host, party: { ...party, cardColors: own }, people, status: 'listed', editing: true });
+
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Accent')).toHaveValue(own.accent);
+	});
+
 	it('counts a picked picture as a change, shows it, and keeps it out of what a draft can restore', async () => {
 		await render(PartyPage, { ...host, party, people, status: 'listed', editing: true });
 		// The editor puts focus on the name once it's ready, past the picture, which isn't somewhere to type.

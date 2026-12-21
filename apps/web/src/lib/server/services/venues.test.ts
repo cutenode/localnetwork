@@ -90,14 +90,65 @@ describe('VenueService', () => {
 			$type: COLLECTION.listing,
 			kind: 'venue',
 			name: 'Tresor',
-			fields: { address: TRESOR.address, geo: TRESOR.geo },
+			fields: {
+				address: TRESOR.address,
+				geo: TRESOR.geo,
+				externalIds: [{ scheme: 'fsq', id: TRESOR.fsq!.fsq_place_id }]
+			},
 			people: []
 		});
 		expect(() => validateRecord(COLLECTION.listing, record)).not.toThrow();
-		expect(JSON.stringify(record)).not.toMatch(/fsq|approval|slug/);
+		expect(JSON.stringify(record)).not.toMatch(/approval|slug/);
 
 		await t.sharedSpaces.setListed(await t.viewer(ADMIN), venue.space, false);
 		expect(listing(venue.space)).toBeUndefined();
+	});
+
+	it("lists the capacity, access notes, hours and OpenStreetMap and Foursquare ids the venue's record has", async () => {
+		const venue = await t.venues.add(ada, { ...TRESOR, osm: { elementType: 'way', elementId: 42 } });
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)!.value;
+
+		const details = {
+			capacity: 1000,
+			accessibility: 'Step-free entry on the side street',
+			hours: 'Fri-Sat 23:00-late'
+		};
+
+		const record = validateRecord(COLLECTION.venue, { ...stored, ...details });
+
+		await indexVenue(t.db, venue.space, record);
+		await t.listings.refresh(venue.space);
+
+		expect(listing(venue.space)).toMatchObject({
+			fields: {
+				...details,
+				externalIds: [
+					{ scheme: 'osm', id: 'way/42', uri: 'https://www.openstreetmap.org/way/42' },
+					{ scheme: 'fsq', id: TRESOR.fsq!.fsq_place_id }
+				]
+			}
+		});
+		// A venue with neither id lists none.
+		const typed = await t.venues.add(ada, { name: 'Golden Gate', address: BERLIN });
+		expect(listing(typed.space)?.fields).not.toHaveProperty('externalIds');
+	});
+
+	it('refuses a capacity under one and access notes or hours past their length', () => {
+		const stored = {
+			name: 'Tresor',
+			address: BERLIN,
+			createdAt: '2026-01-01T00:00:00Z',
+			updatedAt: '2026-01-01T00:00:00Z'
+		};
+
+		expect(() => validateRecord(COLLECTION.venue, { ...stored, capacity: 1, hours: 'x'.repeat(500) })).not.toThrow();
+		expect(() => validateRecord(COLLECTION.venue, { ...stored, capacity: 0 })).toThrow(RecordValidationError);
+		expect(() => validateRecord(COLLECTION.venue, { ...stored, hours: 'x'.repeat(501) })).toThrow(
+			RecordValidationError
+		);
+		expect(() => validateRecord(COLLECTION.venue, { ...stored, accessibility: 'x'.repeat(1001) })).toThrow(
+			RecordValidationError
+		);
 	});
 
 	it('gives back the venue with the same name in the same city and country, typed any way', async () => {
@@ -159,6 +210,21 @@ describe('VenueService', () => {
 		await t.audit.idle();
 		const entries = await t.db.selectFrom('auditEntry').select('summary').where('subject', '=', venue.space).execute();
 		expect(entries.map(({ summary }) => summary)).toContain("Edited Tresor Berlin's name and address");
+	});
+
+	it('sets the card colors and leaves them to the name again, keeping the rest of the venue', async () => {
+		const staff = await t.viewer(ADMIN);
+		const venue = await t.venues.add(ada, TRESOR);
+		const own = { background: '#14213d', accent: '#fca311' };
+
+		await t.venues.setCardColors(staff, venue.space, own);
+		expect(await t.venues.bySpace(venue.space)).toEqual({ ...venue, cardColors: own, cid: expect.any(String) });
+
+		await t.venues.setCardColors(staff, venue.space, undefined);
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)?.value;
+		expect(stored).not.toHaveProperty('cardColors');
+		expect(await t.venues.bySpace(venue.space)).toEqual({ ...venue, cid: expect.any(String) });
+		await expect(t.venues.setCardColors(ada, venue.space, own)).rejects.toBeInstanceOf(ForbiddenError);
 	});
 
 	it('leaves sources off once every sourced field is edited, and refuses an empty name or someone without page.edit', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { PageMeta } from '#lib/meta.ts';
 	import type { MixReport as Report } from '#lib/mix/report.ts';
 	import type { PlayerSource } from '#lib/mix/source.ts';
@@ -11,7 +12,8 @@
 
 	/**
 	 * A DJ's mix with its tracklist, under a link back to their profile. `sets` holds the set the mix links, streamed.
-	 * Its page's `meta` gives it Share on Bluesky beside Listen.
+	 * Its page's `meta` gives it Share on Bluesky beside Listen. While the DJ edits it, `editing` puts the title's field
+	 * where the title was and the mix's other fields under the report's summary, in place of the linked set.
 	 */
 	let {
 		by,
@@ -19,7 +21,8 @@
 		report,
 		sets,
 		source,
-		meta
+		meta,
+		editing
 	}: {
 		/** Whose mix it is. */
 		by: { name: string; href: string; avatarUrl: string | null };
@@ -29,6 +32,7 @@
 		source?: Promise<PlayerSource | null>;
 		/** The page's metadata, which Share on Bluesky posts. */
 		meta?: PageMeta;
+		editing?: { title: Snippet; fields: Snippet };
 	} = $props();
 </script>
 
@@ -36,9 +40,13 @@
 
 <div class="container-page flex flex-col gap-6 py-10 sm:py-14">
 	<!-- Only a page it can share gets the actions, so a mix with nothing to play or open has no empty row. -->
-	<MixReport {report} title={mix.title} listen={mix.url} {source} actions={isShareable(meta) ? share : undefined}>
+	<MixReport {report} title={mix.title} titleField={editing?.title} listen={mix.url} {source} actions={isShareable(meta) ? share : undefined}>
 		{#snippet details()}
-			{#if mix.set && sets}<LinkedSet linked={mix.set} {sets} />{/if}
+			{#if editing}
+				{@render editing.fields()}
+			{:else if mix.set && sets}
+				<LinkedSet linked={mix.set} {sets} />
+			{/if}
 		{/snippet}
 		{#snippet performer()}
 			<a href={by.href} class="flex w-fit items-center gap-2.5 font-semibold text-fg no-underline hover:underline">

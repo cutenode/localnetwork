@@ -13,6 +13,7 @@ import type { VenueTable } from '../db/schema';
 import type { OsmPlace, OsmPlaces } from '../osm-places';
 import type { RateLimiter } from '../rate-limit';
 import type { SharedSpaces } from './shared-spaces';
+import { clockTime, NIGHT_ENDS } from '../venue-time';
 import { nameKey, VENUE_KEY } from './venue-index';
 
 /**
@@ -40,6 +41,8 @@ export type VenueView = {
 	osm?: OsmElement;
 	sources: VenueSources;
 	approval: VenueApproval;
+	/** When its nights end, in minutes after midnight on its clock. */
+	nightEnds: number;
 	/** The colors its owners picked for its card. */
 	cardColors?: CardColors;
 	cid: string;
@@ -197,6 +200,24 @@ export class VenueService {
 			record: { ...current, approval },
 			summary: `Set ${current.name} to ${labelFor(VENUE_APPROVALS, approval)}`,
 			details: { approval }
+		}));
+	}
+
+	/** Sets when the venue's nights end, in minutes after midnight on its clock, up to noon. Needs page.edit. */
+	async setNightEnds(actor: Viewer, space: string, nightEnds: number): Promise<void> {
+		await this.rewrite(actor, space, (current) => ({
+			record: { ...current, nightEnds },
+			summary: `Set ${current.name}'s nights to end at ${clockTime(nightEnds)}`,
+			details: { nightEnds: clockTime(nightEnds) }
+		}));
+	}
+
+	/** Sets the colors of the venue's card, or with none, leaves them to its name. Needs page.edit. */
+	async setCardColors(actor: Viewer, space: string, cardColors: CardColors | undefined): Promise<void> {
+		await this.rewrite(actor, space, ({ cardColors: _saved, ...current }) => ({
+			record: { ...current, ...(cardColors && { cardColors }) },
+			summary: `Changed ${current.name}'s card colors`,
+			details: cardColors ?? {}
 		}));
 	}
 
@@ -474,6 +495,7 @@ function toView(row: Selectable<VenueTable>): VenueView {
 		...(record.osm && { osm: record.osm }),
 		sources: record.sources ?? {},
 		approval: record.approval === 'approval' ? 'approval' : 'open',
+		nightEnds: record.nightEnds ?? NIGHT_ENDS,
 		...(record.cardColors && { cardColors: record.cardColors }),
 		cid: row.cid
 	};

@@ -14,16 +14,10 @@ import {
 	MAX_EPKS_PER_PERFORMER
 } from '#lib/epk.ts';
 import { writerLangs } from '#lib/locale.ts';
-import { COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.ts';
+import { COLLECTION, EPK_CONTENT_KEY } from '#lib/nsid.ts';
 import type { AccountView, PerformerTeam, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
-import {
-	type BlobJson,
-	memberSpacePolicy,
-	type RecordRef,
-	type RepoClient,
-	xrpcErrorName
-} from '../atproto/repo-client';
+import { type BlobJson, type RecordRef, type RepoClient, xrpcErrorName } from '../atproto/repo-client';
 import { parsePublicRecordUri, parseSpaceUri } from '../atproto/spaces';
 import { type Core, NotFoundError, ReauthError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
@@ -47,7 +41,6 @@ import {
 import { spaceWriter } from './own-repo';
 import type { PerformerTeams } from './performer-teams';
 import { actorRole } from './requests';
-import { ensureRootSpace } from './space-members';
 
 type DraftRecord = z.infer<typeof epkDraftSchema>;
 
@@ -442,23 +435,16 @@ export class EpkDrafts {
 	}
 
 	/**
-	 * The performer's backstage, created the first time someone saves a draft, with its press kit managers as its
-	 * members. ManagerSpaces keeps them in step with the performer after that. A DJ without a space yet has nobody else
-	 * managing their press kits, so only they get here, and they start their own space first, whose key the backstage
-	 * takes.
+	 * The performer's backstage, which starts with their space, and again here if that failed part way. A DJ without a
+	 * space yet has nobody else managing their press kits, so only they get here, and they start their own space first,
+	 * whose key the backstage takes.
 	 */
 	private async ensureBackstage(actor: Viewer, team: PerformerTeam): Promise<string> {
 		const ready = team.key ? team : await this.teams.ensureDjSpace(actor, team.ref.did);
 
 		if (!ready.key) throw new Error(`${team.uri} has no space`);
 
-		return ensureRootSpace(this.core, {
-			spaceType: SPACE_TYPE.backstage,
-			skey: ready.key,
-			policy: memberSpacePolicy(),
-			members: ready.managers,
-			access: { read: true, write: true }
-		});
+		return this.teams.ensureBackstage(ready.key, ready.managers);
 	}
 
 	/**

@@ -125,10 +125,17 @@ describe('press kit pages', () => {
 		form.append('newPhotos', png(3200, 1800, 'wide.png'));
 		form.set('newPhotoVisibility', 'private');
 		form.set('newPhotoCredit', 'Mara Okafor');
+		form.set('cardColors', 'own');
+		form.set('cardBackground', '#1f3a5f');
+		form.set('cardAccent', '#f2a541');
 
 		const draft = await saveDraftForm(f.t.epks, await managing(CODJ), form, [], epk.rkey);
 
-		expect(draft).toMatchObject({ author: { did: CODJ }, fields: expect.arrayContaining(['title', 'content.photos']) });
+		expect(draft).toMatchObject({
+			author: { did: CODJ },
+			fields: expect.arrayContaining(['title', 'cardColors', 'content.photos'])
+		});
+		expect(draft!.changes.cardColors).toEqual({ background: '#1f3a5f', accent: '#f2a541' });
 		const [photo] = draft!.changes.content!.photos!;
 		expect(photo).toMatchObject({
 			alt: 'Neon Tide, press photo',
@@ -197,6 +204,12 @@ describe('press kit pages', () => {
 					published: { bookedWith: 'auto', following: 'none', promoters: 'none', anyone: 'none' },
 					previous: undefined,
 					draft: undefined
+				},
+				{
+					field: 'cardColors',
+					published: { background: '#1f3a5f', accent: '#f2a541' },
+					previous: undefined,
+					draft: { background: '#202020', accent: '#40c0ff' }
 				}
 			])
 		).toEqual([
@@ -213,7 +226,14 @@ describe('press kit pages', () => {
 			},
 			{ field: 'content.mixes', label: 'Mixes on request', published: 'One, Two', previous: 'Empty', draft: 'Empty' },
 			{ field: 'content.quotes', label: 'Press quotes', published: '2 quotes', previous: 'Empty', draft: 'Empty' },
-			{ field: 'access', label: 'Who can ask', published: 'Your own mix', previous: 'Empty', draft: 'Empty' }
+			{ field: 'access', label: 'Who can ask', published: 'Your own mix', previous: 'Empty', draft: 'Empty' },
+			{
+				field: 'cardColors',
+				label: 'Card colors',
+				published: '#1f3a5f / #f2a541',
+				previous: 'Empty',
+				draft: '#202020 / #40c0ff'
+			}
 		]);
 
 		const form = new FormData();

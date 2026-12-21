@@ -44,6 +44,14 @@ export function eventPagePath(partyKey: string, rkey: string, name: string): str
 	return named(`/party/${partyKey}/${rkey}`, name);
 }
 
+/**
+ * One of an event's pictures, `/party/<key>/<event>/image/<cid>`, served through the event, so `token` (a private
+ * event's link token, when the page was opened with it) has to come along.
+ */
+export function eventImagePath(partyKey: string, rkey: string, cid: string, token: string | null): string {
+	return `/party/${partyKey}/${rkey}/image/${cid}${token ? `?t=${encodeURIComponent(token)}` : ''}`;
+}
+
 /** A DJ's page from before they had a profile: `/dj/<key>/<name>`, where their unclaimed record's key finds them. */
 export function unclaimedDjPath(rkey: string, name: string): string {
 	return named(`/dj/${rkey}`, name);

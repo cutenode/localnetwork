@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import { load as layout } from '../+layout.server.ts';
 import type { LayoutServerData } from '../$types';
@@ -41,6 +41,49 @@ it('lists every night for a year ahead, not just the first few', async () => {
 
 	expect(nights.map((night) => night.title)).toEqual([3, 10, 20, 40, 80, 160, 300].map((days) => `In ${days} days`));
 	expect(more).toBe(0);
+	expect(failed).toBe(false);
+});
+
+it("lists the events they're going to beside their own nights", async () => {
+	const promoter = await f.t.viewer(PROMOTER);
+	const admin = await f.t.viewer(ADMIN);
+	const day = inDays(10).slice(0, 10);
+	const party = await f.t.parties.start(admin, { basics: { name: 'Night Shift' }, avatar: 'keep', publish: true });
+
+	const venue = await f.t.venues.add(admin, {
+		name: 'Tresor',
+		address: { country: 'DE', locality: 'Berlin' },
+		geo: { latitude: '52.51', longitude: '13.42' }
+	});
+
+	const uri = await f.t.events.create(admin, party, {
+		name: 'Winter Opening',
+		date: day,
+		start: '23:00',
+		venue: venue.space,
+		audience: 'public',
+		publish: true
+	});
+
+	await f.t.rsvps.answer(promoter, (await f.t.events.get(uri))!, 'going');
+	await f.t.planner.saveShow(promoter, { details: { title: 'Own Night', date: `${day}T21:00:00.000Z` }, lineup: [] });
+
+	const parent = await loadRoute<LayoutServerData>(layout, { app: f.t, viewer: promoter, url: '/dashboard' });
+
+	const data = await loadRoute<PageServerData>(load, {
+		app: f.t,
+		viewer: promoter,
+		url: '/dashboard/calendar',
+		parent,
+		flags: { dashboardCalendar: true }
+	});
+
+	const { nights, failed } = await data.nights;
+
+	expect(nights.map(({ date, title, detail }) => [date, title, detail])).toEqual([
+		[day, 'Own Night', 'Planned'],
+		[day, 'Winter Opening', 'Going · Tresor']
+	]);
 	expect(failed).toBe(false);
 });
 

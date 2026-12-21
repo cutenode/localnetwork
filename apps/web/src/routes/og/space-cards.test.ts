@@ -265,7 +265,7 @@ describe("an event's", () => {
 		// SAFETY: what an event card reads of the app, these services are, as in get.
 		const app: App.Locals['app'] = { ...t, core } as never;
 		const shown = (await t.events.get(spaceRecordUri(party, ROOT, COLLECTION.event, rkey)))!;
-		const view = await eventView(app, shown);
+		const view = await eventView(app, shown, null);
 		const { props } = eventCardText('Night Shift', view)!;
 
 		return eventCardProps(app, shown, { card: props, lineup: view.lineup }, { partial: false }, silentLogger);

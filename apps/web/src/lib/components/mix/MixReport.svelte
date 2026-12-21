@@ -26,6 +26,7 @@
 	let {
 		report,
 		title,
+		titleField,
 		performer,
 		listen,
 		actions,
@@ -34,6 +35,8 @@
 	}: {
 		report: MixReport;
 		title?: string;
+		/** The title's field in place of its text, while its page edits it. */
+		titleField?: Snippet;
 		performer?: Snippet;
 		listen?: string;
 		actions?: Snippet;
@@ -100,7 +103,7 @@
 				{:else if report.mix.artist}
 					<p class="flex items-center gap-2.5 font-semibold"><Monogram name={report.mix.artist} size="sm" />{report.mix.artist}</p>
 				{/if}
-				<h1 class="text-title break-words">{heading}</h1>
+				<h1 class="text-title break-words">{#if titleField}{@render titleField()}{:else}{heading}{/if}</h1>
 				<div class="flex flex-col gap-1">
 					{#if byline}<p class="text-muted">{byline}</p>{/if}
 					<p class="flex flex-wrap gap-x-4 font-mono text-label text-fg-soft">{#each facts as fact (fact)}<span>{fact}</span>{/each}</p>
