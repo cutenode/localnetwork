@@ -248,6 +248,10 @@ pub struct App {
     pub(super) held_step: Option<super::tonight::Held>,
     /// Where Sync stands between being asked for and its confirm.
     pub syncing: super::tonight::Syncing,
+    /// Prepare's steps run as one job (`g`, `t`): each step's state, until the next job.
+    pub set_run: Option<super::prepare::run::SetRun>,
+    /// The exports whose player models the first run of all asked for, once each.
+    pub(super) players_asked: Vec<uuid::Uuid>,
     /// The drive the last sync this run copied from, which a pack then copies from too.
     pub synced_from: Option<super::drives::DriveKey>,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
@@ -543,6 +547,8 @@ impl App {
             tonight_marks: Default::default(),
             held_step: None,
             syncing: Default::default(),
+            set_run: None,
+            players_asked: Vec::new(),
             synced_from: None,
             keybinds: Default::default(),
             keybinds_unreadable: false,

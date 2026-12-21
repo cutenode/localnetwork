@@ -247,7 +247,8 @@ fn doing(app: &App) -> Vec<Span<'static>> {
         if secs > 0 {
             busy.push(Span::styled(format!(" {secs}s"), faint()));
         }
-        if j.committed {
+        let too_late = app.too_late_to_stop();
+        if too_late {
             busy.push(Span::styled(" · can't stop now", fg(theme::current().warning)));
         }
         if !j.detail.is_empty() {
@@ -255,7 +256,7 @@ fn doing(app: &App) -> Vec<Span<'static>> {
         }
         busy.push(Span::raw(" "));
         // Esc cancels it while it can still stop; & lists every job.
-        let esc = keymap::hint_for(&[Scope::Global], Act::Escape, "cancel").filter(|_| !j.committed);
+        let esc = keymap::hint_for(&[Scope::Global], Act::Escape, "cancel").filter(|_| !too_late);
         let jobs = keymap::hint_for(&[Scope::Global], Act::Jobs, "jobs");
         busy.extend(hint_bar(&esc.into_iter().chain(jobs).collect::<Vec<_>>(), &[]).spans);
     } else if let Some(row) = crate::tui::jobs::rows(app).first() {

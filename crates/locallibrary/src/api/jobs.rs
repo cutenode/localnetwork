@@ -306,9 +306,16 @@ impl JobPlan {
 
     /// As a [`Planned`]: the steps' summaries and warnings together.
     fn planned(self, operation: &'static str) -> Planned<JobPlan> {
+        Planned::new(operation, self, ()).totaled()
+    }
+}
+
+impl Planned<JobPlan> {
+    /// The steps' summaries and warnings together, as they stand now.
+    fn totaled(mut self) -> Planned<JobPlan> {
         let mut summary = Vec::new();
         let mut warnings = Vec::new();
-        for s in &self.steps {
+        for s in &self.plan.steps {
             warnings.extend(s.warnings.iter().cloned());
             if !s.runs {
                 continue;
@@ -318,9 +325,26 @@ impl JobPlan {
                 false => summary.extend(s.summary.iter().map(|l| format!("{}: {l}", s.title))),
             }
         }
-        let destructive = self.running().any(|s| s.destructive);
-        let noop = self.running().next().is_none();
-        Planned::new(operation, self, ()).summary(summary).warnings(warnings).destructive(destructive).noop(noop)
+        (self.summary, self.warnings) = (Vec::new(), Vec::new());
+        let destructive = self.plan.running().any(|s| s.destructive);
+        let noop = self.plan.running().next().is_none();
+        self.summary(summary).warnings(warnings).destructive(destructive).noop(noop)
+    }
+
+    /// The job from step `from` on: each step above it says "skipped" and doesn't run, but for
+    /// a save with work to do, which keeps history lists from being lost to a sync.
+    pub fn from_step(mut self, from: StepKind) -> Planned<JobPlan> {
+        let above = self.plan.steps.iter().position(|s| s.step == from).unwrap_or(0);
+        for s in &mut self.plan.steps[..above] {
+            if s.step == StepKind::Pull && s.runs {
+                continue;
+            }
+            s.runs = false;
+            s.reason = Some("skipped".into());
+            s.warnings.clear();
+            s.work.clear();
+        }
+        self.totaled()
     }
 }
 

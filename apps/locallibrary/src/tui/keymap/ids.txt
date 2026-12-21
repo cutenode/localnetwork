@@ -179,3 +179,5 @@ deck.grid-bar-here GridBarHere
 deck.grid-double GridTempo(true)
 deck.grid-halve GridTempo(false)
 deck.grid-revert GridRevert
+prepare.run-all RunAll
+prepare.run-from RunFrom

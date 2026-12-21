@@ -114,7 +114,7 @@ impl App {
     }
 
     /// The clones marked to go tonight, the library's primary first: what Sync takes.
-    fn marked_clones(&self, root: &Path) -> Vec<PathBuf> {
+    pub(super) fn marked_clones(&self, root: &Path) -> Vec<PathBuf> {
         let mut clones: Vec<PathBuf> =
             self.tonight(root).into_iter().filter(|t| t.marked && t.lane == Lane::Clone).map(|t| t.root).collect();
         clones.sort_by_key(|r| self.fleet_drive(r).is_none_or(|f| f.role != Some(Role::Primary)));
@@ -182,7 +182,7 @@ impl App {
     pub(super) fn holds_for_status(&mut self, act: Act, root: &Path) -> bool {
         let reading = self.status.is_none() && self.status_loading;
         let waits = match act {
-            Act::SyncGroup => self.status.is_none(),
+            Act::SyncGroup | Act::RunAll | Act::RunFrom => self.status.is_none(),
             Act::SetPrep => reading,
             Act::Eject => reading && self.view == View::Prepare,
             _ => false,

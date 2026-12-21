@@ -423,6 +423,8 @@ impl App {
             | Act::RestorePlaylist
             | Act::Replay
             | Act::Eject
+            | Act::RunAll
+            | Act::RunFrom
             | Act::SmartApply
             | Act::Run(_) => writes(self.action_drive().is_some()),
             Act::Undo => writes(self.undo_drive().is_some()),
