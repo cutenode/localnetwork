@@ -5,7 +5,8 @@
 //! A field takes it with `#[serde(with = "Timestamp")]` (or [`OptionalTimestamp`] for an
 //! `Option`). schemars reads the same attribute as "described as [`Timestamp`]", which gives the
 //! field `format: date-time` and [`PATTERN`], so the one attribute sets both. Reading takes any
-//! RFC 3339 instant, whatever its offset or precision.
+//! RFC 3339 instant, whatever its offset or precision, and keeps it to the millisecond, so what
+//! another program wrote finer writes back as the same value it read as.
 //!
 //! The clock is read with [`now`], to the millisecond, so an instant reads back from a file as the
 //! same value it was before it was written: a snapshot's id hashes its time, and lineages are
@@ -40,9 +41,9 @@ impl Timestamp {
         s.serialize_str(&format(*t))
     }
 
-    /// For serde's `with`: any RFC 3339 instant.
+    /// For serde's `with`: any RFC 3339 instant, to the millisecond.
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
-        DateTime::<Utc>::deserialize(d)
+        DateTime::<Utc>::deserialize(d).map(|t| t.trunc_subsecs(3))
     }
 }
 
@@ -60,7 +61,7 @@ impl OptionalTimestamp {
 
     /// For serde's `with`.
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DateTime<Utc>>, D::Error> {
-        Option::<DateTime<Utc>>::deserialize(d)
+        Ok(Option::<DateTime<Utc>>::deserialize(d)?.map(|t| t.trunc_subsecs(3)))
     }
 }
 

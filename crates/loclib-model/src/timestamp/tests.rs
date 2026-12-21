@@ -82,6 +82,23 @@ fn any_rfc_3339_instant_reads() {
     assert_eq!(read.maybe.map(format).as_deref(), Some("2026-12-12T13:20:00.000Z"));
 }
 
+/// An instant another program wrote to the nanosecond reads to the millisecond, so it writes back as
+/// the value it read as: a snapshot's id hashes its time.
+#[hegel::test(test_cases = 100)]
+fn prop_what_is_read_writes_back_as_itself(tc: TestCase) {
+    let at = instant(&tc);
+    let json = serde_json::json!({
+        "at": at.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+        "maybe": at.to_rfc3339(),
+        "mtime": 0,
+        "maybe_mtime": null,
+    });
+    let read: Times = serde_json::from_value(json).unwrap();
+    assert_eq!((read.at, read.maybe), (to_the_millisecond(at), Some(to_the_millisecond(at))));
+    let again: Times = serde_json::from_value(serde_json::to_value(&read).unwrap()).unwrap();
+    assert_eq!(again, read);
+}
+
 #[cfg(feature = "schemars")]
 #[test]
 fn the_schemas_say_the_format() {
