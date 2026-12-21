@@ -34,6 +34,11 @@ impl Remembered {
         }
     }
 
+    /// The models a check of a drive of `export` uses: the export's own, else the default.
+    pub fn to_check(&self, export: Option<Uuid>) -> &[String] {
+        export.and_then(|id| self.exports.get(&id)).filter(|m| !m.is_empty()).unwrap_or(&self.default)
+    }
+
     /// Every model remembered, the default's first, each once.
     pub fn models(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();

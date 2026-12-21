@@ -730,9 +730,10 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
     }
 }
 
-/// An error as the player says it.
+/// An error as the player says it: without the "not found:" a terminal leads with.
 pub fn describe(e: &Error, drive: &str) -> String {
     match e {
+        Error::NotFound(what) => what.clone(),
         Error::Locked(_) => {
             format!("{drive} is busy: another locallibrary command is changing it. Try again when it's done.")
         }
@@ -1479,7 +1480,8 @@ impl App {
             Err(Error::Cancelled) => {}
             Err(e) => {
                 let what = j.label.to_lowercase();
-                self.toast(format!("{what}: {e}"), Level::Error)
+                let drive = j.touched.first().map_or_else(|| "the drive".into(), |r| self.drive_label(r));
+                self.toast(format!("{what}: {}", describe(&e, &drive)), Level::Error)
             }
         }
     }

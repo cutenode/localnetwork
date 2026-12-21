@@ -114,7 +114,7 @@ fn prop_a_set_job_saves_what_it_can_and_says_why_not_the_rest(tc: TestCase) {
     assert!(sync.warnings[0].starts_with("can't tell which drive holds the newest export: "), "{:?}", sync.warnings);
     let check = &plan.steps[2].summary[0];
     let models = match players.is_empty() {
-        true => "(no player models remembered: `players set` adds them)".to_string(),
+        true => "(no player models remembered)".to_string(),
         false => "for the CDJ-3000".to_string(),
     };
     assert_eq!(check, &format!("check {} {models}", names.join(", ")));

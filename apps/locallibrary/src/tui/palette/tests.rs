@@ -392,7 +392,7 @@ fn the_reasons_follow_what_the_player_is_doing() {
     let (mut app, _dir) = app_with(library());
     assert_eq!(app.unavailable(Act::Pull), None);
     assert_eq!(app.unavailable(Act::Stop).as_deref(), Some("nothing's playing"));
-    assert_eq!(app.unavailable(Act::SmartNew).as_deref(), Some("search first (/)"));
+    assert_eq!(app.unavailable(Act::SmartNew).as_deref(), Some("in Library, search first (/)"));
     assert_eq!(app.unavailable(Act::SortReverse).as_deref(), Some("sort the list first (click a column)"));
     assert_eq!(app.unavailable(Act::QueueClear).as_deref(), Some("the queue is empty"));
     app.job = Some(super::super::app::testing::job(false, false));

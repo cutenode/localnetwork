@@ -305,10 +305,10 @@ fn menu_key(scopes: &[Scope]) -> Option<String> {
     [Act::Actions, Act::DriveActions, Act::PaneActions].into_iter().find_map(|act| keymap::key_name(scopes, act))
 }
 
-/// That a search comes first, with the key the library searches with.
+/// That a search in Library comes first, with the key the library searches with.
 pub(super) fn search_first() -> String {
     keymap::key_name(&[Scope::Library, Scope::Global], Act::Search)
-        .map_or_else(|| "search first".into(), |k| format!("search first ({k})"))
+        .map_or_else(|| "in Library, search first".into(), |k| format!("in Library, search first ({k})"))
 }
 
 impl App {
