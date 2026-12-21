@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { INK, rng } from '#lib/cover/render.ts';
 	import { numeral } from '../numeral.ts';
-	import { COLS, lookOf, type Paint, PITCH, ROWS, shade } from '../pixels.ts';
+	import { COLS, lookOf, type Paint, PITCH, shade } from '../pixels.ts';
 	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
 	import { type ListCardProps, type ListFrameProps, TAU, turn } from './list.ts';
 
@@ -16,6 +16,12 @@
 
 	/** How many pieces of confetti fall. */
 	const PIECES = 70;
+
+	/** How far above the top a piece starts and below the floor it ends, in grid cells, so it enters and leaves whole. */
+	const MARGIN = 5;
+
+	/** How much darker a piece's back is than its face, toward the ground, as tsParticles' confetti darkens it. */
+	const BACK = 0.25;
 
 	/**
 	 * Each part's style, built once from the theme's values, since none of it changes with the props. Written into the
@@ -54,24 +60,50 @@
 	}
 
 	/**
-	 * The backdrop at `frame` of the loop: the blocks, lit along the top in their row's color, and confetti falling one
-	 * or two card heights a loop as it sways, so every piece is back where it started when the loop comes round.
+	 * Confetti at `t` of the loop, as the cell each piece covers (y * COLS + x) and its color. Each piece moves the way
+	 * canvas-confetti, react-confetti and tsParticles move theirs once drag has spent the launch: falling at its own
+	 * steady speed, wobbling round a circle, spinning, and flipping like paper by squashing one side by the cosine of its
+	 * roll, darker when its back is turned. It falls its whole span once a loop and wobbles, spins and flips a whole
+	 * number of times, so it's back where it started when the loop comes round. Squares, strips and dots, as
+	 * react-confetti and party-js mix them.
 	 */
-	function podium(title: string, blocks: ReturnType<typeof podiumOf>, frame: number): Paint {
-		const { colors, ground, seed } = lookOf(title);
-		const t = turn(frame);
-		const width = COLUMN / PITCH;
+	function confettiAt(seed: number, colors: readonly string[], ground: string, t: number) {
 		const random = rng(seed);
-		// Each piece's cell, keyed y * 1000 + x so one swayed past an edge stays off the next row.
-		const confetti = new Set<number>();
+		const cells = new Map<number, string>();
 
 		for (let n = 0; n < PIECES; n++) {
-			const speed = 1 + Math.floor(random() * 2);
-			const [x, y, phase] = [Math.floor(random() * COLS), random() * ROWS, random()];
-			const fallen = Math.floor((y + t * speed * ROWS) % ROWS);
-			const sway = Math.round(1.5 * Math.sin(TAU * (t * speed + phase)));
-			confetti.add(fallen * 1000 + x + sway);
+			const [cut, size, color] = [Math.floor(random() * 3), 0.9 + random() * 0.7, colors[Math.floor(random() * 3)]];
+			const [x0, y0, span] = [random() * COLS, random(), FLOOR + 2 * MARGIN + random() * 24];
+			const [wobble, sway] = [TAU * (random() + t * (1 + Math.floor(random() * 2))), 1 + random()];
+			const roll = TAU * (random() + t * (1 + Math.floor(random() * 3)));
+			const spin = Math.PI * (2 * random() + t * (random() < 0.5 ? -1 : 1));
+			// Half the width and height of its cut (0 a square, 1 a strip, 2 a dot), the width squashed by the roll but never
+			// past a sliver.
+			const [width, height] = cut === 1 ? [0.5, size * 1.5] : [size, size];
+			const across = Math.max(0.35, width * Math.abs(Math.cos(roll)));
+			const [cx, cy] = [x0 + sway * Math.cos(wobble), ((y0 + t) % 1) * span - MARGIN + sway * Math.sin(wobble)];
+			const [cos, sin, reach] = [Math.cos(spin), Math.sin(spin), Math.ceil(height + 1)];
+			const inked = Math.cos(roll) < 0 ? shade(color, ground, BACK) : color;
+
+			for (let y = Math.floor(cy) - reach; y <= cy + reach; y++) {
+				for (let x = Math.floor(cx) - reach; x <= cx + reach; x++) {
+					const [dx, dy] = [x + 0.5 - cx, y + 0.5 - cy];
+					const [u, v] = [(dx * cos + dy * sin) / across, (dy * cos - dx * sin) / height];
+					const inside = cut === 2 ? u * u + v * v <= 1 : Math.abs(u) <= 1 && Math.abs(v) <= 1;
+
+					if (inside && y >= 0 && y < FLOOR) cells.set(y * COLS + ((x % COLS) + COLS) % COLS, inked);
+				}
+			}
 		}
+
+		return cells;
+	}
+
+	/** The backdrop at `frame` of the loop: the blocks, lit along the top in their row's color, and confetti falling. */
+	function podium(title: string, blocks: ReturnType<typeof podiumOf>, frame: number): Paint {
+		const { colors, ground, seed } = lookOf(title);
+		const width = COLUMN / PITCH;
+		const confetti = confettiAt(seed, colors, ground, turn(frame));
 
 		return (x, y) => {
 			const block = blocks.find((at) => x >= at.x && x < at.x + width && y >= at.top && y < FLOOR);
@@ -85,7 +117,9 @@
 				return y === block.top ? [color, 1] : [shade(color, ground, 0.7), 0.9];
 			}
 
-			return y < FLOOR && confetti.has(y * 1000 + x) ? [colors[(x + y) % 3], 1] : null;
+			const piece = confetti.get(y * COLS + x);
+
+			return piece ? [piece, 1] : null;
 		};
 	}
 </script>
