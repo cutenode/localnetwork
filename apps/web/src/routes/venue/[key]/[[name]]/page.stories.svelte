@@ -42,7 +42,7 @@
 
 	const params = { key: '3tresor', name: 'tresor' };
 
-	const unreadable = "Events from Night Shift can't be read right now. Try again in a few minutes.";
+	const unreadable = "Events from Warehouse can't be read right now. Try again in a few minutes.";
 
 	const credits: PageData['credits'] = ['osm', 'fsq', 'geonames'];
 
@@ -59,9 +59,9 @@
 
 <Story name="No events, phone, light" asChild globals={phone} beforeEach={light} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
 
-<Story name="Some events unreadable" asChild globals={desktop} play={shows(unreadable)}><VenuePage data={{ ...base, unreadable: { names: ['Night Shift'], others: 0 } }} {params} form={null} /></Story>
+<Story name="Some events unreadable" asChild globals={desktop} play={shows(unreadable)}><VenuePage data={{ ...base, unreadable: { names: ['Warehouse'], others: 0 } }} {params} form={null} /></Story>
 
-<Story name="Some events unreadable, phone, light" asChild globals={phone} beforeEach={light} play={shows(unreadable)}><VenuePage data={{ ...base, events: [], unreadable: { names: ['Night Shift'], others: 0 } }} {params} form={null} /></Story>
+<Story name="Some events unreadable, phone, light" asChild globals={phone} beforeEach={light} play={shows(unreadable)}><VenuePage data={{ ...base, events: [], unreadable: { names: ['Warehouse'], others: 0 } }} {params} form={null} /></Story>
 
 <Story name="No coordinates" asChild globals={desktop} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
 
