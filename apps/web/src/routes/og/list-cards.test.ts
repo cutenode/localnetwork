@@ -7,6 +7,7 @@ import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { SERVED } from '#lib/og/style.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
+import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { createClipStore } from '#lib/server/og/clips.ts';
 import { chartsCard, LIST_CARDS, showsCard } from '#lib/server/og/list-cards.ts';
 import { storedListLoop } from '#lib/server/og/list-loop.ts';
@@ -138,6 +139,25 @@ describe("a list page's card", () => {
 
 		expect(answer).toMatchObject({ status: 503 });
 		expect(answer.headers.get('retry-after')).toBe('60');
+		expect(cards.kept(cardPaths.list('shows'))).toBeNull();
+	});
+
+	it("fails rather than draw part of the Shows list while a party's space can't be read, and keeps nothing", async () => {
+		const partyDown = {
+			...directory,
+			flags: { evaluate: async () => ({ ...flagsOff, spacePages: true }) },
+			events: {
+				// As EventService.listed does: a party it can't read is left out only for a caller that notes it.
+				listed: async (_venue?: string, unreadable?: Set<string>) => {
+					if (!unreadable) throw new SpaceUnavailableError('at:space/party', new Error('down'));
+					unreadable.add('at:space/party');
+
+					return [];
+				}
+			}
+		};
+
+		await expect(get('shows', partyDown)).rejects.toBeInstanceOf(SpaceUnavailableError);
 		expect(cards.kept(cardPaths.list('shows'))).toBeNull();
 	});
 

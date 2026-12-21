@@ -109,6 +109,7 @@ it('shows where a venue is and its upcoming public events, waiting for the venue
 		}),
 		expect.objectContaining({ uri: newYear, confirmed: true })
 	]);
+	expect(page.unreadable).toEqual({ names: [], others: 0 });
 	expect(page.dashboard).toEqual([]);
 	expect(page.meta).toMatchObject({
 		title: 'Tresor',
@@ -125,6 +126,28 @@ it('lists only Confirmed events under Venue approves', async () => {
 	await t.events.approve(await t.viewer(OWNER), confirmed);
 
 	expect((await opened(`/venue/${venue.skey}/tresor`)).events.map((event) => event.uri)).toEqual([confirmed]);
+});
+
+it("lists the other parties' events while a party's space can't be read, naming that party", async () => {
+	const host = await t.viewer(HOST);
+	const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+	await create('Winter Opening', '2026-12-05');
+
+	const kept = await t.events.create(host, other, {
+		name: 'Day Opening',
+		date: '2026-12-06',
+		start: '23:00',
+		venue: venue.space,
+		audience: 'public',
+		publish: true
+	});
+
+	t.net.spacesDown.add(party);
+
+	expect(await opened(`/venue/${venue.skey}/tresor`)).toMatchObject({
+		events: [expect.objectContaining({ uri: kept })],
+		unreadable: { names: ['Night Shift'], others: 0 }
+	});
 });
 
 it('links its dashboard pages for the people who can use them, and claiming it for anyone else signed in', async () => {
