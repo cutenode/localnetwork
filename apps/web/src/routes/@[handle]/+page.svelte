@@ -121,6 +121,9 @@
 				</ul>
 			</section>
 		{/if}
+		{#if performer}
+			<p class="px-1 text-small text-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
+		{/if}
 		{#if data.profile}
 			<section aria-labelledby="record" class="flex flex-col gap-1.5 px-1 text-caption text-fg-subtle">
 				<h2 id="record" class="eyebrow">On the AT Protocol</h2>

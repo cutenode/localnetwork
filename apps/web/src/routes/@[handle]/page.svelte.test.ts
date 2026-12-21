@@ -133,6 +133,13 @@ it('leaves out sections that are off or empty, and offers its owner a way to cha
 	await expect.element(page.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/@me?edit');
 });
 
+it("links locallibrary from a DJ's profile only", async () => {
+	await open(view({}));
+
+	await expect.element(page.getByRole('heading', { name: 'On the AT Protocol' })).toBeInTheDocument();
+	await expect.element(page.getByRole('link', { name: 'Get locallibrary' })).not.toBeInTheDocument();
+});
+
 it("leaves out the cities a promoter books in when none is a place it can name, like another app's kind", async () => {
 	const elsewhere = { $type: 'app.example.place', locality: 'Leipzig', country: 'DE' };
 	await open(view({ promoter: { cities: [elsewhere] } }), null);
