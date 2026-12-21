@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use anyhow::Result;
 use locallibrary::Error;
+use locallibrary::atmosphere::release;
 use loclib_plugin::{AccountNeed, Manifest, NetLimit};
 use serde::Serialize;
 
@@ -41,7 +42,7 @@ struct Installed {
 /// plugins locallibrary ships and the others installed, or with no program for this computer)
 /// isn't installed.
 pub fn install(link: &str, out: Output) -> Result<ExitCode> {
-    let release = locallibrary::atmosphere::release::read(link)?;
+    let release = release::read(link)?;
     let m = Manifest::parse(&release.manifest.to_string())
         .map_err(|e| Error::Invalid(format!("the release's manifest: {e}")))?;
     let mut problems = locallibrary::plugin::third_party_problems(&m);
@@ -51,7 +52,7 @@ pub fn install(link: &str, out: Output) -> Result<ExitCode> {
     }
     let program = (!m.is_account_plugin()).then(|| release.program_here());
     if program == Some(None) {
-        let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+        let (os, arch) = (std::env::consts::OS, release::arch_named(std::env::consts::ARCH));
         problems.push(format!("the release has no program for this computer ({os}, {arch})"));
     }
     if !problems.is_empty() {
@@ -73,7 +74,7 @@ pub fn install(link: &str, out: Output) -> Result<ExitCode> {
     if let Some(o) = out.decide(false, &format!("install the {} plugin?", m.id)) {
         return Ok(out.not_applied(&plan, o));
     }
-    let bytes = program.map(|p| locallibrary::atmosphere::release::download(&release.did, p)).transpose()?;
+    let bytes = program.map(|p| release::download(&release.did, p)).transpose()?;
     let record = install::Record {
         release: release.uri.clone(),
         program: program.map(|p| p.cid.clone()),

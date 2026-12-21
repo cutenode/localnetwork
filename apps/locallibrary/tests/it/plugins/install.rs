@@ -198,7 +198,12 @@ fn a_release_that_couldnt_run_isnt_installed() {
     let cases: [(Value, Target, &[u8], &str); 4] = [
         (json!({ "version": "0.2.0" }), here(), &bytes, "the release is version 0.1.0, but its manifest says 0.2.0"),
         (json!({ "id": shipped }), here(), &bytes, &format!("the {shipped} plugin is one locallibrary ships")),
-        (json!({}), ("ios", "arm64"), &bytes, "the release has no program for this computer"),
+        (
+            json!({}),
+            ("ios", "arm64"),
+            &bytes,
+            &format!("the release has no program for this computer ({}, {})", here().0, here().1),
+        ),
         (json!({}), here(), b"other bytes", "the plugin's program isn't the release's: its bytes aren't the ones"),
     ];
     for (change, target, stored, said) in cases {
