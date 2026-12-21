@@ -11,7 +11,6 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::BufReader;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -26,6 +25,8 @@ mod device;
 use device::open_device;
 mod output;
 pub use output::OutputClock;
+mod read_ahead;
+use read_ahead::ReadAhead;
 use rodio::mixer::Mixer;
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Decoder, Player, Sample, SampleRate, Source};
@@ -636,10 +637,12 @@ fn stream_error(errors: &StreamErrors, e: rodio::cpal::StreamError) {
 }
 
 /// An audio file opened and ready to play. Opening reads the start of the file (from a USB
-/// drive, which can be slow), so it happens on a worker thread; see [`open_file`].
+/// drive, which can be slow), so it happens on a worker thread; see [`open_file`]. The rest is
+/// read ahead of the decoder on a thread of its own ([`ReadAhead`]), so playing never waits on
+/// the drive.
 pub struct OpenedFile {
     /// (Boxed: moved about while it waits to be played, and it's big.)
-    decoder: Box<Decoder<BufReader<File>>>,
+    decoder: Box<Decoder<ReadAhead>>,
     /// Channels and sample rate.
     format: (u16, u32),
     /// The decoder's idea of the duration, when it has one.
@@ -659,18 +662,16 @@ const LONG_MP3: u64 = 40_000_000;
 pub fn open_file(path: &Path) -> Result<OpenedFile> {
     probe::vet_container(path)?;
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let len = file.metadata().map(|m| m.len()).ok();
-    let mut builder = Decoder::builder().with_data(BufReader::new(file)).with_seekable(true).with_gapless(true);
-    if let Some(len) = len {
-        builder = builder.with_byte_len(len);
-    }
+    let len = file.metadata().with_context(|| format!("reading {}", path.display()))?.len();
+    let data = ReadAhead::new(file, len).with_context(|| format!("reading {}", path.display()))?;
+    let mut builder = Decoder::builder().with_data(data).with_byte_len(len).with_seekable(true).with_gapless(true);
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         builder = builder.with_hint(&ext.to_ascii_lowercase());
     }
     // An accurate seek back in an MP3 reads the file again from the start, which in a recorded
     // set (anything past 40 MB, a quarter of an hour or more) takes seconds: those seek to where
     // the time should be in the file instead, close enough for the set's view.
-    if len.is_some_and(|l| l > LONG_MP3) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")) {
+    if len > LONG_MP3 && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")) {
         builder = builder.with_coarse_seek(true);
     }
     probe::guarded(path, || {
