@@ -92,6 +92,71 @@ export function snapshot(): Snapshot {
 	);
 }
 
+/** The part the frozen frame is drawn in, which layout.css keeps out of the transition that captures it. */
+const FROZEN = 'frozen-frame';
+
+/** What a copy of a part mustn't load or play again. */
+const MEDIA = 'iframe, video, audio';
+
+/**
+ * Covers the page with the running view transition's parts as they look now, and returns what takes the cover off.
+ * The next transition's first frame is the picture it takes of the page, which is the page the running one was
+ * heading to, fully drawn, so without the cover that frame flashes the end of the move it turns round from. Each part
+ * is a copy of its element, drawn where its box is and as faded in as its new picture is. The cover is a part of its
+ * own, so the other parts' pictures leave it out.
+ */
+export function freeze() {
+	const root = document.documentElement;
+	const frame = document.createElement('div');
+
+	const named = new Set(
+		[...document.body.querySelectorAll<HTMLElement>('*')].filter(
+			(element) => getComputedStyle(element).viewTransitionName !== 'none'
+		)
+	);
+
+	frame.style.cssText = `position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; overflow: clip; background: ${getComputedStyle(root).backgroundColor}; view-transition-name: ${FROZEN}`;
+
+	for (const element of named) {
+		const own = getComputedStyle(element);
+
+		const [group, pair, image] = ['group', 'image-pair', 'new'].map((part) =>
+			getComputedStyle(root, `::view-transition-${part}(${own.viewTransitionName})`)
+		);
+
+		const box = frame.appendChild(document.createElement('div'));
+		// SAFETY: a copy of an HTMLElement is one.
+		const copy = box.appendChild(element.cloneNode(true) as HTMLElement);
+		const originals = [element, ...element.querySelectorAll<HTMLElement>('*')];
+
+		box.style.cssText = `position: absolute; top: 0; left: 0; width: ${group.width}; height: ${group.height}; transform: ${group.transform}; transform-origin: ${group.transformOrigin}; z-index: ${group.zIndex}; overflow: ${pair.overflow}; border-radius: ${pair.borderRadius}; background-color: ${pair.backgroundColor}; box-shadow: ${pair.boxShadow}`;
+
+		// A picture that isn't cropped (object-fit: none, top left in layout.css) is stretched to its size.
+		const [scaleX, scaleY] =
+			image.objectFit === 'none'
+				? [1, 1]
+				: [parseFloat(image.width) / element.offsetWidth, parseFloat(image.height) / element.offsetHeight];
+
+		copy.style.cssText += `; position: absolute; top: 0; left: 0; margin: 0; box-sizing: border-box; width: ${element.offsetWidth}px; height: ${element.offsetHeight}px; font: ${own.font}; color: ${own.color}; opacity: ${image.opacity}; translate: ${image.translate}; transform: scale(${scaleX}, ${scaleY}); transform-origin: 0 0`;
+
+		// The copies take no names (a name used twice skips the transition) and no ids or form names, and a part
+		// inside this one is drawn by its own copy.
+		[copy, ...copy.querySelectorAll<HTMLElement | SVGElement>('*')].forEach((node, index) => {
+			node.removeAttribute('id');
+			node.removeAttribute('name');
+			node.style.viewTransitionName = 'none';
+
+			if (index > 0 && named.has(originals[index])) node.style.visibility = 'hidden';
+		});
+
+		for (const media of copy.querySelectorAll(MEDIA)) media.remove();
+	}
+
+	document.body.append(frame);
+
+	return () => frame.remove();
+}
+
 /**
  * Starts each part of `transition`, once it is ready, from `before`: a box goes on with the move it had while the new
  * one adds on top, and everything else animated (its size, a fade, corners) starts from where it was. The new

@@ -1,6 +1,7 @@
 import { cdp } from 'vitest/browser';
 import type { NavigationTarget, OnNavigate } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { morphName, transitionPages } from './page-transitions.ts';
 // How long each part fades is down to the site's stylesheet, so the test runs with it.
 import '../routes/layout.css';
@@ -124,13 +125,13 @@ describe('transitionPages', () => {
 	});
 
 	describe('interrupted by another navigation', () => {
-		/** A box named on both pages, at `left`. */
-		const box = (left: number) => {
+		/** A box named on both pages, at `left`, styled with `css` too. */
+		const box = (left: number, css = '') => {
 			const element =
 				document.querySelector<HTMLElement>('#box') ?? document.body.appendChild(document.createElement('div'));
 
 			element.id = 'box';
-			element.style.cssText = `position: absolute; top: 0; left: ${left}px; width: ${left ? 300 : 100}px; height: 40px; view-transition-name: box`;
+			element.style.cssText = `position: absolute; top: 0; left: ${left}px; width: ${left ? 300 : 100}px; height: 40px; view-transition-name: box; ${css}`;
 		};
 
 		/** The running transition's animations, held still `at` ms in. */
@@ -175,6 +176,54 @@ describe('transitionPages', () => {
 			expect(was.x).toBeLessThan(400);
 			expect(is.x).toBeCloseTo(was.x, 0);
 			expect(is.width).toBeCloseTo(was.width, 0);
+		});
+
+		it('shows the parts where they are, not where they were heading, while the way back takes its picture', async () => {
+			const group = '::view-transition-group(box)';
+			const card = 'view-transition-class: card';
+
+			await loadFonts();
+			// A card inside the page, beside a player.
+			document.querySelector('main')!.innerHTML = '<div id="box"></div><audio></audio>';
+			box(0, card);
+			await navigate('/djs', '/@halflight.test');
+			box(400, card);
+			finish();
+			await document.activeViewTransition!.ready;
+			holdAt(120);
+			const was = look(group);
+
+			// What's on the page as the next transition starts, which is what it captures on its first frame.
+			let drawn: DOMRect[] = [];
+			let players = 0;
+
+			new MutationObserver(([{ addedNodes }], observer) => {
+				observer.disconnect();
+				players = document.querySelectorAll('audio').length;
+				drawn = [...addedNodes]
+					.flatMap((node) => (node instanceof Element ? [...node.querySelectorAll('*')] : []))
+					.flatMap((part) =>
+						part.checkVisibility({ visibilityProperty: true }) ? [part.getBoundingClientRect()] : []
+					);
+			}).observe(document.body, { childList: true });
+
+			await navigate('/@halflight.test', '/djs');
+
+			expect(drawn).toContainEqual(
+				expect.objectContaining({ x: expect.closeTo(was.x, 0), width: expect.closeTo(was.width, 0) })
+			);
+			// Not where it was heading, inside the page's picture or out of it.
+			expect(drawn).not.toContainEqual(expect.objectContaining({ x: 400 }));
+			expect(players).toBe(1);
+
+			box(0, card);
+			finish();
+			await document.activeViewTransition!.ready;
+
+			// The cover is gone once the picture is taken, and isn't drawn in the transition.
+			expect(document.body.children).toHaveLength(2);
+			expect(getComputedStyle(document.documentElement, '::view-transition-group(frozen-frame)').display).toBe('none');
+			expect(look(group).x).toBeCloseTo(was.x, 0);
 		});
 
 		it('turns a part round again when the way back is interrupted too', async () => {

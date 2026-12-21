@@ -36,8 +36,8 @@ function photosReady() {
 	]);
 }
 
-/** retarget.ts, with what the transition being interrupted looked like. */
-type Carry = { retarget: typeof retarget; before: Snapshot };
+/** retarget.ts, with what the transition being interrupted looked like and what takes its frozen frame away. */
+type Carry = { retarget: typeof retarget; before: Snapshot; thaw: () => void };
 
 /**
  * The root layout's onNavigate: the browser snapshots the old page, SvelteKit draws the new one, and layout.css fades
@@ -65,7 +65,7 @@ export function transitionPages(navigation: OnNavigate) {
 	if (!running || running.types.has('theme')) return startTransition(navigation, ends);
 
 	return retargeting.then((tools) =>
-		startTransition(navigation, ends, { retarget: tools.retarget, before: tools.snapshot() })
+		startTransition(navigation, ends, { retarget: tools.retarget, before: tools.snapshot(), thaw: tools.freeze() })
 	);
 }
 
@@ -75,6 +75,8 @@ function startTransition(navigation: OnNavigate, ends: (string | undefined)[], c
 
 	return new Promise<void>((resolve) => {
 		const transition = document.startViewTransition(async () => {
+			// The old page is captured by now, under the frozen frame.
+			carry?.thaw();
 			resolve();
 
 			try {
