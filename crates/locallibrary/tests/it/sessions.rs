@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use locallibrary::api::{self, DismissSessions, ImportSessionLog, SessionsRequest, SuggestSets};
 use locallibrary::device::Device;
 use locallibrary::fleet::{self, Role};
-use locallibrary::mix::{MixInfo, MixReport, Play, report};
+use locallibrary::mix::{MixInfo, MixReport, MixSource, Play, report};
 use locallibrary::offsite::{self, CopyOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::session::{self, Gathered};
@@ -478,6 +478,7 @@ fn recording(title: &str, tracks: &[&Track]) -> MixReport {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     };
     MixReport {
         mix: MixInfo {
@@ -494,8 +495,7 @@ fn recording(title: &str, tracks: &[&Track]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "Main".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "Main".into(), id: None }],
         library: Default::default(),
         plays: tracks.iter().map(|t| play(t)).collect(),
         transitions: Vec::new(),

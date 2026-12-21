@@ -1208,7 +1208,7 @@ fn draw_report(f: &mut Frame, t: &mut MixTab, area: Rect, cx: &Context) {
             first.push(Span::styled(format!("  {} · {}", i + 1, r.plays[i].track.title), dim()));
         }
     }
-    let mut facts = vec![clock(m.duration_secs), format!("{} tracks from {}", r.plays.len(), r.drive)];
+    let mut facts = vec![clock(m.duration_secs), r.tracks_from()];
     facts.push(format!("{:.0}% identified", r.coverage * 100.0));
     if let Some(rec) = &m.recorder {
         facts.push(format!("recorded on {rec}"));

@@ -119,7 +119,7 @@ pub fn run(args: MixArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
     }
     let x = identify(&args.mixes, &args.identify, vault, false, ctx)?;
     if args.mixes.is_empty() {
-        out.emit(&x.id.report, |r| index_summary(&x.id.drive, r));
+        out.emit(&x.id.report, |r| index_summary(x.id.source.name(), r));
         return Ok(ExitCode::SUCCESS);
     }
     let pages: Vec<PathBuf> = match args.html.is_some() || args.open {
@@ -279,7 +279,7 @@ fn show(x: &Identified, written: &[PathBuf], out: Output) {
         }
         if reports.first().is_some_and(|r| r.library.fingerprinted > 0) {
             let fingerprinted = reports[0].library.fingerprinted;
-            say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", x.id.drive)));
+            say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", x.id.source.name())));
         }
         let heard = x.id.cache.heard.load(std::sync::atomic::Ordering::Relaxed);
         let kept: Vec<String> = [
@@ -326,7 +326,7 @@ fn tracklist(r: &MixReport) {
         head.push_str(&format!(" by {a}"));
     }
     say!("{head}");
-    let mut facts = vec![clock(r.mix.duration_secs), format!("{} tracks from {}", r.plays.len(), r.drive)];
+    let mut facts = vec![clock(r.mix.duration_secs), r.tracks_from()];
     facts.push(format!("{:.0}% identified", r.coverage * 100.0));
     if let Some(rec) = &r.mix.recorder {
         facts.push(format!("recorded on {rec}"));

@@ -303,19 +303,21 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   exactly what it showed, and fails with `stale_plan` if the record was published again in between
   (or, for My Settings, the settings profile changed). Mixes: `mix.index`, `mix.identify` and
   `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. `mix.identify`
-  returns the whole `MixReport`, plus `audio`: a file a browser can play for the mix, the recording
-  or an export next to an Audacity project, `null` when there's none; `extras: true` adds each
-  play's overview waveform, hot cues and phrases in `extras`, in the order of `plays`, so following
-  along needs no `track.analysis` per track; `save: true` keeps the report in the vault's `reports`
-  folder, its id in `saved` (a report that can't be kept still comes back, with a warning); progress
-  phases `fingerprint`, `index`, `listen`, `match`. `mix.export` is the same, as the portable export
-  (`output` also writes it to a file, refusing to replace one that's there without `replace`).
+  returns the whole `MixReport` (its `sources` list where the tracks were looked for, `{"kind":
+  "drive", "name", "id"}`, and each play's `source` is its index there), plus `audio`: a file a
+  browser can play for the mix, the recording or an export next to an Audacity project, `null`
+  when there's none; `extras: true` adds each play's overview waveform, hot cues and phrases in
+  `extras`, in the order of `plays`, so following along needs no `track.analysis` per track;
+  `save: true` keeps the report in the vault's `reports` folder, its id in `saved` (a report that
+  can't be kept still comes back, with a warning); progress phases `fingerprint`, `index`,
+  `listen`, `match`. `mix.export` is the same, as the portable export (`output` also writes it to a
+  file, refusing to replace one that's there without `replace`).
   `mix.reports.list` (the reports in the vault's `reports` folder, newest first: `id`, title,
-  artist, recording, drive, tracks, coverage, and which of the report's data `.json`, page `.html`
+  artist, recording, sources, tracks, coverage, and which of the report's data `.json`, page `.html`
   and Local Network export `.mix.json` are there), `mix.reports.get {id, extras?}` (a kept report,
   as `mix.identify` answers) and `mix.reports.html {id, inline?}` (writes the report's interactive
   page next to it and answers its `path`, for a webview; the tracks' waveforms, cues and covers come
-  from the drive it was matched against, by its identity, when it's mounted; `inline: true` adds the
+  from the drive in its `sources`, by its identity, when it's mounted; `inline: true` adds the
   page itself as `html`).
 - Sets and sessions: `sessions.list {drive?, unassigned?}` (every session on the mounted drives
   and in the vault, newest first, with its `id`, `window {after, before, exact}`, tracks and the

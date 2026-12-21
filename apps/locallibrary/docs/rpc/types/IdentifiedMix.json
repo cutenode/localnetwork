@@ -2,7 +2,7 @@
   "type": "object",
   "required": [
     "mix",
-    "drive",
+    "sources",
     "library",
     "plays",
     "transitions",
@@ -18,16 +18,12 @@
     "mix": {
       "$ref": "#/$defs/MixInfo"
     },
-    "drive": {
-      "type": "string"
-    },
-    "drive_id": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "uuid",
-      "description": "The drive's identity, to find it again by (absent for a drive locallibrary never adopted)."
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MixSource"
+      },
+      "description": "Where the mix's tracks were looked for. Each play's `source` points into it."
     },
     "library": {
       "$ref": "#/$defs/IndexReport"

@@ -122,6 +122,12 @@
         "$ref": "#/$defs/Alternate"
       },
       "description": "Other library tracks matching the same stretch of the mix."
+    },
+    "source": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Where its track was found: an index into [`MixReport::sources`]."
     }
   },
   "required": [
@@ -141,7 +147,8 @@
     "presence",
     "presence_step",
     "jumps",
-    "alternates"
+    "alternates",
+    "source"
   ],
   "description": "One track heard in the mix."
 }
