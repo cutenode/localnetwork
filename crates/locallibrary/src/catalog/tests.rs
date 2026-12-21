@@ -53,6 +53,7 @@ fn prop_a_library_follows_the_other_vault_only_forwards(tc: TestCase) {
             summary: LibrarySummary::default(),
             lineage: Vec::new(),
             files: Vec::new(),
+            min_reader: crate::vault::MANIFEST_READER,
         };
         let where_ = tc.draw(gs::sampled_from(vec![Kept::Here, Kept::There, Kept::Both]));
         let id = match where_ {
@@ -144,6 +145,7 @@ fn made(export: Uuid, k: usize, parents: Vec<Hash>, files: Vec<FileEntry>) -> Sn
         summary: LibrarySummary::default(),
         lineage: Vec::new(),
         files,
+        min_reader: crate::vault::MANIFEST_READER,
     };
     snap.id = snap.compute_id();
     snap
