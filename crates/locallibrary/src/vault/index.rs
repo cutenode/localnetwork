@@ -13,9 +13,9 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::SystemTime;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -34,16 +34,18 @@ struct Header {
     format: u32,
 }
 
-/// Which write of a manifest a line was read from.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Which write of a manifest a line was read from: its size, and when it was modified, in
+/// nanoseconds since the Unix epoch.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(super) struct Stamp {
     size: u64,
-    modified: Option<SystemTime>,
+    modified: Option<u64>,
 }
 
 impl Stamp {
     pub fn of(m: &fs::Metadata) -> Stamp {
-        Stamp { size: m.len(), modified: m.modified().ok() }
+        let since_epoch = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+        Stamp { size: m.len(), modified: since_epoch.and_then(|d| u64::try_from(d.as_nanos()).ok()) }
     }
 }
 
@@ -52,41 +54,51 @@ type Line = (Stamp, SnapshotInfo);
 
 type Lines = FxHashMap<Hash, Line>;
 
-/// The index as this process has read it, shared by a vault's clones.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Index(Arc<Mutex<Option<Lines>>>);
+/// Each vault's index as this process has read it, by the vault's root. It's kept here rather than
+/// in each [`super::Vault`], whose every copy would then carry it; opening a vault [`forget`]s its
+/// lines, so an open reads the file afresh.
+static READ: Mutex<Vec<(PathBuf, Lines)>> = Mutex::new(Vec::new());
 
-impl Index {
-    fn lines(&self) -> MutexGuard<'_, Option<Lines>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
+/// `f` on the lines of the vault at `root`, read from its file the first time.
+fn with<R>(root: &Path, f: impl FnOnce(&mut Lines) -> R) -> R {
+    let mut all = READ.lock().unwrap_or_else(|e| e.into_inner());
+    let i = all.iter().position(|(r, _)| r == root).unwrap_or_else(|| {
+        all.push((root.to_path_buf(), read(&root.join(FILE))));
+        all.len() - 1
+    });
+    f(&mut all[i].1)
+}
 
-    /// Snapshot `id`'s details, when they were read from its manifest as `stamp` says it is.
-    pub fn get(&self, root: &Path, id: &Hash, stamp: Stamp) -> Option<SnapshotInfo> {
-        let mut lines = self.lines();
-        let (read_from, info) = lines.get_or_insert_with(|| read(&root.join(FILE))).get(id)?;
+/// Snapshot `id`'s details, when they were read from its manifest as `stamp` says it is.
+pub(super) fn get(root: &Path, id: &Hash, stamp: Stamp) -> Option<SnapshotInfo> {
+    with(root, |lines| {
+        let (read_from, info) = lines.get(id)?;
         (*read_from == stamp).then(|| info.clone())
-    }
+    })
+}
 
-    /// Adds `info`, read from its manifest as `stamp` says it was. A line that can't be written is
-    /// only a miss next time.
-    pub fn add(&self, root: &Path, stamp: Stamp, info: &SnapshotInfo) {
-        let path = root.join(FILE);
-        let mut lines = self.lines();
-        let lines = lines.get_or_insert_with(|| read(&path));
-        let line = (stamp, info.clone());
+/// Adds `info`, read from its manifest as `stamp` says it was. A line that can't be written is only
+/// a miss next time.
+pub(super) fn add(root: &Path, stamp: Stamp, info: &SnapshotInfo) {
+    let line = (stamp, info.clone());
+    with(root, |lines| {
         if lines.insert(info.id, line.clone()).is_none_or(|(was, _)| was != stamp) {
-            let _ = append(&path, &line);
+            let _ = append(&root.join(FILE), &line);
         }
-    }
+    });
+}
 
-    /// Drops every line, after snapshots were removed, so the file doesn't keep theirs. Left in
-    /// place when it can't be removed: a line of a removed snapshot is never read (its manifest is
-    /// looked for first).
-    pub fn clear(&self, root: &Path) {
-        *self.lines() = None;
-        let _ = crate::fsutil::remove_if_exists(&root.join(FILE));
-    }
+/// Lets go of what this process read of the index at `root`: the next lookup reads its file.
+pub(super) fn forget(root: &Path) {
+    READ.lock().unwrap_or_else(|e| e.into_inner()).retain(|(r, _)| r != root);
+}
+
+/// Drops every line, after snapshots were removed, so the file doesn't keep theirs. Left in place
+/// when it can't be removed: a line of a removed snapshot is never read (its manifest is looked for
+/// first).
+pub(super) fn clear(root: &Path) {
+    forget(root);
+    let _ = crate::fsutil::remove_if_exists(&root.join(FILE));
 }
 
 /// The lines of the file at `path`; none when it's missing, and none (with the file removed) when

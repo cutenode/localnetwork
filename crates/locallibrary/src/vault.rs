@@ -362,7 +362,6 @@ pub struct VerifyReport {
 #[derive(Debug, Clone)]
 pub struct Vault {
     root: PathBuf,
-    index: index::Index,
 }
 
 /// A vault in a temporary folder, which is removed on drop (see [`Vault::temporary`]).
@@ -489,7 +488,8 @@ impl Vault {
                 meta.format
             )));
         }
-        Ok(Vault { root, index: Default::default() })
+        index::forget(&root);
+        Ok(Vault { root })
     }
 
     pub fn root(&self) -> &Path {
@@ -706,7 +706,7 @@ impl Vault {
         snap.id = snap.compute_id();
         let p = self.snapshot_path(&snap.id);
         self.writing(|| fsutil::write_json_atomic(&p, &snap))?;
-        self.index.add(&self.root, index::Stamp::of(&fs::metadata(&p).at(&p)?), &snap.info());
+        index::add(&self.root, index::Stamp::of(&fs::metadata(&p).at(&p)?), &snap.info());
         Ok(snap)
     }
 
@@ -719,13 +719,13 @@ impl Vault {
     /// walks over many snapshots, whose manifests list every file of an export.
     pub fn load_info(&self, id: &Hash) -> Result<SnapshotInfo> {
         if let Ok(m) = fs::metadata(self.snapshot_path(id))
-            && let Some(info) = self.index.get(&self.root, id, index::Stamp::of(&m))
+            && let Some(info) = index::get(&self.root, id, index::Stamp::of(&m))
         {
             return Ok(info);
         }
         let (head, stamp) = self.read_manifest(id, |h: &SnapshotHead| h.min_reader)?;
         let info = head.info();
-        self.index.add(&self.root, stamp, &info);
+        index::add(&self.root, stamp, &info);
         Ok(info)
     }
 
@@ -745,7 +745,7 @@ impl Vault {
         };
         let bytes = fsutil::read(&p).at(&p)?;
         let read = serde_json::from_slice::<T>(&bytes).map_err(|e| Error::parse(&p, e));
-        match too_new(id, &bytes, &read, min_reader) {
+        match too_new(id, &bytes, read.as_ref().ok().map(min_reader)) {
             Some(why) => Err(Error::invalid(why)),
             None => read.map(|t| (t, stamp)),
         }
@@ -949,7 +949,7 @@ impl Vault {
         for p in doomed {
             fs::remove_file(&p).at(&p)?;
         }
-        self.index.clear(&self.root);
+        index::clear(&self.root);
         Ok(())
     }
 
@@ -1108,7 +1108,7 @@ impl Vault {
             fs::remove_file(&p).at(&p)?;
         }
         if !g.snapshots.is_empty() {
-            self.index.clear(&self.root);
+            index::clear(&self.root);
         }
         for (h, _) in &g.objects {
             let p = self.object_path(h);
@@ -1216,19 +1216,12 @@ impl Vault {
     }
 }
 
-/// Why this version can't read snapshot `id`'s manifest `bytes`, read as `read`: it needs a newer
-/// manifest reader than [`MANIFEST_READER`]. One that didn't read is probed for its `min_reader`
-/// alone, so that it's refused as newer rather than by a key this version doesn't know.
-pub(crate) fn too_new<T, E>(
-    id: &Hash,
-    bytes: &[u8],
-    read: &std::result::Result<T, E>,
-    min_reader: impl Fn(&T) -> u32,
-) -> Option<String> {
-    let needs = match read {
-        Ok(t) => min_reader(t),
-        Err(_) => serde_json::from_slice::<MinReader>(bytes).map_or(0, |m| m.min_reader),
-    };
+/// Why this version can't read snapshot `id`'s manifest `bytes`: it needs a newer manifest reader
+/// than [`MANIFEST_READER`]. `read` is the `min_reader` of the manifest as it read, none when it
+/// didn't: then it's probed for its `min_reader` alone, so that it's refused as newer rather than by
+/// a key this version doesn't know.
+pub(crate) fn too_new(id: &Hash, bytes: &[u8], read: Option<u32>) -> Option<String> {
+    let needs = read.unwrap_or_else(|| serde_json::from_slice::<MinReader>(bytes).map_or(0, |m| m.min_reader));
     (needs > MANIFEST_READER).then(|| {
         format!(
             "snapshot {} needs manifest reader {needs}, newer than this version of locallibrary reads ({MANIFEST_READER}): update locallibrary",

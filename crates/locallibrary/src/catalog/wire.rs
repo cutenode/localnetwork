@@ -32,7 +32,7 @@ pub(crate) fn catalog(bytes: &[u8]) -> Result<Catalog> {
 /// A snapshot's manifest as it came, once it reads and is the snapshot `id`; otherwise why not.
 pub(crate) fn checked(id: &Hash, bytes: &[u8]) -> std::result::Result<Snapshot, String> {
     let read = serde_json::from_slice::<Snapshot>(bytes);
-    if let Some(why) = crate::vault::too_new(id, bytes, &read, |s| s.min_reader) {
+    if let Some(why) = crate::vault::too_new(id, bytes, read.as_ref().ok().map(|s| s.min_reader)) {
         return Err(why);
     }
     let snap = read.map_err(|e| format!("snapshot {} can't be read: {e}", id.short()))?;
