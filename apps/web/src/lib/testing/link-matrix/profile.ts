@@ -23,11 +23,13 @@ const INQUIRY = 'Send an inquiry';
 
 const MIXES = 'Their mixes';
 
+const LOCALLIBRARY = 'locallibrary';
+
 export default {
 	pageType: 'Profile',
 	// The page shows one tab at a time, so each row's profile has only the section its links are in, which then shows
 	// under its heading: their sets, mixes or press kits. Only a listed DJ takes inquiries, and only from someone
-	// signed in.
+	// signed in. A DJ with no published stats still links locallibrary.
 	render: (row) =>
 		render(Page, {
 			params: { handle: NEON.handle },
@@ -41,6 +43,7 @@ export default {
 					record: {
 						basics: { name: DEMO_PROFILE.basics.name },
 						...(row === MIXES && { performer: { mixes: [MIX] } }),
+						...(row === LOCALLIBRARY && { performer: {} }),
 						createdAt: '2026-01-01T00:00:00Z',
 						updatedAt: '2026-01-01T00:00:00Z'
 					},
@@ -51,7 +54,9 @@ export default {
 				account: NEON,
 				bookable: row === INQUIRY,
 				meta: PAGE_META,
-				dj: Promise.resolve(row === KITS || row === MIXES ? [] : [{ ...NEON_DJ, profile: null }]),
+				dj: Promise.resolve(
+					row === KITS || row === MIXES || row === LOCALLIBRARY ? [] : [{ ...NEON_DJ, profile: null }]
+				),
 				sets: undefined,
 				pressKits: Promise.resolve(row === KITS ? [KIT] : []),
 				shows: Promise.resolve([]),
@@ -66,6 +71,7 @@ export default {
 		[ARTISTS]: [{ ...SET_ARTIST, within: 'Sets' }],
 		[KITS]: [{ name: /^Clubs/, href: KIT.href, within: 'Press kits' }],
 		[MIXES]: [{ name: 'Tracklist', href: `/@${NEON.handle}/mixes/1`, within: 'Mixes' }],
+		[LOCALLIBRARY]: [{ name: 'Get locallibrary', href: '/tools/locallibrary' }],
 		[INQUIRY]: [
 			{
 				name: 'Send inquiry',
