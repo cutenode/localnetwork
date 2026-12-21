@@ -601,7 +601,6 @@ jobs:
               - '.github/actions/pnpm-install/**'
               - '.github/actions/main-artifact/**'
               - '.github/actions/size-report/**'
-              - '.github/actions/pr-comment/**'
               - '.github/actions/patch-coverage/**'
               - 'tools/coverage/patch.json'
             atstore:
@@ -1183,8 +1182,8 @@ jobs:
       # one.
       actions: read
       contents: read
-      # The coverage comment.
-      pull-requests: write
+      # The pull requests' bodies, for budget-raise lines.
+      pull-requests: read
     uses: ./.github/workflows/locallibrary-ci.yml
     with:
       linux: ${{ needs.changes.outputs.locallibrary_linux == 'true' }}
@@ -1213,9 +1212,10 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     permissions:
       contents: read
-      # main's coverage and sizes, and the fuzz corpus its weekly runs keep, from their artifacts, and the comment.
+      # main's coverage and sizes, and the fuzz corpus its weekly runs keep, from their artifacts.
       actions: read
-      pull-requests: write
+      # The pull request's body and changed files.
+      pull-requests: read
     uses: ./.github/workflows/web-ci.yml
     with:
       verify: ${{ needs.changes.outputs.web_verify == 'true' }}
@@ -1239,7 +1239,7 @@ jobs:
       contents: read
       # As web's.
       actions: read
-      pull-requests: write
+      pull-requests: read
     uses: ./.github/workflows/localtoolbox-ci.yml
 
   atstore:
@@ -1288,9 +1288,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dependency_review == 'true'
     permissions:
-      # Submitting the lockfile's packages to the dependency graph, and the summary comment.
+      # Submitting the lockfile's packages to the dependency graph.
       contents: write
-      pull-requests: write
     uses: ./.github/workflows/dependency-review.yml
 
   codeql:
