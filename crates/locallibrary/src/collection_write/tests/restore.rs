@@ -29,6 +29,44 @@ fn a_write_is_taken_back_whole_and_can_be_put_back() {
     assert_eq!(std::fs::read(&lib.db).unwrap(), after);
 }
 
+/// A drawn run of cue writes, then any one taken back whole by its backup's id (the latest's with
+/// none given): the plan takes back that write and each made after it, and once applied
+/// `master.db` is byte for byte as before that write, only the writes before it are left to undo,
+/// and the backup taken first puts the collection back as it was.
+#[hegel::test(test_cases = 6)]
+fn prop_any_write_taken_back_whole_leaves_master_db_as_before_it(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let lib = Lib::new(&writable());
+    let mut before = Vec::new();
+    for i in 0..tc.draw(gs::integers::<u32>().min_value(1).max_value(3)) {
+        before.push(std::fs::read(&lib.db).unwrap());
+        // Each write at a time of its own, so none is a no-op, inside the track's 5:20.
+        let ms = 100_000 * i + tc.draw(gs::integers::<u32>().min_value(1).max_value(99_999));
+        lib.set(tc.draw(gs::integers::<u8>().max_value(7)), ms);
+    }
+    let now = std::fs::read(&lib.db).unwrap();
+    let oldest_first: Vec<String> = crate::collection_write::restore::backups(&lib.vault, &canonical(&lib.db))
+        .into_iter()
+        .rev()
+        .map(|b| b.0)
+        .collect();
+    assert_eq!(oldest_first.len(), before.len(), "a backup a write");
+    let k = tc.draw(gs::integers::<usize>().max_value(before.len() - 1));
+    let id = oldest_first[k].as_str();
+    let given = (k + 1 < before.len() || tc.draw(gs::booleans())).then_some(id);
+
+    let plan = api::collection_restore_plan(&lib.vault, &lib.reference(), given).unwrap();
+    assert_eq!((plan.plan.id.as_str(), plan.writes.len()), (id, before.len() - k), "{given:?}");
+    let report = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
+    assert_eq!(std::fs::read(&lib.db).unwrap(), before[k]);
+    assert_eq!(api::collection_undo_plan(&lib.vault, &lib.reference()).unwrap().noop, k == 0, "taking back {k}");
+
+    let redo = api::collection_restore_plan(&lib.vault, &lib.reference(), Some(&report.redo)).unwrap();
+    assert!(redo.writes.is_empty(), "{:?}", redo.writes);
+    redo.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
+    assert_eq!(std::fs::read(&lib.db).unwrap(), now);
+}
+
 /// While rekordbox runs nothing is put back.
 #[test]
 fn it_is_refused_while_rekordbox_runs() {
