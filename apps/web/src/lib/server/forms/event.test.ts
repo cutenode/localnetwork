@@ -53,6 +53,18 @@ describe('parseEventForm', () => {
 		]);
 	});
 
+	it('reads the card colors the owner picked', async () => {
+		const picked = formOf([
+			['name', 'Winter Opening'],
+			['cardColors', 'own'],
+			['cardBackground', '#14213D'],
+			['cardAccent', '#fca311']
+		]);
+
+		expect((await parseEventForm(app(), picked)).cardColors).toEqual({ background: '#14213d', accent: '#fca311' });
+		expect((await parseEventForm(app(), formOf([['name', 'Winter Opening']]))).cardColors).toBeUndefined();
+	});
+
 	it('lets a lookup that fails for another reason than a missing act fail the save', async () => {
 		vi.spyOn(t.performerRegistry, 'byKey').mockRejectedValue(new Error('index unreachable'));
 

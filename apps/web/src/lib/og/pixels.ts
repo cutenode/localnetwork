@@ -2,6 +2,7 @@ import { BAYER8, groundOf, palette, seedFor } from '#lib/cover/render.ts';
 import type { CardColors } from '#lib/types.ts';
 import { contrast, stepToward } from '#lib/ui/contrast.ts';
 import { UNDRAWABLE } from './drawable.ts';
+import { HEX } from './hex.ts';
 import { CARD, ink } from './style.ts';
 
 /**
@@ -141,9 +142,6 @@ export function pixelFrame(
 
 /** 0 to 1 as `value` goes from `from` to `to`, held at the ends. */
 export const ramp = (value: number, from: number, to: number) => Math.min(1, Math.max(0, (value - from) / (to - from)));
-
-/** Exact #rrggbb, the one form card colors take (computer.localnetwork.defs#cardColors). */
-const HEX = /^#[0-9a-f]{6}$/i;
 
 /**
  * How far apart a card's text and its ground must be (WCAG AA for text under 24 points, the cards' smallest being 22),

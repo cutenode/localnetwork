@@ -12,6 +12,7 @@ import { dimensions } from './epk';
 import { sniffImage } from './sections';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { blockSubject } from '../venue-blocks';
+import { parseCardColors } from './card-colors';
 
 const ZONE_CHANGES = ['clock', 'instant'] as const;
 
@@ -72,6 +73,7 @@ export async function parseEventForm(app: Parameters<typeof blockSubject>[0], fo
 		zoneChange: ZONE_CHANGES.find((choice) => choice === form.get('zoneChange')),
 		audience: form.get('audience') === 'private' ? 'private' : 'public',
 		lineup,
+		cardColors: parseCardColors(form),
 		media: await parseEventMedia(form),
 		publish: form.get('publish') === 'on'
 	};

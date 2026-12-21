@@ -34,5 +34,5 @@
 	<a href={links.list} class="menu-link inline-flex w-fit items-center gap-1.5 text-small"><ArrowLeft class="size-4" />Press kits</a>
 	<SectionHeader level={1} eyebrow={name} title="New press kit" lede="Make one for each kind of booking. Save a draft, or publish it now." />
 	{#if form?.reauth && form.error && viewerDid}<SignInAgain did={viewerDid} next={page.url.pathname + page.url.search} error={form.error} />{/if}
-	<EpkEditor form={form?.error ? form : null} values={form?.values ?? values} photoBase={null} editHref={mixesHref} draft={null} others={[]} published={false} />
+	<EpkEditor {name} form={form?.error ? form : null} values={form?.values ?? values} photoBase={null} editHref={mixesHref} draft={null} others={[]} published={false} />
 </div>

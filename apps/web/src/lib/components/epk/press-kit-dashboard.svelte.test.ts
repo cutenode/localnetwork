@@ -186,7 +186,7 @@ describe('EpkConflicts', () => {
 });
 
 describe('EpkEditor', () => {
-	const editor = { values: epkFormDefaults, photoBase: null, editHref: '/@me?edit' };
+	const editor = { name: 'Neon Tide', values: epkFormDefaults, photoBase: null, editHref: '/@me?edit' };
 
 	it('says the draft is behind and who else has one open, with publish, save and discard', async () => {
 		await render(EpkEditor, {

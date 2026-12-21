@@ -81,6 +81,44 @@ describe('parseEpkForm', () => {
 		expect(parsed.access.anyone).toBe('auto');
 	});
 
+	it('reads the card colors only when the owner picks their own, and gives them back to the form', async () => {
+		const entries: [string, string][] = [
+			['title', 'Clubs'],
+			['cardBackground', '#1F3A5F'],
+			['cardAccent', '#f2a541']
+		];
+
+		const colors = { background: '#1f3a5f', accent: '#f2a541' };
+
+		expect((await parseEpkForm(form(entries), [], [])).cardColors).toBeUndefined();
+		const parsed = await parseEpkForm(form([...entries, ['cardColors', 'own']]), [], []);
+
+		expect(parsed.cardColors).toEqual(colors);
+		expect(epkFormValues([], { title: 'Clubs', cardColors: parsed.cardColors }).cardColors).toEqual(colors);
+		expect(submittedValues(form([...entries, ['cardColors', 'own']]), []).cardColors).toEqual(colors);
+		// A draft that clears them, and a submission with one that isn't a color, show them left to the name.
+		expect(epkFormValues([], { title: 'Clubs', cardColors: {} }).cardColors).toBeNull();
+		expect(
+			submittedValues(
+				form([
+					['cardColors', 'own'],
+					['cardBackground', 'red']
+				]),
+				[]
+			).cardColors
+		).toBeNull();
+		await expect(
+			parseEpkForm(
+				form([
+					['title', 'Clubs'],
+					['cardColors', 'own']
+				]),
+				[],
+				[]
+			)
+		).rejects.toThrow('Pick a background and an accent color');
+	});
+
 	it('reads its own mix of rules when no preset is picked', async () => {
 		const parsed = await parseEpkForm(
 			form([
@@ -399,10 +437,16 @@ describe('parseEpkForm on any submission', () => {
 		'quoteSource',
 		'quoteUrl',
 		'email',
-		'techRider'
+		'techRider',
+		'cardColors',
+		'cardBackground',
+		'cardAccent'
 	);
 
-	const value = fc.oneof(fc.string(), fc.constantFrom('', 'public', 'private', 'hidden', 'bafyone', 'https://x.test'));
+	const value = fc.oneof(
+		fc.string(),
+		fc.constantFrom('', 'public', 'private', 'hidden', 'bafyone', 'https://x.test', 'own', '#1f3a5f')
+	);
 
 	it('either reads it or says what to fix, and can always give it back to the form', async () => {
 		await fc.assert(

@@ -6,7 +6,15 @@ import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
 import type { MediaRole } from '#lib/events.ts';
-import type { EventCredit, EventMedia, EventRecord, RecordLocation, VenueApprovalRecord, Viewer } from '#lib/types.ts';
+import type {
+	CardColors,
+	EventCredit,
+	EventMedia,
+	EventRecord,
+	RecordLocation,
+	VenueApprovalRecord,
+	Viewer
+} from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid, type StoredRecord } from '../atproto/repo-client';
@@ -80,6 +88,8 @@ export type EventInput = {
 	zoneChange?: ZoneChange;
 	tickets?: string;
 	audience: 'public' | 'private';
+	/** The owner's own card colors, or none for the ones its cover gives. */
+	cardColors?: CardColors;
 	/** Each performer's profile or act listing URI, with set times on the venue's clock. */
 	lineup?: { performer: string; start?: string; end?: string }[];
 	/** Its pictures, in order. Left out, it has none. */
@@ -684,6 +694,7 @@ export class EventService {
 			...(draftZone && { timeZone: draftZone }),
 			...(input.tickets && { tickets: input.tickets }),
 			audience: input.audience,
+			...(input.cardColors && { cardColors: input.cardColors }),
 			...(lineup.length > 0 && { lineup }),
 			...(media.length > 0 && { media })
 		};

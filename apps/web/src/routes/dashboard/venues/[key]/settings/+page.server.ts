@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { capabilitiesIn } from '#lib/capabilities.ts';
 import { UserError } from '#lib/server/core.ts';
+import { parseCardColors } from '#lib/server/forms/card-colors.ts';
 import { act, requireFlag, requireViewer, text } from '#lib/server/http.ts';
 import { blockSubject, blockViews } from '#lib/server/venue-blocks.ts';
 import { BLOCK_KINDS, isOneOf, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
@@ -36,7 +37,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { venue, can } = await settings(locals, url, params.key);
 
 	return {
-		venue: { name: venue.name, address: venue.address, approval: venue.approval },
+		venue: { name: venue.name, address: venue.address, approval: venue.approval, cardColors: venue.cardColors },
 		can,
 		blocks: can.block ? await blockViews(locals.app, await locals.app.venues.blocks(venue.space)) : []
 	};
@@ -81,6 +82,17 @@ export const actions: Actions = {
 			await locals.app.events.reconcileCalendarCopies(venue.space);
 
 			return { success: `Saved: ${labelFor(VENUE_APPROVALS, approval)}.` };
+		});
+	},
+
+	card: async ({ request, params, locals, url }) => {
+		const { viewer, venue } = await settings(locals, url, params.key);
+		const form = await request.formData();
+
+		return act(async () => {
+			await locals.app.venues.setCardColors(viewer, venue.space, parseCardColors(form));
+
+			return { success: 'Saved.' };
 		});
 	},
 

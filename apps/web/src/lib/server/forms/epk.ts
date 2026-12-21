@@ -14,11 +14,12 @@ import {
 	readRule,
 	type Visibility
 } from '#lib/epk.ts';
-import type { Mix } from '#lib/types.ts';
+import type { CardColors, Mix } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { isWebUrl } from '#lib/web-url.ts';
 import { CID, text } from '../http';
 import { PHOTO_TYPES } from '../images';
+import { parseCardColors } from './card-colors';
 import { sniffImage } from './sections';
 
 /** Big enough for a 3,000 px JPEG, the size press asks for, and under the 5 MiB some PDSes allow. */
@@ -56,6 +57,8 @@ export function epkFormValues(performerMixes: Mix[], record?: EpkFields, cid = '
 	};
 
 	const access = record?.access ?? DEFAULT_ACCESS;
+	// A draft's empty object, which clears them, has neither.
+	const { background, accent } = record?.cardColors ?? {};
 	const performerUrls = new Set(performerMixes.map((mix) => mix.url));
 
 	const extra = (mixes: EpkMix[] | undefined, place: Visibility) =>
@@ -89,7 +92,8 @@ export function epkFormValues(performerMixes: Mix[], record?: EpkFields, cid = '
 		email: content?.contact?.email ?? '',
 		phone: content?.contact?.phone ?? '',
 		contactNote: content?.contact?.note ?? '',
-		techRider: content?.techRider ?? ''
+		techRider: content?.techRider ?? '',
+		cardColors: background && accent ? { background, accent } : null
 	};
 }
 
@@ -122,8 +126,18 @@ export function submittedValues(form: FormData, performerMixes: Mix[]): EpkFormV
 		email: text(form, 'email', 320),
 		phone: text(form, 'phone', 64),
 		contactNote: text(form, 'contactNote', 500),
-		techRider: text(form, 'techRider', 2000)
+		techRider: text(form, 'techRider', 2000),
+		cardColors: submittedCardColors(form)
 	};
+}
+
+/** The card colors sent, or null when they were left to the name or one isn't a color, as the form shows them again. */
+function submittedCardColors(form: FormData): CardColors | null {
+	try {
+		return parseCardColors(form) ?? null;
+	} catch {
+		return null;
+	}
 }
 
 /** The access rules: a preset, or each audience's rule when the owner picked their own. */
@@ -209,6 +223,7 @@ export async function parseEpkForm(
 	headline?: string;
 	bio?: string;
 	access: EpkAccess;
+	cardColors?: CardColors;
 	publicMixes: EpkMix[];
 	privateMixes: EpkMix[];
 	publicPhotos: EpkPhoto[];
@@ -295,6 +310,7 @@ export async function parseEpkForm(
 		headline: text(form, 'headline', 300) || undefined,
 		bio: text(form, 'bio', 1000) || undefined,
 		access: parseAccess(form),
+		cardColors: parseCardColors(form),
 		publicMixes,
 		privateMixes,
 		publicPhotos,

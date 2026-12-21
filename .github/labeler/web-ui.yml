@@ -36,6 +36,7 @@
           - "apps/web/src/lib/resolved.*"
           - "apps/web/src/lib/web-url.*"
           - "apps/web/src/lib/server/og/**"
+          - "apps/web/src/lib/server/forms/card-colors.*"
           - "apps/web/src/lib/server/home.*"
           - "apps/web/src/lib/server/landing.*"
           - "apps/web/src/lib/server/social-home.*"

@@ -146,6 +146,17 @@ it('switches the approval mode', async () => {
 	});
 });
 
+it('picks the card colors, and gives them back to the name', async () => {
+	const own = { cardColors: 'own', cardBackground: '#14213D', cardAccent: '#fca311' };
+
+	expect(await post('card', OWNER, own)).toEqual({ success: 'Saved.' });
+	expect((await opened(OWNER)).venue.cardColors).toEqual({ background: '#14213d', accent: '#fca311' });
+
+	expect(await post('card', OWNER, { ...own, cardBackground: 'navy' })).toMatchObject({ status: 400 });
+	expect(await post('card', OWNER, { ...own, cardColors: '' })).toEqual({ success: 'Saved.' });
+	expect((await opened(OWNER)).venue.cardColors).toBeUndefined();
+});
+
 it("edits the name and address by hand, which stops crediting OpenStreetMap for the address, and keeps a refused edit's values", async () => {
 	const picked = await t.venues.add(await t.viewer(ADMIN), {
 		name: 'Kater Blau',
