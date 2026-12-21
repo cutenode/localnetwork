@@ -275,17 +275,23 @@ fn at_levels(bands: &Bands, theirs: &Bands) -> Bands {
     )
 }
 
+/// Whether a beat at `ms` is past the end of a track `duration_secs` long, where a grid written
+/// here can't have one. The length is kept in whole seconds, so anything within the second after
+/// it still counts; a track of unknown length (0) has no end.
+pub fn past_end(duration_secs: u32, ms: u32) -> bool {
+    duration_secs > 0 && u64::from(ms) >= (u64::from(duration_secs) + 1) * 1000
+}
+
 /// What the edit rewrites in a track's analysis files (only those that change), and what to warn
 /// of. `bands` is the waveform's.
 fn rewrite(t: &Track, files: &Files, a: &NewAnalysis, bands: Option<&Bands>) -> Result<(Rewritten, Vec<String>)> {
     let name = t.display_name();
     let mut new = files.bytes.clone();
     let mut warnings = Vec::new();
-    let past_end = |ms: u32| t.duration_secs > 0 && u64::from(ms) >= (u64::from(t.duration_secs) + 1) * 1000;
     let mut grid = anlz::beat_grid(new[0].as_ref().expect("read")).unwrap_or_default();
     if let Some(beats) = &a.beats {
         let beats = anlz::checked_grid(beats)?;
-        if let Some((i, b)) = beats.iter().enumerate().find(|(_, b)| past_end(b.time_ms)) {
+        if let Some((i, b)) = beats.iter().enumerate().find(|(_, b)| past_end(t.duration_secs, b.time_ms)) {
             return Err(Error::invalid(format!("beat {} at {} is past the end of {name}", i + 1, clock(b.time_ms))));
         }
         if beats != grid {

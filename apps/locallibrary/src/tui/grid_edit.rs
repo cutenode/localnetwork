@@ -1,10 +1,11 @@
 //! Moving the playing track's beat grid by hand (`g` in player mode), as rekordbox's grid edit
 //! does: nudged a millisecond (or ten) earlier or later, bar 1 moved a beat either way or set at
 //! the playhead, the tempo doubled or halved. Each change is drawn at once, phrases kept on the
-//! beats nearest their times. Nothing is written while editing: leaving it (`g` or esc) saves the
-//! grid once, on a drive as an analysis edit and on rekordbox's collection as a write of its
-//! analysis files (see `locallibrary::collection_write`), so it's one backup and one `u` to take
-//! back. `r` puts the grid back as it was when editing began.
+//! beats nearest their times, and beats moved past the track's end dropped. Nothing is written
+//! while editing: leaving it (`g` or esc) saves the grid once, on a drive as an analysis edit and on
+//! rekordbox's collection as a write of its analysis files (see `locallibrary::collection_write`),
+//! so it's one backup and one `u` to take back. `r` puts the grid back as it was when editing
+//! began.
 
 use std::path::PathBuf;
 
@@ -30,6 +31,8 @@ pub struct GridEdit {
     pub before: Vec<Beat>,
     pub structure: Option<SongStructure>,
     pub bpm: f64,
+    /// The track's length: a beat moved past its end goes ([`analysis_edit::past_end`]).
+    pub duration_secs: u32,
     /// The grid as edited.
     pub beats: Vec<Beat>,
 }
@@ -95,6 +98,7 @@ fn start(app: &mut App) {
         before: now.analysis.beats.clone(),
         structure: now.analysis.structure.clone(),
         bpm: now.track.bpm,
+        duration_secs: now.track.duration_secs,
         beats: now.analysis.beats.clone(),
     });
     app.toast("editing the beat grid: g or esc saves it, r puts it back", Level::Info);
@@ -114,6 +118,8 @@ pub fn change(app: &mut App, change: Change) {
         Change::Tempo(true) => anlz::doubled_grid(&edit.beats),
         Change::Tempo(false) => anlz::halved_grid(&edit.beats),
     };
+    // Beats moved past the track's end go, as those moved before its start do: a save refuses them.
+    let new: Vec<Beat> = new.into_iter().filter(|b| !analysis_edit::past_end(edit.duration_secs, b.time_ms)).collect();
     match anlz::checked_grid(&new) {
         Ok(new) => show(app, new),
         Err(e) => app.toast(format!("the grid can't go there: {e}"), Level::Info),
