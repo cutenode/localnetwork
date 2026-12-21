@@ -229,7 +229,7 @@ impl App {
                 warnings,
                 players,
                 changed: false,
-                at: chrono::Utc::now(),
+                at: loclib_model::timestamp::now(),
             });
         }
         self.refresh_drives();
