@@ -57,19 +57,22 @@ describe('EpkService', () => {
 			swap: null
 		});
 
-	/** Has the space host refuse decision records, as it does before their lexicon is published. Returns the undo. */
-	const refuseDecisions = () => {
+	/**
+	 * Has the space host refuse records of `collection`, as it does decisions before their lexicon is published. Returns
+	 * the undo.
+	 */
+	const refuseRecords = (collection: string = COLLECTION.epkDecision) => {
 		const { root } = f.t.core;
 
 		f.t.core.root = async () => {
 			const client = await root();
-			const create = client.createSpaceRecord.bind(client);
+			const apply = client.applySpaceWrites.bind(client);
 
-			client.createSpaceRecord = async (input) => {
-				if (input.collection === COLLECTION.epkDecision)
-					throw new XRPCError(400, 'InvalidRequest', `Unknown collection: ${input.collection}`);
+			client.applySpaceWrites = async (space, writes) => {
+				if (writes.some((write) => write.collection === collection))
+					throw new XRPCError(400, 'InvalidRequest', `Unknown collection: ${collection}`);
 
-				return create(input);
+				return apply(space, writes);
 			};
 
 			return client;
@@ -228,7 +231,7 @@ describe('EpkService', () => {
 		const stranger = await f.t.viewer(STRANGER);
 		await f.t.epks.request(stranger, kit, {});
 		const [request] = await f.t.epks.requests(epk);
-		const accept = refuseDecisions();
+		const accept = refuseRecords();
 
 		// Act
 		const refused = f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'approve');
@@ -247,7 +250,7 @@ describe('EpkService', () => {
 
 	it("leaves a request for the managers when the space host refuses its automatic approval's decision", async () => {
 		const epk = await f.publish(DJ, { access: preset('open') });
-		refuseDecisions();
+		refuseRecords();
 
 		await expect(f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {})).rejects.toThrow(/Unknown collection/);
 
@@ -344,6 +347,141 @@ describe('EpkService', () => {
 		await expect(f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'approve')).rejects.toThrow(
 			/already been answered/
 		);
+	});
+
+	/** The root's decisions in the request space. */
+	const rootDecisions = () =>
+		f.t.net.spaceRecordsIn(requestSpace(), ROOT).filter((record) => record.uri.includes(COLLECTION.epkDecision));
+
+	/** A request STRANGER wrote into the request space outside this app, as the sync indexes it. */
+	const askedElsewhere = (kit: ReturnType<typeof f.kit>, rkey: string) =>
+		f.t.epks.indexRequest({
+			space: requestSpace(),
+			uri: `${requestSpace()}/${STRANGER}/${COLLECTION.epkRequest}/${rkey}`,
+			repoDid: STRANGER,
+			value: { epk: kit.epk.uri, createdAt: new Date().toISOString() }
+		});
+
+	it('takes one answer when two managers answer a request at once', async () => {
+		// Arrange
+		const kit = f.kit(await f.publish(DJ));
+		const stranger = await f.t.viewer(STRANGER);
+		await f.t.epks.request(stranger, kit, {});
+		const [request] = await f.t.epks.requests(kit.epk);
+		const [dj, codj] = [await f.t.viewer(DJ), await f.t.viewer(CODJ)];
+		const { root } = f.t.core;
+		const writing = Promise.withResolvers<void>();
+		const written = Promise.withResolvers<void>();
+		const secondWrite = Promise.withResolvers<void>();
+		let writes = 0;
+
+		// The first answer's write waits, after it found the request pending, until the second answer has gone as far
+		// as it can.
+		f.t.core.root = async () => {
+			const client = await root();
+			const apply = client.applySpaceWrites.bind(client);
+
+			client.applySpaceWrites = async (space, batch) => {
+				writes += 1;
+
+				if (writes === 1) {
+					writing.resolve();
+					await written.promise;
+				} else secondWrite.resolve();
+
+				return apply(space, batch);
+			};
+
+			return client;
+		};
+
+		// Act
+		const approving = f.t.epks.decide(dj, kit, request.uri, 'approve');
+		await writing.promise;
+		const declining = f.t.epks.decide(codj, kit, request.uri, 'decline');
+		await Promise.race([secondWrite.promise, new Promise((resolve) => setImmediate(resolve))]);
+		written.resolve();
+		const answers = await Promise.allSettled([approving, declining]);
+		f.t.core.root = root;
+
+		// Assert
+		expect(answers).toMatchObject([
+			{ status: 'fulfilled' },
+			{ status: 'rejected', reason: { message: 'That request has already been answered' } }
+		]);
+		expect(rootDecisions().map(({ value }) => value.outcome)).toEqual(['approved']);
+		expect((await f.t.epks.accessState(kit, stranger)).kind).toBe('granted');
+	});
+
+	it('writes neither the decision nor the grant when the space host refuses the grant', async () => {
+		const kit = f.kit(await f.publish(DJ));
+		const stranger = await f.t.viewer(STRANGER);
+		await f.t.epks.request(stranger, kit, {});
+		const [request] = await f.t.epks.requests(kit.epk);
+		const accept = refuseRecords(COLLECTION.epkGrant);
+
+		await expect(f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'approve')).rejects.toThrow(
+			/Unknown collection/
+		);
+
+		expect({ state: (await f.t.epks.accessState(kit, stranger)).kind, decisions: rootDecisions() }).toEqual({
+			state: 'pending',
+			decisions: []
+		});
+		accept();
+		await f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'approve');
+		expect((await f.t.epks.accessState(kit, stranger)).kind).toBe('granted');
+	});
+
+	it("lets someone in when they couldn't join the press kit's space, and the next sync adds them", async () => {
+		// Arrange
+		const epk = await f.publish(DJ);
+		const kit = f.kit(epk);
+		const stranger = await f.t.viewer(STRANGER);
+		await f.t.epks.request(stranger, kit, {});
+		const [request] = await f.t.epks.requests(epk);
+		const { root } = f.t.core;
+
+		f.t.core.root = async () => {
+			const client = await root();
+			client.putMember = async () => {
+				throw new XRPCError(503, 'Unavailable', 'space host is down');
+			};
+
+			return client;
+		};
+
+		// Act
+		await f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'approve');
+		f.t.core.root = root;
+
+		// Assert
+		expect({
+			state: (await f.t.epks.accessState(kit, stranger)).kind,
+			grant: grantOf(epk, STRANGER)?.request,
+			member: f.t.net.spaces.get(epk.space)?.members.has(STRANGER)
+		}).toEqual({ state: 'granted', grant: request.uri, member: false });
+		await f.t.sharedSpaces.reconcile();
+		expect(f.t.net.spaces.get(epk.space)?.members.get(STRANGER)).toEqual({ read: true, write: false });
+	});
+
+	it('declines a request someone declined writes outside this app, before or after the decline', async () => {
+		const kit = f.kit(await f.publish(DJ));
+		const stranger = await f.t.viewer(STRANGER);
+		await f.t.epks.request(stranger, kit, {});
+		const [request] = await f.t.epks.requests(kit.epk);
+		await askedElsewhere(kit, '3before');
+
+		await f.t.epks.decide(await f.t.viewer(DJ), kit, request.uri, 'decline');
+		await askedElsewhere(kit, '3after');
+
+		expect(await f.t.epks.waiting(f.team)).toEqual([]);
+		expect((await f.t.epks.requests(kit.epk)).map(({ status }) => status)).toEqual([
+			'declined',
+			'declined',
+			'declined'
+		]);
+		expect(await f.t.epks.accessState(kit, stranger)).toEqual({ kind: 'declined' });
 	});
 
 	it("records every answer to a request as the root's decision in the request space, and an invite as none", async () => {

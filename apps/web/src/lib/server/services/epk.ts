@@ -33,8 +33,8 @@ import { isValidRecord, RecordValidationError, validateRecord } from '../atproto
 import {
 	listAllSpaceRecords,
 	memberSpacePolicy,
-	type RecordRef,
 	type RepoClient,
+	type RepoWrite,
 	type StoredRecord
 } from '../atproto/repo-client';
 import {
@@ -45,7 +45,8 @@ import {
 	parseSpaceUri,
 	publicRecordUri,
 	rkeyOf,
-	spaceOfRecord
+	spaceOfRecord,
+	spaceRecordUri
 } from '../atproto/spaces';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
@@ -53,6 +54,7 @@ import type { EpkRequestRow } from '../db/schema';
 import { EPK_PHOTO_MAX_BYTES } from '../forms/epk';
 import type { DirectoryRecord } from '../happyview/client';
 import type { IndexedRepo } from '../happyview/indexed';
+import { KeyedLock } from '../keyed-lock';
 import { parsePerformerUri } from '../performer-uri';
 import { EpkDrafts } from './epk-drafts';
 import { cidOf, toJson } from './epk-fields';
@@ -85,6 +87,9 @@ export type PressKit = { epk: EpkView; owner: PerformerTeam };
 export type GrantInput = { subject: string; via: 'auto' | 'approved' | 'invited'; request?: string; createdAt: string };
 
 type EpkDecision = z.infer<typeof epkDecisionSchema>;
+
+/** A decision and the write that puts it in the performer's request space. */
+type DecisionWrite = { record: EpkDecision; write: RepoWrite };
 
 const newestFirst = (a: EpkView, b: EpkView) =>
 	(b.record.updatedAt ?? b.record.createdAt).localeCompare(a.record.updatedAt ?? a.record.createdAt);
@@ -125,6 +130,9 @@ export class EpkService {
 	private readonly lists = new Map<string, { at: number; value: EpkView[] }>();
 
 	private readonly follows = new Map<string, { at: number; value: Set<string> }>();
+
+	/** Requests being answered, by URI. */
+	private readonly answering = new KeyedLock();
 
 	constructor(
 		private readonly core: Core,
@@ -394,36 +402,44 @@ export class EpkService {
 		return this.accessState(kit, actor);
 	}
 
-	/** Someone who manages the performer's press kits approves or declines a request. */
+	/**
+	 * Someone who manages the performer's press kits approves or declines a request. Two managers answering at once
+	 * would both find it pending, so each request is answered one at a time, reading it again once its turn comes.
+	 */
 	async decide(actor: Viewer, kit: PressKit, requestUri: string, outcome: 'approve' | 'decline'): Promise<void> {
 		await this.assertCanManage(actor, kit);
 		const { epk } = kit;
 
-		const row = await this.core.db
-			.selectFrom('epkRequest')
-			.selectAll()
-			.where('uri', '=', requestUri)
-			.where('epkUri', '=', epk.uri)
-			.executeTakeFirst();
+		await this.answering.run(requestUri, async () => {
+			const row = await this.core.db
+				.selectFrom('epkRequest')
+				.selectAll()
+				.where('uri', '=', requestUri)
+				.where('epkUri', '=', epk.uri)
+				.executeTakeFirst();
 
-		if (!row) throw new NotFoundError('That request does not exist');
+			if (!row) throw new NotFoundError('That request does not exist');
 
-		if (row.status !== 'pending') throw new UserError('That request has already been answered');
+			if (row.status !== 'pending') throw new UserError('That request has already been answered');
 
-		if (outcome === 'approve') {
-			await this.grant(kit, { subject: row.requesterDid, via: 'approved', request: row.uri }, actor);
+			if (outcome === 'approve') {
+				await this.grant(kit, { subject: row.requesterDid, via: 'approved', request: row.uri }, actor);
 
-			return;
-		}
+				return;
+			}
 
-		await this.writeDecision(kit, row, 'declined', actor.did);
-		await this.core.audit.record({
-			actor: actor.did,
-			actorRole: actorRole(actor),
-			action: 'epk.decline',
-			subject: row.uri,
-			subjectKind: 'epk',
-			summary: `Declined a request to see the press kit “${epk.record.title}”`
+			const space = await this.ensureRequestSpace(kit.owner);
+			const decision = this.decision(kit, row, 'declined', actor.did);
+			await (await this.core.root()).applySpaceWrites(space, [decision.write]);
+			await this.saveDecision(space, decision.record);
+			await this.core.audit.record({
+				actor: actor.did,
+				actorRole: actorRole(actor),
+				action: 'epk.decline',
+				subject: row.uri,
+				subjectKind: 'epk',
+				summary: `Declined a request to see the press kit “${epk.record.title}”`
+			});
 		});
 	}
 
@@ -550,6 +566,15 @@ export class EpkService {
 
 		const granted = await this.grantRow(kit.epk.space, requester);
 
+		// Someone declined can't ask to see the press kit again, wherever they write the request.
+		const declined = await this.core.db
+			.selectFrom('epkRequest')
+			.select('decidedAt')
+			.where('epkUri', '=', kit.epk.uri)
+			.where('requesterDid', '=', requester)
+			.where('status', '=', 'declined')
+			.executeTakeFirst();
+
 		await this.saveRequest({
 			uri: input.uri,
 			space: input.space,
@@ -558,7 +583,8 @@ export class EpkService {
 			message: request.data.message ?? null,
 			rule: await this.ruleForViewer(kit, requester),
 			createdAt: request.data.createdAt,
-			status: granted ? 'approved' : 'pending'
+			status: granted ? 'approved' : declined ? 'declined' : 'pending',
+			decidedAt: granted ? null : (declined?.decidedAt ?? null)
 		});
 	}
 
@@ -651,27 +677,42 @@ export class EpkService {
 
 	/**
 	 * Writes a grant to a root press kit as the root: the record in the performer's request space, where only its press
-	 * kit managers see who else is let in, then the subject as a reader of the press kit's space. The record goes first,
-	 * so a ManagerSpaces sync that finds the reader there also finds their grant, and keeps them.
+	 * kit managers see who else is let in, together with the `decision` it answers, so a host that refuses either writes
+	 * neither. Then the subject joins the press kit's space as a reader. This app reads access from the grant, so a
+	 * failure there leaves them let in, and ManagerSpaces adds them to the space on its next sync.
 	 */
 	async writeGrant(
 		team: PerformerTeam,
 		epk: Pick<EpkView, 'uri' | 'rkey' | 'space'>,
-		grant: GrantInput
-	): Promise<RecordRef> {
+		grant: GrantInput,
+		decision?: DecisionWrite
+	): Promise<void> {
 		const root = await this.core.root();
+		const space = await this.ensureRequestSpace(team);
+		const at = { collection: COLLECTION.epkGrant, rkey: grantKey(epk.rkey, grant.subject) };
+		const existing = await root.getSpaceRecord({ space, repo: root.did, ...at });
 
-		const ref = await root.putSpaceRecord({
-			space: await this.ensureRequestSpace(team),
-			collection: COLLECTION.epkGrant,
-			rkey: grantKey(epk.rkey, grant.subject),
+		const write: RepoWrite = {
+			action: existing ? 'update' : 'create',
+			...at,
 			record: validateRecord(COLLECTION.epkGrant, toJson({ ...grant, epk: epk.uri }))
-		});
+		};
 
-		await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
-		await this.saveGrant(epk.space, grant.subject, ref.uri, grant.via, grant.request, grant.createdAt);
+		await root.applySpaceWrites(space, decision ? [decision.write, write] : [write]);
 
-		return ref;
+		if (decision) await this.saveDecision(space, decision.record);
+		const uri = spaceRecordUri(space, root.did, at.collection, at.rkey);
+		await this.saveGrant(epk.space, grant.subject, uri, grant.via, grant.request, grant.createdAt);
+
+		try {
+			await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
+		} catch (error) {
+			this.core.logger.warn("could not add someone let in to a press kit's space", {
+				err: error,
+				space: epk.space,
+				did: grant.subject
+			});
+		}
 	}
 
 	/**
@@ -697,7 +738,8 @@ export class EpkService {
 		message: string | null;
 		rule: string;
 		createdAt: string;
-		status?: 'pending' | 'approved';
+		status?: 'pending' | 'approved' | 'declined';
+		decidedAt?: string | null;
 	}): Promise<void> {
 		await this.core.db
 			.insertInto('epkRequest')
@@ -710,7 +752,7 @@ export class EpkService {
 				rule: row.rule,
 				status: row.status ?? 'pending',
 				createdAt: row.createdAt,
-				decidedAt: null
+				decidedAt: row.decidedAt ?? null
 			})
 			// Only a row its decision made, before the request synced, takes what the request says.
 			.onConflict((oc) =>
@@ -759,16 +801,13 @@ export class EpkService {
 
 	/** Gives someone access, by `actor` or, with none, by the press kit's own rules. */
 	private async grant(kit: PressKit, grant: Omit<GrantInput, 'createdAt'>, actor: Viewer | null): Promise<void> {
-		// Revoking deletes the grant, so the request's answer needs a record of its own. It goes first: a space host that
-		// refuses it (before the decision lexicon is published there) leaves nobody let in and the request open to approve again.
-		if (grant.request)
-			await this.writeDecision(
-				kit,
-				{ uri: grant.request, requesterDid: grant.subject },
-				'approved',
-				actor?.did ?? this.core.rootDid
-			);
-		await this.writeGrant(kit.owner, kit.epk, { ...grant, createdAt: nowIso() });
+		// Revoking deletes the grant, so the request's answer needs a record of its own. They're written together: a space
+		// host that refuses it (before the decision lexicon is published there) leaves nobody let in and the request open to
+		// approve again.
+		const request = grant.request && { uri: grant.request, requesterDid: grant.subject };
+		const decision = request ? this.decision(kit, request, 'approved', actor?.did ?? this.core.rootDid) : undefined;
+
+		await this.writeGrant(kit.owner, kit.epk, { ...grant, createdAt: nowIso() }, decision);
 		await this.core.audit.record({
 			actor: actor?.did ?? this.core.rootDid,
 			actorRole: actor ? actorRole(actor) : 'system',
@@ -782,19 +821,16 @@ export class EpkService {
 	}
 
 	/**
-	 * Writes the root's record of a request's answer into the performer's request space and indexes it. `decidedBy` is
-	 * the person who answered, or the root when the press kit's rules approved it.
+	 * The root's record of a request's answer, for the performer's request space. `decidedBy` is the person who
+	 * answered, or the root when the press kit's rules approved it.
 	 */
-	private async writeDecision(
+	private decision(
 		kit: PressKit,
 		request: Pick<EpkRequestRow, 'uri' | 'requesterDid'>,
 		outcome: EpkDecision['outcome'],
 		decidedBy: string
-	): Promise<void> {
-		const root = await this.core.root();
-		const space = await this.ensureRequestSpace(kit.owner);
-
-		const decision: EpkDecision = {
+	): DecisionWrite {
+		const record: EpkDecision = {
 			request: request.uri,
 			requester: request.requesterDid,
 			epk: kit.epk.uri,
@@ -803,19 +839,23 @@ export class EpkService {
 			createdAt: nowIso()
 		};
 
-		await root.createSpaceRecord({
-			space,
-			collection: COLLECTION.epkDecision,
-			record: validateRecord(COLLECTION.epkDecision, toJson(decision))
-		});
-
-		await this.saveDecision(space, decision);
+		return {
+			record,
+			write: {
+				action: 'create',
+				collection: COLLECTION.epkDecision,
+				rkey: TID.nextStr(),
+				record: validateRecord(COLLECTION.epkDecision, toJson(record))
+			}
+		};
 	}
 
 	/**
-	 * Sets a request's answer. A decision synced before its request, or one that outlived it, makes the row, with
-	 * `deletedAt` saying the request's record hasn't been seen until it syncs (saveRequest). So a re-sync keeps a
-	 * decline, and with it the rule that the asker can't ask again, even when the asker deleted their request.
+	 * Sets a request's answer. A decline also declines the asker's other requests for the press kit still waiting, so
+	 * one written outside this app, or synced before the decision, can't reopen it. A decision synced
+	 * before its request, or one that outlived it, makes the row, with `deletedAt` saying the request's record hasn't
+	 * been seen until it syncs (saveRequest). So a re-sync keeps a decline, and with it the rule that the asker can't
+	 * ask again, even when the asker deleted their request.
 	 */
 	private async saveDecision(space: string, decision: EpkDecision): Promise<void> {
 		const answer = { status: decision.outcome, decidedAt: decision.createdAt };
@@ -834,6 +874,16 @@ export class EpkService {
 				deletedAt: decision.createdAt
 			})
 			.onConflict((oc) => oc.column('uri').doUpdateSet(answer))
+			.execute();
+
+		// An approval answers only its own request, so one synced again can't answer a request made after a revoke.
+		if (decision.outcome !== 'declined') return;
+		await this.core.db
+			.updateTable('epkRequest')
+			.set(answer)
+			.where('epkUri', '=', decision.epk)
+			.where('requesterDid', '=', decision.requester)
+			.where('status', '=', 'pending')
 			.execute();
 	}
 

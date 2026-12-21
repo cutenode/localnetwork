@@ -31,6 +31,8 @@ type FollowingSpace = Omit<MemberSync, 'wanted'> & {
 	write: boolean;
 	/** Who it follows: the performer's press kit managers, or the people who answer its bookings. */
 	follows: keyof FollowedPeople;
+	/** Who reads it whoever acts for the performer: the people granted a press kit. */
+	readers: string[];
 };
 
 /** The people a performer's spaces follow: who holds presskits.manage, and who answers its bookings. */
@@ -60,7 +62,7 @@ export class ManagerSpaces {
 	/**
 	 * The performer's backstage, once someone has made one, where its press kit managers read and write, its request
 	 * space, once someone has asked or been let in, which only they read, and the spaces of the press kits the root holds
-	 * for it, which they read beside the people granted access, who stay.
+	 * for it, which they read beside the people granted access. A grant whose reader didn't join gets them in here.
 	 */
 	private async pressKitSpaces({ uri: performer, skey }: FollowedPerformer): Promise<FollowingSpace[]> {
 		const root = await this.core.root();
@@ -68,12 +70,13 @@ export class ManagerSpaces {
 		const backstage = backstageSpace(root.did, skey);
 		const requests = epkRequestSpace(root.did, skey);
 
-		if (await root.getSpace(backstage))
-			spaces.push({ uri: backstage, joinable: true, write: true, others: [], follows: 'pressKits' });
+		const managed = { joinable: true, others: [], readers: [], follows: 'pressKits' as const };
+
+		if (await root.getSpace(backstage)) spaces.push({ ...managed, uri: backstage, write: true });
 
 		const asked = await root.getSpace(requests);
 
-		if (asked) spaces.push({ uri: requests, joinable: true, write: false, others: [], follows: 'pressKits' });
+		if (asked) spaces.push({ ...managed, uri: requests, write: false });
 
 		let granted: Grant[] = [];
 
@@ -90,8 +93,8 @@ export class ManagerSpaces {
 		for (const { uri, value } of await this.indexed.listAll(root.did, COLLECTION.epk, { strict: true })) {
 			if (value.performer !== performer) continue;
 			const space = epkSpace(root.did, rkeyOf(uri));
-			const others = granted.filter((grant) => grant.epk === uri).map((grant) => grant.subject);
-			spaces.push({ uri: space, joinable: true, write: false, others, follows: 'pressKits' });
+			const readers = granted.filter((grant) => grant.epk === uri).map((grant) => grant.subject);
+			spaces.push({ ...managed, uri: space, write: false, readers });
 		}
 
 		return spaces;
@@ -128,6 +131,7 @@ export class ManagerSpaces {
 			joinable: isLiveBooking(thread.status, thread.showDate),
 			write: true,
 			others: [thread.promoterDid, ...dj],
+			readers: [],
 			follows: 'bookings' as const,
 			ledger: {
 				recorded: () => this.recordedBookingManagers(thread.spaceUri),
@@ -138,7 +142,14 @@ export class ManagerSpaces {
 
 	private async syncSpace(space: FollowingSpace, people: string[]): Promise<void> {
 		const access = { read: true, write: space.write };
-		await reconcileMembers(this.core, { ...space, wanted: new Map(people.map((did) => [did, access])) });
+		const reader = { read: true, write: false };
+
+		const wanted = new Map([
+			...space.readers.map((did) => [did, reader] as const),
+			...people.map((did) => [did, access] as const)
+		]);
+
+		await reconcileMembers(this.core, { ...space, wanted });
 	}
 
 	private async recordedBookingManagers(space: string): Promise<string[]> {
