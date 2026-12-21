@@ -82,7 +82,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 /// [`write_atomic`] for secrets: the file is readable by its owner only, whatever `path` was.
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    replace(stage(path, bytes, true)?.into_temp_path(), path)
+    replace(stage(path, bytes, None)?.into_temp_path(), path)
 }
 
 /// A temp file `builder` makes in `dir`, an error said of `dir`: tempfile adds the random name it
@@ -102,10 +102,17 @@ pub fn temp_in(builder: &tempfile::Builder, dir: &Path) -> Result<tempfile::Name
 /// made as a new file is (0666 less the umask), with `path`'s permissions when it's there.
 /// tempfile's own 0600 would leave an export, or a file it replaces, readable by its owner only.
 pub fn temp_for(dir: &Path, path: &Path, suffix: &str) -> Result<tempfile::NamedTempFile> {
+    temp_made(dir, path, suffix, 0o666)
+}
+
+/// [`temp_for`], made with `mode` (less the umask) instead of 0666 on Unix.
+fn temp_made(dir: &Path, path: &Path, suffix: &str, mode: u32) -> Result<tempfile::NamedTempFile> {
     let mut builder = tempfile::Builder::new();
     builder.prefix(paths::TEMP_PREFIX).suffix(suffix);
     #[cfg(unix)]
-    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(mode));
+    #[cfg(not(unix))]
+    let _ = mode;
     let tmp = temp_in(&builder, dir)?;
     // Best effort: FAT keeps none (Linux refuses to set them there). Not on Windows, where a
     // read-only temp file couldn't be cleaned up.
@@ -363,17 +370,22 @@ pub fn stage_copy(
 /// Write `bytes` into a durable temp file next to `path` without replacing `path` yet. Persist
 /// the returned file to commit it.
 pub fn stage_bytes(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile> {
-    stage(path, bytes, false)
+    stage(path, bytes, Some(0o666))
 }
 
-/// [`stage_bytes`], the temp file readable by its owner only when `private` (tempfile's own
-/// 0600), else made as [`temp_for`] makes it.
-fn stage(path: &Path, bytes: &[u8], private: bool) -> Result<tempfile::NamedTempFile> {
+/// [`stage_bytes`] for a program: runnable (0777 less the umask) on Unix.
+pub fn stage_program(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile> {
+    stage(path, bytes, Some(0o777))
+}
+
+/// [`stage_bytes`], the temp file made as [`temp_for`] makes it but with `mode`, or readable by
+/// its owner only with none (tempfile's own 0600).
+fn stage(path: &Path, bytes: &[u8], mode: Option<u32>) -> Result<tempfile::NamedTempFile> {
     let dir = path.parent().ok_or_else(|| Error::invalid(format!("{} has no parent", path.display())))?;
     fs::create_dir_all(dir).at(dir)?;
-    let mut tmp = match private {
-        true => temp_in(tempfile::Builder::new().prefix(paths::TEMP_PREFIX), dir)?,
-        false => temp_for(dir, path, "")?,
+    let mut tmp = match mode {
+        None => temp_in(tempfile::Builder::new().prefix(paths::TEMP_PREFIX), dir)?,
+        Some(mode) => temp_made(dir, path, "", mode)?,
     };
     tmp.write_all(bytes).at(tmp.path())?;
     tmp.as_file().sync_all().at(tmp.path())?;

@@ -81,23 +81,28 @@ describe(QUERY, () => {
 		]);
 	});
 
-	it("should read a plyr.fm track from the DJ's PDS, which nothing indexes", async () => {
-		// Arrange
-		const uri = `at://${PLC_DID}/fm.plyr.track/3n4i32tb53722`;
-		const value = { title: 'Tidal Hours', audioUrl: 'https://audio.plyr.fm/audio/1f1884e652557ce1.mp3' };
-		test.mock('happyview.http', {
-			get: [ok(didDocument(PLC_DID, 'https://pds.example.com')), ok({ uri, cid: 'bafyreiplyr', value })]
+	for (const [collection, rkey] of [
+		['fm.plyr.track', '3n4i32tb53722'],
+		['software.release.version', 'echo:0.1.0'],
+		['software.release.manifest', '3n4i32tb53722']
+	])
+		it(`should read a ${collection} record from its PDS, which nothing indexes`, async () => {
+			// Arrange
+			const uri = `at://${PLC_DID}/${collection}/${rkey}`;
+			const value = { title: 'Tidal Hours', audioUrl: 'https://audio.plyr.fm/audio/1f1884e652557ce1.mp3' };
+			test.mock('happyview.http', {
+				get: [ok(didDocument(PLC_DID, 'https://pds.example.com')), ok({ uri, cid: 'bafyreiplyr', value })]
+			});
+
+			// Act
+			const response = await test.query(QUERY, { uris: [uri] });
+
+			// Assert
+			expect(response.body).toEqual({ records: [{ uri, cid: 'bafyreiplyr', value }] });
+			expect(urls()[1]).toBe(
+				`https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(PLC_DID)}&collection=${collection}&rkey=${encodeURIComponent(rkey)}`
+			);
 		});
-
-		// Act
-		const response = await test.query(QUERY, { uris: [uri] });
-
-		// Assert
-		expect(response.body).toEqual({ records: [{ uri, cid: 'bafyreiplyr', value }] });
-		expect(urls()[1]).toBe(
-			`https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(PLC_DID)}&collection=fm.plyr.track&rkey=3n4i32tb53722`
-		);
-	});
 
 	it('should leave out a record neither has and an account with no readable PDS', async () => {
 		// Arrange
