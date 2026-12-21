@@ -103,6 +103,17 @@ describe('EventService', () => {
 		}));
 	};
 
+	it('writes the card colors the form sends, and drops them when a save leaves them out', async () => {
+		const own = { background: '#14213d', accent: '#fca311' };
+		const uri = await t.events.create(host, party, { ...bare, cardColors: own });
+
+		expect(stored(uri).value.cardColors).toEqual(own);
+		expect(() => validateRecord(COLLECTION.event, stored(uri).value)).not.toThrow();
+
+		await t.events.update(host, uri, { ...bare, swap: stored(uri).cid });
+		expect(stored(uri).value).not.toHaveProperty('cardColors');
+	});
+
 	it('creates a published event in the party space, on the venue clock, for someone with events.manage', async () => {
 		const uri = await t.events.create(host, party, {
 			...input({ tickets: 'https://tickets.example/winter', description: ' Doors at eleven. ' }),

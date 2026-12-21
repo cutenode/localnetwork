@@ -56,6 +56,22 @@ describe('VenueSettings', () => {
 		await expect.element(page.getByRole('heading', { name: 'Blocked' })).not.toBeInTheDocument();
 	});
 
+	it('offers the card colors to someone who can edit the page, starting from the saved ones', async () => {
+		const cardColors = { background: '#14213d', accent: '#fca311' };
+		await render(VenueSettings, {
+			place,
+			approval: 'open',
+			nightEnds: '06:00',
+			cardColors,
+			can: { edit: true, block: false },
+			blocks: []
+		});
+
+		await expect.element(page.getByRole('heading', { name: 'Link preview' })).toBeVisible();
+		await expect.element(page.getByLabelText('Card colors')).toHaveValue('own');
+		await expect.element(page.getByLabelText('Background')).toHaveValue(cardColors.background);
+	});
+
 	it('refills the block form after a refusal', async () => {
 		await render(VenueSettings, {
 			place,

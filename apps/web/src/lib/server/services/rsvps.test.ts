@@ -1,16 +1,19 @@
 import { XRPCError } from '@atproto/api';
+import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, CALENDAR_RSVP } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
 import { ReauthError, UserError } from '../core';
-import { HappyViewClient } from '../happyview/client';
+import { type DirectoryRecord, HappyViewClient, HappyViewError } from '../happyview/client';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
 import type { EventInput, EventView } from './events';
 import { RsvpService } from './rsvps';
 import type { VenueView } from './venues';
 
 const ADMIN = 'did:plc:admin';
+
+const CID = 'bafyreihrc5vnkuv5mfz3szvu4bfrtucsxvpu5ms7thsuyfwexmx5gpoyzm';
 
 const HOST = 'did:plc:host';
 
@@ -127,6 +130,53 @@ describe('RsvpService', () => {
 		expect(await t.rsvps.state(event, FAN)).toEqual({ going: 0, interested: 2, answer: 'interested' });
 	});
 
+	it("lists someone's plans by their latest answer to each, from any app, with the event's page here", async () => {
+		const opening = await make();
+		const closing = await make({ name: 'Winter Closing', date: '2026-12-12' });
+		const dropped = await make({ name: 'Unlisted Later' });
+		const cancelled = await make({ name: 'Called Off' });
+
+		await t.rsvps.answer(fan, opening, 'going');
+		await elsewhere(FAN, (await t.rsvps.subjectFor(closing))!, GOING);
+		await elsewhere(FAN, (await t.rsvps.subjectFor(closing))!, INTERESTED);
+		await t.rsvps.answer(fan, dropped, 'going');
+		await t.rsvps.answer(fan, cancelled, 'interested');
+		await t.events.cancel(host, cancelled.uri, cancelled.cid);
+		// Said not going, so it's no plan; an RSVP to someone else's event, or one that isn't one, is no plan either.
+		const declined = await make({ name: 'Declined' });
+		await elsewhere(FAN, (await t.rsvps.subjectFor(declined))!, `${CALENDAR_RSVP}#notgoing`);
+		await t.net
+			.client(FAN)
+			.createRecord({ collection: CALENDAR_RSVP, record: { $type: CALENDAR_RSVP, status: GOING } });
+		await t.events.update(host, dropped.uri, {
+			name: 'Unlisted Later',
+			date: '2026-12-05',
+			start: '23:00',
+			venue: venue.space,
+			audience: 'private',
+			publish: true,
+			swap: dropped.cid
+		});
+		await t.rsvps.answer(await t.viewer(FRIEND), opening, 'interested');
+
+		const plans = await t.rsvps.plans(FAN);
+
+		expect(plans.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
+			{
+				uri: `at://${ROOT}/${CALENDAR_EVENT}/${cancelled.rkey}`,
+				answer: 'interested',
+				name: 'Called Off',
+				startsAt: cancelled.record.startsAt,
+				venue: 'Tresor',
+				cancelled: true,
+				href: expect.stringMatching(new RegExp(`^/party/[^/]+/${cancelled.rkey}/called-off$`))
+			},
+			expect.objectContaining({ name: 'Winter Closing', answer: 'interested', cancelled: false }),
+			expect.objectContaining({ name: 'Winter Opening', answer: 'going', venue: 'Tresor' })
+		]);
+		expect(await t.rsvps.plans(HOST)).toEqual([]);
+	});
+
 	it('points at the copy as it is after a save', async () => {
 		const event = await make();
 		const before = await t.rsvps.subjectFor(event);
@@ -204,6 +254,68 @@ describe('RsvpService', () => {
 			PUBLIC_URL,
 			0
 		);
+
+	it("leaves out what isn't an RSVP or a copy of one of this site's events", async () => {
+		const event = (rkey: string) => `at://${ROOT}/${CALENDAR_EVENT}/${rkey}`;
+
+		const rsvp = (rkey: string, value: JsonObject) => ({
+			uri: `at://${FAN}/${CALENDAR_RSVP}/${rkey}`,
+			cid: CID,
+			value
+		});
+
+		const going = (rkey: string) => ({ subject: { uri: event(rkey), cid: CID }, status: GOING });
+		const startsAt = '2026-12-05T23:00:00Z';
+
+		// What another app's RSVPs and calendar events could hold, which the directory passes on as they are.
+		const listed: DirectoryRecord[] = [
+			rsvp('4', { status: GOING }),
+			rsvp('3', going('elsewhere')),
+			rsvp('2', going('odd')),
+			rsvp('1', going('bare'))
+		];
+
+		const copies: DirectoryRecord[] = [
+			{
+				uri: event('elsewhere'),
+				cid: CID,
+				value: { name: 'Elsewhere', startsAt, uris: [{ uri: 'https://other.example/e' }] }
+			},
+			{ uri: event('odd'), cid: CID, value: { title: 'Not a calendar event' } },
+			{
+				uri: event('bare'),
+				cid: CID,
+				value: { name: 'Bare', startsAt, uris: [{ uri: `${PUBLIC_URL}/party/p/bare/bare` }] }
+			}
+		];
+
+		const directory = new HappyViewClient({
+			url: 'http://happyview.test',
+			fetch: async (resource, init) => {
+				const { pathname } = new URL(new Request(resource, init).url);
+
+				return Response.json({ records: pathname.endsWith('.listRecords') ? listed : copies });
+			}
+		});
+
+		expect(await new RsvpService(t.core, directory, PUBLIC_URL, 0).plans(FAN)).toEqual([
+			{
+				uri: `at://${ROOT}/${CALENDAR_EVENT}/bare`,
+				answer: 'going',
+				name: 'Bare',
+				startsAt: '2026-12-05T23:00:00Z',
+				venue: null,
+				cancelled: false,
+				href: '/party/p/bare/bare'
+			}
+		]);
+	});
+
+	it("can't list plans while the directory is down", async () => {
+		const down = new HappyViewClient({ url: 'http://happyview.test', fetch: () => Promise.reject(new Error('down')) });
+
+		await expect(new RsvpService(t.core, down, PUBLIC_URL, 0).plans(FAN)).rejects.toBeInstanceOf(HappyViewError);
+	});
 
 	it('passes on a directory answer that is not JSON, rather than calling answers unavailable', async () => {
 		await expect(answering('<html>').answer(fan, await make(), 'going')).rejects.toThrow(SyntaxError);

@@ -16,6 +16,7 @@
 	 */
 	let {
 		form,
+		name,
 		values,
 		photoBase,
 		editHref,
@@ -26,6 +27,8 @@
 		query = ''
 	}: {
 		form?: ComponentProps<typeof EpkForm>['form'];
+		/** The performer's name, which the card shows. */
+		name: string;
 		values: EpkFormValues;
 		photoBase: string | null;
 		editHref: string;
@@ -62,7 +65,7 @@
 
 	{#if conflicts?.length}<EpkConflicts {conflicts} {query} />{/if}
 
-	<EpkForm {form} {values} action={deleted ? `?${query}/save` : `?${query}/publish`} {photoBase} {editHref} submitLabel={deleted ? 'Save draft' : 'Publish'}>
+	<EpkForm {form} {name} {values} action={deleted ? `?${query}/save` : `?${query}/publish`} {photoBase} {editHref} submitLabel={deleted ? 'Save draft' : 'Publish'}>
 		{#snippet actions(saving)}
 			<!-- First, so pressing Enter in a field saves a draft: publishing takes a click on Publish. -->
 			{#if !deleted}<button class="btn-secondary" formaction="?{query}/save" disabled={saving}>Save draft</button>{/if}
