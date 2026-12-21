@@ -1288,13 +1288,13 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
     let models = match players.is_empty() {
         false => players.clone(),
         true => {
-            let r = vault.player_models()?;
             let lib = devices.iter().find_map(|d| d.state().and_then(|s| s.export_id));
-            lib.and_then(|id| r.exports.get(&id).cloned()).filter(|m| !m.is_empty()).unwrap_or(r.default)
+            vault.player_models()?.to_check(lib).to_vec()
         }
     };
+    // In words any front end can show: the CLI and the player each say how to set them.
     check_step.summary.push(match models.is_empty() {
-        true => format!("check {} (no player models remembered: `players set` adds them)", names.join(", ")),
+        true => format!("check {} (no player models remembered)", names.join(", ")),
         false => format!("check {} for the {}", names.join(", "), models.join(", ")),
     });
     check_step.runs = true;

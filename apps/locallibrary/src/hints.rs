@@ -134,6 +134,7 @@ fn command(a: &Action) -> Option<String> {
         "settings.schema" => "locallibrary settings schema".into(),
         "settings.import.plan" => "locallibrary settings import <DRIVE>".into(),
         "export.list" => "locallibrary export ls".into(),
+        "smart.set" => "locallibrary smart add <PATH> --filter <FILTER>".into(),
         _ => return None,
     })
 }

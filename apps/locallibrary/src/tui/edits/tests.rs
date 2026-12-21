@@ -303,6 +303,29 @@ fn a_confirmation_scrolls_and_waits_for_other_work() {
     assert_eq!(last_message(&app), "nothing written");
 }
 
+/// A job that fails says why as the player says it: what wasn't there in words, with no "not
+/// found:" before it, and a busy drive by its name.
+#[test]
+fn a_failed_job_says_why_in_words() {
+    let (mut app, _dir) = app_with(library());
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    let fail = |app: &mut App, e: Error| {
+        app.job = Some(Job { id: 5, touched: vec![root.clone()], ..job(false, false) });
+        app.handle_msg(Msg::Done { job: 5, result: Err(e) });
+        last_message(app).to_string()
+    };
+    let none = fail(&mut app, Error::NotFound("no vault yet: saving a drive makes one".into()));
+    assert_eq!(none, "planning: no vault yet: saving a drive makes one");
+    let busy = fail(&mut app, Error::Locked(root.clone()));
+    assert_eq!(
+        busy,
+        format!(
+            "planning: {} is busy: another locallibrary command is changing it. Try again when it's done.",
+            app.drive_label(&root)
+        )
+    );
+}
+
 /// Work asked for while a job runs waits for it; nothing is planned for a drive that was
 /// unplugged, or with no drive open. What comes back for a job that was cancelled is dropped,
 /// and a cancelled plan says nothing.

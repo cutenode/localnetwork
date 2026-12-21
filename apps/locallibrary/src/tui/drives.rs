@@ -431,7 +431,7 @@ impl App {
             lanes.extend(gone.into_iter().map(|(_, name)| format!("{name}: unplugged, not checked")));
             let (drives, _): (Vec<PathBuf>, Vec<String>) = here.into_iter().unzip();
             if drives.is_empty() {
-                return Err(Error::NotFound("the drives to check: they were unplugged".into()));
+                return Err(Error::NotFound("the drives to check were unplugged".into()));
             }
             let vault = Vault::open(&vault_root).ok();
             let specs = drives.iter().map(|d| d.display().to_string()).collect();
@@ -696,7 +696,7 @@ impl App {
         self.list_held(root, None, move |vault| {
             let lib = api::exports_list(vault)?.into_iter().find(|l| Some(l.id) == library);
             let Some(lib) = lib else {
-                return Err(Error::NotFound("the drive's library in the vault: pull it first".into()));
+                return Err(Error::NotFound("the drive's library isn't in the vault: save the drive first".into()));
             };
             let req = api::HistoryRequest { export: lib.name.clone(), limit: Some(SNAPSHOTS_LISTED) };
             Ok((lib.name, api::history(vault, &req)?))
@@ -731,7 +731,7 @@ impl App {
         let vault_root = self.vault_root.clone();
         self.task("Reading the snapshots".into(), move |_| {
             let vault = Vault::open(&vault_root)
-                .map_err(|_| Error::NotFound("a vault: locallibrary pull saves the drive in one".into()))?;
+                .map_err(|_| Error::NotFound("no vault yet: saving a drive makes one".into()))?;
             let (name, snapshots) = read(&vault)?;
             let mut trees = Vec::new();
             for s in &snapshots {

@@ -487,7 +487,10 @@ fn prop_smart_playlists_agree_with_a_model(tc: TestCase) {
     // there's nothing to apply.
     let every = fx.run(&["smart", "apply", "--dry-run"]);
     match model.is_empty() {
-        true => assert!(every.code == 1 && every.err.contains("no smart playlists apply"), "{}", every.err),
+        true => {
+            assert!(every.code == 1 && every.err.contains("no smart playlists apply"), "{}", every.err);
+            assert!(every.err.contains("Add one: locallibrary smart add <PATH> --filter <FILTER>"), "{}", every.err);
+        }
         false => assert!(every.code == 0 && every.out.starts_with('A'), "{}\n{}", every.out, every.err),
     }
     let apply = ["smart", "apply", drive, "--dry-run"];

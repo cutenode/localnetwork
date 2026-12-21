@@ -199,10 +199,10 @@ fn bringing_back_a_playlist_reads_the_snapshots() {
         last_message(app).to_string()
     };
     let said = listed(&mut app);
-    assert!(said.contains("a vault: locallibrary pull saves the drive in one"), "{said}");
+    assert!(said.contains("no vault yet: saving a drive makes one"), "{said}");
     let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let said = listed(&mut app);
-    assert!(said.contains("the drive's library in the vault: pull it first"), "{said}");
+    assert!(said.contains("the drive's library isn't in the vault: save the drive first"), "{said}");
 
     let pull = PullRequest {
         drive: root.display().to_string(),

@@ -77,10 +77,11 @@ fn lists_the_rules_in_the_vault() {
     };
     app.perform(Act::SmartList, None);
     wait(&mut app, |a| a.job.is_none());
-    assert!(last_message(&app).contains("a vault: pull a drive to make one"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("no vault yet: saving a drive makes one"), "{}", last_message(&app));
 
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
-    assert_eq!(rules(&mut app)[0], "No rules yet.");
+    let none = rules(&mut app);
+    assert!(none[0] == "No rules yet." && none[1].starts_with("In Library, search"), "{none:?}");
     press(&mut app, "\u{1b}");
     let mut all = vault.smart_playlists().unwrap();
     let rule = SmartPlaylist {
@@ -96,13 +97,22 @@ fn lists_the_rules_in_the_vault() {
     assert_eq!(lines[..2], ["Smart/Peak", "bpm:>=128  ·  sorted by -bpm  ·  at most 20  ·  some exports only"]);
 }
 
-/// Filling the rules needs a drive; a rule needs a search that reads as a filter.
+/// Filling the rules needs a drive and a rule, and says where rules are made; a rule needs a
+/// search that reads as a filter.
 #[test]
 fn smart_playlists_need_a_drive_and_a_filter() {
-    let (mut app, _dir) = app_with(library());
+    let (mut app, dir) = app_with(library());
     let (mut no_drive, _vault) = blank(View::Library);
     no_drive.perform(Act::SmartApply, None);
     assert_eq!(last_message(&no_drive), "open a drive first");
+    let fill = |app: &mut App| {
+        app.perform(Act::SmartApply, None);
+        wait(app, |a| a.job.is_none());
+        last_message(app).to_string()
+    };
+    assert_eq!(fill(&mut app), "no smart playlists yet: make one in Library from a search");
+    Vault::open_or_init(dir.path().join("vault")).unwrap();
+    assert_eq!(fill(&mut app), "no smart playlists apply to this drive");
     press(&mut app, "/bpm:>\n");
     app.perform(Act::SmartNew, None);
     assert!(app.modal.is_none());
@@ -184,7 +194,7 @@ fn says_what_it_needs(
         Act::SmartNew => {
             let q = if drive { query } else { "" };
             match Filter::parse(q) {
-                _ if q.is_empty() => assert!(said.starts_with("search first (/)"), "{said}"),
+                _ if q.is_empty() => assert!(said.starts_with("in Library, search first (/)"), "{said}"),
                 Err(_) => assert!(said.starts_with("the search isn't a filter a rule can keep"), "{said}"),
                 Ok(_) => {
                     let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {said}") };
@@ -199,7 +209,7 @@ fn says_what_it_needs(
             assert_eq!(job.as_deref(), Some("Reading the rules"));
             wait(app, |a| a.job.is_none());
             if !had_vault {
-                assert!(last_message(app).contains("a vault: pull a drive to make one"), "{}", last_message(app));
+                assert!(last_message(app).contains("no vault yet: saving a drive makes one"), "{}", last_message(app));
                 return;
             }
             let Some(Modal::Report(r)) = &app.modal else { panic!("no report: {}", last_message(app)) };

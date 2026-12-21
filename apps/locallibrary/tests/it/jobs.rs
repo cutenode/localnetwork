@@ -322,6 +322,15 @@ fn prep_saves_syncs_checks_and_keeps_problems_mounted() {
     assert!(out.contains("2. Copy the newest export onto the other drives"), "{out}");
     assert!(out.contains("Main holds the newest export"), "{out}");
     assert!(out.contains("4. Eject the drives"), "{out}");
+    // With no player models, the plan says so in words and the command line says how to give some.
+    let check = out.lines().find(|l| l.contains("check Main, Backup")).unwrap_or_else(|| panic!("{out}"));
+    assert!(check.ends_with("(no player models remembered)"), "{check}");
+    assert!(
+        out.contains("`--players` (or `locallibrary players set <MODEL>...`) checks the models you play on"),
+        "{out}"
+    );
+    let (out, _, _) = env.run(&["prep", "--dry-run", "--players", "CDJ-3000X"]);
+    assert!(!out.contains("--players") && out.contains("check Main, Backup for the CDJ-3000X"), "{out}");
     let (v, code) = env.json(&["--yes", "prep", "--no-eject"]);
     assert_eq!((code, &v["outcome"]), (0, &json!("applied")), "{v}");
     assert_eq!(running(&v["plan"]), ["pull", "sync", "check"]);
