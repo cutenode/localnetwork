@@ -36,16 +36,16 @@ fn select(app: &mut App, act: Act) {
 fn run(app: &mut App) -> Vec<StepKind> {
     settle(app);
     press(app, "y");
-    let seen = std::cell::RefCell::new(Vec::new());
-    wait(app, |a| {
+    let mut seen = Vec::new();
+    // Watched message by message: a step that begins and fails at once (eject on Linux, with no
+    // disk to find) is gone by the next tick.
+    watch(app, |a| a.job.is_none(), &mut |a| {
         let running = a.set_run.as_ref().and_then(SetRun::running);
-        let mut seen = seen.borrow_mut();
         if running.is_some() && seen.last() != running.as_ref() {
             seen.extend(running);
         }
-        a.job.is_none()
     });
-    seen.into_inner()
+    seen
 }
 
 /// The screen with Prepare's states worked out again.
