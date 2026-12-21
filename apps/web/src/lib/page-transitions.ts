@@ -1,5 +1,5 @@
 import type { OnNavigate } from '$app/navigation';
-import { retarget, snapshot } from './retarget.ts';
+import type { retarget, Snapshot } from './retarget.ts';
 
 /**
  * A `view-transition-name` for something shown on more than one page, so the browser morphs it from one page into the
@@ -36,6 +36,9 @@ function photosReady() {
 	]);
 }
 
+/** retarget.ts, with what the transition being interrupted looked like. */
+type Carry = { retarget: typeof retarget; before: Snapshot };
+
 /**
  * The root layout's onNavigate: the browser snapshots the old page, SvelteKit draws the new one, and layout.css fades
  * one into the other while elements named on both (morphName) glide into place. A navigation while another is still
@@ -55,8 +58,19 @@ export function transitionPages(navigation: OnNavigate) {
 		return;
 	}
 
-	const before = running && !running.types.has('theme') ? snapshot() : undefined;
+	// Only a navigation that cuts into another needs retarget.ts, so it stays out of what every page loads. It starts
+	// loading with the first transition, so it's there by the time a second one interrupts.
+	const retargeting = import('./retarget.ts');
 
+	if (!running || running.types.has('theme')) return startTransition(navigation, ends);
+
+	return retargeting.then((tools) =>
+		startTransition(navigation, ends, { retarget: tools.retarget, before: tools.snapshot() })
+	);
+}
+
+/** Moves to the page `navigation` draws, picking up from the transition it interrupts when `carry` holds one. */
+function startTransition(navigation: OnNavigate, ends: (string | undefined)[], carry?: Carry) {
 	markMorphs(ends);
 
 	return new Promise<void>((resolve) => {
@@ -78,7 +92,7 @@ export function transitionPages(navigation: OnNavigate) {
 
 		// Skipped before it starts moving (this navigation failed, or another came first), there's nothing to carry over.
 		void transition.ready.then(
-			() => before && retarget(transition, before),
+			() => carry?.retarget(transition, carry.before),
 			() => undefined
 		);
 	});
