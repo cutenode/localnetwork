@@ -7,6 +7,7 @@ import { performerUri } from '#lib/server/performer-uri.ts';
 import type { EventInput } from '#lib/server/services/events.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
+import { pngBytes } from '#lib/server/testing/images.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
@@ -208,6 +209,33 @@ it('opens a private event only from its link, uncached, and hands its people the
 	expect(await opened(HOST, path)).toMatchObject({ link: `https://localnetwork.test${path}?t=${linkToken}` });
 	// Door staff open it as its people do, but don't run its events, so they aren't handed the link to pass on.
 	expect(await opened(DOOR, path)).toMatchObject({ status: 'private', link: null });
+});
+
+it("shows a private event's images at addresses that carry its link, a decorative one without alt text", async () => {
+	const upload = (width: number, height: number) => ({
+		bytes: pngBytes(width, height, `${width}`),
+		mimeType: 'image/png',
+		width,
+		height
+	});
+
+	const rkey = await make({
+		audience: 'private',
+		media: [
+			{ role: 'flyer', alt: 'The flyer', upload: upload(1080, 1350) },
+			{ role: 'thumbnail', upload: upload(600, 600) }
+		]
+	});
+
+	const { linkToken, media = [] } = (await t.events.get(uriOf(rkey)))!.record;
+	const [flyer, thumbnail] = media.map((picture) => picture.content.ref.$link);
+	const path = `/party/${key}/${rkey}/winter-opening`;
+	const imageAt = (cid: string) => `/party/${key}/${rkey}/image/${cid}?t=${linkToken}`;
+
+	expect((await opened(null, `${path}?t=${linkToken}`)).event.media).toEqual([
+		{ cid: flyer, src: imageAt(flyer), role: 'flyer', alt: 'The flyer', width: 1080, height: 1350 },
+		{ cid: thumbnail, src: imageAt(thumbnail), role: 'thumbnail', alt: '', width: 600, height: 600 }
+	]);
 });
 
 it("shares only the event's own address, never a token the visit carried", async () => {
