@@ -335,12 +335,14 @@ async function main() {
 	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
 	const now = new Date().toISOString();
 
-	// neon.test's own space, which the site starts with their first press kit draft: people ask to see their press kits
+	// neon.test's own space, which the site starts the first time they need it: people ask to see their press kits
 	// through it. Written as the site writes one: the space under the root, its listing status, their person record and
-	// membership, and the performer record naming them.
+	// membership, the performer record naming them, and their backstage under the same key, which they read and write.
+	const neonKey = TID.nextStr();
+
 	const neonSpace = await rootClient.createSpace({
 		spaceType: SPACE_TYPE.performer,
-		skey: TID.nextStr(),
+		skey: neonKey,
 		policy: memberSpacePolicy()
 	});
 
@@ -389,6 +391,14 @@ async function main() {
 		read: true,
 		write: isWriter(neonCapabilities)
 	});
+
+	const neonBackstage = await rootClient.createSpace({
+		spaceType: SPACE_TYPE.backstage,
+		skey: neonKey,
+		policy: memberSpacePolicy()
+	});
+
+	await rootClient.putMember({ space: neonBackstage, did: dids['neon.test'], read: true, write: true });
 
 	// neon.test's press kits, written as the site writes them: a space per press kit under the root, which neon.test
 	// reads and only the root writes, the private part in it, then the public record.

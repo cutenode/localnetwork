@@ -23,7 +23,7 @@ flowchart LR
   App -- "a booking inquiry" --> Booking["booking,<br/>one per thread"]
   App -- "first press kit publish" --> Epk["epk,<br/>one per press kit"]
   App -- "first request or grant" --> Requests["epkRequests,<br/>one per performer"]
-  App -- "first draft saved" --> Backstage["backstage,<br/>one per performer"]
+  App -- "a DJ's space starts" --> Backstage["backstage,<br/>one per performer"]
   App -- "SharedSpaces.create or createAct,<br/>no page calls them yet" --> Shared["performer, party, venue"]
   App -- "first planner read or write" --> Planner["planner, under the<br/>person's own DID"]
   App -- "a DJ's first booking<br/>details save" --> Details["bookingDetails, one per<br/>performer, root only"]
@@ -36,7 +36,7 @@ flowchart LR
   Planner --> Session["Read with their session,<br/>no copy kept"]
 ```
 
-Source: [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/atproto/spaces.ts`](../../src/lib/server/atproto/spaces.ts), [`src/lib/nsid.ts`](../../src/lib/nsid.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/atproto/spaces.ts`](../../src/lib/server/atproto/spaces.ts), [`src/lib/nsid.ts`](../../src/lib/nsid.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/performer-teams.ts`](../../src/lib/server/services/performer-teams.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
 
 ## Space credentials
 

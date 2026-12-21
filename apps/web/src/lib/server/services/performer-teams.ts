@@ -1,7 +1,9 @@
 import { type Capability, capabilitiesIn } from '#lib/capabilities.ts';
 import { accountLabel, profileHref } from '#lib/format.ts';
 import { parsePerformerUri, performerUri } from '#lib/server/performer-uri.ts';
+import { SPACE_TYPE } from '#lib/nsid.ts';
 import type { PerformerTeam, Viewer } from '#lib/types.ts';
+import { memberSpacePolicy } from '../atproto/repo-client';
 import { backstageSpace, parseSpaceUri } from '../atproto/spaces';
 import { type Core, ForbiddenError } from '../core';
 import { parseJson } from '../db';
@@ -9,6 +11,7 @@ import type { ManagerSpaces } from './manager-spaces';
 import type { PerformerService } from './performer-registry';
 import type { ProfileService } from './profiles';
 import { hasCapability, type LiveSpace, type SharedSpaces } from './shared-spaces';
+import { ensureRootSpace } from './space-members';
 
 /** What managing a performer's press kits takes. */
 const MANAGES: Capability = 'presskits.manage';
@@ -123,11 +126,27 @@ export class PerformerTeams {
 		);
 
 		const answerers = await this.performers.answerers(ref);
+		const managers = [...new Set([performer.did, ...pressKits])];
 
+		await this.ensureBackstage(skey, managers);
 		await this.managerSpaces.sync(
 			{ uri: performer.uri, skey },
-			{ pressKits: [...new Set([performer.did, ...pressKits])], bookings: answerers.map((answerer) => answerer.did) }
+			{ pressKits: managers, bookings: answerers.map((answerer) => answerer.did) }
 		);
+	}
+
+	/**
+	 * A DJ's backstage, which starts with their space so locallibrary can share sets into it before anyone saves a press
+	 * kit draft. It starts with `managers` as its members, and ManagerSpaces keeps them in step after that.
+	 */
+	async ensureBackstage(skey: string, managers: string[]): Promise<string> {
+		return ensureRootSpace(this.core, {
+			spaceType: SPACE_TYPE.backstage,
+			skey,
+			policy: memberSpacePolicy(),
+			members: managers,
+			access: { read: true, write: true }
+		});
 	}
 
 	/** The people in `space` who hold presskits.manage, in the order they joined, hidden or not. */
