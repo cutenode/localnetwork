@@ -4,6 +4,7 @@ import { ATGRP, COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
 import { COMMIT_MAC_PROFILE } from '@atproto/space';
 import { z } from 'zod';
+import type { AccountStatus } from '../atproto/account-status';
 import { type NotifyRegistration, readAnswer, SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
 import { isValidRecord } from '../atproto/lexicons';
@@ -19,14 +20,25 @@ import { SpaceReader, SpaceUnavailableError } from '../sync/space-reader';
 /** A group's shared session: writes to its repo and spaces, and the delegation tokens its space reads trade in. */
 export type GroupClient = RepoClient & Pick<RootRepoClient, 'getDelegationToken'>;
 
-/** Whether Local Network holds a group's session: never granted, held, or ended by the group. */
-export type GroupConnection = 'none' | 'connected' | 'disconnected';
+/**
+ * Whether Local Network holds a group's session: never granted, held, or ended by the group. A group held or ended
+ * whose account is deactivated, taken down, suspended or deleted is inactive, as a person's account would be (ADR 0020).
+ */
+export type GroupConnection = 'none' | 'connected' | 'disconnected' | 'inactive';
 
 /** A group's session is gone, so what needs it is off until a member signs in as the group again. */
 export class GroupDisconnectedError extends UserError {
 	constructor() {
 		super('Local Network is disconnected from this group', 409);
 		this.name = 'GroupDisconnectedError';
+	}
+}
+
+/** A group's account isn't active, so nothing of it is read or written, as for a person's (ADR 0020). */
+export class GroupInactiveError extends UserError {
+	constructor() {
+		super("This group's account isn't active", 404);
+		this.name = 'GroupInactiveError';
 	}
 }
 
@@ -91,6 +103,8 @@ export class GroupSessions {
 			approve: (group: string, kind: SpaceKind) => Promise<string>;
 			/** The registration a read of a group space asks for, so its host sends the space's notices here. */
 			notify?: (space: string) => Promise<NotifyRegistration | null>;
+			/** The group account's status, as its host answers getRepoStatus (AccountStatuses.status). */
+			accountStatus: (group: string) => Promise<AccountStatus>;
 		}
 	) {}
 
@@ -139,17 +153,19 @@ export class GroupSessions {
 		}
 	}
 
-	/** The kind of a group whose session Local Network holds, or null. */
+	/** The kind of an active group whose session Local Network holds, or null. */
 	async connectedKind(group: string): Promise<SpaceKind | null> {
 		const row = await this.row(group);
 
-		return row && !row.endedAt ? row.kind : null;
+		return row && !row.endedAt && (await this.isActive(group)) ? row.kind : null;
 	}
 
 	async connection(group: string): Promise<GroupConnection> {
 		const row = await this.row(group);
 
 		if (!row) return 'none';
+
+		if (!(await this.isActive(group))) return 'inactive';
 
 		return row.endedAt ? 'disconnected' : 'connected';
 	}
@@ -212,8 +228,13 @@ export class GroupSessions {
 		return this.readRecord(group, { space: spaceUri(group, type, 'self'), repo: group, collection, rkey });
 	}
 
-	/** A record in one of `group`'s spaces, read through its session and checked against its MAC; null if none. */
+	/**
+	 * A record in one of `group`'s spaces, read through its session and checked against its MAC; null if none. Refused
+	 * once the group's account isn't active, even with a credential still in hand.
+	 */
 	async readRecord(group: string, input: { space: string; repo: string; collection: string; rkey: string }) {
+		await this.connected(group);
+
 		try {
 			const record = await this.ending(group, () => this.reader(group).records.get(input));
 
@@ -234,6 +255,7 @@ export class GroupSessions {
 	 */
 	async changes(group: string, input: { space: string; repo: string; since?: string }) {
 		const { space, repo, since } = input;
+		await this.connected(group);
 		const reader = this.reader(group).credentials;
 		const nsid = 'com.atproto.space.listRepoOps';
 
@@ -334,7 +356,16 @@ export class GroupSessions {
 
 		if (!row || row.endedAt) throw new GroupDisconnectedError();
 
+		if (!(await this.isActive(group))) {
+			this.deps.logger.info('refused to use the session of an inactive group', { group });
+			throw new GroupInactiveError();
+		}
+
 		return row;
+	}
+
+	private async isActive(group: string): Promise<boolean> {
+		return (await this.deps.accountStatus(group)) === 'active';
 	}
 
 	private row(group: string) {

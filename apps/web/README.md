@@ -96,7 +96,7 @@ flowchart LR
   App -- "OAuth: repo writes" --> UP
   App -- "root session: putRecord" --> PUB
   App -- "root session: spaces" --> RS
-  App -- "group's shared session,<br/>once the writer holds the capability" --> GR
+  App -- "group's shared session, once the<br/>group is active and the writer<br/>holds the capability" --> GR
   Tool -- "its own session" --> DJ
 ```
 
