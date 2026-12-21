@@ -492,8 +492,10 @@ here or a method is misnamed.
 | `plugin access` | `accounts.access.list`, `accounts.access.give`, `accounts.access.set_default`, `accounts.access.take_away` |
 | `plugin checks` | `plugins.checks`, `plugins.checks.set`, `plugins.checks.timeout.set` |
 | `plugin info` | `plugins.describe` |
+| `plugin install` | none |
 | `plugin list` | `plugins.list` |
 | `plugin providers` | `plugins.providers`, `plugins.providers.set` |
+| `plugin remove` | none |
 | `plugin roles` | `plugins.roles`, `plugins.roles.set` |
 | `plugin settings` | `plugins.settings`, `plugins.settings.set` |
 | `plugin try` | none |

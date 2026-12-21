@@ -13,13 +13,16 @@ import { type Fields, isArray, isObject, isString } from './records';
 
 /**
  * The collections a read goes through to the PDS for. The queries are public, so they mustn't fetch whatever anyone
- * names. `fm.plyr.track` is the plyr.fm track a set or mix plays, which nothing here indexes.
+ * names. `fm.plyr.track` is the plyr.fm track a set or mix plays, and `software.release.*` a locallibrary plugin's
+ * release its direct link names, which nothing here indexes.
  */
 const READ_THROUGH = new Set([
 	'community.lexicon.calendar.event',
 	'app.userinput.space',
 	'computer.localnetwork.dj.profile',
-	'fm.plyr.track'
+	'fm.plyr.track',
+	'software.release.version',
+	'software.release.manifest'
 ]);
 
 /** `value` escaped for a URL's query string: everything but letters, digits and -._~ as %XX bytes. */

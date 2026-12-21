@@ -131,6 +131,13 @@
       "type": "boolean",
       "description": "It's running now: plugins start when they're first used, and stop once they're idle."
     },
+    "installed": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The direct link of the release it was installed from, if it was: nobody has reviewed it."
+    },
     "left_out": {
       "type": [
         "string",
@@ -170,6 +177,7 @@
     "settings",
     "uploads_from",
     "running",
+    "installed",
     "left_out",
     "held_back"
   ],

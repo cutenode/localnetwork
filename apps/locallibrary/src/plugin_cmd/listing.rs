@@ -35,6 +35,9 @@ pub(super) fn list(all: &[Listed]) {
             say!();
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
+        if let Some(release) = &p.installed {
+            say!("  {} {release}", style("not reviewed: installed from").yellow());
+        }
         if let Some(why) = &p.held_back {
             say!("  {}", dim(why));
         }
