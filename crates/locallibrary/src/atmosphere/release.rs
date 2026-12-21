@@ -59,16 +59,20 @@ pub struct Program {
     pub architectures: Vec<String>,
 }
 
+/// The processor Rust names `arch` (`std::env::consts::ARCH`), as software.release names it.
+pub fn arch_named(arch: &str) -> &str {
+    match arch {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        "x86" => "386",
+        arch => arch,
+    }
+}
+
 impl Release {
     /// The program built for this computer, if the release has one.
     pub fn program_here(&self) -> Option<&Program> {
-        let arch = match std::env::consts::ARCH {
-            "x86_64" => "amd64",
-            "aarch64" => "arm64",
-            "x86" => "386",
-            arch => arch,
-        };
-        self.programs.iter().find(|p| p.built_for(std::env::consts::OS, arch))
+        self.programs.iter().find(|p| p.built_for(std::env::consts::OS, arch_named(std::env::consts::ARCH)))
     }
 }
 

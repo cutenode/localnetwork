@@ -116,7 +116,10 @@ pub fn remove(id: &str, out: Output) -> Result<ExitCode> {
     out.one_step(
         &format!("remove the {id} plugin"),
         &format!("remove the {id} plugin?"),
-        || Ok(serde_json::json!({ "id": id, "removed": install::remove(id)? })),
+        || {
+            install::remove(id)?;
+            Ok(serde_json::json!({ "id": id }))
+        },
         |_| ok(format!("removed the {id} plugin")),
     )
 }

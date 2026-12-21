@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use locallibrary::atmosphere::release;
 use locallibrary::plugin::pin;
 
 use super::*;
@@ -27,12 +28,7 @@ type Target = (&'static str, &'static str);
 
 /// This computer's.
 fn here() -> Target {
-    let arch = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "amd64",
-        arch => arch,
-    };
-    (std::env::consts::OS, arch)
+    (std::env::consts::OS, release::arch_named(std::env::consts::ARCH))
 }
 
 /// A program running the binary cargo built for the tests (too big to be a plugin's itself).
@@ -142,6 +138,54 @@ fn a_plugin_installed_from_its_release_runs_until_removed() {
     assert!(r.err.contains(r#"not found: an installed plugin "echo""#), "{}", r.err);
 }
 
+/// The plan says all a plugin asks for (the accounts it signs in with and the limits it keeps to)
+/// or that it asks for nothing, and an account plugin installs without a program.
+#[test]
+fn a_plan_says_what_a_plugin_asks_for() {
+    let (env, pds, installed, served) = setup();
+    let bytes = program();
+    let mut m = manifest();
+    m["accounts"] = json!([{ "type": "discogs", "scopes": ["database"], "reason": "it searches Discogs" }]);
+    m["net"] = json!([{ "host": "api.discogs.com", "per_second": 1, "reason": "Discogs allows 60 a minute" }]);
+    let net = json!({ "capability": "net:api.discogs.com", "reason": "It searches Discogs." });
+    m["capabilities"].as_array_mut().unwrap().push(net);
+    let link = publish(&pds, m, here(), &bytes, &pin::of(&bytes));
+    let r = run(&env, &pds, &installed, &served, &["plugin", "install", &link]);
+    assert!(r.out.contains("asks for discogs accounts (database)  it searches Discogs"), "{}\n{}", r.out, r.err);
+    assert!(r.out.contains("limits itself to"), "{}", r.out);
+    assert!(r.out.contains("Discogs allows 60 a minute"), "{}", r.out);
+
+    let keys = json!({ "key": { "title": "API key" } });
+    let scopes =
+        json!({ "read": { "title": "read", "requests": [{ "method": "GET", "url": "https://example.com/*" }] } });
+    let account_type = json!({
+        "type": "example",
+        "title": "Example",
+        "kind": "keys",
+        "keys_url": "https://example.com/keys",
+        "authorization": "Key {key}",
+        "keys": keys,
+        "scopes": scopes,
+    });
+    let account = json!({
+        "id": "example-account",
+        "name": "Example Account",
+        "version": "0.1.0",
+        "protocol": manifest()["protocol"],
+        "contributes": { "account_types": [account_type] },
+    });
+    let link = publish(&pds, account, ("ios", "arm64"), b"for another computer", &pin::of(b"for another computer"));
+    let r = run(&env, &pds, &installed, &served, &["plugin", "install", &link]);
+    assert!(r.out.contains("it asks for no capabilities"), "{}\n{}", r.out, r.err);
+    let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "install", &link]);
+    assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
+    let folder = installed.join("example-account");
+    assert!(folder.join("install.json").exists() && !folder.join("program").exists());
+    assert!(pds.calls("com.atproto.sync.getBlob").is_empty(), "an account plugin's program was fetched");
+    let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "list"]);
+    assert!(listed(&r).contains(&("example-account".to_string(), Some(link))), "{}", r.out);
+}
+
 /// A release that couldn't run here isn't installed, saying why: its manifest's version isn't the
 /// release's, its id is one locallibrary ships, it has no program for this computer, or its
 /// program's bytes aren't the ones its CID names.
@@ -174,18 +218,57 @@ fn a_release_that_couldnt_run_isnt_installed() {
     );
 }
 
-/// An installed plugin that can't run (its install record damaged) is left out, saying why, and
-/// every other plugin works; removing it takes it away.
+/// The plugin `manifest` installed in `installed` as `id`, as `plugin install` would have.
+fn installed_as(installed: &Path, id: &str, manifest: Value) {
+    let dir = installed.join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let release = format!("at://{PUBLISHER}/software.release.version/{id}");
+    let record = json!({ "release": release, "program": null, "manifest": manifest });
+    std::fs::write(dir.join("install.json"), record.to_string()).unwrap();
+}
+
+/// An installed plugin that can't run (its install record damaged, its manifest past a third
+/// party's rules, or clashing with another installed plugin) is left out, saying why, and every
+/// other plugin works; removing it takes it away.
 #[test]
 fn an_installed_plugin_that_cant_run_is_left_out() {
     let (env, pds, installed, served) = setup();
     std::fs::create_dir_all(installed.join("broken")).unwrap();
     std::fs::write(installed.join("broken").join("install.json"), "{").unwrap();
+    let mut flagged = manifest();
+    flagged["id"] = "flagged".into();
+    flagged["flag"] = "no-such-flag".into();
+    installed_as(&installed, "flagged", flagged);
+    let mut twin = manifest();
+    twin["id"] = "twin".into();
+    installed_as(&installed, "echo", manifest());
+    installed_as(&installed, "twin", twin);
     let r = run(&env, &pds, &installed, &served, &["--json", "plugin", "list"]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!(r.err.contains("the broken plugin is left out:"), "{}", r.err);
-    assert_eq!(listed(&r).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), *SHIPPED);
+    for said in ["the broken plugin is left out:", "the flagged plugin is left out:", "the twin plugin is left out:"] {
+        assert!(r.err.contains(said), "{said}\n{}", r.err);
+    }
+    let ids: Vec<String> = listed(&r).into_iter().map(|(id, _)| id).collect();
+    assert!(!ids.iter().any(|id| ["broken", "flagged", "twin"].contains(&id.as_str())), "{ids:?}");
     let r = run(&env, &pds, &installed, &served, &["--yes", "plugin", "remove", "broken"]);
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(!installed.join("broken").exists());
+}
+
+/// With no folder named, installed plugins are kept in the home folder's data folder, beside the
+/// vault's default.
+#[cfg(unix)]
+#[test]
+fn installed_plugins_are_kept_in_the_home_folder_by_default() {
+    let (env, _pds, _installed, _served) = setup();
+    let home = env.outside("home");
+    let data = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
+    let broken = home.join(data).join("locallibrary-plugins").join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join("install.json"), "{").unwrap();
+    let mut c = env.command();
+    c.env("LOCALLIBRARY_INSTALLED_PLUGINS", "").env("HOME", &home).env_remove("XDG_DATA_HOME");
+    let out = c.args(["--json", "plugin", "list"]).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("the broken plugin is left out:"), "{err}");
 }

@@ -76,29 +76,15 @@ pub fn write(id: &str, record: &Record, program: Option<&[u8]>) -> Result<()> {
     let dir = folder().join(id);
     if let Some(bytes) = program {
         let path = dir.join(PROGRAM);
-        let staged = fsutil::stage_bytes(&path, bytes)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let runs = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(staged.path(), runs).map_err(|e| Error::Io { path: path.clone(), source: e })?;
-        }
-        fsutil::replace(staged.into_temp_path(), &path)?;
+        fsutil::replace(fsutil::stage_program(&path, bytes)?.into_temp_path(), &path)?;
     }
     fsutil::write_json_atomic(&dir.join(RECORD), record)
 }
 
 #[cfg(feature = "account")]
-/// Removes the plugin `id`: whether one was installed. Only a folder [`all`] lists is removed, so
-/// an id naming another folder (`..`) removes nothing.
-pub fn remove(id: &str) -> Result<bool> {
-    if !all().iter().any(|(installed, _)| installed == id) {
-        return Ok(false);
-    }
+/// Removes the plugin `id`, one [`all`] lists: only those, so an id naming another folder (`..`)
+/// is never given.
+pub fn remove(id: &str) -> Result<()> {
     let dir = folder().join(id);
-    match std::fs::remove_dir_all(&dir) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(Error::Io { path: dir, source: e }),
-    }
+    std::fs::remove_dir_all(&dir).map_err(|source| Error::Io { path: dir, source })
 }

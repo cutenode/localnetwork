@@ -23,11 +23,7 @@ fn publisher() -> (MockPds, StandIns) {
 /// A program for this computer's operating system and processor (as [`Release::program_here`] names
 /// them) or another's, with `bytes`, stored as its blob.
 fn program(pds: &MockPds, bytes: &[u8], here: bool) -> Value {
-    let arch = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "amd64",
-        arch => arch,
-    };
+    let arch = arch_named(std::env::consts::ARCH);
     let (os, arch) = if here { (std::env::consts::OS, arch) } else { ("ios", "arm64") };
     let cid = pin::of(bytes);
     pds.put_blob(&cid, bytes.to_vec());
@@ -143,6 +139,25 @@ fn prop_a_program_is_only_the_bytes_its_cid_names(tc: TestCase) {
     assert!(e.contains(said[case as usize]), "{e}");
     let fetched = pds.calls("com.atproto.sync.getBlob").len() - asked;
     assert_eq!(fetched, usize::from(case != 2), "a program too big is never fetched");
+}
+
+/// A processor is named as software.release names it, and one it has no name for keeps Rust's.
+#[test]
+fn a_processor_is_named_as_releases_name_it() {
+    let named = ["x86_64", "aarch64", "x86", "riscv64"].map(arch_named);
+    assert_eq!(named, ["amd64", "arm64", "386", "riscv64"]);
+}
+
+/// A program is fetched only from a data server on the internet: one on this computer or its
+/// network is never asked.
+#[test]
+fn a_program_is_fetched_only_from_a_public_data_server() {
+    let (pds, _stand_ins) = publisher();
+    let program = Program::of(&program(&pds, b"here", true)).unwrap();
+    pds.set_data_server(Some("http://127.0.0.1:1"));
+    let e = download(PUBLISHER, &program).unwrap_err().to_string();
+    assert!(e.contains(&format!("the data server {PUBLISHER} names isn't asked")), "{e}");
+    assert!(pds.calls("com.atproto.sync.getBlob").is_empty());
 }
 
 /// A program is built for this computer only when its target names both its operating system and
