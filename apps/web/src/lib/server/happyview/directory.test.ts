@@ -331,6 +331,22 @@ describe('getStats', () => {
 		});
 	});
 
+	it('raises only ASCII letters in a country, so one that fits its lexicon still fits', async () => {
+		const hv = new FakeHappyView(ROOT);
+		// 10 bytes each. Fully uppercased, they'd be 15 ("ʼNʼNʼNʼNʼN") and 30.
+		await listPerformer(hv, { location: { city: 'Ada', country: 'ŉŉŉŉŉ' } });
+		await listPerformer(hv, { location: { city: 'Bea', country: 'ΐΐΐΐΐ' } });
+		await listPerformer(hv, { location: { city: 'Cy', country: 'de' } });
+
+		expect(await query(hv, 'getStats')).toMatchObject({
+			cities: [
+				{ city: 'Ada', country: 'ŉŉŉŉŉ', count: 1 },
+				{ city: 'Bea', country: 'ΐΐΐΐΐ', count: 1 },
+				{ city: 'Cy', country: 'DE', count: 1 }
+			]
+		});
+	});
+
 	it('lists genres past U+FFFF after the rest, in UTF-8 byte order', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listPerformer(hv, { genres: ['𝄞 jazz', '𝄞', 'Ｚ'] });
