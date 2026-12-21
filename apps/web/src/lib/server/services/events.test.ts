@@ -889,6 +889,24 @@ describe('EventService', () => {
 			expect(await t.events.open(confirmed, null)).toMatchObject({ over: true, neverConfirmed: false });
 		});
 
+		it("ends its night when the venue's nights end, which moves an event across the boundary", async () => {
+			// 1:00 on Saturday: Friday's night, over at 6:00, until the venue's nights end at midnight.
+			const late = await t.events.create(host, party, input({ date: '2026-11-14', start: '01:00', end: undefined }));
+
+			// 6:30 in Berlin.
+			vi.setSystemTime(new Date('2026-11-14T05:30:00Z'));
+			expect(await t.events.get(late)).toMatchObject({ over: true });
+
+			await t.venues.setNightEnds(await t.viewer(OWNER), venue.space, 0);
+			expect(await t.venues.bySpace(venue.space)).toMatchObject({ nightEnds: 0 });
+			expect(await t.events.get(late)).toMatchObject({ over: false });
+			expect((await t.events.listed()).map((event) => event.uri)).toEqual([late]);
+
+			// Midnight in Berlin.
+			vi.setSystemTime(new Date('2026-11-14T23:00:00Z'));
+			expect(await t.events.get(late)).toMatchObject({ over: true, neverConfirmed: true });
+		});
+
 		it("ends a venue-less draft's night on its own time zone's clock, and never calls a draft never confirmed", async () => {
 			const zoned = (date: string) => ({ ...bare, date, start: '23:00', timeZone: 'America/New_York' });
 			const past = await t.events.create(host, party, zoned('2026-11-12'));

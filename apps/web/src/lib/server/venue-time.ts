@@ -80,18 +80,39 @@ export function atVenue(value: string, zone: string): string {
 	return withOffset(instant, offsetMinutes(zone, instant));
 }
 
-/** When a night ends on the venue's clock. A venue can't set a later time yet. */
-const NIGHT_ENDS = '06:00';
+/** When a venue's nights end unless it sets another time, in minutes after midnight on its clock: 6:00. */
+export const NIGHT_ENDS = 360;
 
 /**
- * When the night an event starting at `startsAt` belongs to is over: 6:00 the next morning on the clock of `zone` (the
- * venue's). A start before 6:00 still belongs to the evening before, so its night ends that same morning.
+ * The latest a venue's nights can end, in minutes after midnight: noon. Any later, an afternoon show would count as the
+ * night before's.
  */
-export function nightEnd(startsAt: string, zone: string): string {
+export const NIGHT_ENDS_MAX = 720;
+
+/** Minutes after midnight as a clock time, HH:MM. */
+export const clockTime = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+
+/** A clock time, HH:MM from 00:00 to 23:59. */
+export const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** A clock time (HH:MM) as minutes after midnight, or null for anything else. */
+export function clockMinutes(time: string): number | null {
+	const match = CLOCK.exec(time);
+
+	return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/**
+ * When the night an event starting at `startsAt` belongs to is over: `ends` minutes after midnight (6:00 unless the
+ * venue set another time) the next morning on the clock of `zone` (the venue's). A start before then still belongs to
+ * the evening before, so its night ends that same morning.
+ */
+export function nightEnd(startsAt: string, zone: string, ends = NIGHT_ENDS): string {
+	const end = clockTime(ends);
 	const clock = atVenue(startsAt, zone);
 	const day = clock.slice(0, 10);
 
-	return venueTime(clock.slice(11, 16) < NIGHT_ENDS ? day : nextDay(day), NIGHT_ENDS, zone);
+	return venueTime(clock.slice(11, 16) < end ? day : nextDay(day), end, zone);
 }
 
 /**

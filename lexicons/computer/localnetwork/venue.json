@@ -54,6 +54,13 @@
 						"maxGraphemes": 500,
 						"description": "Free text opening hours, like 'Thu-Sat 23:00-late'. Named as com.cultureblocs.place.profile names it."
 					},
+					"nightEnds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 720,
+						"default": 360,
+						"description": "When its nights end, in minutes after midnight on its clock: 360 is 6:00. A night is dated by the evening it starts, so an event starting before this belongs to the night before."
+					},
 					"sources": {
 						"type": "ref",
 						"ref": "#sources",

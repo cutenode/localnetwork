@@ -101,7 +101,10 @@ export type EventView = {
 	 * was never confirmed is never listed.
 	 */
 	standing: EventStanding;
-	/** Whether its night is over, as of when it was read: 6:00 the next morning on the venue's clock (nightEnd). */
+	/**
+	 * Whether its night is over, as of when it was read: when the venue's nights end (6:00 unless it set another time),
+	 * the next morning on its clock (nightEnd).
+	 */
 	over: boolean;
 	/**
 	 * Published and still waiting for the venue when its night ended. It leaves listings, and only its party's people
@@ -853,7 +856,7 @@ export class EventService {
 		const confirmed = !!rules?.confirmed;
 		// On the clock its times are on: its venue's, or a venue-less draft's own.
 		const zone = venue ? venueZone(venue) : record.timeZone;
-		const ends = record.startsAt && zone && nightEnd(record.startsAt, zone);
+		const ends = record.startsAt && zone && nightEnd(record.startsAt, zone, venue?.nightEnds);
 		const over = !!ends && Date.parse(ends) <= Date.now();
 		const published = !!record.publishedAt;
 		const neverConfirmed = over && published && !confirmed;

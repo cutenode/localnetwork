@@ -12,10 +12,17 @@ const blocks = [
 
 describe('VenueSettings', () => {
 	it('shows owners both sections, with the mode picked and each block to take away', async () => {
-		await render(VenueSettings, { place, approval: 'approval', can: { edit: true, block: true }, blocks });
+		await render(VenueSettings, {
+			place,
+			approval: 'approval',
+			nightEnds: '04:30',
+			can: { edit: true, block: true },
+			blocks
+		});
 
 		await expect.element(page.getByRole('radio', { name: /Venue approves/ })).toBeChecked();
 		await expect.element(page.getByRole('radio', { name: /Anyone can list/ })).not.toBeChecked();
+		await expect.element(page.getByLabelText('Nights end at')).toHaveValue('04:30');
 		await expect.element(page.getByRole('button', { name: 'Unblock Night Shift' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Unblock @dj.test' })).toBeVisible();
 		const nightShift = page.getByRole('listitem').filter({ hasText: 'Night Shift' });
@@ -23,14 +30,27 @@ describe('VenueSettings', () => {
 	});
 
 	it("leaves out what the viewer can't change, and says when nobody's blocked", async () => {
-		await render(VenueSettings, { place, approval: 'open', can: { edit: false, block: true }, blocks: [] });
+		await render(VenueSettings, {
+			place,
+			approval: 'open',
+			nightEnds: '06:00',
+			can: { edit: false, block: true },
+			blocks: []
+		});
 
 		await expect.element(page.getByRole('heading', { name: 'Events that name this venue' })).not.toBeInTheDocument();
+		await expect.element(page.getByRole('heading', { name: 'When the night ends' })).not.toBeInTheDocument();
 		await expect.element(page.getByText("Nobody's blocked.")).toBeVisible();
 	});
 
 	it('shows someone who can only edit the approval mode, and nothing about blocks', async () => {
-		await render(VenueSettings, { place, approval: 'open', can: { edit: true, block: false }, blocks: [] });
+		await render(VenueSettings, {
+			place,
+			approval: 'open',
+			nightEnds: '06:00',
+			can: { edit: true, block: false },
+			blocks: []
+		});
 
 		await expect.element(page.getByRole('radio', { name: /Anyone can list/ })).toBeChecked();
 		await expect.element(page.getByRole('heading', { name: 'Blocked' })).not.toBeInTheDocument();
@@ -40,6 +60,7 @@ describe('VenueSettings', () => {
 		await render(VenueSettings, {
 			place,
 			approval: 'open',
+			nightEnds: '06:00',
 			can: { edit: true, block: true },
 			blocks: [],
 			values: { kind: 'act', name: 'crew' }
@@ -54,6 +75,7 @@ describe('VenueSettings', () => {
 		const { rerender } = await render(VenueSettings, {
 			place,
 			approval: 'open',
+			nightEnds: '06:00',
 			can: { edit: true, block: false },
 			blocks: []
 		});
