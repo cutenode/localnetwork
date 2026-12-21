@@ -25,6 +25,7 @@
           - "apps/web/src/lib/hotkeys.*"
           - "apps/web/src/lib/color-scheme.*"
           - "apps/web/src/lib/page-transitions.*"
+          - "apps/web/src/lib/retarget.*"
           - "apps/web/src/lib/headline.*"
           - "apps/web/src/lib/hosts.*"
           - "apps/web/src/lib/locale.*"

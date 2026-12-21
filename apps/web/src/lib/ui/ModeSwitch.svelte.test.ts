@@ -176,9 +176,42 @@ describe('ModeSwitch', () => {
 			expect(pageParts).toEqual([]);
 
 			for (const sweep of sweeps(running)) sweep.finish();
-			await expect.poll(() => root.hasAttribute('data-sweeping')).toBe(false);
+			await expect.poll(() => root.matches(':active-view-transition-type(theme)')).toBe(false);
 		} finally {
 			main.remove();
+		}
+	});
+
+	it('shows an arrow key pick at once while a click is still sweeping in', async () => {
+		root.classList.add('dark');
+		const { started } = await renderSwept();
+
+		await userEvent.click(page.getByRole('radio', { name: 'Light' }));
+
+		// Held halfway, so the key lands mid-sweep however long the click took to come back.
+		for (const sweep of sweeps(await started)) sweep.pause();
+		await userEvent.keyboard('{ArrowRight}');
+
+		expect([...root.classList]).toEqual(['green']);
+		expect(root.matches(':active-view-transition')).toBe(false);
+		// Nor is the cut-short sweep left to clip the next transition's page.
+		await expect.poll(() => sweeps()).toEqual([]);
+	});
+
+	it('switches without the sweep in a browser without view transition types', async () => {
+		const types = Object.getOwnPropertyDescriptor(window, 'ViewTransitionTypeSet')!;
+		Reflect.deleteProperty(window, 'ViewTransitionTypeSet');
+		root.classList.add('dark');
+
+		try {
+			await render(ModeSwitch, { scheme: 'dark', label: 'Colors', labels, onpick: switchPage });
+			await userEvent.click(page.getByRole('radio', { name: 'Light' }));
+			await nextFrames();
+
+			expect([...root.classList]).toEqual(['light']);
+			expect(sweeps()).toEqual([]);
+		} finally {
+			Object.defineProperty(window, 'ViewTransitionTypeSet', types);
 		}
 	});
 });
