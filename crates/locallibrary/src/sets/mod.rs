@@ -14,6 +14,7 @@
 pub mod build;
 pub mod chapters;
 pub mod edit;
+#[cfg(feature = "account")]
 pub mod events;
 pub mod export;
 pub mod import;

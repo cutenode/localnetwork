@@ -367,14 +367,14 @@ impl MockPds {
 /// A record the directory answers with: its URI, CID and value.
 type View = (String, String, Value);
 
-/// One page of the directory's records that `keep` (repo, collection, value) picks, as its
+/// One page of the directory's records that `keep` (repo, collection) picks, as its
 /// `listRecords` pages them: by record key, last first, the request's `limit` (else `default`)
 /// after its `cursor`, and the cursor of the next page when there's one.
 fn page(
     s: &State,
     req: &Request,
     default: usize,
-    keep: impl Fn(&String, &String, &Value) -> bool,
+    keep: impl Fn(&String, &String) -> bool,
 ) -> (Vec<View>, Option<String>) {
     let param = |name: &str| req.params.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
     let limit = param("limit").and_then(|l| l.parse().ok()).unwrap_or(default);
@@ -382,7 +382,7 @@ fn page(
     let mut kept: Vec<_> = s
         .indexed
         .iter()
-        .filter(|((repo, c, rkey), (value, _))| keep(repo, c, value) && after.as_ref().is_none_or(|a| rkey < a))
+        .filter(|((repo, c, rkey), _)| keep(repo, c) && after.as_ref().is_none_or(|a| rkey < a))
         .collect();
     kept.sort_by(|a, b| b.0.2.cmp(&a.0.2));
     let more = kept.len() > limit;
@@ -936,28 +936,13 @@ fn answer(req: &Request, state: &Mutex<State>, base: &str) -> Answer {
             if actor.is_some() && actor == s.list_fails {
                 return (500, vec![], json!({ "error": "InternalServerError", "message": "no" }));
             }
-            let theirs =
-                |repo: &String, c: &String, _: &Value| Some(repo) == actor.as_ref() && Some(c) == collection.as_ref();
+            let theirs = |repo: &String, c: &String| Some(repo) == actor.as_ref() && Some(c) == collection.as_ref();
             let (records, cursor) = page(&s, req, 50, theirs);
             let records: Vec<Value> = records
                 .into_iter()
                 .map(|(uri, cid, value)| json!({ "uri": uri, "cid": cid, "value": value }))
                 .collect();
             (200, vec![], json!({ "records": records, "cursor": cursor }))
-        }
-        ("GET", "/xrpc/computer.localnetwork.directory.searchProjects") => {
-            let manager = req.params.iter().find(|(k, _)| k == "manager").map(|(_, v)| Value::from(v.as_str()));
-            let managed = |_: &String, c: &String, value: &Value| {
-                c == "computer.localnetwork.project"
-                    && manager.as_ref().is_none_or(|m| value["managers"].as_array().is_some_and(|ms| ms.contains(m)))
-            };
-            let (projects, cursor) = page(&s, req, 24, managed);
-            let total = projects.len();
-            let projects: Vec<Value> = projects
-                .into_iter()
-                .map(|(uri, cid, record)| json!({ "uri": uri, "cid": cid, "record": record }))
-                .collect();
-            (200, vec![], json!({ "projects": projects, "total": total, "cursor": cursor }))
         }
         ("POST", "/xrpc/computer.localnetwork.directory.requestIndex") => {
             let claims = service_claims(req, base, "computer.localnetwork.directory.requestIndex");
