@@ -84,12 +84,16 @@ fn prop_collection_covers_are_saved_until_turned_off(tc: hegel::TestCase) {
         on = set.or(on);
         let shown = on != Some(false);
         match tc.draw(gs::booleans()) {
+            true if set.is_some() => assert_eq!(env.json(&args)["report"]["collection_covers"], shown),
             true => assert_eq!(env.json(&args)["collection_covers"], shown),
             false if set.is_some() => assert_eq!(env.ok(&args).trim(), format!("v {}", said(shown))),
             false => assert_eq!(env.ok(&args).trim(), said(shown)),
         }
     }
     let exported = env.json(&["settings", "export"])["vault"].clone();
-    let wanted = on.map_or(serde_json::Value::Null, |on| serde_json::json!({ "collection_covers": on }));
+    let wanted = match on {
+        Some(on) => serde_json::json!({ "collection_covers": on }),
+        None => serde_json::json!({}),
+    };
     assert_eq!(exported, wanted);
 }

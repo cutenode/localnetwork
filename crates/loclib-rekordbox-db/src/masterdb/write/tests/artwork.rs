@@ -289,8 +289,8 @@ fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
     };
     let before = (lib.bytes(), listed(&dir));
 
-    // How many looks rekordbox stays closed for: the first, both, or every one.
-    let starts = tc.draw(gs::sampled_from(vec![0, 1, usize::MAX]));
+    // How many looks rekordbox stays closed for: every one, none, or the first.
+    let starts = tc.draw(gs::sampled_from(vec![usize::MAX, 0, 1]));
     STARTS_AFTER.store(starts, Ordering::SeqCst);
     lib.target.running = rekordbox_starts;
     locked.iter().for_each(|l| lock(l, true));

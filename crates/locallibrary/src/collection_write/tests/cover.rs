@@ -123,22 +123,28 @@ fn a_cover_that_isnt_an_image_is_refused() {
 fn prop_a_cover_is_saved_in_rekordboxs_sizes_or_nothing_is_written(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let lib = Lib::new(&coverless());
-    let setting = tc.draw(gs::sampled_from(vec![None, Some(true), Some(false)]));
+    let setting = match tc.draw(gs::weighted_booleans(0.2)) {
+        true => Some(false),
+        false => tc.draw(gs::sampled_from(vec![None, Some(true)])),
+    };
     VaultPrefs { collection_covers: setting, ..Default::default() }.save(&lib.vault).unwrap();
     let side = || tc.draw(gs::integers::<u32>().min_value(1).max_value(1000));
     let (w, h) = (side(), side());
-    let cover = match tc.draw(gs::booleans()) {
+    let cover = match tc.draw(gs::weighted_booleans(0.8)) {
         true => png(w, h),
         false => tc.draw(gs::binary().max_size(16)),
     };
-    let track = tc.draw(gs::sampled_from(vec![COVERLESS.to_string(), TRACK.to_string()]));
-    let running = tc.draw(gs::booleans());
+    let track = match tc.draw(gs::weighted_booleans(0.2)) {
+        true => TRACK.to_string(),
+        false => COVERLESS.to_string(),
+    };
+    let running = tc.draw(gs::weighted_booleans(0.2));
     RUNNING.with(|r| r.store(running, Ordering::Relaxed));
     let before = std::fs::read(&lib.db).unwrap();
 
     let saved = save(&lib, &track, &cover);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let is_image = image::load_from_memory(&cover).is_ok();
+    let is_image = crate::artwork::Artwork::from_bytes(&cover).is_ok();
     let off = setting == Some(false);
     match saved {
         Ok(true) => {
@@ -157,8 +163,8 @@ fn prop_a_cover_is_saved_in_rekordboxs_sizes_or_nothing_is_written(tc: hegel::Te
             assert_eq!(backups(&lib), 1);
         }
         not => {
-            // Off, nothing's read; then what isn't an image is refused, then a write while
-            // rekordbox runs, and a track with a cover is left as it is.
+            // Off, nothing's read; then what isn't an image (of 16 by 16 at least) is refused, then
+            // a write while rekordbox runs, and a track with a cover is left as it is.
             match not {
                 Ok(_) => assert!(off || is_image && !running && track != COVERLESS),
                 Err(e) => assert!(!off && (!is_image || running && e.to_string().contains("rekordbox")), "{e}"),

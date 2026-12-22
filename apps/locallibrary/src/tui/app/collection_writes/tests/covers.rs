@@ -146,7 +146,7 @@ fn prop_a_played_track_gets_its_files_cover_once_unless_its_off(tc: hegel::TestC
         press(&mut app, "\n");
         wait(&mut app, |a| last_message(a) == covers_label(on));
     }
-    let unreadable = tc.draw(gs::booleans());
+    let unreadable = tc.draw(gs::weighted_booleans(0.25));
     if unreadable {
         std::fs::write(Vault::open_or_init(&app.vault_root).unwrap().root().join(PREFS_FILE), b"{").unwrap();
         app.use_collection_covers(true);
