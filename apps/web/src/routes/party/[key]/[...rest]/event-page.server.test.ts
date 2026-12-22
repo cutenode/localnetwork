@@ -2,7 +2,7 @@ import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
 import { SAVE_TOO_LARGE } from '#lib/events.ts';
-import { CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
+import { CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
 import type { EventInput } from '#lib/server/services/events.ts';
@@ -724,6 +724,75 @@ it("previews a listed event with its card, and one never confirmed with the site
 		image: { url: 'https://localnetwork.test/og/site.png' },
 		noindex: true
 	});
+});
+
+it("names a listed event's calendar copy and the hosts who joined themselves in its head, and describes it for search", async () => {
+	const added = 'did:plc:added';
+	await t.sharedSpaces.addPerson(await t.viewer(ADMIN), party, { did: added, role: 'cohost' });
+	const rkey = await make({ tickets: 'https://tickets.example/winter' });
+	const path = `/party/${key}/${rkey}/winter-opening`;
+
+	const { loadData, locals } = routeEvent({ app: app(), url: path, params: paramsOf(path), flags: on });
+	await loadData<PageServerData>(load);
+
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			`<meta name="at:alternate" content="at://${ROOT}/${CALENDAR_EVENT}/${rkey}" /><meta name="at:author" content="at://${HOST}" />`
+		)
+	});
+	// The page outlives the copy once the event goes private, and staff added the cohost.
+	expect(locals).toMatchObject({ crawlerHead: expect.not.stringMatching(/at:canonical|did:plc:added|did:plc:door/) });
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			`"@type":"MusicEvent","name":"Winter Opening","url":"https://localnetwork.test${path}","startDate":"2026-12-05T23:00:00+01:00"`
+		)
+	});
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			'"address":{"@type":"PostalAddress","addressLocality":"Berlin","addressCountry":"DE"}'
+		)
+	});
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining('"offers":{"@type":"Offer","url":"https://tickets.example/winter"}')
+	});
+});
+
+it('names no calendar copy for an event its venue lists only once it confirms, while it waits', async () => {
+	const owner = 'did:plc:owner';
+	await t.sharedSpaces.addPerson(await t.viewer(ADMIN), venue.space, { did: owner, role: 'owner' });
+	await t.venues.setApproval(await t.viewer(owner), venue.space, 'approval');
+	const rkey = await make();
+	const path = `/party/${key}/${rkey}/winter-opening`;
+
+	const { loadData, locals } = routeEvent({ app: app(), url: path, params: paramsOf(path), flags: on });
+	expect((await loadData<PageServerData>(load)).meta.noindex).toBe(false);
+
+	expect(locals).toMatchObject({ crawlerHead: expect.not.stringContaining('at:alternate') });
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(`<meta name="at:author" content="at://${HOST}" />`)
+	});
+});
+
+it("gives a private event opened from its link, a draft and one never confirmed nothing in the head but the site's card", async () => {
+	const secret = await make({ audience: 'private', description: 'Back room, ring twice.' });
+	const { linkToken } = (await t.events.get(uriOf(secret)))!.record;
+	const draft = await make({ publish: false });
+	const never = await make({ date: '2026-11-01' });
+
+	const head = async (did: string | null, rkey: string, query = '') => {
+		const path = `/party/${key}/${rkey}/winter-opening${query}`;
+		const viewer = did ? await t.viewer(did) : null;
+		const { loadData, locals } = routeEvent({ app: app(), viewer, url: path, params: paramsOf(path), flags: on });
+		const { meta } = await loadData<PageServerData>(load);
+
+		return { meta, locals };
+	};
+
+	for (const shown of [await head(null, secret, `?t=${linkToken}`), await head(HOST, draft), await head(DOOR, never)]) {
+		expect(shown.locals).not.toHaveProperty('crawlerHead');
+		expect(shown.meta).toMatchObject({ noindex: true, image: { url: 'https://localnetwork.test/og/site.png' } });
+		expect(shown.meta.url).not.toContain('?');
+	}
 });
 
 it("says the event can't be read while its party's space is down, and shows it again once it's back", async () => {
