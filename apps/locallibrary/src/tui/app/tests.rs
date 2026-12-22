@@ -3823,6 +3823,32 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
 }
 
+/// On a drive, a track the export saved no artwork for shows none, though its file holds a cover:
+/// players read only the drive's artwork files, and `art missing` lists it. One it saved artwork
+/// for shows that.
+#[test]
+fn on_a_drive_a_track_without_saved_artwork_shows_none_whatever_its_file_holds() {
+    let (dir, root) = demo_drive();
+    let vault_root = dir.path().join("vault");
+    let device = Device::open_export(&root).unwrap();
+    let mut added = device.library().unwrap().tracks[0].clone();
+    added.file_path = "/Contents/added.wav".into();
+    added.artwork_path = None;
+    let audio = device.path(&paths::key(&added.file_path));
+    std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
+    embed_cover(&audio, [200, 40, 90]);
+    let colour = |t: &Track| track_info(&root, t, None, None, &vault_root).art.map(|a| a.image().get_pixel(0, 0).0);
+    assert_eq!(colour(&added), None, "the file's cover isn't the drive's");
+
+    let mut saved = added.clone();
+    saved.artwork_path = Some("/PIONEER/Artwork/00001/saved.png".into());
+    let image = device.path(&paths::key(saved.artwork_path.as_ref().unwrap()));
+    std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+    std::fs::write(&image, png([20, 40, 220])).unwrap();
+    let shown = colour(&saved).expect("the drive's artwork");
+    assert!(shown[2] > 150 && shown[0] < 100, "{shown:?}");
+}
+
 /// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one
 /// with a key of its own keeps it. Asked to work it out again, the analyzer does.
 #[test]

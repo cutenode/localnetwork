@@ -254,6 +254,16 @@ pub fn png(colour: [u8; 3]) -> Vec<u8> {
     png
 }
 
+/// Embeds a cover of one colour in the audio file at `path`, big enough to be artwork (an 8 px one
+/// isn't).
+pub fn embed_cover(path: &Path, colour: [u8; 3]) {
+    use locallibrary::artwork::{Artwork, embed_in_file};
+    let mut big = Vec::new();
+    let image = image::RgbImage::from_pixel(300, 300, image::Rgb(colour));
+    image.write_to(&mut std::io::Cursor::new(&mut big), image::ImageFormat::Png).unwrap();
+    embed_in_file(path, &Artwork::from_bytes(&big).unwrap()).unwrap();
+}
+
 /// [`playing`], with cover art.
 pub fn on_deck_art() -> (App, TempDir) {
     let (mut app, dir) = playing(TrackAnalysis::default());

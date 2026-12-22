@@ -74,7 +74,8 @@ needs.
 - **rekordbox's collection**: choose it in the Sources pane (then `enter`) to browse the collection
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
-  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It takes cue
+  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers (a track
+  rekordbox hasn't saved a cover for yet shows the one in its file, as rekordbox does). It takes cue
   edits only (the hot cue pads, or `cues ... collection`): they're written to `master.db` once
   rekordbox and its agent have both quit, over a backup kept in the vault. Made while either runs, they wait in the vault and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
@@ -292,7 +293,10 @@ needs.
   - The warning before a track ends is at 15, 30 (unless you change it), 45 or 60 seconds, or off.
   - Cover art can be turned off.
 - **Cover art**: the terminal's own graphics where it has them (kitty, iTerm2 or sixel), in half
-  blocks everywhere else, and a record for a track with none. A cover fills its space: a big one
+  blocks everywhere else, and a record for a track with none. On a drive the cover is the drive's
+  artwork, the one players show, so a track the export left without (`art missing` lists it) shows
+  the record even when its file holds a cover. On rekordbox's collection, a track with no saved
+  cover shows its file's. A cover fills its space: a big one
   is shrunk smoothly, and a small one grown in whole pixels, so it stays sharp. There's no art
   with 16 colours or ASCII icons, or inside tmux beyond half blocks. When what's worked out is
   wrong, "cover art in half blocks" in the palette keeps it in half blocks from then on (kept for
