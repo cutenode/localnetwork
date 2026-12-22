@@ -1,12 +1,17 @@
-# Dependabot updates every lockfile: the folder of each one the repository tracks is in an entry
-# for its ecosystem in .github/dependabot.yml.
+# Dependabot updates every lockfile and rust-toolchain.toml: the folder of each one the repository
+# tracks is in an entry for its ecosystem in .github/dependabot.yml.
 package dependabot
 
 import data.lib
 
-ecosystems := {"Cargo.lock": "cargo", "package-lock.json": "npm", "pnpm-lock.yaml": "npm"}
+ecosystems := {
+	"Cargo.lock": "cargo",
+	"package-lock.json": "npm",
+	"pnpm-lock.yaml": "npm",
+	"rust-toolchain.toml": "rust-toolchain",
+}
 
-# The folder a lockfile is in, as dependabot.yml names it: "/" or "/fuzz".
+# The folder a lockfile or toolchain file is in, as dependabot.yml names it: "/" or "/fuzz".
 folder(path, name) := "/" if path == name
 
 folder(path, name) := trim_suffix(sprintf("/%s", [path]), sprintf("/%s", [name])) if path != name
