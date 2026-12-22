@@ -18,15 +18,29 @@ async function prepaint() {
 	await import('../../theme-prepaint.ts');
 }
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
 // jsdom has no matchMedia: this gives it a browser whose answer to the dark
-// scheme query is `dark`. Stubbed rather than assigned, so vitest puts the real
-// one back afterwards: assigning it leaks a dark browser into every later test.
+// scheme query is `dark`, and which matches no other query. `switchTo` changes
+// that answer while the popup is open, as the system's appearance setting does.
+// Stubbed rather than assigned, so vitest puts the real one back afterwards:
+// assigning it leaks a dark browser into every later test.
 function browserScheme(dark: boolean) {
-	vi.stubGlobal('matchMedia', () => ({
-		matches: dark,
-		addEventListener: () => {},
+	const changes: ((event: { matches: boolean }) => void)[] = [];
+
+	vi.stubGlobal('matchMedia', (query: string) => ({
+		matches: dark && query === DARK_QUERY,
+		addEventListener: (type: string, listener: (event: { matches: boolean }) => void) => {
+			if (type === 'change' && query === DARK_QUERY) changes.push(listener);
+		},
 		removeEventListener: () => {}
 	}));
+
+	return {
+		switchTo(nowDark: boolean) {
+			for (const listener of changes) listener({ matches: nowDark });
+		}
+	};
 }
 
 const isLight = () => document.documentElement.classList.contains('light');
@@ -50,6 +64,16 @@ describe('the theme', () => {
 
 		theme.set('light');
 		expect(theme.dark).toBe(false);
+	});
+
+	it('follows the browser changing its scheme while the popup is open', async () => {
+		const browser = browserScheme(false);
+		const theme = await freshTheme();
+		expect(isLight()).toBe(true);
+
+		browser.switchTo(true);
+		expect(theme.dark).toBe(true);
+		expect(isLight()).toBe(false);
 	});
 });
 

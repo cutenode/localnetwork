@@ -110,7 +110,7 @@
 	<p class="flex items-center justify-between gap-4 text-small"><span class="text-label text-muted">{title}</span>{@render body()}</p>
 {/snippet}
 
-<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} {name} status="listed" {labels} form={refusal} menu={edit.listable ? findDjs : undefined} {enhance}>
+<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} unsupported={edit.unsupported} {name} status="listed" {labels} form={refusal} menu={edit.listable ? findDjs : undefined} {enhance}>
 	{#snippet children(view)}
 		{#if view.editing && editor}
 			<div class="border-b border-line">

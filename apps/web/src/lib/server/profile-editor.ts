@@ -17,6 +17,8 @@ export type ProfileEditMode = {
 	version: string;
 	/** Their sign-in can't write their profile, which the bar says before they start rather than on Save. */
 	signedOut: boolean;
+	/** Their account's server didn't grant profile writes at their last sign-in, so signing in again wouldn't help. */
+	unsupported: boolean;
 	/** The profile has the DJ section, which Find DJs lists, so the edit bar's menu says where they stand there. */
 	listable: boolean;
 	/**
@@ -66,11 +68,28 @@ export async function profileEditMode(
 		...context,
 		editing,
 		version: profile?.cid ?? '',
-		signedOut: !grantsProfile(signIn?.grantedScope, viewer.did, app.rootDid),
+		...profileWrites(signIn, viewer.did, app.rootDid),
 		listable,
 		findDjs: standing,
 		editor
 	};
+}
+
+/**
+ * Whether `did`'s last sign-in can write their profile. One that can't is `signedOut`, so the bar offers to sign in
+ * again, unless that sign-in already asked for the public writes and their server refused them (as writeOwn reads it),
+ * where signing in again would only come back to the same grant.
+ */
+export function profileWrites(
+	account: { grantedScope: string | null; publicWrites: number | null } | undefined,
+	did: string,
+	rootDid: string
+): Pick<ProfileEditMode, 'signedOut' | 'unsupported'> {
+	if (grantsProfile(account?.grantedScope, did, rootDid)) return { signedOut: false, unsupported: false };
+
+	return account?.publicWrites === 0
+		? { signedOut: false, unsupported: true }
+		: { signedOut: true, unsupported: false };
 }
 
 /** Whether staff list `viewer` in Find DJs, or are looking at their request to be. */

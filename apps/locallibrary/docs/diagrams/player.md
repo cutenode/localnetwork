@@ -186,10 +186,11 @@ flowchart TD
     poll --> channel
     audio["Audio thread"] -->|"playhead, tap and when each<br/>buffer is heard, read without locks"| loop
     loop -->|"seek, loop, pause, through the playhead"| audio
+    readahead["Read-ahead thread, one per open track:<br/>reads it from the drive ahead of the decoder"] -->|"chunks in memory"| audio
     probe["Terminal probe thread, at start:<br/>colours and sixel, 100 ms at most"] -->|"answers, waited for<br/>before the first frame"| loop
 ```
 
-Source: [`src/tui/mod.rs`](../../src/tui/mod.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/stderr.rs`](../../src/tui/stderr.rs), [`src/tui/terminal.rs`](../../src/tui/terminal.rs), [`src/tui/plugins/events.rs`](../../src/tui/plugins/events.rs)
+Source: [`src/tui/mod.rs`](../../src/tui/mod.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/stderr.rs`](../../src/tui/stderr.rs), [`src/tui/terminal.rs`](../../src/tui/terminal.rs), [`src/tui/plugins/events.rs`](../../src/tui/plugins/events.rs)
 
 ## Opening a drive in the player
 
@@ -341,7 +342,9 @@ The path from a file on a drive to the output, and what the UI reads back.
 flowchart TD
     file["Audio file"] --> opener["Opener thread"]
     next["Next track, opened 30 s<br/>before this one ends"] --> opener
-    opener --> decoder["rodio decoder"]
+    opener --> readahead["Read-ahead: 8 MiB ahead of the decoder<br/>and 4 MiB behind, in memory"]
+    file --> readahead
+    readahead --> decoder["rodio decoder"]
     decoder --> looper["Looper: counts frames,<br/>plays loops from memory"]
     looper --> tap["Tap: copies samples<br/>to a ring buffer"]
     tap --> stream["cpal stream: hands the output<br/>a buffer at a time"]
@@ -356,7 +359,7 @@ flowchart TD
     analyzer --> vis["Visualisers"]
 ```
 
-Source: [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/output.rs`](../../src/tui/audio/output.rs), [`src/tui/audio/device.rs`](../../src/tui/audio/device.rs), [`src/tui/deck.rs`](../../src/tui/deck.rs), [`crates/loclib-waveform/src/analyzer.rs`](../../../../crates/loclib-waveform/src/analyzer.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/ui/player.rs`](../../src/tui/ui/player.rs)
+Source: [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/audio/output.rs`](../../src/tui/audio/output.rs), [`src/tui/audio/device.rs`](../../src/tui/audio/device.rs), [`src/tui/deck.rs`](../../src/tui/deck.rs), [`crates/loclib-waveform/src/analyzer.rs`](../../../../crates/loclib-waveform/src/analyzer.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/ui/player.rs`](../../src/tui/ui/player.rs)
 
 ## The queue
 
