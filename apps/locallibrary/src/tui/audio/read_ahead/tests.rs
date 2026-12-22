@@ -251,3 +251,29 @@ fn prop_reads_and_seeks_anywhere_give_the_files_bytes(tc: hegel::TestCase) {
         assert_eq!(r.seek(to).ok(), file.seek(to).ok(), "seeking {to:?}");
     }
 }
+
+/// From a drive that ends before the file's length said, fails or panics partway, the decoder
+/// gets the file's bytes up to there, then the end or an error: never other bytes, never a wait.
+#[hegel::test(test_cases = 60)]
+fn prop_a_drive_that_stops_partway_gives_the_files_bytes_then_ends(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let len = tc.draw(gs::integers::<usize>().max_value(6 * CHUNK as usize));
+    let said = len as u64 + tc.draw(gs::integers::<u64>().max_value(2 * CHUNK));
+    let mut slow = Slow::new(bytes(len), Duration::ZERO);
+    let stops = tc.draw(gs::integers::<u8>().max_value(2));
+    let after = tc.draw(gs::integers::<usize>().max_value(8));
+    match stops {
+        1 => slow.fail_after = Some(after),
+        2 => slow.panic_after = Some(after),
+        _ => {}
+    }
+    let mut r = ReadAhead::new(slow, said, Path::new("")).unwrap();
+    let mut got = Vec::new();
+    match r.read_to_end(&mut got) {
+        Ok(_) => assert_eq!(got, bytes(len)),
+        Err(e) => {
+            assert_ne!(stops, 0, "a drive that didn't stop errored: {e}");
+            assert_eq!(got, bytes(len)[..got.len()], "bytes before the error are the file's");
+        }
+    }
+}
