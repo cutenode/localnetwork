@@ -34,6 +34,7 @@
 		links,
 		menu,
 		signedOut = false,
+		unsupported = false,
 		url,
 		viewer,
 		navigate = goto,
@@ -60,6 +61,8 @@
 		/** The page's own rows in the menu (EditMenu's `own`). */
 		menu?: EditMenuRows;
 		signedOut?: boolean;
+		/** The viewer's account server won't let Local Network write this page (EditBar's `unsupported`). */
+		unsupported?: boolean;
 		/** The page's address and who's signed in: SvelteKit's page state's, unless a harness gives its own. */
 		url?: { pathname: string; search: string; hash?: string };
 		viewer?: { did: string } | null;
@@ -79,7 +82,7 @@
 
 	let loading: Promise<Editor> | undefined;
 
-	let session = $state<{ discard: () => Promise<void> }>();
+	let session = $state<{ discard: () => Promise<void>; release: () => void }>();
 
 	let formElement = $state<HTMLFormElement | null>(null);
 
@@ -111,6 +114,9 @@
 	const here = $derived(url ?? page.url);
 
 	const editHref = $derived(editUrl(here, true));
+
+	// Signing in again posts the DID straight to sign-in: /login sends someone the site still knows back to `next`.
+	const signInDid = $derived((viewer === undefined ? page.data.viewer : viewer)?.did);
 
 	const viewHref = $derived(editUrl(here, false));
 
@@ -193,7 +199,7 @@
 	});
 
 	function onkeydown(event: KeyboardEvent) {
-		if (phase !== 'view' || !editable || signedOut || !hotkeyTarget(event, { e: editHref })) return;
+		if (phase !== 'view' || !editable || signedOut || unsupported || !hotkeyTarget(event, { e: editHref })) return;
 		event.preventDefault();
 		void open();
 	}
@@ -232,11 +238,13 @@
 		{role}
 		{editable}
 		{signedOut}
+		{unsupported}
 		shortcuts={hotkeys.enabled}
 		error={shown?.error}
 		{editHref}
 		{viewHref}
 		signInHref={`/login?next=${encodeURIComponent(editHref)}`}
+		signInForm={signInDid ? 'edit-sign-in' : undefined}
 		bind:menuOpen
 		bind:editButton
 		panel={editor && (menuOpen || activity === 'conflict') ? panel : undefined}
@@ -244,6 +252,7 @@
 		onprefetch={prefetch}
 		ondiscard={session?.discard}
 		{onvisitor}
+		onsignin={() => session?.release()}
 	/>
 {/snippet}
 
@@ -278,6 +287,14 @@
 {:else}
 	{@render children(view)}
 	{@render bar()}
+{/if}
+
+<!-- Outside the page's form, which can't hold another; the bar's sign-in button joins it with `form=`. -->
+{#if role && subject && signInDid}
+	<form id="edit-sign-in" method="POST" action="/login" hidden>
+		<input type="hidden" name="handle" value={signInDid} />
+		<input type="hidden" name="next" value={editHref} />
+	</form>
 {/if}
 
 {#if editor && role}<editor.SaveToast message={toast?.message ?? null} undo={toast?.undo} onclose={() => (toast = null)} />{/if}

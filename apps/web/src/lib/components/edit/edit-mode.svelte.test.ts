@@ -44,6 +44,20 @@ const owner = {
 	viewer: { did: 'did:plc:neon' }
 };
 
+/**
+ * What `name` posts: the viewer's DID and the editor to come back to, to sign-in. The site still knows them, so a link
+ * to /login would only bring them straight back.
+ */
+async function signsInAgain(name: string) {
+	const button = page.getByRole('button', { name });
+	await expect.element(button).toHaveAttribute('form', 'edit-sign-in');
+	const form = document.getElementById('edit-sign-in');
+
+	if (!(form instanceof HTMLFormElement)) throw new Error('no sign-in form');
+	expect([form.getAttribute('method'), form.getAttribute('action')]).toEqual(['POST', '/login']);
+	expect(Object.fromEntries(new FormData(form))).toEqual({ handle: 'did:plc:neon', next: EDIT });
+}
+
 const bar = () => page.getByRole('region', { name: 'Edit this page' });
 
 const status = (text: string) => page.getByRole('status').filter({ hasText: text });
@@ -267,10 +281,26 @@ describe('edit mode', () => {
 		await typeInName(' Duo');
 		await page.getByRole('button', { name: 'Save' }).click();
 		await expect.element(bar()).toMatchTextContent(/Sign in again to save Your changes stay in this browser/);
-		await expect
-			.element(page.getByRole('link', { name: 'Sign in again' }))
-			.toHaveAttribute('href', `/login?next=${encodeURIComponent(EDIT)}`);
+		await signsInAgain('Sign in again');
 		await expect.element(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Halflight Duo');
+	});
+
+	it('signs in again without asking about leaving, keeping the changes in the draft', async () => {
+		answer({ type: 'failure', status: 401, data: { error: 'Sign in again', reauth: true } });
+		const { follow } = await editPage({ editing: true });
+
+		await typeInName(' Duo');
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect.element(bar()).toMatchTextContent(/Sign in again to save/);
+		await expect.poll(() => localStorage.length).toBe(1);
+		// The post to sign-in would leave the test's page, so it stops at the form.
+		document
+			.getElementById('edit-sign-in')
+			?.addEventListener('submit', (event) => event.preventDefault(), { once: true });
+		await page.getByRole('button', { name: 'Sign in again' }).click();
+
+		expect(follow()).toBe(true);
+		expect(localStorage.length).toBe(1);
 	});
 
 	it('says a save failed for any other reason, and keeps Save', async () => {
@@ -505,14 +535,24 @@ describe('edit mode', () => {
 		});
 
 		await expect.element(bar()).toMatchTextContent(/Sign in again to save/);
+		await signsInAgain('Sign in again');
 	});
 
 	it('offers to sign in again for a sign-in that ran out before editing', async () => {
 		await render(EditPageHarness, { ...owner, signedOut: true });
 
 		await expect.element(bar()).toMatchTextContent(/Your sign-in ran out/);
-		await expect.element(page.getByRole('link', { name: 'Sign in to edit' })).toBeInTheDocument();
+		await signsInAgain('Sign in to edit');
 		expect(page.getByRole('link', { name: 'Edit' }).elements()).toHaveLength(0);
+	});
+
+	it("offers neither Edit nor a sign-in when the account's server won't allow the writes", async () => {
+		await render(EditPageHarness, { ...owner, unsupported: true });
+
+		await expect.element(bar()).toMatchTextContent(/Your account's server doesn't allow editing here yet/);
+		await expect.element(page.getByRole('button', { name: 'View as visitor' })).toBeInTheDocument();
+		expect(page.getByRole('link', { name: 'Edit' }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: 'Sign in to edit' }).elements()).toHaveLength(0);
 	});
 
 	it('draws no Edit for someone who can reach the menu but not change the page', async () => {
