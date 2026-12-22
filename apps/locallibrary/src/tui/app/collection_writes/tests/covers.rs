@@ -119,6 +119,12 @@ fn the_palette_turns_saving_covers_off() {
         assert_eq!((prefs(&app).collection_covers, prefs(&app).saves_collection_covers()), (Some(on), on));
     }
 
+    // A vault it can't keep the setting in says so.
+    app.vault_root = app.vault_root.join("a file, not a folder");
+    std::fs::write(&app.vault_root, b"").unwrap();
+    app.use_collection_covers(false);
+    wait(&mut app, |a| last_message(a).starts_with("couldn't keep that in the vault: "));
+
     let logged = app.log.len();
     app.handle_msg(Msg::CoverSaved("Added".into(), Ok(false)));
     assert_eq!(app.log.len(), logged);

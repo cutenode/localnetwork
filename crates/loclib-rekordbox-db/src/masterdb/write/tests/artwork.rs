@@ -188,3 +188,22 @@ fn the_rows_path_on_this_computer_falls_back_to_the_share_folder() {
     let share = lib.target.master_db.parent().unwrap().join("share");
     assert_eq!(local, format!("{}{PATH}", share.display()));
 }
+
+/// A share folder the cover can't go in (or be looked for in) refuses the write, master.db as it was.
+#[cfg(unix)]
+#[test]
+fn a_share_folder_it_cant_write_into() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    let lib = Lib::new(&coverless(), false);
+    let dir = folder(&lib);
+    let before = lib.bytes();
+    for locked in [dir.parent().unwrap(), &dir] {
+        std::fs::create_dir_all(locked).unwrap();
+        mode(locked, 0o000);
+        let e = write(&lib.target, |e| e.add_artwork(EMPTY, &files())).unwrap_err();
+        mode(locked, 0o755);
+        assert!(matches!(&e, Error::Io { source, .. } if source.kind() == std::io::ErrorKind::PermissionDenied), "{e}");
+        assert_eq!(lib.bytes(), before);
+    }
+}
