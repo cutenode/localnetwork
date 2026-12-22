@@ -140,7 +140,8 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     let dir = to.parent().unwrap_or(to);
     std::fs::create_dir_all(dir).at(dir)?;
     std::fs::copy(from, to).at(to)?;
-    std::fs::File::open(to).and_then(|f| f.sync_all()).at(to)
+    // Opened to write: Windows flushes a file only through a handle that may write it.
+    std::fs::File::options().write(true).open(to).and_then(|f| f.sync_all()).at(to)
 }
 
 /// The files under `dir` (none when it isn't there), each by its path below it, `/` between names.
