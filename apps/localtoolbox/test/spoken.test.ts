@@ -2,7 +2,7 @@
 // (apps/web/src/lib/testing/spoken.ts). The audits in a11y.test.ts check each control has a name;
 // these check the order they're heard in, and where focus goes when a sheet opens and closes.
 import { describe, it, expect } from 'vitest';
-import { listen, readThrough } from '../../web/src/lib/testing/spoken.ts';
+import { listen, readThrough } from '../../../apps/web/src/lib/testing/spoken.ts';
 import { mountApp, panelChrome, settle, settingsSheet } from './helpers/panel.ts';
 
 describe('the popup read by a screen reader', () => {

@@ -53,6 +53,8 @@ jobs:
           filters: |
             localtoolbox:
               - 'apps/localtoolbox/**'
+              - 'apps/web/src/lib/testing/spoken.ts'
+              - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
