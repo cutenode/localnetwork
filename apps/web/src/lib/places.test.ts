@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { searchPlaces } from './places.ts';
+import { placeLine, searchPlaces } from './places.ts';
 
 const saoPaulo = {
 	label: 'São Paulo, Brazil',
@@ -28,5 +28,19 @@ describe('searchPlaces', () => {
 	it('finds nothing when the server refuses the search', async () => {
 		serve('Too many requests', 429);
 		expect(await searchPlaces('São Paulo')).toEqual([]);
+	});
+});
+
+describe('placeLine', () => {
+	it('names the country, leaving out a region there is none of', () => {
+		expect(placeLine({ city: 'Shanghai', region: 'Shanghai Municipality', country: 'CN' })).toBe(
+			'Shanghai, Shanghai Municipality, China'
+		);
+		expect(placeLine({ city: 'Lisbon', region: '', country: 'pt' })).toBe('Lisbon, Portugal');
+	});
+
+	it('keeps a country code it has no name for as it was typed', () => {
+		expect(placeLine({ city: 'Somewhere', country: 'Q' })).toBe('Somewhere, Q');
+		expect(placeLine({ city: 'Nowhere', country: '' })).toBe('Nowhere');
 	});
 });
