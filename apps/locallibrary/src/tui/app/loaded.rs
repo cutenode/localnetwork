@@ -472,9 +472,11 @@ pub(super) fn track_info(
             locallibrary::sound::heard_key(&roles::by_role(vault, &[Role::Key], device, &[track]).remove(&track.id)?)
         })
         .flatten();
-    let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
+    let saved = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| Art::decode(&b));
+    // A track rekordbox hasn't saved a cover for yet (added, not yet analysed): its file's own.
+    let art = saved.or_else(|| Art::decode(&artwork::read_embedded(audio.as_ref()?).ok()??));
     let playlists = library.as_deref().map(|lib| playlists_of(lib, track)).unwrap_or_default();
     let matches = library.map(|lib| Matches::find(lib, root.to_path_buf(), track, 40));
     let kinds = device.as_ref().map(|d| anlz::load_waves(d, track)).unwrap_or_default();
