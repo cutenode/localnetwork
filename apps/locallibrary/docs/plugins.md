@@ -381,7 +381,11 @@ with the collection open. What they work out is kept by audio file, so a drive h
 file shows it too. `analyze collection --apply key,bpm` writes an analyzer's keys and BPMs into
 the collection's `master.db`, as a cue edit of it is written (see [Other software](other-software.md)):
 over a fresh backup, refused while rekordbox or its agent runs or Cloud Library Sync is on, and
-taken back by `collection undo`. Its beat grids, phrases and waveforms aren't written there yet. A
+taken back by `collection undo`. Its beat grids, phrases and waveforms aren't written there yet.
+`collection export --from PLUGIN:SOURCE --analyze` runs the analyzers chosen in `plugin roles` on
+a library source's audio files as a drive is built from them (see [Library sources](#library-sources)):
+there the analyzer is given no drive, each file is a track whose id is its place in the list, from
+1, and its reads of a library are refused, so an analyzer that reads one fails on every track. A
 value worked out with
 nothing to show (silence's key) shows as `-`,
 matches no filter and sorts last. `locallibrary track EXPORT --track ID` shows them under the
@@ -582,12 +586,16 @@ it, and checks the copy. What it leaves out (a file elsewhere, one that isn't au
 slot taken) is listed as a warning, and so is what the plugin says it couldn't read. Cues, beat
 grids and waveforms a track comes with go into analysis files made for it, each read back first.
 With `--analyze`, the analyzers chosen for beat grids, waveforms, keys and BPMs (`plugin roles`)
-work out what the source doesn't give, once for each file, and the store keeps what they work out
-by audio file, so building again analyses only new or changed files. A track an analyzer can't
-analyse is built without it, saying so. A read that comes to more than 64 million beats and cues across its pages (50,000 ten-minute
-tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what changed;
-a library on the drive that wasn't built from that source is only replaced with `--replace`. In the
-player, "build from …" in the palette and a drive's menu asks for the folders and options first.
+work out what the source doesn't give, once for each file, after you confirm the build, and the
+store keeps what they work out by audio file, so building again analyses only new or changed
+files. The plan says how many files each will analyse; a dry run runs none of them and writes
+nothing. A track an analyzer can't analyse is built without it, saying so. The sidecar's
+`plugins.source.plan` with `analyze` runs them as it plans, so the plan it answers is the one
+applied. A read that comes to more than 64 million beats and cues across its pages (50,000
+ten-minute tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what
+changed; a library on the drive that wasn't built from that source is only replaced with
+`--replace`. In the player, "build from …" in the palette and a drive's menu asks for the folders
+and options first; it doesn't analyse yet, which only the command line and the sidecar do.
 
 ## Panels
 
