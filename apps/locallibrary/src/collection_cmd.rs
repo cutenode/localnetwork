@@ -435,7 +435,9 @@ fn write(
                 ))
             );
         }
-        for s in plan.summary.iter().filter(|s| s.starts_with("read the files") || s.starts_with("keep a smart rule")) {
+        // What a source read and analysed (with --analyze), and the smart rules kept.
+        let shown = ["read the files", "analyse ", "give the tracks ", "keep a smart rule"];
+        for s in plan.summary.iter().filter(|s| shown.iter().any(|p| s.starts_with(p))) {
             say!("  {}", dim(s));
         }
         output::estimate(&plan.estimate);
