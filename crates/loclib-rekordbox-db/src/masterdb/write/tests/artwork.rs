@@ -207,3 +207,134 @@ fn a_share_folder_it_cant_write_into() {
         assert_eq!(lib.bytes(), before);
     }
 }
+
+/// What's in a cover's folder: each file's name and bytes.
+fn listed(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut files: Vec<_> =
+        entries.map(|e| e.unwrap().path()).map(|p| (p.display().to_string(), std::fs::read(&p).unwrap())).collect();
+    files.sort();
+    files
+}
+
+/// Whether a folder can be looked in: on Unix, a locked one can't (on Windows nothing's locked).
+fn lock(path: &Path, locked: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if locked { 0o000 } else { 0o755 };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = (path, locked);
+}
+
+/// rekordbox found running as the write starts, or only once the cover's files are written.
+static STARTS_AFTER: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+fn rekordbox_starts() -> Option<Running> {
+    let calls = STARTS_AFTER.fetch_sub(1, Ordering::SeqCst);
+    Some(Running { rekordbox: calls == 0, agent: false })
+}
+
+/// Any cover, for a track with or without one, in any collection, over any share folder, with
+/// rekordbox starting at any point: saved whole as rekordbox saves one, or refused with
+/// `master.db` and the folder just as they were.
+#[hegel::test(test_cases = 20)]
+fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
+    let bytes = || tc.draw(gs::binary().min_size(1).max_size(32));
+    let files = ArtworkFiles { full: bytes(), medium: bytes(), small: bytes() };
+    let track = tc.draw(gs::sampled_from(vec![EMPTY, TRACK]));
+    let collection =
+        tc.draw(gs::sampled_from(vec!["rekordbox's", "UUID", "contentFile table", "already lists", "no root"]));
+    let f = match collection {
+        "contentFile table" => writable(),
+        _ => coverless(),
+    };
+    match collection {
+        "UUID" => f.exec("UPDATE djmdContent SET UUID = '../x' WHERE ID = '205356547'"),
+        "already lists" => f.exec(&format!(
+            "INSERT INTO contentFile (ID, ContentID, Path) VALUES ('uuid-205356547_{}', '1', 'x')",
+            PATH.replace('/', "%2F")
+        )),
+        "no root" => f.exec("DELETE FROM agentRegistry WHERE registry_id = 'SyncAnalysisDataRootPath'"),
+        _ => {}
+    }
+    let mut lib = Lib::new(&f, tc.draw(gs::booleans()));
+    let dir = folder(&lib);
+
+    // The folder as a write that stopped left it: some of the files, one perhaps someone else's,
+    // or a folder that can't be looked in.
+    let folders = if cfg!(unix) {
+        vec!["none", "some", "another's", "locked", "locked inside"]
+    } else {
+        vec!["none", "some", "another's"]
+    };
+    let state = tc.draw(gs::sampled_from(folders));
+    if state != "none" {
+        std::fs::create_dir_all(&dir).unwrap();
+        let named = [("artwork.jpg", &files.full), ("artwork_m.jpg", &files.medium), ("artwork_s.jpg", &files.small)];
+        for (name, bytes) in tc.draw(gs::subsequences(named.to_vec())) {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        if state == "another's" {
+            let name = tc.draw(gs::sampled_from(vec!["artwork.jpg", "artwork_m.jpg", "artwork_s.jpg"]));
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+    }
+    let locked = match state {
+        "locked" => Some(dir.parent().unwrap().to_path_buf()),
+        "locked inside" => Some(dir.clone()),
+        _ => None,
+    };
+    let before = (lib.bytes(), listed(&dir));
+
+    // How many looks rekordbox stays closed for: the first, both, or every one.
+    let starts = tc.draw(gs::sampled_from(vec![0, 1, usize::MAX]));
+    STARTS_AFTER.store(starts, Ordering::SeqCst);
+    lib.target.running = rekordbox_starts;
+    locked.iter().for_each(|l| lock(l, true));
+    let written = write(&lib.target, |e| e.add_artwork(track, &files));
+    locked.iter().for_each(|l| lock(l, false));
+
+    let refused = |e: &Error| match e {
+        Error::Refused(Refusal::RekordboxRunning) => starts != usize::MAX,
+        Error::Refused(Refusal::Odd(why)) => {
+            ["UUID", "contentFile table", "already lists"].iter().any(|w| collection == *w && why.contains(w))
+                || state == "another's" && why.contains("holding another cover")
+        }
+        Error::Io { source, .. } => locked.is_some() && source.kind() == std::io::ErrorKind::PermissionDenied,
+        _ => false,
+    };
+    match written {
+        Err(e) => {
+            assert!(refused(&e), "{collection}, {state}, rekordbox after {starts}: {e}");
+            assert_eq!((lib.bytes(), listed(&dir)), before);
+        }
+        Ok(w) if track == TRACK => {
+            assert_eq!((w.value, w.backup), (None, None));
+            assert_eq!((lib.bytes(), listed(&dir)), before);
+        }
+        Ok(w) => {
+            assert!(["rekordbox's", "no root"].contains(&collection) && starts == usize::MAX && locked.is_none());
+            assert_eq!(w.value.as_deref(), Some(PATH));
+            let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+            assert_eq!(
+                ArtworkFiles { full: read("artwork.jpg"), medium: read("artwork_m.jpg"), small: read("artwork_s.jpg") },
+                files
+            );
+            let root = match collection {
+                "no root" => lib.target.master_db.parent().unwrap().join("share").display().to_string(),
+                _ => "/Users/dj/Library/Pioneer/rekordbox/share".into(),
+            };
+            let row: (String, String, i64) = {
+                let (_dir, conn) = lib.sql();
+                conn.query_row("SELECT rb_local_path, Hash, Size FROM contentFile", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .unwrap()
+            };
+            assert_eq!(row, (format!("{root}{PATH}"), share::md5_hex(&files.full), files.full.len() as i64));
+        }
+    }
+}

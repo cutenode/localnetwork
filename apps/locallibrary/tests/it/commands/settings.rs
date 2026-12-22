@@ -67,17 +67,29 @@ fn copy_on_write_is_off_until_turned_on() {
     assert!(env.fails(2, &["vault", "copy-on-write", "maybe"]).contains("not `on` or `off`"));
 }
 
-/// `vault collection-covers` is on until it's turned off, and says so. Turned off, it goes out
-/// with the vault's settings.
-#[test]
-fn collection_covers_are_saved_until_turned_off() {
+/// `vault collection-covers`, in any run of showing it and turning it on and off, in text or JSON:
+/// on until it's turned off, it says which, and a setting goes out with the vault's settings.
+#[hegel::test(test_cases = 3)]
+fn prop_collection_covers_are_saved_until_turned_off(tc: hegel::TestCase) {
+    use hegel::generators as gs;
     let env = Env::ascii();
-    let on = "the player saves a file's cover in rekordbox's collection when it lists none";
-    assert_eq!(env.ok(&["vault", "collection-covers"]).trim(), on);
-    let off = env.ok(&["vault", "collection-covers", "off"]);
-    assert_eq!(off.trim(), "v the player doesn't save files' covers in rekordbox's collection");
-    assert_eq!(env.json(&["vault", "collection-covers"])["collection_covers"], false);
-    assert_eq!(env.json(&["settings", "export"])["vault"], serde_json::json!({ "collection_covers": false }));
-    env.ok(&["vault", "collection-covers", "on"]);
-    assert_eq!(env.json(&["vault", "collection-covers"])["collection_covers"], true);
+    let said = |on: bool| match on {
+        true => "the player saves a file's cover in rekordbox's collection when it lists none",
+        false => "the player doesn't save files' covers in rekordbox's collection",
+    };
+    let mut on = None;
+    for set in tc.draw(gs::vecs(gs::optional(gs::booleans())).min_size(1).max_size(4)) {
+        let mut args = vec!["vault", "collection-covers"];
+        args.extend(set.map(|s| if s { "on" } else { "off" }));
+        on = set.or(on);
+        let shown = on != Some(false);
+        match tc.draw(gs::booleans()) {
+            true => assert_eq!(env.json(&args)["collection_covers"], shown),
+            false if set.is_some() => assert_eq!(env.ok(&args).trim(), format!("v {}", said(shown))),
+            false => assert_eq!(env.ok(&args).trim(), said(shown)),
+        }
+    }
+    let exported = env.json(&["settings", "export"])["vault"].clone();
+    let wanted = on.map_or(serde_json::Value::Null, |on| serde_json::json!({ "collection_covers": on }));
+    assert_eq!(exported, wanted);
 }

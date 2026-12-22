@@ -1,6 +1,6 @@
 //! A collection track's embedded cover saved into the collection as it plays.
 
-use locallibrary::vault::prefs::VaultPrefs;
+use locallibrary::vault::prefs::{PREFS_FILE, VaultPrefs};
 use loclib_rekordbox_db::masterdb::files::{Running, test_running};
 
 use super::*;
@@ -29,7 +29,9 @@ fn opened(running: Running) -> (App, tempfile::TempDir, PathBuf) {
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
     std::fs::write(&db, f.plain()).unwrap();
     rekordbox_settings(dir.path(), Some(SYNC_OFF));
-    test_running(running);
+    // Once a process: a property's cases all run with the first one's.
+    static FAKED: std::sync::Once = std::sync::Once::new();
+    FAKED.call_once(|| test_running(running));
     app.collection_db = Some(db.clone());
     app.collection_writes.in_flight = true;
     app.handle_msg(Msg::Drives(Vec::new()));
@@ -128,4 +130,62 @@ fn the_palette_turns_saving_covers_off() {
     let logged = app.log.len();
     app.handle_msg(Msg::CoverSaved("Added".into(), Ok(false)));
     assert_eq!(app.log.len(), logged);
+}
+
+/// Saving covers turned off or on from the palette, or a vault it can't read, then tracks played
+/// in any order: a collection track with no cover gets its file's, tried once a run, unless it's
+/// off; a track with a cover never; and the messages say what came of it.
+#[hegel::test(test_cases = 6)]
+fn prop_a_played_track_gets_its_files_cover_once_unless_its_off(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let (mut app, _dir, db) = opened(Running::default());
+    let on = tc.draw(gs::optional(gs::booleans()));
+    if let Some(on) = on {
+        press(&mut app, ":");
+        press(&mut app, covers_label(on));
+        press(&mut app, "\n");
+        wait(&mut app, |a| last_message(a) == covers_label(on));
+    }
+    let unreadable = tc.draw(gs::booleans());
+    if unreadable {
+        std::fs::write(Vault::open_or_init(&app.vault_root).unwrap().root().join(PREFS_FILE), b"{").unwrap();
+        app.use_collection_covers(true);
+        wait(&mut app, |a| last_message(a).starts_with("couldn't keep that in the vault: "));
+    }
+    let before = std::fs::read(&db).unwrap();
+    let logged_before = app.log.len();
+
+    // Each play with the app's channel swapped for one only it can send on, so every job it
+    // started has answered once that channel ends.
+    let plays = tc.draw(gs::vecs(gs::sampled_from(vec![COVERLESS, TRACK])).min_size(1).max_size(3));
+    let mut tries = 0;
+    for &id in &plays {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let kept = std::mem::replace(&mut app.tx, tx);
+        play_read(&mut app, id);
+        drop(std::mem::replace(&mut app.tx, kept));
+        for m in rx {
+            tries += usize::from(matches!(m, Msg::CoverSaved(..)));
+            app.handle_msg(m);
+        }
+    }
+
+    let played = plays.contains(&COVERLESS);
+    assert_eq!(tries, usize::from(played), "{plays:?}");
+    let said: Vec<&str> = app.log.iter().skip(logged_before).map(|l| l.0.as_str()).collect();
+    let saved = played && !unreadable && on != Some(false);
+    let wanted = if played && unreadable {
+        Some(": its file's cover wasn't saved in rekordbox's collection: ")
+    } else if saved {
+        Some(": its file's cover saved in rekordbox's collection")
+    } else {
+        None
+    };
+    let covers: Vec<_> = said.iter().filter(|l| l.contains("its file's cover")).collect();
+    assert_eq!(covers.len(), usize::from(wanted.is_some()), "{said:?}");
+    assert!(covers.iter().all(|l| l.contains(wanted.unwrap_or_default())), "{said:?}");
+    assert_eq!(read(&db, COVERLESS).artwork_path.is_some(), saved);
+    if !saved {
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+    }
 }

@@ -115,3 +115,57 @@ fn a_cover_that_isnt_an_image_is_refused() {
     assert_eq!(std::fs::read(&lib.db).unwrap(), before);
     assert_eq!(backups(&lib), 0);
 }
+
+/// Any image (or what isn't one), for a track with or without a cover, with the vault's setting
+/// any way and rekordbox open or not: saved in rekordbox's three sizes over a backup, or nothing at
+/// all written.
+#[hegel::test(test_cases = 10)]
+fn prop_a_cover_is_saved_in_rekordboxs_sizes_or_nothing_is_written(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let lib = Lib::new(&coverless());
+    let setting = tc.draw(gs::sampled_from(vec![None, Some(true), Some(false)]));
+    VaultPrefs { collection_covers: setting, ..Default::default() }.save(&lib.vault).unwrap();
+    let side = || tc.draw(gs::integers::<u32>().min_value(1).max_value(1000));
+    let (w, h) = (side(), side());
+    let cover = match tc.draw(gs::booleans()) {
+        true => png(w, h),
+        false => tc.draw(gs::binary().max_size(16)),
+    };
+    let track = tc.draw(gs::sampled_from(vec![COVERLESS.to_string(), TRACK.to_string()]));
+    let running = tc.draw(gs::booleans());
+    RUNNING.with(|r| r.store(running, Ordering::Relaxed));
+    let before = std::fs::read(&lib.db).unwrap();
+
+    let saved = save(&lib, &track, &cover);
+    RUNNING.with(|r| r.store(false, Ordering::Relaxed));
+    let is_image = image::load_from_memory(&cover).is_ok();
+    let off = setting == Some(false);
+    match saved {
+        Ok(true) => {
+            assert!(!off && is_image && !running && track == COVERLESS);
+            let fit = |side: u32| (u64::from(side) * 800 / u64::from(w.max(h))) as u32;
+            let (fw, fh) = decoded(&lib, "artwork.jpg").dimensions();
+            match w.max(h) > 800 {
+                true => assert!(
+                    fw.max(fh) == 800 && fw.abs_diff(fit(w)) <= 1 && fh.abs_diff(fit(h)) <= 1,
+                    "{w}x{h}: {fw}x{fh}"
+                ),
+                false => assert_eq!((fw, fh), (w, h)),
+            }
+            assert_eq!(decoded(&lib, "artwork_m.jpg").dimensions(), (240, 240));
+            assert_eq!(decoded(&lib, "artwork_s.jpg").dimensions(), (80, 80));
+            assert_eq!(backups(&lib), 1);
+        }
+        not => {
+            // Off, nothing's read; then what isn't an image is refused, then a write while
+            // rekordbox runs, and a track with a cover is left as it is.
+            match not {
+                Ok(_) => assert!(off || is_image && !running && track != COVERLESS),
+                Err(e) => assert!(!off && (!is_image || running && e.to_string().contains("rekordbox")), "{e}"),
+            }
+            assert_eq!(std::fs::read(&lib.db).unwrap(), before);
+            assert!(!lib.db.parent().unwrap().join("share").exists());
+            assert_eq!(backups(&lib), 0);
+        }
+    }
+}
