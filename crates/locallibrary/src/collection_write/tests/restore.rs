@@ -65,6 +65,15 @@ fn prop_any_write_taken_back_whole_leaves_the_collection_as_before_it(tc: hegel:
     let k = tc.draw(gs::integers::<usize>().max_value(before.len() - 1));
     let id = oldest_first[k].as_str();
     let given = (k + 1 < before.len() || tc.draw(gs::booleans())).then_some(id);
+    // An id no backup has is refused, and so is a prefix of more than one.
+    let none = api::collection_restore_plan(&lib.vault, &lib.reference(), Some("x")).unwrap_err();
+    assert!(matches!(none, crate::Error::NotFound(_)), "{none}");
+    let shared = api::collection_restore_plan(&lib.vault, &lib.reference(), Some(&id[..1]));
+    match before.len() {
+        1 => assert_eq!(shared.unwrap().plan.id, id),
+        n => assert!(shared.unwrap_err().to_string().contains(&format!("{n} backups start with")), "{n}"),
+    }
+    assert_eq!(state(), now, "a refused plan changes nothing");
 
     let plan = api::collection_restore_plan(&lib.vault, &lib.reference(), given).unwrap();
     assert_eq!((plan.plan.id.as_str(), plan.writes.len()), (id, before.len() - k), "{given:?}");
