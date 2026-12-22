@@ -44,7 +44,9 @@
 //! A track's analysis files in rekordbox's `share` folder are written with the same write
 //! ([`Edit::replace_analysis_file`]): each is backed up beside `master.db`'s backup, its new bytes
 //! put beside it, its `contentFile` row given the new hash and size in the same transaction, and the
-//! new files renamed in once `master.db` has been swapped in (see the `share` module).
+//! new files renamed in once `master.db` has been swapped in (see the `share` module). A cover
+//! saved for a track that has none ([`Edit::add_artwork`]) is new files there, written before the
+//! swap and removed should the write stop short of it (see the `artwork` module).
 //!
 //! Undo moves forward: each edit answers what it replaced ([`CuesBefore`], [`TrackBefore`]), which
 //! a later write puts back as a new change, with new stamps. Restoring a backup whole ([`restore()`])
@@ -64,6 +66,7 @@ use crate::error::IoContext;
 use crate::onelibrary::cipher::{self, Codec};
 use crate::{Error, Refusal, Result};
 
+mod artwork;
 mod cues;
 mod restore;
 mod share;
@@ -71,6 +74,7 @@ mod share;
 pub use share::FAIL_RENAMES;
 mod sync;
 
+pub use artwork::ArtworkFiles;
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
 pub use restore::{Restored, kept_files, restore};
 pub use share::{AnalysisStamp, FileBefore, analysis_stamps_at};
@@ -261,6 +265,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     let count = e.finish()?;
     let (touched, cue_tracks) = (std::mem::take(&mut e.touched), std::mem::take(&mut e.cue_tracks));
     let (replaced, listed) = (std::mem::take(&mut e.replaced), e.listed.take());
+    let made = std::mem::take(&mut e.made);
     drop(e);
     tx.commit().map_err(at)?;
     // An edit that changed nothing is no write: the backup goes with the working copy.
@@ -301,12 +306,14 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     alone(master)?;
     // From here the backups stay, whatever happens to the rename, and so do the analysis files'
     // new bytes and the list of them: should master.db be the new one after all, the next write
-    // renames them in, and otherwise it clears them.
+    // renames them in, and otherwise it clears them. A cover's files stay too: with the old master.db
+    // nothing names them.
     let backup = backup.keep();
     let share_backup = share_backup.keep();
     if let Some(listed) = listed {
         listed.keep();
     }
+    made.into_iter().for_each(artwork::Made::keep);
     if let Err(source) = rename(&new.0, master) {
         let new = new.keep();
         share::keep(replaced);
@@ -787,6 +794,8 @@ pub struct Edit<'c> {
     /// once there is one.
     pending: &'c Path,
     listed: Option<Removed>,
+    /// The cover files written ([`Edit::add_artwork`]).
+    made: Vec<artwork::Made>,
 }
 
 impl<'c> Edit<'c> {
@@ -819,6 +828,7 @@ impl<'c> Edit<'c> {
             analysed: Vec::new(),
             pending,
             listed: None,
+            made: Vec::new(),
         })
     }
 

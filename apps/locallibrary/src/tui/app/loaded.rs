@@ -125,11 +125,13 @@ pub struct Loaded {
     /// The drive went away: what's shown may be out of date, and can't be played or edited.
     pub stale: bool,
     /// rekordbox's collection, read from this `master.db`: its files are full paths from `/` (see
-    /// `masterdb::Collection::library_from_root`), and it's never written.
+    /// `masterdb::Collection::library_from_root`). Only `locallibrary::collection_write` writes it.
     pub collection: Option<PathBuf>,
     /// The collection's cues by track id, from `master.db`: rekordbox keeps them there, not in the
     /// analysis files in its `share` folder (it writes them into a drive's only on export).
     pub collection_cues: Option<Arc<IndexMap<u32, Vec<Cue>>>>,
+    /// Each collection track's `djmdContent.ID` by its id here, for a write to name it.
+    pub(in crate::tui) collection_ids: FxHashMap<u32, String>,
 }
 
 impl Loaded {
@@ -163,6 +165,7 @@ impl Loaded {
             stale: false,
             collection: None,
             collection_cues: None,
+            collection_ids: FxHashMap::default(),
         };
         l.rebuild_tree();
         l
@@ -441,6 +444,9 @@ pub struct TrackInfo {
     /// The key an analyzer worked out, for a track with none.
     pub(in crate::tui) key: Option<Camelot>,
     pub(in crate::tui) art: Option<Art>,
+    /// The cover a collection track's file embeds, when `art` is it and the collection lists
+    /// none: the player saves it there (see `App::save_cover`).
+    pub(in crate::tui) cover: Option<Vec<u8>>,
     pub(in crate::tui) matches: Option<Matches>,
     pub(in crate::tui) playlists: Vec<String>,
 }
@@ -477,9 +483,12 @@ pub(super) fn track_info(
         .and_then(|b| Art::decode(&b));
     // A track rekordbox's collection hasn't saved a cover for yet (added, not yet analysed): its
     // file's own, as rekordbox shows it. Not on a drive: players read only its artwork files, so a
-    // track there without one shows none (`art missing` lists it).
-    let embedded = audio.as_ref().filter(|_| root == collection_root());
-    let art = saved.or_else(|| Art::decode(&artwork::read_embedded(embedded?).ok()??));
+    // track there without one shows none (`art missing` lists it). One the collection lists no
+    // cover for is handed back to be saved there.
+    let embedded = audio.as_ref().filter(|_| saved.is_none() && root == collection_root());
+    let embedded = embedded.and_then(|a| artwork::read_embedded(a).ok().flatten());
+    let art = saved.or_else(|| Art::decode(embedded.as_deref()?));
+    let cover = embedded.filter(|_| art.is_some() && track.artwork_path.is_none());
     let playlists = library.as_deref().map(|lib| playlists_of(lib, track)).unwrap_or_default();
     let matches = library.map(|lib| Matches::find(lib, root.to_path_buf(), track, 40));
     let kinds = device.as_ref().map(|d| anlz::load_waves(d, track)).unwrap_or_default();
@@ -488,7 +497,7 @@ pub(super) fn track_info(
         kinds.band_detail.as_ref().map_or(1.0, |(bands, _)| band_gain(bands)),
     );
     let waves = DriveWaves { kinds, bands: drive_bands(root), gains };
-    TrackInfo { analysis, waves, filled, key, art, matches, playlists }
+    TrackInfo { analysis, waves, filled, key, art, cover, matches, playlists }
 }
 
 /// How the drive's My Settings colour waveforms. Only `DEVSETTING.DAT` says, and rekordbox writes

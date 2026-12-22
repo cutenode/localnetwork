@@ -136,6 +136,7 @@ its drives.
 | `locallibrary vault [info\|gc\|verify\|label\|unlabel\|prune]` | Vault size, garbage collection, integrity check, snapshot labels, removing old snapshots |
 | `locallibrary vault index-limit [MIB\|default]` | The largest fingerprint index `mix` keeps for a drive (512 MiB unless set), see [Mixes](sets.md#mixes) |
 | `locallibrary vault copy-on-write [on\|off]` | Whether `pull` makes copy-on-write copies of rekordbox's collection (off unless set), see [Off-site copies](vault.md#off-site-copies) |
+| `locallibrary vault collection-covers [on\|off]` | Whether the player saves a file's cover in rekordbox's collection when it lists none (on unless turned off), see [Cover art](player.md) |
 | `locallibrary vault serve` / `vault fetch <code>` | Copy snapshots between computers over the network: one serves its vault, the other fetches what it lacks, see [From another computer](vault.md#from-another-computer) |
 | `locallibrary vault copy <dir>` / `vault copies` | Copy the vault somewhere else (a NAS, another disk, a cloud-synced folder), only what's new; where copies were made, see [Off-site copies](vault.md#off-site-copies) |
 | `locallibrary vault browse <snapshot> [--to DIR] [--keep]` / `vault views` / `vault unbrowse [DIR]` | Open a past version of a drive as a folder of read-only links into the vault (macOS and Linux), see [Browsing a snapshot](vault.md#browsing-a-snapshot) |

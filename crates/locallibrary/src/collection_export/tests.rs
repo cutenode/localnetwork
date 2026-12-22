@@ -940,7 +940,7 @@ fn prop_a_pull_clones_the_collections_audio_into_the_vault_when_set_to(tc: hegel
     std::fs::write(&on_drive, &bytes).unwrap();
     fsutil::set_mtime(&on_drive, fsutil::mtime_secs(&meta)).unwrap();
     let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
-    crate::vault::prefs::VaultPrefs { copy_on_write: on }.save(&vault).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: on, ..Default::default() }.save(&vault).unwrap();
     // SAFETY: nextest runs each test in a process of its own, and Hegel runs its cases in turn.
     unsafe { std::env::set_var(masterdb::PATH_ENV, pc.dir.path().join("rekordbox/master.db")) };
     let pulled = crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
@@ -988,7 +988,7 @@ fn a_pull_under_test_leaves_this_computers_collection_alone() {
     assert_eq!(masterdb::default_path(), None, "a release build would open rekordbox's own here");
 
     let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
-    crate::vault::prefs::VaultPrefs { copy_on_write: true }.save(&vault).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: true, ..Default::default() }.save(&vault).unwrap();
     crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
     let object = vault.object_path(&Hash::of(b"one more time"));
     let music = pc.dir.path().join("Music/One More Time.mp3");

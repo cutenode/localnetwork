@@ -87,6 +87,8 @@ pub enum Msg {
     Status(Result<api::FleetStatus, String>),
     /// The collection's waiting cue edits looked at, and written if they could be.
     CollectionWrites(Box<super::collection_writes::Looked>),
+    /// A track's cover saved in the collection (or not, with nothing to say), for the track named so.
+    CoverSaved(String, Result<bool, String>),
     History(Result<History, String>),
     /// A profile build: which one, and its result.
     Profile(u64, Box<Result<api::ProfileView, String>>),
@@ -502,6 +504,7 @@ impl App {
             Msg::Output(id, ask, r) => self.output_opened(id, ask, r),
             Msg::Note(msg, level) => self.toast(msg, level),
             Msg::CollectionWrites(looked) => self.looked_at_collection(*looked),
+            Msg::CoverSaved(name, saved) => self.cover_saved(name, saved),
             Msg::Log(line) => self.remember(line, Level::Info),
             Msg::Notice(notice) => self.told(notice),
             Msg::Suggested(kept) => self.kept(kept),
@@ -511,8 +514,10 @@ impl App {
             Msg::EnterKeys(start, reply) => self.enter_keys(&start, reply),
             Msg::TrackInfo(id, info) => {
                 let upcoming = self.upcoming.as_mut().map(|u| &mut u.now);
+                let mut cover = None;
                 if let Some(now) = self.now.as_mut().into_iter().chain(upcoming).find(|n| n.id == id) {
                     let info = *info;
+                    cover = info.cover.map(|c| (now.track.clone(), c));
                     now.phrases = phrase_spans(&info.analysis, now.duration);
                     now.analysis = info.analysis;
                     now.waves = info.waves;
@@ -525,6 +530,9 @@ impl App {
                 }
                 if self.now.as_ref().is_some_and(|n| n.id == id) {
                     self.reset_next_pick();
+                }
+                if let Some((track, cover)) = cover {
+                    self.save_cover(&track, cover);
                 }
             }
             Msg::Cover(cover) => self.covers.cover = Some(*cover),

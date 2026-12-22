@@ -58,6 +58,12 @@ laid out as rekordbox 7 lays it out, and where rekordbox is loose, a write is st
   it's swapped in. Tracks where they already disagree, as older scripts left them (cue rows added
   without `contentCue`), can be repaired: `contentCue` is rebuilt from `djmdCue` as one more
   write under the same rules.
+- A cover write, for a track with no `ImagePath`, writes the files rekordbox writes on analyzing
+  a track with an embedded cover: `artwork.jpg` (within 800 px), `artwork_m.jpg` (240 px) and
+  `artwork_s.jpg` (80 px) in the `share` folder's `PIONEER/Artwork/<UUID[..3]>/<UUID[3..]>`. It
+  sets and stamps `ImagePath`, and inserts the `contentFile` row rekordbox keeps for `artwork.jpg`
+  alone (`ID` the track's UUID, `_` and the path with `/` as `%2F`). The files are removed if the
+  write fails before the swap. A track with an `ImagePath` is left alone.
 
 ## Why
 

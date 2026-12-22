@@ -5,17 +5,26 @@
 //! Writing them, from the palette (`:`), shows everything waiting first, and writes it once
 //! that's confirmed. `u` takes the latest edit
 //! back, as a new change.
+//!
+//! A track opened from the collection with no cover listed there, whose file embeds one, has that
+//! cover saved into the collection as rekordbox saves one (see `collection_write::save_cover`):
+//! tried once a run for each track, and refused while rekordbox or its agent runs. The vault's
+//! `collection_covers` turns it off (in the palette, or `vault collection-covers off`).
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::output::plural;
-use locallibrary::Vault;
 use locallibrary::collection_write::{self, CollectionWrite};
 use locallibrary::cue_edit::collection::overlay;
+use locallibrary::progress::Ctx;
+use locallibrary::vault::prefs::VaultPrefs;
+use locallibrary::{Track, Vault};
 use loclib_rekordbox_db::masterdb::Collection;
 
 use super::*;
+use crate::tui::keymap::Act;
+use crate::tui::palette::Item;
 
 /// How often the collection's waiting edits are looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -32,6 +41,8 @@ pub struct CollectionWrites {
     pub why: Option<String>,
     /// Each track held back, not written, and why.
     pub held: Vec<String>,
+    /// The tracks whose covers saving was tried for, this run: each is tried once.
+    covers_tried: FxHashSet<u32>,
 }
 
 impl CollectionWrites {
@@ -60,7 +71,38 @@ pub(in crate::tui) fn with_waiting(c: &mut Collection, vault_root: &Path) {
     overlay(&mut c.cues, &c.content_ids, waiting.iter().map(|s| &s.edit));
 }
 
+/// What the palette calls saving covers into the collection, on and off.
+fn covers_label(on: bool) -> &'static str {
+    if on {
+        "save files' covers in rekordbox's collection"
+    } else {
+        "don't save files' covers in rekordbox's collection"
+    }
+}
+
+/// Saving covers into the collection, on and off, as the palette lists them.
+pub(in crate::tui) fn collection_cover_items() -> [(Act, Item); 2] {
+    [true, false].map(|on| (Act::CollectionCovers(on), Item::new(covers_label(on), COLLECTION_NAME)))
+}
+
 impl App {
+    /// Save covers into the collection, or don't, from now on: kept in the vault, as
+    /// `vault collection-covers` keeps it.
+    pub(in crate::tui) fn use_collection_covers(&mut self, on: bool) {
+        let vault_root = self.vault_root.clone();
+        self.spawn(move || {
+            let kept = Vault::open_or_init(&vault_root).and_then(|v| {
+                let mut prefs = VaultPrefs::load(&v)?;
+                prefs.collection_covers = Some(on);
+                prefs.save(&v)
+            });
+            match kept {
+                Ok(()) => Msg::Note(covers_label(on).into(), Level::Info),
+                Err(e) => Msg::Note(format!("couldn't keep that in the vault: {e}"), Level::Error),
+            }
+        });
+    }
+
     /// Every tick: while the collection is open, every [`LOOK_EVERY`] (and at once when it's
     /// opened), in the background, count its waiting edits and whether they could be written.
     pub(in crate::tui) fn watch_collection_writes(&mut self) {
@@ -90,6 +132,36 @@ impl App {
         match looked.write {
             Ok(write) => self.collection_writes.left(&write),
             Err(e) => self.remember(format!("the cue edits waiting for rekordbox's collection: {e}"), Level::Error),
+        }
+    }
+
+    /// Save `cover`, the one `track`'s file embeds, as its cover in the open collection, in the
+    /// background, unless that was tried already this run.
+    pub(in crate::tui) fn save_cover(&mut self, track: &Track, cover: Vec<u8>) {
+        let Some(l) = self.loaded.as_ref() else { return };
+        let Some(db) = l.collection.clone() else { return };
+        if !self.collection_writes.covers_tried.insert(track.id) {
+            return;
+        }
+        let id = l.collection_ids.get(&track.id).cloned().unwrap_or_else(|| track.id.to_string());
+        let (name, vault_root) = (track.display_name(), self.vault_root.clone());
+        self.spawn(move || {
+            let key = loclib_rekordbox_db::masterdb::resolve_key(None);
+            let saved = Vault::open_or_init(&vault_root)
+                .and_then(|v| collection_write::save_cover(&v, &db, &key, &id, &cover, &Ctx::silent()));
+            Msg::CoverSaved(name, saved.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// What [`Self::save_cover`] came to, for the track named `name`: in the messages (in `:`).
+    pub(in crate::tui) fn cover_saved(&mut self, name: String, saved: Result<bool, String>) {
+        match saved {
+            Ok(true) => self.remember(format!("{name}: its file's cover saved in rekordbox's collection"), Level::Info),
+            Ok(false) => {}
+            Err(e) => self.remember(
+                format!("{name}: its file's cover wasn't saved in rekordbox's collection: {e}"),
+                Level::Error,
+            ),
         }
     }
 

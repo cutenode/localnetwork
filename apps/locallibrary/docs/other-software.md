@@ -51,6 +51,13 @@ BPM are written there and then, never kept to wait: while rekordbox or its agent
 refused, and a track whose key or BPM rekordbox changed since the plan is held back. A key the
 collection has no row for is left out, with a warning.
 
+The player also saves a cover: a track the collection lists none for (added, not yet analyzed)
+whose file embeds one gets it as rekordbox saves one on analyzing it, in the `share` folder's
+`PIONEER/Artwork/<UUID>` (`artwork.jpg` within 800 px, and 240 and 80 px squares), with the
+track's `ImagePath` and the `contentFile` row rekordbox keeps for it. It's written there and then
+like a key, over a backup, and refused while rekordbox or its agent runs. `vault collection-covers
+off` turns it off; `collection restore` takes one back.
+
 `collection` in place of a drive makes `cues set`, `rename`, `color`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in

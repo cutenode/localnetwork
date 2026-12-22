@@ -177,7 +177,10 @@ fn contents(tc: &TestCase) -> Contents {
         c.mix = Some(MixPrefs { index_limit_mib: tc.draw(gs::optional(limit)) });
     }
     if tc.draw(gs::booleans()) {
-        c.vault = Some(VaultPrefs { copy_on_write: tc.draw(gs::booleans()) });
+        c.vault = Some(VaultPrefs {
+            copy_on_write: tc.draw(gs::booleans()),
+            collection_covers: tc.draw(gs::optional(gs::booleans())),
+        });
     }
     for key in tc.draw(gs::vecs(gs::sampled_from(vec!["checks.sound.bpm.on", "providers.auto_pick"])).max_size(2)) {
         c.host.insert(key.into(), scalar(tc));

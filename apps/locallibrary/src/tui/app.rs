@@ -16,6 +16,7 @@ mod saved;
 
 pub(super) use background::*;
 pub(super) use chrome::*;
+pub(super) use collection_writes::collection_cover_items;
 pub(super) use drives::*;
 pub(super) use input::*;
 use library::*;
