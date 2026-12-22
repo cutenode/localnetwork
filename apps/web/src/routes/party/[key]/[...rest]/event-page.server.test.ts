@@ -669,6 +669,7 @@ it("lists the party's upcoming events: public ones for visitors, and drafts, pri
 
 	expect((await opened(STRANGER, path)).events).toEqual([
 		{
+			rkey: winter,
 			href: `/party/${key}/${winter}/winter-opening`,
 			name: 'Winter Opening',
 			startsAt: '2026-12-05T23:00:00+01:00',

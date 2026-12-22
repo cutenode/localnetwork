@@ -5,6 +5,7 @@
 	import UnreadableEvents from '#lib/components/UnreadableEvents.svelte';
 	import { leftOut } from '#lib/events.ts';
 	import Cover from '#lib/cover/Cover.svelte';
+	import RowCover from '#lib/cover/RowCover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
@@ -47,7 +48,8 @@
 			<ul class="flex flex-col gap-2.5">
 				{#each data.events as event (event.uri)}
 					{@const isCancelled = event.status === EVENT_STATUS.cancelled}
-					<li class="card flex items-start gap-4 p-4">
+					<li class="card flex items-start gap-3 p-4 sm:gap-4">
+						<RowCover record={event.uri} />
 						<div class="flex min-w-0 flex-1 flex-col gap-1">
 							<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 								<a class={['entity-link text-emphasis break-words', isCancelled && 'text-muted line-through']} href={event.href}>{event.name}</a>
