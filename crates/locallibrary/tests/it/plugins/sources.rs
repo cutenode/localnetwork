@@ -1225,3 +1225,84 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     assert_eq!(planned.plan.tracks, 1);
     locallibrary::testing::roles_on_this_thread(None);
 }
+
+/// What a track the source reads is given, and what `heard` answers for its file.
+#[derive(Debug, Clone, Copy)]
+enum Answer {
+    /// No answer beside the file: `heard` fails on it.
+    None,
+    /// An answer of this many beats, a key (in Camelot, or not one) and a tempo.
+    Heard(usize, &'static str, f64),
+}
+
+/// With `analyze`, however many tracks there are, whatever the source gives each and whatever the
+/// analyzer answers: what the source gave is kept; what it lacked is what the analyzer worked out,
+/// when that's a key, a tempo or a grid; a file the analyzer fails on is built without; and
+/// building again analyses only the files it failed on.
+#[hegel::test(test_cases = 8)]
+fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    let answers = gs::sampled_from(vec![
+        Answer::None,
+        Answer::Heard(0, "8A", 126.0),
+        Answer::Heard(12, "11B", 124.0),
+        Answer::Heard(6, "not a key", -1.0),
+    ]);
+    let drawn: Vec<(bool, Answer)> = tc.draw(gs::vecs(gs::tuples2(gs::booleans(), answers)).max_size(4));
+    for (i, (gives, answer)) in drawn.iter().enumerate() {
+        let told = match gives {
+            true => json!({ "title": format!("t{i}"), "key": "5A", "bpm": 99.0, "beats": beats(16) }),
+            false => json!({ "title": format!("t{i}") }),
+        };
+        put(&music.join(format!("t{i}.wav")), &wav(10.0), Some(told));
+        if let Answer::Heard(n, key, tempo) = answer {
+            std::fs::write(music.join(format!("t{i}.wav.heard")), heard(*n, key, *tempo).to_string()).unwrap();
+        }
+    }
+    let planned = f.build_analysing(&[&music], true).unwrap();
+    let failed = drawn.iter().filter(|(_, a)| matches!(a, Answer::None)).count();
+    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyse {failed} track(s)")));
+    assert_eq!(said, failed > 0, "{:?}", planned.warnings);
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+
+    let tracks = built(&f.stick());
+    assert_eq!(tracks.len(), drawn.len());
+    for (i, (gives, answer)) in drawn.iter().enumerate() {
+        let (t, a) = tracks.iter().find(|(t, _)| t.title == format!("t{i}")).unwrap();
+        match (gives, answer) {
+            (true, _) => {
+                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("Cm", 99.0, 16), "t{i} keeps what it was given");
+            }
+            (false, Answer::None) => {
+                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("", 0.0, 0), "t{i} is built without");
+                assert!(a.detail.is_none());
+            }
+            (false, Answer::Heard(n, key, tempo)) => {
+                let note = match *key {
+                    "8A" => "Am",
+                    "11B" => "A",
+                    _ => "",
+                };
+                assert_eq!((t.key.as_str(), a.beats.len()), (note, *n), "t{i}");
+                // A tempo that isn't one falls back to the grid's, when there's a grid.
+                let bpm = if *tempo > 0.0 {
+                    *tempo
+                } else if *n > 1 {
+                    120.0
+                } else {
+                    0.0
+                };
+                assert_eq!(t.bpm, bpm, "t{i}");
+                assert!(a.detail.is_some(), "t{i} gets a waveform");
+            }
+        }
+    }
+
+    // The source gives no waveforms, so every file lacks one, but what it worked out before is
+    // kept: only the files it failed on are left to analyse.
+    let again = f.build_analysing(&[&music], false).unwrap();
+    let line = format!("analyse {failed} track(s) with echo.heard once confirmed");
+    assert_eq!(again.summary.iter().any(|s| s == &line), failed > 0, "{:?}", again.summary);
+    locallibrary::testing::roles_on_this_thread(None);
+}

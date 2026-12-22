@@ -392,9 +392,6 @@ fn from_source(
     Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, analyze: false, export })
 }
 
-/// The lines of an export plan's summary shown above its counts, by how they start.
-const SHOWN: [&str; 4] = ["read the files", "keep a smart rule", "analyse", "give the tracks"];
-
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.
 /// With `analysing` (a library source's tracks to analyse), the analyzers run once it's confirmed,
 /// as they write to the store, and what's written is planned again with what they worked out.
@@ -438,7 +435,10 @@ fn write(
                 ))
             );
         }
-        for s in plan.summary.iter().filter(|s| SHOWN.iter().any(|p| s.starts_with(p))) {
+        // What a source read, what it will analyse and give the tracks (with --analyze), and the smart
+        // rules kept.
+        let shown = ["read the files", "analyse ", "give the tracks ", "keep a smart rule"];
+        for s in plan.summary.iter().filter(|s| shown.iter().any(|p| s.starts_with(p))) {
             say!("  {}", dim(s));
         }
         output::estimate(&plan.estimate);
