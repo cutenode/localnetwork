@@ -243,8 +243,7 @@
 		error={shown?.error}
 		{editHref}
 		{viewHref}
-		signInHref={`/login?next=${encodeURIComponent(editHref)}`}
-		signInForm={signInDid ? 'edit-sign-in' : undefined}
+		signInForm="edit-sign-in"
 		bind:menuOpen
 		bind:editButton
 		panel={editor && (menuOpen || activity === 'conflict') ? panel : undefined}

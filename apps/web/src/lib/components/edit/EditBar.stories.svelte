@@ -89,6 +89,10 @@
 
 <Story name="Sign-in ran out on save, phone, light" args={{ phase: 'edit', dirty: true, activity: 'reauth' }} globals={phone} beforeEach={light} />
 
+<Story name="Account's server doesn't allow editing" args={{ unsupported: true }} globals={desktop} />
+
+<Story name="Account's server doesn't allow editing, phone, light" args={{ unsupported: true }} globals={phone} beforeEach={light} />
+
 <Story name="Leaving with changes" args={{ phase: 'edit', dirty: true, leaving: true }} globals={desktop} />
 
 <Story name="Leaving with changes, phone, light" args={{ phase: 'edit', dirty: true, leaving: true }} globals={phone} beforeEach={light} />

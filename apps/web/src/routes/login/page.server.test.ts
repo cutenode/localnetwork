@@ -14,12 +14,13 @@ const DJ = 'did:plc:dj';
 /** A started authorization, as the stand-in PDS saw it. */
 type Started = { identifier: string; state: string; account?: SignedInAccount };
 
-/** An authorization server that knows only handles ending in `.test`, and keeps each authorization it started. */
+/** An authorization server that knows only DIDs and handles ending in `.test`, and keeps each authorization it started. */
 class FakeOAuth {
 	readonly started: Started[] = [];
 
 	async authorize(identifier: string, state: string, options: { account?: SignedInAccount } = {}): Promise<URL> {
-		if (!identifier.endsWith('.test')) throw new Error(`could not resolve ${identifier}`);
+		if (!identifier.endsWith('.test') && !identifier.startsWith('did:'))
+			throw new Error(`could not resolve ${identifier}`);
 		this.started.push({ identifier, state, account: options.account });
 
 		return new URL(`https://pds.test/oauth/authorize?request_uri=urn:request:${this.started.length}`);
@@ -98,6 +99,20 @@ it('starts sign-in at the account host, carrying where to go after', async () =>
 	expect(oauth.started).toEqual([
 		{ identifier: 'fan.test', state: JSON.stringify({ next: '/@neon.test' }), account: undefined }
 	]);
+});
+
+// The edit bar's sign-in again (LOC-1675): the site still knows them, so the action mustn't send them back as load does.
+it('starts sign-in again for someone still signed in, whose grant can no longer save', async () => {
+	await expect(
+		callRoute(actions.default, {
+			app: app(),
+			viewer: await t.viewer(DJ),
+			url: '/login',
+			form: { handle: DJ, next: '/@dj.test?edit' }
+		})
+	).rejects.toMatchObject({ status: 303, location: 'https://pds.test/oauth/authorize?request_uri=urn:request:1' });
+
+	expect(oauth.started).toMatchObject([{ identifier: DJ, state: JSON.stringify({ next: '/@dj.test?edit' }) }]);
 });
 
 it('passes on the scopes an account approved before', async () => {

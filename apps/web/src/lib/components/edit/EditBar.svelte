@@ -35,7 +35,6 @@
 		error,
 		editHref,
 		viewHref,
-		signInHref,
 		signInForm,
 		menuOpen = $bindable(false),
 		panel,
@@ -64,13 +63,11 @@
 		error?: string;
 		editHref: string;
 		viewHref: string;
-		/** Where someone with no session signs in. */
-		signInHref: string;
 		/**
 		 * The id of a form that posts the viewer's DID to sign-in, for a session whose grant ran out or lacks a permission.
-		 * The viewer is still signed in to the site, so `signInHref` would only bring them straight back.
+		 * The viewer is still signed in to the site, so a link to /login would only bring them straight back.
 		 */
-		signInForm?: string;
+		signInForm: string;
 		menuOpen?: boolean;
 		panel?: Snippet;
 		editButton?: HTMLAnchorElement;
@@ -181,7 +178,7 @@
 						{#if unsupported}
 							{@render visitorButton()}
 						{:else if signedOut}
-							{#if signInForm}<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm">Sign in to edit</button>{:else}<a href={signInHref} class="btn-primary btn-sm">Sign in to edit</a>{/if}
+							<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm">Sign in to edit</button>
 						{:else if editable}
 							{@render visitorButton()}
 							<!-- Staff opening it is logged by the page's load, so hovering mustn't load it ahead. -->
@@ -205,7 +202,7 @@
 						<!-- A conflict holds the panel, and on a phone the row needs the room. -->
 						{#if activity !== 'conflict'}{@render menuToggle()}{@render visitorButton()}{/if}
 						{#if activity === 'reauth'}
-							{#if signInForm}<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm" onclick={onsignin}>Sign in again</button>{:else}<a href={signInHref} class="btn-primary btn-sm">Sign in again</a>{/if}
+							<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm" onclick={onsignin}>Sign in again</button>
 						{:else}
 							<a href={viewHref} class={['btn-ghost btn-sm', isDraft && 'max-sm:hidden', isBusy && 'pointer-events-none opacity-50']} aria-disabled={isBusy || undefined} onclick={takeOver(ondiscard)}>{dirty === false ? 'Done' : 'Discard'}</a>
 							{#if isDraft}
