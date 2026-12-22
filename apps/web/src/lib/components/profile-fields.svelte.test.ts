@@ -241,13 +241,13 @@ describe('PromoterFields', () => {
 
 		await page.getByRole('button', { name: 'Type one in yourself' }).click();
 		await expect.element(page.getByRole('textbox', { name: 'City you book in' })).toHaveFocus();
-		await page.getByRole('textbox', { name: 'City you book in' }).fill('Hel');
+		await page.getByRole('textbox', { name: 'City you book in' }).fill('Kaskinen');
 		await page.getByRole('textbox', { name: 'Region' }).fill('Ostrobothnia');
 		await page.getByRole('textbox', { name: 'Country code' }).fill('FI');
 
 		await expect.element(page.getByRole('textbox', { name: 'Region' })).toBeVisible();
 		expect(posted(form, 'bookCity', 'bookRegion', 'bookCountry')).toEqual({
-			bookCity: ['Hel'],
+			bookCity: ['Kaskinen'],
 			bookRegion: ['Ostrobothnia'],
 			bookCountry: ['FI']
 		});

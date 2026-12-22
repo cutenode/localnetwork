@@ -112,17 +112,17 @@ describe('PlacePicker', () => {
 
 		await page.getByRole('button', { name: 'Type it in yourself' }).click();
 		await expect.element(page.getByRole('textbox', { name: 'City' })).toHaveFocus();
-		await page.getByRole('textbox', { name: 'City' }).fill('Hel');
+		await page.getByRole('textbox', { name: 'City' }).fill('Kaskinen');
 		await page.getByLabelText('Region / state').fill('Ostrobothnia');
 		await page.getByLabelText('Country').fill('FI');
 
-		expect(place()).toEqual(['Hel', 'Ostrobothnia', 'FI', '', '']);
+		expect(place()).toEqual(['Kaskinen', 'Ostrobothnia', 'FI', '', '']);
 		await expect.element(page.getByText(MISSING)).toBeVisible();
 
 		await page.getByRole('button', { name: 'Search for the city instead' }).click();
 		await expect.element(search()).toHaveFocus();
-		await page.getByRole('button', { name: 'Keep Hel' }).click();
-		await expect.element(page.getByText('Hel, Ostrobothnia, Finland')).toBeVisible();
+		await page.getByRole('button', { name: 'Keep Kaskinen' }).click();
+		await expect.element(page.getByText('Kaskinen, Ostrobothnia, Finland')).toBeVisible();
 	});
 
 	it('drops picked coordinates once the place is edited by hand', async () => {
