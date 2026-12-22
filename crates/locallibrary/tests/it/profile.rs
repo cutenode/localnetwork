@@ -47,7 +47,7 @@ fn declare(vault: &Vault, sets: Vec<(&str, &str, Vec<SetEntry>)>) -> SetBook {
     let mut book = SetBook::load(vault).unwrap();
     for (title, date, tracks) in sets {
         let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-        let at = chrono::Utc::now();
+        let at = loclib_model::timestamp::now();
         book.sets.push(Set {
             id: sets::new_id(date).unwrap(),
             title: Some(title.into()),
@@ -278,7 +278,7 @@ fn archived_sessions_keep_counting_after_rekordbox_takes_them_off_the_drive() {
     assert_eq!(v.report.sets.count, 1);
 
     // Dates: archived sets were first seen today; sets still on a drive are newer than any date.
-    let tomorrow = (chrono::Utc::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+    let tomorrow = (loclib_model::timestamp::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
     let v = build(Some(&vault), &ProfileRequest { since: Some(tomorrow.clone()), ..request(&[&root]) });
     assert_eq!(v.report.sets.count, 1);
     let v = build(Some(&vault), &ProfileRequest { until: Some(tomorrow), ..request(&[&root]) });
@@ -568,7 +568,7 @@ fn a_profile_stands_in_the_sessions_sets_finds() {
     common::add_history(&root, "HISTORY 004", &[5, 6, 7, 8, 9, 10]);
 
     let mut book = SetBook::load(&vault).unwrap();
-    let started = chrono::Utc::now() - chrono::Duration::days(3);
+    let started = loclib_model::timestamp::now() - chrono::Duration::days(3);
     let plays = entries(&root, &[1, 2, 3, 4, 5])
         .into_iter()
         .enumerate()
@@ -584,7 +584,7 @@ fn a_profile_stands_in_the_sessions_sets_finds() {
         name: "Friday".into(),
         tool: "beat_link_trigger".into(),
         file: dir.path().join("friday.log"),
-        imported_at: chrono::Utc::now(),
+        imported_at: loclib_model::timestamp::now(),
         plays,
     });
     book.save(&vault).unwrap();

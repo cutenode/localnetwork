@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::api::{self, RepairRequest, VerifyRequest};
@@ -268,8 +268,8 @@ pub(super) fn set(vault: &Vault, dir: &Path) -> Set {
         recording: Some(Recording { path: recording, report: None }),
         notes: Some("never published".into()),
         tracks: vec![track("Burial - Archangel", false), track("Floorplan - Never Grow Old", true)],
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Set::default()
     };
     let mut book = SetBook { sets: vec![set.clone()], ..SetBook::default() };
@@ -321,7 +321,7 @@ fn a_set_is_published_after_its_dry_run_and_keeps_its_link() {
     assert!(again.destructive && again.summary.contains(&said), "{:?}", again.summary);
     // Changed since it was planned: planned again.
     let mut book = SetBook::load(&f.vault).unwrap();
-    book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
+    book.sets[0].updated_at = loclib_model::timestamp::now() + chrono::Duration::seconds(5);
     book.save(&f.vault).unwrap();
     let e = again.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "stale_plan", "{e}");
@@ -563,8 +563,8 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         notes: Some("never published".into()),
         links: old.iter().cloned().collect(),
         tracks: entries.collect(),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Set::default()
     };
     SetBook { sets: vec![s.clone()], ..SetBook::default() }.save(&f.vault).unwrap();
@@ -684,7 +684,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     match changed {
         Some("set") => {
             let mut book = SetBook::load(&f.vault).unwrap();
-            book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
+            book.sets[0].updated_at = loclib_model::timestamp::now() + chrono::Duration::seconds(5);
             book.save(&f.vault).unwrap();
         }
         Some("profile") => ProfilePrefs::default().save(&f.vault).unwrap(),
@@ -835,8 +835,8 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         title: Some("Friday".into()),
         date: NaiveDate::from_ymd_opt(2026, 10, 2).unwrap(),
         recording: Some(Recording { path: recording.clone(), report: None }),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Set::default()
     };
     SetBook { sets: vec![s], ..SetBook::default() }.save(vault).unwrap();
@@ -1325,7 +1325,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         }
         Publishing::Changed => {
             let mut book = SetBook::load(&f.vault).unwrap();
-            book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
+            book.sets[0].updated_at = loclib_model::timestamp::now() + chrono::Duration::seconds(5);
             book.save(&f.vault).unwrap();
             planned.apply(Some(&f.vault), &Ctx::silent())
         }

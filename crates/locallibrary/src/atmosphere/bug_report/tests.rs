@@ -139,7 +139,13 @@ fn a_session_without_the_report_scope_is_stopped_before_the_server() {
     save_session(root, "did:plc:abc", "http://127.0.0.1:9", &format!("atproto {publishing}"));
     let account = status(root).unwrap().unwrap();
     let space = Space::parse(SPACE_URI).unwrap();
-    let r = record(&space, "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a", "t", "", Utc::now());
+    let r = record(
+        &space,
+        "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a",
+        "t",
+        "",
+        loclib_model::timestamp::now(),
+    );
     let err = repo::create_record(root, &account.did, lexicon::DISCUSSION, &r).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
     assert!(err.to_string().contains("publish bug reports; sign in again, allowing bug reports"), "{err}");
@@ -219,7 +225,7 @@ fn prop_reports_fit_a_discussion_or_say_what_is_too_long(tc: TestCase) {
         (Ok(()), Ok(())) => {
             let space = Space::parse(SPACE_URI).unwrap();
             let cid = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
-            let r = record(&space, cid, &title, &body, Utc::now());
+            let r = record(&space, cid, &title, &body, loclib_model::timestamp::now());
             lexicon::validate(lexicon::DISCUSSION, &r).unwrap();
             assert_eq!(r.get("body").is_some(), !body.is_empty());
         }

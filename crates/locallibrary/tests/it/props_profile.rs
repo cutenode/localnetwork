@@ -3,7 +3,7 @@
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate};
 use hegel::generators as gs;
 use hegel::{Generator, TestCase};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -102,7 +102,7 @@ fn report(tracks: &[(String, String)], top_artists: &[String]) -> ProfileReport 
         .collect();
     let share = |name: &String| Share { name: name.clone(), count: 1, share: 0.1 };
     ProfileReport {
-        generated: Utc::now(),
+        generated: loclib_model::timestamp::now(),
         options: ProfileOptions::default(),
         basis: Basis::Plays,
         sources: Vec::new(),
@@ -379,7 +379,7 @@ fn declare(vault: &Vault, lib: &FxHashMap<u32, Track>, sets: &[Vec<u32>]) {
     let mut book = SetBook::load(vault).unwrap();
     for (k, ids) in sets.iter().enumerate() {
         let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(k as i64);
-        let at = Utc::now();
+        let at = loclib_model::timestamp::now();
         book.sets.push(Set {
             id: sets::new_id(date).unwrap(),
             title: Some(format!("Set {k}")),

@@ -188,6 +188,7 @@ pub fn drive_history(device: &Device) -> Result<DriveHistory> {
 pub struct Sighting {
     pub snapshot: Hash,
     pub short_id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     pub export: String,
     /// The drive the snapshot was pulled from.
@@ -202,6 +203,7 @@ pub struct ArchivedHistory {
     pub first_seen: Sighting,
     /// It was recorded after this: when the snapshot before `first_seen` of the same drive was
     /// taken (which didn't hold it). `None` when that drive wasn't pulled before.
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub recorded_after: Option<DateTime<Utc>>,
     /// How many snapshots hold it.
     pub snapshots: usize,
@@ -414,6 +416,7 @@ pub struct PlayStats {
 pub struct PlayedSince {
     pub snapshot: Hash,
     pub short_id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     /// History lists recorded since.
     pub new_histories: Vec<String>,

@@ -109,7 +109,9 @@ pub enum Freshness {
 pub(crate) struct Cache {
     /// Who the flags' `targeted` was said of. `None`: nobody, the answer was public.
     pub(crate) did: Option<String>,
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub(crate) fetched_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub(crate) last_attempt_at: Option<DateTime<Utc>>,
     pub(crate) flags: Vec<Flag>,
 }
@@ -201,14 +203,14 @@ fn answer(_: &Path, _: bool, _: DateTime<Utc>) -> (Cache, Caller) {
 /// the website doesn't answer. Asking can take longer once it has, as the session may be
 /// refreshed. Call it outside async code.
 pub fn check(root: &Path, key: &str) -> bool {
-    check_at(root, key, Utc::now())
+    check_at(root, key, loclib_model::timestamp::now())
 }
 
 /// Whether the flag `key` was on for whoever's signed in, as the cache last knew it, never asking
 /// the website however old the answer is: for what only shows a flag (`plugin list`), where a
 /// stale answer shouldn't cost a request.
 pub fn known(root: &Path, key: &str) -> bool {
-    known_at(root, key, Utc::now())
+    known_at(root, key, loclib_model::timestamp::now())
 }
 
 #[cfg(feature = "account")]
@@ -267,6 +269,7 @@ pub struct FlagReport {
     pub flags: Vec<FlagState>,
     pub freshness: Freshness,
     /// When the website last answered, however long ago.
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub fetched_at: Option<DateTime<Utc>>,
     /// The session can't ask about flags that target an account or group: only a new sign-in can.
     pub needs_sign_in: bool,
@@ -275,7 +278,7 @@ pub struct FlagReport {
 /// Every flag, on or off for whoever's signed in. Asks the website as [`check`] does, and with
 /// `refresh` whatever the cache's age.
 pub fn all(root: &Path, refresh: bool) -> FlagReport {
-    all_at(root, refresh, Utc::now())
+    all_at(root, refresh, loclib_model::timestamp::now())
 }
 
 pub(crate) fn all_at(root: &Path, refresh: bool, now: DateTime<Utc>) -> FlagReport {

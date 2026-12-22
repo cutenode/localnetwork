@@ -5,8 +5,7 @@
       "$ref": "#/$defs/Hash"
     },
     "at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "op": {
       "$ref": "#/$defs/LineageOp"

@@ -78,7 +78,7 @@ impl AnyPlanned for Fake {
         &[]
     }
     fn planned_at(&self) -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc::now()
+        loclib_model::timestamp::now()
     }
     fn to_json(&self) -> Value {
         serde_json::json!({ "summary": self.summary })
@@ -270,7 +270,7 @@ impl AnyPlanned for OnDisk {
         &self.drives
     }
     fn planned_at(&self) -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc::now()
+        loclib_model::timestamp::now()
     }
     fn to_json(&self) -> Value {
         serde_json::json!({ "summary": self.summary })

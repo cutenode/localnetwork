@@ -10,7 +10,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use chrono::Utc;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::model::LibrarySummary;
@@ -42,7 +41,7 @@ fn snapshot(library: Uuid, parents: Vec<Hash>, object: Hash, fp: &[u8]) -> Snaps
         id: Hash::of(b"set on save"),
         export_id: library,
         parents,
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(fp),

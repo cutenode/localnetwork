@@ -1,10 +1,10 @@
-use chrono::{Duration, Utc};
+use chrono::Duration;
 
 use super::*;
 use crate::sets::{EntryOrigin, SetEntry};
 
 pub(crate) fn set(id: &str, date: &str, title: Option<&str>) -> Set {
-    let at = Utc::now();
+    let at = loclib_model::timestamp::now();
     Set {
         id: id.into(),
         title: title.map(String::from),
@@ -79,7 +79,7 @@ use hegel::generators as gs;
 /// A book of sets on a few days, at a few venues, of a few kinds, playing a few tracks.
 #[hegel::test_helper]
 fn some_book(tc: &TestCase) -> SetBook {
-    let start = Utc::now();
+    let start = loclib_model::timestamp::now();
     let sets = (0..tc.draw(gs::integers::<usize>().max_value(5)))
         .map(|i| {
             let date = format!("2026-10-0{}", tc.draw(gs::integers::<u8>().min_value(1).max_value(4)));

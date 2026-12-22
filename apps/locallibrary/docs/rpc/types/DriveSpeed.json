@@ -29,8 +29,7 @@
       "description": "How many bytes the rate has been seen to hold for. `None`: it fell during the test and this\nis the rate past the drive's cache region, good for any size."
     },
     "measured_at": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "#/$defs/Timestamp",
       "description": "When it was measured."
     },
     "measured_by": {

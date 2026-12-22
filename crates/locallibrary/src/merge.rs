@@ -38,8 +38,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use chrono::Utc;
-
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
 use crate::error::{Action, Reason};
@@ -1116,7 +1114,7 @@ pub fn apply(
     if plan.takes_in_source && databases_seen(&src_tree) == plan.source_state {
         opts.held = fingerprint.map(|fingerprint| LineageEntry {
             fingerprint,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::MergedIn,
             snapshot: None,
             source: opts.source,

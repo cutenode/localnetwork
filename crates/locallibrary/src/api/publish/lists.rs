@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -44,7 +43,7 @@ pub fn playlist_publish_plan(vault_root: &Path, req: &PlaylistPublishRequest) ->
     let query =
         TracksQuery { library: req.library.clone(), playlist: Some(req.playlist.clone()), ..Default::default() };
     let tracks = tracks_query_cached(LibraryCache::none(), &query)?.tracks;
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let (plan, what) = match req.picks {
         true => (
             publish::plan(vault_root, lexicon::PICKS, "self", lists::picks_record(&tracks, &prefs, now)?)?,

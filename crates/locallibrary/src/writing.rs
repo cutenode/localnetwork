@@ -28,6 +28,7 @@ struct NewFile {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Note {
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     started: Option<DateTime<Utc>>,
     files: Vec<NewFile>,
 }

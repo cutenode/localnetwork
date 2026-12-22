@@ -351,6 +351,7 @@ pub struct MixReport {
     pub coverage: f64,
     pub waveform: MixWaveform,
     pub tempo_range: f64,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub analysed_at: chrono::DateTime<chrono::Utc>,
     pub elapsed_secs: f64,
 }
@@ -496,7 +497,7 @@ impl Identifier {
             waveform: waveform(&heard.levels),
             plays,
             tempo_range: options.tempo_range,
-            analysed_at: chrono::Utc::now(),
+            analysed_at: loclib_model::timestamp::now(),
             elapsed_secs: started.elapsed().as_secs_f64(),
         })
     }
