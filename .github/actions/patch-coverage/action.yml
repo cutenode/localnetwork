@@ -1,7 +1,7 @@
 name: Patch coverage
 description: >-
   Fails a pull request whose tests cover less of the lines it adds or changes than
-  tools/coverage/patch.json says, with diff-cover over an lcov report and the diff against the base
+  tools/coverage/patch.json says, from an lcov report and the diff against the base
   its merge commit sits on (HEAD^1, so the checkout needs `fetch-depth: 2`). Lines the report doesn't
   count, such as tests, configs and code compiled only for another platform, are left out, and so are
   the files patch.json's `exclude` lists. Writes the changed files' coverage, with the report's total, to the run's summary, and to `artifact`
