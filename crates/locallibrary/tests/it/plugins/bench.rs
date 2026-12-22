@@ -152,26 +152,60 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
     assert!(r.failed[0].0.ends_with("2.LOFI.wav") && r.failed[0].1.contains("on no drive"), "{:?}", r.failed);
 }
 
-/// A library read made while analyzing rekordbox's collection is refused too, saying the audio file
-/// is in rekordbox's collection rather than on a drive.
+/// rekordbox's collection (the sample one) in `dir`, its track 4's audio file what the `heard`
+/// analyzer is to answer (`heard`).
+fn heard_from_the_collection(dir: &Path, heard: Value) -> locallibrary::api::CollectionRef {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let audio = dir.join("4.mp3");
+    std::fs::write(&audio, heard.to_string()).unwrap();
+    let sample = loclib_rekordbox_db::test_util::sample();
+    sample.exec(&format!(
+        "UPDATE djmdContent SET FolderPath = '{}', ISRC = 'GBDUW0000059' WHERE ID = '4';",
+        audio.display()
+    ));
+    let db = dir.join("master.db");
+    std::fs::write(&db, sample.encrypted(DEFAULT_KEY)).unwrap();
+    locallibrary::api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) }
+}
+
+/// A library read of a drive made while analyzing rekordbox's collection is refused too, saying
+/// the audio file is in rekordbox's collection rather than on a drive, and how to read it.
 #[test]
 fn a_library_read_from_the_collection_says_so() {
-    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
     let f = Fixture::heard_twice();
     let dir = tempfile::tempdir().unwrap();
-    let audio = dir.path().join("4.mp3");
     let read = json!(["tracks.get", { "drive": "USB", "ids": [1] }]);
-    std::fs::write(&audio, json!({ "tone": "8A", "read": read }).to_string()).unwrap();
-    let sample = loclib_rekordbox_db::test_util::sample();
-    sample.exec(&format!("UPDATE djmdContent SET FolderPath = '{}' WHERE ID = '4';", audio.display()));
-    let db = dir.path().join("master.db");
-    std::fs::write(&db, sample.encrypted(DEFAULT_KEY)).unwrap();
-    let c = locallibrary::api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) };
+    let c = heard_from_the_collection(dir.path(), json!({ "tone": "8A", "read": read }));
     let analyzed = f.plugins.analyze_collection("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(analyzed.failed, 1);
     let error = &analyzed.failures[0].error;
     let said = "tracks.get reads a library, and the audio file the plugin was handed is in rekordbox's collection";
     assert!(error.contains(said) && !error.contains("on no drive"), "{error}");
+    assert!(error.contains(r#"read it as the drive "collection""#), "{error}");
+}
+
+/// An analyzer handed rekordbox's collection's tracks reads them (their tags, as the MusicBrainz
+/// IDs plugin reads a track's ISRC) as the drive its context names, `collection`, as it would a
+/// drive's.
+#[test]
+fn an_analyzer_reads_the_collections_tracks() {
+    let f = Fixture::heard_twice();
+    let dir = tempfile::tempdir().unwrap();
+    let read = json!(["tracks.get", { "drive": null, "ids": [4] }]);
+    let heard = json!({ "tempo": 120, "read": read, "read_into": ["tone", "/tracks/0/isrc"] });
+    let c = heard_from_the_collection(dir.path(), heard);
+    let analyzed = f.plugins.analyze_collection("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent()).unwrap();
+    assert_eq!((analyzed.analyzed, analyzed.failed), (1, 0), "{:?}", analyzed.failures);
+    let echo = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let fields = FieldStore::in_vault(&f.vault).get(&dir.path().join("4.mp3"), &[echo]);
+    assert_eq!(fields["echo"]["heard"].get("tone"), Some(&FieldValue::String("GBDUW0000059".into())));
+
+    // A read of its cues is refused, saying which of its reads there are.
+    let read = json!(["cues.list", { "drive": "collection", "ids": [4] }]);
+    let c = heard_from_the_collection(dir.path(), json!({ "tone": "8A", "read": read }));
+    let again = f.plugins.analyze_collection_again("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent()).unwrap();
+    let error = &again.failures[0].error;
+    assert!(error.contains("cues.list isn't read from rekordbox's collection"), "{error}");
 }
 
 /// For any choice of analyzer for the key and bpm roles (either plugin's, the default, or none),

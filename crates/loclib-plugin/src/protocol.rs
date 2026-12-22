@@ -129,11 +129,17 @@ pub struct PluginInfo {
     pub version: String,
 }
 
+/// What [`Context::drive`] says for rekordbox's collection on this computer, when an analyzer is
+/// handed its tracks: a plugin reads its tracks by naming it as their drive (`tracks.get`,
+/// `drive.contents` and `playlists.tree`), until the hook answers.
+pub const COLLECTION: &str = "collection";
+
 /// Where the user was when they ran a command or an operation (for an analyzer, an exporter or an
 /// importer, the drive), and the plugin's settings. Everything is optional.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Context {
-    /// The drive's id or name.
+    /// The drive's id or name; for an analyzer handed rekordbox's collection's tracks,
+    /// [`COLLECTION`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drive: Option<String>,
     /// The playlist open, by path (`Folder/Name`) or unique name.

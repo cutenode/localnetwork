@@ -21,8 +21,8 @@ use loclib_plugin::{ErrorData, Incoming, Manifest, Param, Peer, READS, RpcError,
 use memchr::memmem::Finder;
 use serde_json::Value;
 
-use super::collection;
 use super::process::{Live, Plugin, Slot};
+use super::{collection, collection_library};
 use crate::Result;
 use crate::api::{self, RpcFailure};
 use crate::progress::{Ctx, NoProgress};
@@ -137,6 +137,16 @@ pub(crate) fn answer(
                 #[cfg(feature = "account")]
                 method::ATMOSPHERE_UPLOAD_BLOB if live.sends(method::ATMOSPHERE_UPLOAD_BLOB) => {
                     plugin.upload_blob(&live, req.params, &req.cancel)
+                }
+                // rekordbox's collection, by an analyzer handed its tracks.
+                _ if reads_library(&req.method)
+                    && collection_library::named(&req.params)
+                    && let Some(library) = plugin.collection() =>
+                {
+                    let roots = known_roots(live.vault.as_ref(), &plugin.given());
+                    collection_library::answer(&plugin.manifest, &library, &req.method, req.params)
+                        .map(|answer| answer_for_plugin(&req.method, answer, &roots))
+                        .map_err(|e| for_plugin(e, &roots))
                 }
                 _ => {
                     let params = match plugin.has_loose() && reads_library(&req.method) {

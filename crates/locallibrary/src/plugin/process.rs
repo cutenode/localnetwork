@@ -27,6 +27,7 @@ use super::services::Running;
 use super::{Launch, Options, Reads, callbacks, net};
 use crate::device::Device;
 use crate::error::{IoContext, Reason};
+use crate::model::Library;
 use crate::printable::{printable, printable_lines};
 use crate::progress::{Ctx, Event};
 use crate::vault::Vault;
@@ -97,21 +98,25 @@ pub(crate) struct Plugin {
     given: Mutex<Vec<(String, PathBuf)>>,
     /// The hooks under way that were handed audio files on no drive (see [`Plugin::hand_loose`]).
     loose: AtomicUsize,
-    /// Of those, the ones whose files are rekordbox's collection's.
-    loose_collection: AtomicUsize,
+    /// Of those, the ones whose files are rekordbox's collection's, each with the collection's
+    /// library, which its callbacks read as the drive [`loclib_plugin::COLLECTION`].
+    collections: Mutex<Vec<Arc<Library>>>,
     /// What its flags last said, once a command has reached it (see [`Plugin::held_back`]).
     pub(super) held: super::held::Held,
 }
 
 /// A hook under way handed audio files on no drive: its plugin's reads of a library are refused
-/// until it's dropped.
-pub(crate) struct Loose(Arc<Plugin>, bool);
+/// until it's dropped, but those of rekordbox's collection when the files are its.
+pub(crate) struct Loose(Arc<Plugin>, Option<Arc<Library>>);
 
 impl Drop for Loose {
     fn drop(&mut self) {
         self.0.loose.fetch_sub(1, Ordering::SeqCst);
-        if self.1 {
-            self.0.loose_collection.fetch_sub(1, Ordering::SeqCst);
+        if let Some(library) = self.1.take() {
+            let mut collections = lock(&self.0.collections);
+            if let Some(i) = collections.iter().position(|l| Arc::ptr_eq(l, &library)) {
+                collections.swap_remove(i);
+            }
         }
     }
 }
@@ -420,14 +425,21 @@ impl Plugin {
 
     /// Refuses the plugin's reads of a library until what this answers is dropped: a hook under
     /// way has audio files on no drive, which no export has tracks for. Its callbacks can't say
-    /// which hook they're for, so its other hooks' are refused meanwhile too.
-    /// `collection`: the files are rekordbox's collection's, which its refusals say.
-    pub(crate) fn hand_loose(self: &Arc<Self>, collection: bool) -> Loose {
+    /// which hook they're for, so its other hooks' are refused meanwhile too. `collection`: the
+    /// files are rekordbox's collection's, whose library its callbacks read meanwhile as the
+    /// drive [`loclib_plugin::COLLECTION`] (see [`Plugin::collection`]), and which its refusals
+    /// name.
+    pub(crate) fn hand_loose(self: &Arc<Self>, collection: Option<Arc<Library>>) -> Loose {
         self.loose.fetch_add(1, Ordering::SeqCst);
-        if collection {
-            self.loose_collection.fetch_add(1, Ordering::SeqCst);
+        if let Some(library) = &collection {
+            lock(&self.collections).push(library.clone());
         }
         Loose(self.clone(), collection)
+    }
+
+    /// rekordbox's collection's library, while a hook under way was handed its tracks.
+    pub(crate) fn collection(&self) -> Option<Arc<Library>> {
+        lock(&self.collections).last().cloned()
     }
 
     /// Whether a hook under way has audio files on no drive ([`Plugin::hand_loose`]).
@@ -438,8 +450,8 @@ impl Plugin {
     /// Where the audio files a hook under way was handed are, for a refused library read: in
     /// rekordbox's collection, or on no drive.
     pub(crate) fn loose_where(&self) -> &'static str {
-        match self.loose_collection.load(Ordering::SeqCst) > 0 {
-            true => "in rekordbox's collection, not on a drive",
+        match !lock(&self.collections).is_empty() {
+            true => "in rekordbox's collection, not on a drive (read it as the drive \"collection\")",
             false => "on no drive",
         }
     }
@@ -453,7 +465,7 @@ impl Slot {
             net: Arc::default(),
             given: Mutex::default(),
             loose: AtomicUsize::default(),
-            loose_collection: AtomicUsize::default(),
+            collections: Mutex::default(),
             held: super::held::Held::default(),
         });
         Slot { plugin, launch, hosting: Arc::default(), events: Arc::default(), services: Mutex::default() }

@@ -90,8 +90,9 @@ impl Plugins {
 
     /// [`Plugins::analyze`] on the tracks of rekordbox's collection on this computer (`master.db`
     /// as `collection` names it): its audio files are where it says, wherever that is on this
-    /// computer, and its analysis files in rekordbox's `share` folder. The plugin is given no
-    /// drive, and its reads of a library are refused meanwhile, as for files on no drive
+    /// computer, and its analysis files in rekordbox's `share` folder. The plugin's context names
+    /// the drive [`loclib_plugin::COLLECTION`], whose tracks and playlists it reads meanwhile as a
+    /// drive's; its other reads of a library are refused, as for files on no drive
     /// ([`Audio::Files`]). What it works out is kept by audio file, as a drive's is, so a drive
     /// holding the same file reads it too.
     pub fn analyze_collection(
@@ -168,17 +169,21 @@ impl Plugins {
             On::Drive(drive) => Some(drive.to_string()),
             On::Collection(_) | On::Files(_) => None,
         };
-        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
+        let (mut context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
         let (device, library, _loose) = match on {
             On::Drive(_) => {
                 let device = device.expect("a drive was named");
                 let library = device.library()?;
                 (device, library, None)
             }
-            // Its files are full paths on this computer, which its root reads as they are.
+            // Its files are full paths on this computer, which its root reads as they are. The
+            // plugin reads its tracks (their tags, say) as the drive `collection`.
             On::Collection(c) => {
-                let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(true)))
+                let collection = api::open_collection(c)?;
+                let library = collection.library_from_root(&CloudFolders::this_computer());
+                context.drive = Some(loclib_plugin::COLLECTION.into());
+                let read = Arc::new(as_read(collection.library, &library));
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(Some(read))))
             }
             // Full paths too, read the same way.
             On::Files(files) => {
@@ -191,7 +196,7 @@ impl Plugins {
                     tracks: files.iter().enumerate().map(track).collect(),
                     ..crate::model::Library::default()
                 };
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(false)))
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(None)))
             }
         };
         let selected = match tracks {
@@ -285,7 +290,7 @@ impl Plugins {
                     let name = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                     Ok(Track { id: 0, file_path: name, audio_path: f.clone(), analyze_path: None })
                 };
-                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(false)))
+                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(None)))
             }
         };
         let todo: Vec<Track> = handed.iter().flatten().cloned().collect();
@@ -298,6 +303,16 @@ impl Plugins {
         slot.analyze_each(analyzer, declared, &context, &todo, vault, ctx, &put)?;
         Ok(measured.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
+}
+
+/// rekordbox's collection's library as its plugin reads it (`stored`, as `master.db` has it): each
+/// track's file as the track was handed (the audio file on this computer, from `from_root`), its
+/// analysis file and artwork as stored, in the `share` folder, which says nothing of where that is.
+fn as_read(mut stored: crate::model::Library, from_root: &crate::model::Library) -> crate::model::Library {
+    for (t, handed) in stored.tracks.iter_mut().zip(&from_root.tracks) {
+        t.file_path.clone_from(&handed.file_path);
+    }
+    stored
 }
 
 /// The track `t` as an analyzer is handed it, if its audio file is on `device`.

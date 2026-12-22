@@ -71,7 +71,7 @@ pub fn drive_contents_cached(cache: &LibraryCache, req: &DriveContentsRequest) -
 }
 
 /// `lib` with its tracks from `offset`, at most `limit` of them; every track when neither is given.
-pub(super) fn library_page(lib: &Library, offset: Option<usize>, limit: Option<usize>) -> LibraryPage {
+pub(crate) fn library_page(lib: &Library, offset: Option<usize>, limit: Option<usize>) -> LibraryPage {
     let summary = lib.summary();
     if offset.is_none() && limit.is_none() {
         return LibraryPage { summary, library: lib.clone(), page: None };
@@ -151,8 +151,13 @@ fn tree(nodes: &[Playlist], durations: &FxHashMap<u32, u32>) -> Vec<PlaylistNode
 /// The drive's playlists and history lists as a tree, without their tracks.
 pub fn playlists_tree(cache: &LibraryCache, req: &LibraryRef) -> Result<PlaylistTree> {
     let (_, _, lib) = cache.read(req)?;
+    Ok(playlist_tree(&lib))
+}
+
+/// [`playlists_tree`] of `lib`.
+pub(crate) fn playlist_tree(lib: &Library) -> PlaylistTree {
     let durations: FxHashMap<u32, u32> = lib.tracks.iter().map(|t| (t.id, t.duration_secs)).collect();
-    Ok(PlaylistTree { playlists: tree(&lib.playlists, &durations), history: tree(&lib.history, &durations) })
+    PlaylistTree { playlists: tree(&lib.playlists, &durations), history: tree(&lib.history, &durations) }
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -187,8 +192,13 @@ fn by_ids<'l>(lib: &'l Library, ids: &[u32]) -> (Vec<&'l Track>, Vec<u32>) {
 /// Tracks by id (a playlist's entries, say, from [`playlists_tree`] and `tracks.query`).
 pub fn tracks_get(cache: &LibraryCache, req: &TracksGet) -> Result<TracksById> {
     let (_, _, lib) = cache.read(&req.library)?;
-    let (found, missing) = by_ids(&lib, &req.ids);
-    Ok(TracksById { tracks: found.into_iter().cloned().collect(), missing })
+    Ok(tracks_by_ids(&lib, &req.ids))
+}
+
+/// [`tracks_get`] of `lib`.
+pub(crate) fn tracks_by_ids(lib: &Library, ids: &[u32]) -> TracksById {
+    let (found, missing) = by_ids(lib, ids);
+    TracksById { tracks: found.into_iter().cloned().collect(), missing }
 }
 
 /// [`super::cues_list`], with the library from `cache`.

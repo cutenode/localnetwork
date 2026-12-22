@@ -377,7 +377,8 @@ drive on yours before you rely on it.
 track's values once (again only for a changed audio file, or a new version of the analyzer) and
 keeps them in the vault. `locallibrary analyze collection` runs them on rekordbox's collection on
 this computer instead, from its tracks' audio files wherever they are; the player does the same
-with the collection open. What they work out is kept by audio file, so a drive holding the same
+with the collection open. An analyzer that reads a track's tags (the MusicBrainz IDs plugin
+looking up its ISRC) reads the collection's as it reads a drive's. What they work out is kept by audio file, so a drive holding the same
 file shows it too. `analyze collection --apply key,bpm` writes an analyzer's keys and BPMs into
 the collection's `master.db`, as a cue edit of it is written (see [Other software](other-software.md)):
 over a fresh backup, refused while rekordbox or its agent runs or Cloud Library Sync is on, and
@@ -892,7 +893,9 @@ doesn't know is refused.
 A plugin is refused if it says it's something other than what locallibrary knows it as. It may
 call only the reads its capabilities allow (loclib-plugin's README lists them), naming drives by name or id (never a path), in pages of
 bounded size. Those are the drives known here, and the one a hook under way runs on, a folder
-opened by path too, named as the hook's context names it, until the hook is done. What it gets back, errors too, doesn't say where things are on this computer:
+opened by path too, named as the hook's context names it, until the hook is done. An analyzer
+handed rekordbox's collection's tracks reads its tracks and playlists as the drive `collection`
+meanwhile. What it gets back, errors too, doesn't say where things are on this computer:
 a drive is said by its name, where the vault's copies, a set's or a mix's recording and
 rekordbox's collection are is left out, and any other path is said from its drive, the vault
 (`<vault>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
