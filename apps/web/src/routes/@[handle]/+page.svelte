@@ -148,7 +148,7 @@
 			<div class={['col-start-1 row-start-1', layout === 'beside' ? 'row-span-4 self-start' : layout === 'split' ? 'row-span-3 self-end' : 'row-span-2 self-end']}>
 				<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" transition={morph?.photo} />
 			</div>
-			<h1 data-name class={['col-start-2 text-title wrap-anywhere', layout === 'beside' ? 'row-start-1 pt-2' : 'row-start-2', layout === 'below' && 'pb-1']}><span style:view-transition-name={morph?.name} style:view-transition-class="text">{data.name}</span></h1>
+			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-1 pt-2' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
 			{#if performer?.tagline}<p data-tagline class={['text-small leading-tight text-fg-soft sm:text-intro lg:me-88', layout === 'below' ? 'col-span-2 col-start-1 row-start-3 mt-3' : 'col-start-2 row-start-3 mt-1', layout === 'split' && 'line-clamp-2']}>{performer.tagline}</p>{/if}
 			<p class={['row-start-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted sm:gap-x-5 sm:text-body lg:me-88', layout === 'beside' ? 'col-start-2 pb-1' : 'col-span-2 col-start-1', layout === 'split' && 'mt-3', layout === 'below' && 'mt-1.5']}>
 				{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}

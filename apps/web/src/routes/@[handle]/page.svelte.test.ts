@@ -107,7 +107,7 @@ it('heads a DJ with an alias by it, and names them under it', async () => {
 	await expect.element(page.getByText('Neon Tide', { exact: true })).toBeInTheDocument();
 });
 
-it('puts At a glance before the tabs, so a phone shows the booking facts first', async () => {
+it('puts Booking before the tabs, so a phone shows the booking facts first', async () => {
 	await open(
 		view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' }, performer: { setTypes: ['closing'] } }),
 		null,
@@ -117,7 +117,7 @@ it('puts At a glance before the tabs, so a phone shows the booking facts first',
 		}
 	);
 
-	const glance = page.getByRole('heading', { name: 'At a glance' }).element();
+	const glance = page.getByRole('heading', { name: 'Booking' }).element();
 	const tabs = page.getByRole('tablist').element();
 
 	expect(glance.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -134,9 +134,11 @@ it('leaves out sections that are off or empty, and offers its owner a way to cha
 	});
 
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Neon Tide' })).toBeInTheDocument();
-	await expect.element(page.getByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
+	await expect.element(page.getByRole('heading', { name: 'Booking' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'About' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'Books shows in' })).not.toBeInTheDocument();
+	// Manage is in the menu beside the page's buttons.
+	await page.getByLabelText('More').click();
 	await expect.element(page.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/@me?edit');
 });
 
@@ -265,6 +267,7 @@ it('offers an inquiry to a listed DJ, or sign-in to send one, but not on their o
 	await shown.unmount();
 
 	shown = await open(dj, { ...pat, did: NEON, handle: 'neon.test' }, undefined, { bookable: true });
+	await page.getByLabelText('More').click();
 	await expect.element(page.getByRole('link', { name: 'Manage' })).toBeInTheDocument();
 	await expect.element(inquiry).not.toBeInTheDocument();
 	await shown.unmount();
@@ -277,14 +280,17 @@ it('offers an inquiry to a listed DJ, or sign-in to send one, but not on their o
 
 it('offers Save to a planner on a DJ it can be saved to, and says when it already is', async () => {
 	const dj = view({ performer: { genres: ['techno'] } });
-	const save = page.getByRole('button', { name: 'Save' });
-	const saved = page.getByRole('button', { name: 'Saved' });
+	const save = page.getByRole('button', { name: 'Save to your planner' });
+	const saved = page.getByRole('button', { name: 'Saved to your planner' });
 
+	// Save is in the menu beside the page's buttons.
 	let shown = await open(dj, fan, undefined, { saved: false });
+	await page.getByLabelText('More').click();
 	await expect.element(save).toBeInTheDocument();
 	await shown.unmount();
 
 	shown = await open(dj, fan, undefined, { saved: true });
+	await page.getByLabelText('More').click();
 	await expect.element(saved).toBeInTheDocument();
 	await shown.unmount();
 
