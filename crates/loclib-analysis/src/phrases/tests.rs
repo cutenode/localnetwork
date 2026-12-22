@@ -201,4 +201,25 @@ fn a_track_is_cut_where_its_kick_comes_in_and_goes() {
 fn too_little_to_phrase_is_none() {
     assert_eq!(phrases(&[0.0; 44_100], &grid(4, 1), None), None);
     assert_eq!(phrases(&[], &[], None), None);
+    // More beats than a PSSI can number.
+    assert_eq!(phrases(&[], &grid(usize::from(u16::MAX), 1), None), None);
+    assert!(crate::Grid::of(&[], 0.0).is_none());
+}
+
+#[test]
+fn bars_that_all_sound_the_same_have_no_novelty() {
+    assert_eq!(novelty(&[[1.0; DIMS]; 12]), vec![0.0; 12]);
+}
+
+#[test]
+fn the_models_are_fitted_to_a_row_for_each_phrase_starting_on_a_bar() {
+    let (mono, beats) = quiet_loud_quiet(8, 8);
+    // Rekordbox's phrases start on beats 1, 33 and 65 (indices 0, 32, 64); the second twice over.
+    let rows = training_rows(&mono, &beats, &[0, 32, 32, 64]).unwrap();
+    let which: Vec<usize> = rows.segments.iter().map(|(i, _)| *i).collect();
+    assert_eq!(which, vec![0, 1, 3]);
+    // The loud middle is louder than the quiet ends.
+    assert!(rows.segments[1].1[0] > rows.segments[0].1[0], "{:?}", rows.segments);
+    assert!(training_rows(&mono, &beats, &[]).is_none());
+    assert!(training_rows(&[], &[], &[0]).is_none());
 }
