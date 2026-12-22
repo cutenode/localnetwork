@@ -2737,3 +2737,44 @@ fn prop_picks_play_in_the_order_picked(tc: TestCase) {
         assert_eq!(order, (0..q.len()).collect::<Vec<_>>(), "the play order is the list's tracks");
     }
 }
+
+/// Ejecting, whichever drives it takes and however soon the output plays on: when the eject runs,
+/// none of its drives' files is open (the playing track's, read ahead on a thread of its own), and
+/// a track on a drive it doesn't take plays on.
+#[hegel::test(test_cases = 10)]
+fn prop_an_eject_finds_its_drives_files_closed(tc: TestCase) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (_dir, mut app, mut out) = playing_files(&[(8000, 80_000)]);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    let playing_from = app.loaded.as_ref().unwrap().root().to_path_buf();
+    let takes_it = tc.draw(gs::booleans());
+    let mut roots = vec![PathBuf::from("/Volumes/ELSEWHERE")];
+    if takes_it {
+        roots.insert(tc.draw(gs::integers::<usize>().max_value(1)), playing_from.clone());
+    }
+    let drives = roots.iter().map(|r| locallibrary::op::Touched::path(r, false, Vec::new())).collect();
+    let open_at_eject = Arc::new(Mutex::new(Vec::new()));
+    let seen = open_at_eject.clone();
+    let applying: Box<dyn Fn() + Send + Sync> = Box::new(move || {
+        *seen.lock().unwrap() = roots.iter().filter(|r| audio::open_under(r)).cloned().collect();
+    });
+    let plan = Plan { operation: "eject", drives, applying: Some(applying), ..Default::default() };
+    app.plan(playing_from, move |_| Ok(Box::new(plan)));
+    settle(&mut app);
+    // The output plays on (and lets go of a stopped track) only a moment after the eject starts.
+    let later = Duration::from_millis(tc.draw(gs::integers::<u64>().max_value(100)));
+    let playing = Arc::new(AtomicBool::new(true));
+    let output = playing.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(later);
+        while output.load(Ordering::SeqCst) {
+            out.by_ref().take(80).for_each(drop);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    press(&mut app, "y");
+    wait(&mut app, |a| a.job.is_none());
+    playing.store(false, Ordering::SeqCst);
+    assert_eq!(*open_at_eject.lock().unwrap(), Vec::<PathBuf>::new(), "open when the eject ran");
+    assert_eq!(app.now.is_some(), !takes_it, "the track plays on unless its drive went");
+}
