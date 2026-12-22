@@ -60,6 +60,7 @@ impl Fixture {
             options,
             folders: chosen.iter().map(|g| g.to_path_buf()).collect(),
             drive: self.stick().display().to_string(),
+            analyze: false,
             export: CollectionExportOptions::default(),
         }
     }
@@ -949,4 +950,104 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
             planned.unwrap();
         }
     }
+}
+
+/// The source with the analyzer `heard`, which works out a grid, a waveform, a key and a tempo (the
+/// last two the key and bpm roles): for each audio file, what the test writes in `<file>.heard`.
+fn analysing() -> String {
+    let fields = json!({ "grid": "beats", "wave": "waveform", "key": "string", "tempo": "number" });
+    let roles = json!({ "key": "key", "bpm": "tempo" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": roles });
+    crate::manifests::adding(&sourcing(), "/contributes/analyzers", heard)
+}
+
+/// What `heard` answers for a file: a grid of `beats` from 100 ms, a waveform of 750 columns at
+/// 75 a second, a key and a tempo.
+fn heard(beats_n: usize, key: &str, tempo: f64) -> Value {
+    let bands = Bands((0..750).map(|i| [(i % 256) as u8, 100, 200]).collect());
+    json!({
+        "grid": beats(beats_n),
+        "wave": { "blob": "wave.bands", "columns_per_sec": 75.0 },
+        "key": key,
+        "tempo": tempo,
+        "blobs": { "wave.bands": bands.pack() },
+    })
+}
+
+impl Fixture {
+    fn analysing() -> Fixture {
+        let f = Fixture::new(|dir| vec![spec(dir, &analysing(), &[])], Options::default());
+        locallibrary::testing::roles_on_this_thread(Some(f.plugins.roles()));
+        f
+    }
+
+    /// Plans building the stick from what the source reads in `chosen`, analysing what it lacks.
+    fn build_analysing(&self, chosen: &[&Path]) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+        let req = SourceExport { analyze: true, ..self.request(chosen, json!({})) };
+        self.plugins.plan_source_export(&req, Some(&self.vault), &Ctx::silent())
+    }
+}
+
+/// With `analyze`, a track the source gives nothing of gets its grid, waveform, key and tempo from
+/// the analyzers chosen for them; what the source gave is kept; a file the analyzer fails on is
+/// built as it is, with a warning; and building again analyses nothing it analysed before.
+#[test]
+fn analysing_gives_tracks_what_the_source_lacks() {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    // `given` brings its own key, tempo and grid, and lacks only a waveform.
+    let told = json!({ "title": "given", "key": "8A", "bpm": 124.0, "beats": beats(16) });
+    put(&music.join("given.wav"), &wav(10.0), Some(told));
+    std::fs::write(music.join("given.wav.heard"), heard(4, "5A", 99.0).to_string()).unwrap();
+    put(&music.join("bare.wav"), &wav(10.0), None);
+    std::fs::write(music.join("bare.wav.heard"), heard(18, "11B", 126.0).to_string()).unwrap();
+    // No answer beside it: `heard` reads the WAV as JSON, and fails.
+    put(&music.join("broken.wav"), &wav(1.0), None);
+
+    let planned = f.build_analysing(&[&music]).unwrap();
+    let said = |what: &str| planned.summary.iter().any(|s| s.contains(what));
+    assert!(said("analyse 3 track(s) with echo.heard (0 kept from before)"), "{:?}", planned.summary);
+    assert!(said("give the tracks 1 beat grid(s), 2 waveform(s), 1 key(s), 1 BPM(s)"), "{:?}", planned.summary);
+    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyse 1 track(s)"));
+    assert!(failed, "{:?}", planned.warnings);
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+
+    let tracks = built(&f.stick());
+    let [(bare, bare_a), (broken, broken_a), (given, given_a)] = &tracks[..] else { panic!("{tracks:?}") };
+    assert_eq!((bare.key.as_str(), bare.bpm), ("A", 126.0));
+    assert_eq!(bare_a.beats.len(), 18);
+    assert!(bare_a.detail.is_some(), "a waveform for bare");
+    // What the source gave stays: its key, tempo and grid; the waveform it lacked is added.
+    assert_eq!((given.key.as_str(), given.bpm), ("Am", 124.0));
+    assert_eq!(given_a.beats.len(), 16);
+    assert!(given_a.detail.is_some(), "a waveform for given");
+    assert_eq!((broken.key.as_str(), broken.bpm), ("", 0.0));
+    assert!(broken_a.beats.is_empty() && broken_a.detail.is_none());
+
+    // Building again: the two it analysed are kept; only the one it failed on is tried again.
+    let again = f.build_analysing(&[&music]).unwrap();
+    let said = |what: &str| again.summary.iter().any(|s| s.contains(what));
+    assert!(said("analyse 3 track(s) with echo.heard (2 kept from before)"), "{:?}", again.summary);
+}
+
+/// Without a store to keep what it works out in, analysing is refused; with no analyzer for any
+/// of it, the build goes on and says so.
+#[test]
+fn analysing_needs_a_store_and_an_analyzer() {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    put(&music.join("bare.wav"), &wav(1.0), None);
+    let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
+    let e = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap_err();
+    assert!(e.to_string().contains("keeps what it works out in the store: there's none"), "{e}");
+
+    let f = Fixture::sourcing();
+    locallibrary::testing::roles_on_this_thread(Some(f.plugins.roles()));
+    let music = f.folder("music");
+    put(&music.join("bare.wav"), &wav(1.0), None);
+    let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
+    let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
+    assert!(planned.warnings.iter().any(|w| w.contains("no analyzer works out")), "{:?}", planned.warnings);
+    assert_eq!(planned.plan.tracks, 1);
+    locallibrary::testing::roles_on_this_thread(None);
 }

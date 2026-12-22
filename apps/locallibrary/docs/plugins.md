@@ -581,7 +581,10 @@ not on the drive itself: it reads each file's length and format itself, hashes i
 it, and checks the copy. What it leaves out (a file elsewhere, one that isn't audio, a cue in a
 slot taken) is listed as a warning, and so is what the plugin says it couldn't read. Cues, beat
 grids and waveforms a track comes with go into analysis files made for it, each read back first.
-A read that comes to more than 64 million beats and cues across its pages (50,000 ten-minute
+With `--analyze`, the analyzers chosen for beat grids, waveforms, keys and BPMs (`plugin roles`)
+work out what the source doesn't give, once for each file, and the store keeps what they work out
+by audio file, so building again analyses only new or changed files. A track an analyzer can't
+analyse is built without it, saying so. A read that comes to more than 64 million beats and cues across its pages (50,000 ten-minute
 tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what changed;
 a library on the drive that wasn't built from that source is only replaced with `--replace`. In the
 player, "build from …" in the palette and a drive's menu asks for the folders and options first.
