@@ -119,14 +119,14 @@
 	view-transition-name: none !important;
 }
 
-/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn, which sets data-sweeping while it
-   runs): the old page holds still under it, without the browser's own cross-fade. The whole page is one picture for it,
-   so the parts a navigation moves on their own (routes/layout.css) are swept with the rest. */
-[data-sweeping]::view-transition-old(root),
-[data-sweeping]::view-transition-new(root) {
+/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn, a transition of type `theme`):
+   the old page holds still under it, without the browser's own cross-fade. The whole page is one picture for it, so the
+   parts a navigation moves on their own (routes/layout.css) are swept with the rest. */
+:root:active-view-transition-type(theme)::view-transition-old(root),
+:root:active-view-transition-type(theme)::view-transition-new(root) {
 	animation: none;
 	mix-blend-mode: normal;
 }
-[data-sweeping] * {
+:root:active-view-transition-type(theme) * {
 	view-transition-name: none !important;
 }

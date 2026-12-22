@@ -19,7 +19,8 @@ export const givePoint = (t: Services, address: Address & { locality: string }, 
 /**
  * `did` as a DJ Find DJs lists: signed in under `handle`, with a profile named `name` in `location` (Berlin unless
  * given) that has the performer section on (`performer`, techno unless given), taking inquiries unless
- * `takesInquiries` is false, and listed by `admin`, who has to be staff. Returns the DJ's performer URI.
+ * `takesInquiries` is false, under `alias` when given, and listed by `admin`, who has to be staff. Returns the DJ's
+ * performer URI.
  */
 export async function listedDj(
 	t: Services,
@@ -30,6 +31,7 @@ export async function listedDj(
 		handle?: string;
 		location?: RecordLocation;
 		performer?: PerformerSection;
+		alias?: string;
 		takesInquiries?: boolean;
 	}
 ): Promise<string> {
@@ -45,6 +47,7 @@ export async function listedDj(
 		basics: { name: options.name, location: options.location ?? BERLIN },
 		performer: options.performer ?? { genres: ['techno'] },
 		takesInquiries: options.takesInquiries ?? true,
+		alias: options.alias,
 		avatar: 'keep',
 		swap: null
 	});

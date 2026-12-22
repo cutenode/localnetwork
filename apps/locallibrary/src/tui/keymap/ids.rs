@@ -160,6 +160,8 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::RestorePlaylist => s("drive.restore-playlist"),
         Act::Replay => s("drive.replay-edits"),
         Act::Eject => s("drive.eject"),
+        Act::RunAll => s("prepare.run-all"),
+        Act::RunFrom => s("prepare.run-from"),
         Act::SmartList => s("drive.smart-playlists"),
         Act::SmartApply => s("drive.smart-apply"),
         Act::SmartNew => s("drive.smart-new"),

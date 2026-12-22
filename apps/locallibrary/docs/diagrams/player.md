@@ -95,7 +95,10 @@ flowchart TD
     what --> plan
     run -->|"bring back"| ask["Pick: what the newest snapshots hold,<br/>then which snapshot"]
     ask --> plan
+    tonight -->|"g: all of them, t: from the one selected"| all["One set job: save, sync, pack,<br/>check, eject (those above t's skipped)"]
+    all --> plan
     plan --> confirm["Confirm: y applies, esc stops"]
+    confirm -->|"the set job"| rows["Each row: waiting, running, done, skipped,<br/>not run or failed; a halt selects its row"]
 ```
 
 Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
@@ -135,6 +138,7 @@ flowchart TD
     rows -->|"enter or x"| row{"The row"}
     row -->|"a plan, a task, a write not yet past<br/>stopping, identifying, the profile, signing in"| stopped["Stops, saying stopping until it has"]
     row -->|"a write past stopping"| late["Too late to stop"]
+    row -->|"tonight's steps as one job,<br/>a step past stopping, not eject"| next["Stops once that step is done"]
     row -->|"a read, or signing out"| own["Finishes on its own"]
     rows -->|"esc, &, or a click outside"| closed["Closed"]
 ```
@@ -244,6 +248,7 @@ stateDiagram-v2
     Writing --> Reading: done, failed, or esc before it commits
     Writing --> Idle: the change wasn't to the open drive
     Committed --> Idle: the change wasn't to the open drive
+    Committed --> Writing: the next step of tonight's steps run as one job
     Committed --> Reading: done, or failed
     Reading --> Idle
     Idle --> Planning: the next hot cue a pad set,<br/>waiting its turn

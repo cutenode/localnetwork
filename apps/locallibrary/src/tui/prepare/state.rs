@@ -121,6 +121,6 @@ pub fn undo(app: &App, _: &Path) -> Vec<Span<'static>> {
 
 /// A state in words, its mark after them: a reader hears the word first, and a mark alone (a Nerd
 /// Font's is a private code point) says nothing.
-fn marked(icon: &str, said: &str, c: [u8; 3]) -> Vec<Span<'static>> {
+pub(super) fn marked(icon: &str, said: &str, c: [u8; 3]) -> Vec<Span<'static>> {
     vec![Span::styled(format!("{said} {icon}"), fg(c))]
 }

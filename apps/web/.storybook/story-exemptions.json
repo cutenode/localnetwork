@@ -2,6 +2,7 @@
 	"$schema": "./story-exemptions.schema.json",
 	"exemptions": {
 		"components/StaffReads.svelte": "BookingDetailsPanel.stories.svelte draws it with staff reads and without, and routes/dashboard/bookings/[skey]/page.stories.svelte in every thread",
+		"components/UnreadableEvents.svelte": "WaitingEvents.stories.svelte, routes/venue/[key]/[[name]]/page.stories.svelte and routes/shows/page.stories.svelte draw it in their Some events unreadable stories",
 		"components/edit/AddSlot.svelte": "edit/EditBar.stories.svelte draws it in every editing state, through EditBarFrame",
 		"components/edit/ConflictPanel.svelte": "edit/EditBar.stories.svelte draws it in its Conflict stories, through EditBarFrame",
 		"components/edit/EditBar.svelte": "edit/EditBar.stories.svelte draws it in every edit-mode state, through EditBarFrame",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mix::{MixInfo, Play};
+use crate::mix::{MixInfo, MixSource, Play};
 use crate::sets::Window;
 use loclib_model::test_util::track;
 
@@ -56,6 +56,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
         presence_step: 2.0,
         jumps: 0,
         alternates: Vec::new(),
+        source: 0,
     };
     MixReport {
         mix: MixInfo {
@@ -72,8 +73,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         plays: plays.iter().map(play).collect(),
         transitions: Vec::new(),
@@ -410,6 +410,7 @@ fn prop_musicbrainz_ids_come_from_the_vault_without_the_drive(tc: TestCase) {
                 summary: LibrarySummary::default(),
                 lineage: vec![],
                 files: vec![entry],
+                min_reader: crate::vault::MANIFEST_READER,
             })
             .unwrap();
         vault.set_head(lib.id, s.id).unwrap();
@@ -491,6 +492,7 @@ fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
                 summary: LibrarySummary::default(),
                 lineage: vec![],
                 files: vec![entry],
+                min_reader: crate::vault::MANIFEST_READER,
             })
             .unwrap();
         vault.set_head(lib.id, s.id).unwrap();

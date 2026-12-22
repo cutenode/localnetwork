@@ -93,7 +93,7 @@ Every change shows what it will do and asks first. It ends with the commands you
 | You want your library on another computer | `locallibrary vault serve` here, then `locallibrary vault fetch <code>` there |
 | You want your library without a drive rekordbox exported to | `locallibrary collection export ~/rekordbox-export`, then `locallibrary pull ~/rekordbox-export` |
 | You want every drive saved in the vault as soon as it's plugged in | `locallibrary watch --install` |
-| It's the night before a set | `locallibrary prep` (saves, syncs, checks and ejects your library's drives) |
+| It's the night before a set | `locallibrary prep` (saves, syncs, checks and ejects your library's drives), or `g` in the player's Prepare |
 | You want to check your drives for a particular player | `locallibrary check --players CDJ-3000X,CDJ-2000NXS2` |
 | You changed your mind about the last change | `locallibrary undo` |
 | You want to browse and listen | `locallibrary` |
@@ -530,7 +530,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try, install, remove"]
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
     hub --> space["personal-space<br/>status, on, off, sync"]

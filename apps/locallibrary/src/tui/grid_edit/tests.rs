@@ -93,6 +93,25 @@ fn a_nudged_grid_is_drawn_at_once_and_saved_once() {
     assert!(app.last_undo_copy.is_some(), "u takes it back");
 }
 
+/// Bar 1 set where it moves the grid's last beat past the track's end (2:52 long, its last beat at
+/// 2:52.056) drops that beat, so the grid drawn is the one saved, not refused once it's left.
+#[test]
+fn a_beat_moved_past_the_end_goes_and_the_grid_still_saves() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_drive(&app);
+    press(&mut app, "g");
+    app.pending_seek = Some(Duration::from_millis(173_000));
+    press(&mut app, "|");
+    let moved = anlz::bar_one_at(&before, 173_000);
+    assert_eq!(moved.last().map(|b| b.time_ms), Some(173_000));
+    assert_eq!(on_deck(&app), moved[..moved.len() - 1], "drawn without it");
+    press(&mut app, "g");
+    save(&mut app);
+    assert!(last_message(&app).starts_with("saved "), "{}", last_message(&app));
+    assert_eq!(on_drive(&app), on_deck(&app));
+}
+
 /// The zoomed waveform's ruler follows each change to the grid: it's drawn as it would be afresh,
 /// not kept from before.
 #[test]
@@ -390,6 +409,7 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
     let (_dir, root) = demo_drive();
     let mut app = playing_on_drive(&root, 0);
     let (before, bpm) = (on_deck(&app), app.now.as_ref().unwrap().track.bpm);
+    let secs = app.now.as_ref().unwrap().track.duration_secs;
     // Phrased or not: phrases follow the grid while it's edited, and come back with it.
     let phrase = |kind, start_beat, end_beat| Phrase { kind, start_beat, end_beat, fill_beat: None };
     let phrases = vec![phrase(PhraseKind::Intro, 1, 33), phrase(PhraseKind::Up, 33, 65)];
@@ -489,6 +509,7 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
                 before.clone()
             }
         };
+        let new: Vec<_> = new.into_iter().filter(|b| !analysis_edit::past_end(secs, b.time_ms)).collect();
         match anlz::checked_grid(&new) {
             Ok(new) => want = new,
             Err(_) => assert!(last_message(&app).starts_with("the grid can't go there"), "{}", last_message(&app)),
@@ -605,7 +626,7 @@ fn prop_a_grid_saved_on_the_collection_is_said_or_put_back(tc: hegel::TestCase) 
     app.on_applied(
         99,
         super::super::app::collection_root(),
-        Ok(Box::new(Applied { operation: "collection.analysis".into(), report })),
+        Ok(Box::new(Applied { operation: "collection.analysis".into(), report, job: None })),
     );
     assert!(app.grid_saving.is_none());
     let said = last_message(&app).to_string();

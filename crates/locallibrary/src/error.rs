@@ -179,6 +179,8 @@ pub enum Reason {
     ChooseExport,
     /// Several drives could be meant: name one (`fields.drives`).
     ChooseDrive,
+    /// Several kept changes start with the id given: give more of it (`fields.changes`).
+    ChooseChange,
     /// No export has that name (`fields.export`): start one, or name another.
     UnknownExport,
     /// It needs the vault, and there's none (or it isn't given).
@@ -461,6 +463,18 @@ impl From<loclib_rekordbox_db::Error> for Error {
             E::OneLibrary(message) => Error::OneLibrary(message),
             E::NotFound(message) => Error::NotFound(message),
             E::Exists(message) => Error::conflict(Reason::Exists, message),
+            // A write that went wrong names the command that takes it back.
+            E::PartlyWritten { ref backup, ref pending, ref source, .. } => Error::Invalid(format!(
+                "the collection was written, but {} of its analysis files couldn't be put in place ({source}): their \
+                 new bytes are kept beside them, and the next write puts them in. To take the write back instead: {}",
+                pending.len(),
+                crate::collection_write::restore_command(backup)
+            )),
+            E::OpenedDuringSwap(ref backup) => Error::Invalid(format!(
+                "the edit was written, but rekordbox started as it was: quit rekordbox without saving changes and \
+                 check its collection, or take the write back: {}",
+                crate::collection_write::restore_command(backup)
+            )),
             // Invalid, and a variant a newer loclib-rekordbox-db adds, keep their message.
             other => Error::Invalid(other.to_string()),
         }

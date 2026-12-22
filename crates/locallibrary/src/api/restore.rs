@@ -31,9 +31,9 @@ pub struct PlaylistRestoreRequest {
     /// The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the
     /// snapshot or undo copy has it.
     pub playlist: String,
-    /// Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was
-    /// before that change), or a snapshot's id prefix or label [default: the newest snapshot of the
-    /// drive's export that has it].
+    /// Where to take it from: a change's id or a unique prefix of it (as [`super::undo_list`] gives
+    /// it: the drive as it was before that change), or a snapshot's id prefix or label [default:
+    /// the newest snapshot of the drive's export that has it].
     #[serde(default)]
     pub from: Option<String>,
 }
@@ -143,7 +143,7 @@ fn prepare(vault: Option<&Vault>, req: &PlaylistRestoreRequest, d: &Device) -> R
     }
     // A change's id is the drive's own, so it's looked for first; anything else is a snapshot's.
     let change = match &req.from {
-        Some(id) => undo_copy::list(d)?.into_iter().find(|b| &b.id == id),
+        Some(given) => super::change_ids::change_on(d, given)?,
         None => None,
     };
     let (source, library) = match (&req.from, change) {

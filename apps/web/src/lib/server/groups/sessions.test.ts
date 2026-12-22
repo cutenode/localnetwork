@@ -5,8 +5,9 @@ import { ForbiddenError } from '../core';
 import { silentLogger } from '../logger';
 import { createTestServices, ROOT } from '../testing/core';
 import { FakeGroupHost } from '../testing/group-host';
-import { SpaceNotFoundError } from '../sync/space-reader';
-import { type GroupClient, GroupDisconnectedError, GroupSessions } from './sessions';
+import { SpaceNotFoundError, SpaceUnavailableError } from '../sync/space-reader';
+import { type GroupClient, GroupDisconnectedError, GroupInactiveError, GroupSessions } from './sessions';
+import { spaceUri } from '../atproto/spaces';
 
 const GROUP = 'did:plc:actgroup';
 
@@ -28,6 +29,9 @@ let restore: (group: string) => Promise<GroupClient>;
 /** What Local Network's bot gets when it approves its sign-in as a group: the scope granted. */
 let approve: (group: string, kind: string) => Promise<string>;
 
+/** Whether pauseGroupReads is on. */
+let paused: boolean;
+
 /** The group sessions over the test's database and host, as a server starting up makes them. */
 const sessions = () =>
 	new GroupSessions({
@@ -37,7 +41,9 @@ const sessions = () =>
 		audit: t.audit,
 		rootDid: ROOT,
 		client: (group) => restore(group),
-		approve: async (group, kind) => approve(group, kind)
+		approve: async (group, kind) => approve(group, kind),
+		paused: async () => paused,
+		accountStatus: async (group) => t.accountStatus.get(group) ?? 'active'
 	});
 
 beforeEach(async () => {
@@ -45,6 +51,7 @@ beforeEach(async () => {
 	host = new FakeGroupHost();
 	restore = async (group) => t.net.client(group);
 	approve = async () => 'atproto';
+	paused = false;
 
 	groups = sessions();
 
@@ -186,6 +193,36 @@ describe('GroupSessions', () => {
 		]);
 	});
 
+	it("treats a group whose account isn't active as a person's: shown inactive, nothing of it read or written", async () => {
+		await connect();
+		// A read before the account went inactive leaves a credential in hand.
+		expect(await groups.capabilities(GROUP, BO)).toEqual(['page.edit']);
+		t.accountStatus.set(GROUP, 'deactivated');
+
+		expect(await groups.connection(GROUP)).toBe('inactive');
+		expect(await groups.connectedKind(GROUP)).toBeNull();
+		await expect(groups.capabilities(GROUP, BO)).rejects.toThrow(GroupInactiveError);
+		await expect(groups.read(GROUP, SPACE_TYPE.performer, COLLECTION.role, 'member')).rejects.toThrow(
+			GroupInactiveError
+		);
+		await expect(groups.changes({ space: spaceUri(GROUP, SPACE_TYPE.performer, 'self'), repo: GROUP })).rejects.toThrow(
+			GroupInactiveError
+		);
+		await expect(announce(ADMIN)).rejects.toThrow(GroupInactiveError);
+		expect(t.net.listed(GROUP, COLLECTION.show)).toEqual([]);
+
+		// One whose session also ended still reads as inactive, the way its pages say it.
+		await t.db.updateTable('groupSession').set({ endedAt: new Date().toISOString() }).execute();
+		t.accountStatus.set(GROUP, 'takendown');
+		expect(await groups.connection(GROUP)).toBe('inactive');
+
+		await connect();
+		t.accountStatus.set(GROUP, 'active');
+		expect(await groups.connection(GROUP)).toBe('connected');
+		await announce(ADA);
+		expect(t.net.listed(GROUP, COLLECTION.show)).toHaveLength(1);
+	});
+
 	it('refuses writes for a group that never granted a session', async () => {
 		await expect(announce(ADA)).rejects.toThrow(GroupDisconnectedError);
 		await expect(groups.capabilities(GROUP, ADA)).rejects.toThrow(GroupDisconnectedError);
@@ -286,5 +323,78 @@ describe('GroupSessions', () => {
 
 		await expect(announce(ADA)).rejects.toThrow('fetch failed');
 		expect(await groups.connection(GROUP)).toBe('connected');
+	});
+
+	describe('reading a group space', () => {
+		const event = { $type: COLLECTION.event, name: 'Warehouse night' };
+
+		/** Local Network's space under the act, with two events the group wrote in it. */
+		const written = async () => {
+			const space = await host.space(GROUP, SPACE_TYPE.performer);
+			await space.put(GROUP, COLLECTION.event, 'one', event);
+			await space.put(GROUP, COLLECTION.event, 'two', { ...event, name: 'Rooftop' });
+
+			return space;
+		};
+
+		const ref = (rkey: string) => ({ space: spaceUri(GROUP, SPACE_TYPE.performer, 'self'), repo: GROUP, rkey });
+
+		it("lists and gets its records from the group's host, through its session", async () => {
+			await connect();
+			await written();
+			const { space } = ref('one');
+
+			const listed = await groups.list({ space, collection: COLLECTION.event });
+			const byName = listed.toSorted((a, b) => JSON.stringify(a.value).localeCompare(JSON.stringify(b.value)));
+
+			expect(byName.map(({ repo, value }) => [repo, value])).toEqual([
+				[GROUP, { ...event, name: 'Rooftop' }],
+				[GROUP, event]
+			]);
+			expect((await groups.get({ ...ref('one'), collection: COLLECTION.event }))?.value).toEqual(event);
+			expect(await groups.get({ ...ref('none'), collection: COLLECTION.event })).toBeNull();
+		});
+
+		it("asks the group's host nothing while pauseGroupReads is on, and reads again once it's off", async () => {
+			await connect();
+			const space = await written();
+			const { space: uri } = ref('one');
+			paused = true;
+
+			await expect(groups.list({ space: uri, collection: COLLECTION.event })).rejects.toThrow(SpaceUnavailableError);
+			await expect(groups.get({ ...ref('one'), collection: COLLECTION.event })).rejects.toThrow(SpaceUnavailableError);
+			await expect(groups.capabilities(GROUP, ADA)).rejects.toThrow(SpaceUnavailableError);
+			await expect(groups.changes({ space: uri, repo: GROUP })).rejects.toThrow(SpaceUnavailableError);
+			expect(space.requests).toEqual([]);
+
+			paused = false;
+
+			expect(await groups.list({ space: uri, collection: COLLECTION.event })).toHaveLength(2);
+		});
+
+		it('refuses to read the space of a group with no session', async () => {
+			await written();
+
+			await expect(groups.list({ space: ref('one').space, collection: COLLECTION.event })).rejects.toThrow(
+				GroupDisconnectedError
+			);
+		});
+
+		it('refuses what is not a space URI, before asking whether reads are paused', async () => {
+			await connect();
+			paused = true;
+
+			await expect(groups.list({ space: GROUP, collection: COLLECTION.event })).rejects.toThrow(
+				`Not a space URI: ${GROUP}`
+			);
+		});
+
+		it("says the space is unavailable when the group's host is down", async () => {
+			await connect();
+			const space = await written();
+			space.repoError = 'InternalServerError';
+
+			await expect(groups.get({ ...ref('one'), collection: COLLECTION.event })).rejects.toThrow(SpaceUnavailableError);
+		});
 	});
 });

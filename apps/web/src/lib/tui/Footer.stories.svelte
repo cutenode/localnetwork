@@ -71,6 +71,10 @@
 
 <Story name="Too far in to stop, 160 wide" args={{ id: 'footer/job-committed-wide' }} play={drawn('Writing TEST', "can't stop now", '& jobs')} />
 
+<Story name="Tonight's steps as one job, 80 wide" args={{ id: 'footer/job-steps-narrow' }} play={drawn('Writing TEST', 'esc cancel', '& jobs')} />
+
+<Story name="Tonight's steps as one job, 160 wide" args={{ id: 'footer/job-steps-wide' }} play={drawn('Writing TEST', 'esc cancel', '& jobs')} />
+
 <Story name="First run, 80 wide" args={{ id: 'footer/intro-narrow' }} play={drawn('new here?', '? help')} />
 
 <Story name="First run, 160 wide" args={{ id: 'footer/intro-wide' }} play={drawn('new here?', '? help')} />

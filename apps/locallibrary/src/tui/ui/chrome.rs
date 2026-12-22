@@ -161,7 +161,7 @@ pub(super) fn compact(n: usize) -> String {
 }
 
 /// The mark for work under way: a spinner, or a still mark with reduced motion.
-pub(super) fn spinner(app: &App) -> &'static str {
+pub(in crate::tui) fn spinner(app: &App) -> &'static str {
     if theme::reduced_motion() {
         return icons::BUSY.get();
     }

@@ -930,7 +930,7 @@ fn makes_a_smart_playlist_from_the_search() {
     let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.perform(Act::SmartNew, None);
-    assert!(app.modal.is_none() && last_message(&app).starts_with("search first"));
+    assert!(app.modal.is_none() && last_message(&app).starts_with("in Library, search first"));
     press(&mut app, "/bpm:>=125\n");
     assert_eq!(app.visible.len(), 1);
     app.perform(Act::SmartNew, None);

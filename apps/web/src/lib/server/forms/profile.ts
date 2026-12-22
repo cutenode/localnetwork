@@ -9,6 +9,7 @@ import {
 	promoterToValues,
 	withTracklists
 } from './sections';
+import { limit, optionalText } from '../http';
 import type { ProfileInput } from '../services/profiles';
 
 /** The sections the profile form can turn on, beside the basics every profile has. */
@@ -47,6 +48,7 @@ export async function parseProfileForm(
 		const { profile: performer, tracklists } = await withTracklists(form, parsePerformer(form), [previous?.performer]);
 		input.performer = performer;
 		input.tracklists = tracklists;
+		input.alias = limit('Alias', optionalText(form, 'alias', 640), 64);
 		input.takesInquiries = form.get('takesInquiries') === 'on';
 	}
 
@@ -61,16 +63,17 @@ export function profileFormValues(record: ProfileRecord): ProfileFormValues {
 		...basicsToValues(record.basics),
 		...performerToValues(record.performer ?? {}),
 		...promoterToValues(record.promoter ?? {}),
+		alias: record.alias,
 		takesInquiries: record.takesInquiries === true
 	};
 }
 
 /** A saved profile's text fields as its form has them, for a save that met a newer version (savePage). */
 export function profileFieldValues(record: ProfileRecord): FieldValues {
-	const { name, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor } =
+	const { name, alias, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor } =
 		profileFormValues(record);
 
-	const text = { name, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor };
+	const text = { name, alias, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor };
 
 	return Object.fromEntries(Object.entries(text).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }

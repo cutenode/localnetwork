@@ -245,7 +245,7 @@ flowchart TD
     pick["undo picks the last change's<br/>undo copy the drive still holds"] --> changed{"Drive changed since, or audio<br/>gone that no undo copy left out?"}
     changed -->|"yes, no --force"| refused["Refused"]
     changed -->|"no, or --force"| plan["Plan: files, playlists, history lists<br/>dropped, journal entries taken off,<br/>tracks coming back without audio"]
-    plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo"]
+    plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo,<br/>and the undo prints its id"]
     redo --> write["Put the undo copy back through<br/>the one write routine"]
     write --> journal["Put the undo copy's journal back"]
     journal --> clones["Copy onto the export's other clones"]
@@ -334,7 +334,8 @@ Source: [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/
 ## The prep job
 
 What `prep` runs the night before a set. One plan, one confirmation. A sidecar client can add a
-pack onto the set drive and drives that are only checked.
+pack onto the set drive and drives that are only checked. The player runs it from Prepare: `g`
+for all of it, `t` from the step selected, the steps above it skipped.
 
 ```mermaid
 flowchart TD
@@ -367,7 +368,7 @@ stateDiagram-v2
     Again --> Stopped: an outside write, stale_plan
     Running --> Next: done
     Running --> Stopped: it failed, or a check found problems
-    Running --> Cancelled: Ctrl-C
+    Running --> Cancelled: Ctrl-C, or esc in the player (a write under way finishes first)
     Next --> [*]: no steps left
     Stopped --> [*]: the report says what was done
     Cancelled --> [*]

@@ -41,6 +41,7 @@ locallibrary collection staged       # what waits, and what's held back
 locallibrary collection apply        # write what waits, after showing all of it
 locallibrary collection drop 1f3c    # drop one waiting edit
 locallibrary collection undo         # take back the latest, as a new change
+locallibrary collection restore      # take a write that went wrong back whole, from its backups
 locallibrary collection repair --create-missing --dry-run
 ```
 
@@ -83,6 +84,13 @@ written. One still waiting is dropped. `collection repair` rewrites each track's
 cue rows, showing what changes in each; lists rekordbox left stale are normal and harmless, as
 rekordbox shows the rows, so it's only for tidying, and `collection undo` puts the lists back.
 `--create-missing` gives one to tracks with cues and none.
+
+`collection restore [ID]` puts the collection back as a write's backups hold it: `master.db`, and the
+analysis files the write replaced. It's for a write that went wrong (stopped part way, or rekordbox
+started as it was swapped in), whose error names the command. Unlike undo it takes back whatever
+rekordbox changed since too, and the change count with it, so the plan says so first. It runs only
+with rekordbox and its agent closed, takes a backup of its own first, and prints the command that
+puts that back. `ID` is a backup's id, or a unique prefix of it [default: the latest].
 
 A write killed between swapping `master.db` and noting it in the vault is finished by the next
 one, which reads `master.db` to tell whether the swap happened: the edit is never written twice,

@@ -12,5 +12,5 @@
 <div class="flex max-w-3xl flex-col gap-8">
 	<SectionHeader cursor={false} level={1} title="{data.venue.name} events" lede="Approve an event naming {data.venue.name} to mark it Confirmed." />
 	<FormMessage {form} />
-	<WaitingEvents waiting={data.waiting} />
+	<WaitingEvents waiting={data.waiting} unreadable={data.unreadable} />
 </div>

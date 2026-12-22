@@ -36,7 +36,7 @@ vault, the latest several of them.
 **Undo moves forward.** Each staged edit keeps what it replaced, so one edit can be undone after
 others, and undoing writes the old values back as a new change, with new stamps, as any other edit
 is written. `localUpdateCount` never goes back. Restoring a backup whole is only for a file that's
-damaged: it undoes whatever rekordbox changed since, and it rolls the counter back below what a
+damaged or a write that went wrong (`collection restore`): it undoes whatever rekordbox changed since, and it rolls the counter back below what a
 synced cloud may already have seen, so it says so before it does it.
 
 **rekordbox's layout for what it reads, stricter where it's sloppy.** The aim isn't to copy what

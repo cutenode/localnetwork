@@ -324,14 +324,17 @@
 <text x="63 72 81" y="806" fill="#9494a8">run</text>
 <text x="108" y="806" fill="#ff5ca0" font-weight="bold">e</text>
 <text x="126 135 144 153 162 171 180" y="806" fill="#9494a8">actions</text>
-<text x="207" y="806" fill="#ff5ca0" font-weight="bold">u</text>
-<text x="225 234 243 252" y="806" fill="#9494a8">undo</text>
-<text x="279 288" y="806" fill="#ff5ca0" font-weight="bold">f5</text>
-<text x="306 315 324 333 342 351 360" y="806" fill="#9494a8">refresh</text>
-<text x="387" y="806" fill="#ff5ca0" font-weight="bold">&amp;</text>
-<text x="405 414 423 432" y="806" fill="#9494a8">jobs</text>
-<text x="459" y="806" fill="#ff5ca0" font-weight="bold">:</text>
-<text x="477 486 495 504 513 522 531 540" y="806" fill="#9494a8">commands</text>
-<text x="567" y="806" fill="#ff5ca0" font-weight="bold">?</text>
-<text x="585 594 603 612" y="806" fill="#9494a8">help</text>
+<text x="207" y="806" fill="#ff5ca0" font-weight="bold">g</text>
+<text x="225 234 243" y="806" fill="#9494a8">run</text>
+<text x="261 270 279" y="806" fill="#9494a8">all</text>
+<text x="306" y="806" fill="#ff5ca0" font-weight="bold">u</text>
+<text x="324 333 342 351" y="806" fill="#9494a8">undo</text>
+<text x="378 387" y="806" fill="#ff5ca0" font-weight="bold">f5</text>
+<text x="405 414 423 432 441 450 459" y="806" fill="#9494a8">refresh</text>
+<text x="486" y="806" fill="#ff5ca0" font-weight="bold">&amp;</text>
+<text x="504 513 522 531" y="806" fill="#9494a8">jobs</text>
+<text x="558" y="806" fill="#ff5ca0" font-weight="bold">:</text>
+<text x="576 585 594 603 612 621 630 639" y="806" fill="#9494a8">commands</text>
+<text x="666" y="806" fill="#ff5ca0" font-weight="bold">?</text>
+<text x="684 693 702 711" y="806" fill="#9494a8">help</text>
 </svg>

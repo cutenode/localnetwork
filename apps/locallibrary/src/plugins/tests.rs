@@ -790,7 +790,7 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
             "the {id} plugin's id is the sidecar's {id}.* methods' too: its plans would be named like them"
         )),
     };
-    assert_eq!(unfit_beside_shipped(&m), expected);
+    assert_eq!(unfit_beside_others(&m), expected);
 }
 
 /// Every built-in plugin's manifest, under an id of its own, is one a plugin locallibrary doesn't
@@ -813,5 +813,5 @@ fn a_built_in_plugin_can_be_replaced_by_one_of_your_own() {
         assert_eq!(spec.is_err(), uses_token_exchange, "{id}: {:?}", spec.err());
     }
     let atmosphere = BUILT_IN.iter().find(|row| row.0 == "atmosphere").expect("locallibrary ships it");
-    assert_eq!(unfit_beside_shipped(&renamed(atmosphere.1)), None);
+    assert_eq!(unfit_beside_others(&renamed(atmosphere.1)), None);
 }

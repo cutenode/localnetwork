@@ -17,7 +17,7 @@ apps/web/             Local Network, the website (its README covers setup and de
 apps/locallibrary/    locallibrary's command line tool, player and sidecar, with its docs
 apps/localtoolbox/    localtoolbox, the Chrome extension (its README is also its spec, checked by its tests)
 flags/                The feature flags the website and locallibrary share, one file each (its README)
-lexicons/             Every tool's lexicons (computer.localnetwork.*), and copies of others' they use (its README)
+lexicons/             Every tool's lexicons (computer.localnetwork.*), and the pins for the others' they use (its README)
 crates/               Rust libraries: locallibrary's core and the loclib-* crates other DJ tools can use
 plugins/              locallibrary's own plugins, each a crate on its plugin SDK, and in accounts/ its account plugins, a manifest each
 packages/tokens/      The shared design system: colours for DJ data, and the theme the website and extension use
@@ -52,7 +52,7 @@ cargo nextest run --workspace --locked
 
 A `NODE_MODULE_VERSION` error means better-sqlite3 was built for another Node.js: run `fnm use` at the repo root, then `pnpm rebuild better-sqlite3`.
 
-The TypeScript apps share one lint config (`.oxlintrc.json`, which each app's own extends, and whose warnings fail lint like its errors) and one format config (`.oxfmtrc.json`). CI runs each tool's checks only when its files (or the shared ones) change, and comments on a pull request with each tool's coverage and, for the website and the extension, its size against `main`. The slow suites (mutation testing, fuzzing, the website in every browser, Lighthouse on every page of the website against its history, the CLI's timings, a release build) run weekly, in the `*-scheduled.yml` workflows; a weekly run that fails, or finds a drop in fuzz coverage, opens an issue, which the next one that does neither closes.
+The TypeScript apps share one lint config (`.oxlintrc.json`, which each app's own extends, and whose warnings fail lint like its errors) and one format config (`.oxfmtrc.json`). CI runs each tool's checks only when its files (or the shared ones) change, and puts each tool's coverage and, for the website and the extension, its size against `main` in the run's summary, with the sizes and coverage also on the pull request's Artifacts tab. The slow suites (mutation testing, fuzzing, the website in every browser, Lighthouse on every page of the website against its history, the CLI's timings, a release build) run weekly, in the `*-scheduled.yml` workflows; a weekly run that fails, or finds a drop in fuzz coverage, opens an issue, which the next one that does neither closes.
 
 ## Contributing
 

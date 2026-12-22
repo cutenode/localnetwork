@@ -69,7 +69,7 @@ Source: [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/c
 
 ## Reads outside the sync
 
-What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). A party's events, and the approvals in a venue's space that confirm them, are read through it, and only the root's records count. A venue's waiting list and the calendar copy upkeep read every party's events, one read per party. The public calendar and venue pages find what's listed from the root's calendar copies through HappyView, then read each of those events.
+What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). A party's events, and the approvals in a venue's space that confirm them, are read through it, and only the root's records count. A venue's waiting list and the calendar copy upkeep read every party's events, one read per party. The public calendar and venue pages find what's listed from the root's calendar copies through HappyView, then read each of those events. A party's page whose events can't be read still shows the party and says its events can't be read right now. The Shows list, a venue's page and its waiting list leave out a party whose space can't be read right now (its host is down, or its group's session is gone), log it, and say so in one line: a published party by name, a draft only as a count. A venue's or the Shows list's link preview card fails instead, since a card is kept. Every list, a card's too, leaves out a party whose group account isn't active, with no line, as the directory does for a person's (ADR 0020). A space whose authority isn't the root is a group's, read from the group's host through its shared session, which registers it for the host's notices ([Group notices](#group-notices)). While the `pauseGroupReads` flag is on, a group space read fails with `SpaceUnavailableError` without asking the host.
 
 ```mermaid
 flowchart LR
@@ -80,7 +80,7 @@ flowchart LR
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
-  Reads -- "a group's members, roles and<br/>capability sets" --> R7["getRecord with a credential from<br/>the group's shared session"]
+  Reads -- "a group's members, roles and<br/>capability sets, and any space<br/>under a group" --> R7["Space reader with a credential<br/>from the group's shared session,<br/>unless pauseGroupReads is on"]
 ```
 
 Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/sync/repo-archive.ts`](../../src/lib/server/sync/repo-archive.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/events.ts`](../../src/lib/server/services/events.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
@@ -222,7 +222,9 @@ sequenceDiagram
     A-->>H: 401
   else pauseGroupNotifications on
     A-->>H: 200, nothing read
-  else repoWrite from a group with a session
+  else A group without a session or an active account
+    A-->>H: 200, nothing read
+  else repoWrite from an active group with a session
     A-->>H: 200
     A->>H: listRepoOps for the writer since its cursor, or only the write named without one
     A->>H: getRecord for each changed record a teller wants, checked against its MAC

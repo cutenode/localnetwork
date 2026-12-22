@@ -344,3 +344,34 @@ fn staged_lists_what_waits_and_drop_takes_one_away() {
         serde_json::from_str(&std::fs::read_to_string(folder.join("staged.json")).unwrap()).unwrap();
     assert_eq!(left.as_array().unwrap().iter().map(|s| s["id"].clone()).collect::<Vec<_>>(), [json!("s1")]);
 }
+
+/// `collection restore` plans putting a write's backup back, warning that rekordbox's changes
+/// since go too, and changes nothing on a dry run; here, with no agent's log to say sync is off,
+/// the write itself is refused. With no backup it says where they're kept.
+#[test]
+fn restore_plans_putting_a_writes_backup_back() {
+    let env = Env::new();
+    let db = writable_db(&env);
+    let before = std::fs::read(&db).unwrap();
+    let (ok, out, err) = on_collection(&env, &db, &["collection", "restore"]);
+    assert!(!ok, "{out}{err}");
+    let said = line(&err, "(a write made here keeps one)");
+    let dir =
+        said.split(" collection in ").nth(1).and_then(|s| s.split(" (a write made here keeps one)").next()).unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::copy(&db, Path::new(dir).join("master.2026-12-16T133109.772Z.db")).unwrap();
+
+    let (ok, out, err) = on_collection(&env, &db, &["collection", "restore", "2026-12", "--dry-run"]);
+    assert!(
+        ok && out.contains("put back rekordbox's collection as backup 2026-12-16T133109.772Z holds it"),
+        "{out}{err}"
+    );
+    assert!(out.contains("its change counter goes back"), "{out}");
+    let (ok, out, err) = on_collection(&env, &db, &["--json", "collection", "restore", "--dry-run"]);
+    assert!(ok, "{out}{err}");
+    let plan: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(plan["plan"]["id"], "2026-12-16T133109.772Z", "{out}");
+    let (ok, out, err) = on_collection(&env, &db, &["--yes", "collection", "restore"]);
+    assert!(!ok, "refused with no agent's log to say sync is off, or rekordbox running\n{out}{err}");
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+}

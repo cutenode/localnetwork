@@ -9,8 +9,8 @@
 	import PartyPage from './PartyPage.svelte';
 
 	/**
-	 * A party's page, built in place: as everyone sees it, with only a name, in edit mode, and empty as a party is
-	 * started. Each at 1280px in the dark palette and at 390px in the light one.
+	 * A party's page, built in place: as everyone sees it, with only a name, with its events unreadable, in edit mode,
+	 * and empty as a party is started. Each at 1280px in the dark palette and at 390px in the light one.
 	 */
 	const { Story } = defineMeta({
 		title: 'Pages/Party',
@@ -65,6 +65,9 @@
 
 	const view = { ...owner, party, people, events, status: 'listed' as const };
 
+	/** Its events can't be read right now, as while its space's host is down or group reads are paused. */
+	const unreadable = { ...view, events: null };
+
 	const empty = { ...harness, party: { basics: { name: 'Night Shift' }, avatarUrl: null }, status: 'unlisted' as const };
 
 	const editing = { ...view, editing: true };
@@ -83,6 +86,10 @@
 <Story name="Empty party" args={empty} globals={desktop} play={shows('Night Shift')} />
 
 <Story name="Empty party, phone, light" args={empty} globals={phone} beforeEach={light} play={shows('Night Shift')} />
+
+<Story name="Events unavailable" args={unreadable} globals={desktop} play={shows("Its events can't be read right now. Try again in a few minutes.")} />
+
+<Story name="Events unavailable, phone, light" args={unreadable} globals={phone} beforeEach={light} play={shows("Its events can't be read right now. Try again in a few minutes.")} />
 
 <Story name="Edit" args={editing} globals={desktop} play={shows('Upcoming events')} />
 

@@ -4,29 +4,41 @@ import { ATGRP, COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
 import { COMMIT_MAC_PROFILE } from '@atproto/space';
 import { z } from 'zod';
+import type { AccountStatus } from '../atproto/account-status';
 import { type NotifyRegistration, readAnswer, SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
 import { isValidRecord } from '../atproto/lexicons';
-import type { RepoClient, RootRepoClient } from '../atproto/repo-client';
-import { spaceUri } from '../atproto/spaces';
+import type { RepoClient, RootRepoClient, StoredRecord } from '../atproto/repo-client';
+import { parseSpaceUri, spaceUri } from '../atproto/spaces';
 import type { AuditEvent, AuditLog } from '../audit/log';
 import { ForbiddenError, UserError } from '../core';
 import { type Db, nowIso } from '../db';
 import type { Logger } from '../logger';
 import { actorRole } from '../services/requests';
-import { SpaceReader, SpaceUnavailableError } from '../sync/space-reader';
+import { type SpaceRecord, SpaceReader, SpaceUnavailableError } from '../sync/space-reader';
 
 /** A group's shared session: writes to its repo and spaces, and the delegation tokens its space reads trade in. */
 export type GroupClient = RepoClient & Pick<RootRepoClient, 'getDelegationToken'>;
 
-/** Whether Local Network holds a group's session: never granted, held, or ended by the group. */
-export type GroupConnection = 'none' | 'connected' | 'disconnected';
+/**
+ * Whether Local Network holds a group's session: never granted, held, or ended by the group. A group held or ended
+ * whose account is deactivated, taken down, suspended or deleted is inactive, as a person's account would be (ADR 0020).
+ */
+export type GroupConnection = 'none' | 'connected' | 'disconnected' | 'inactive';
 
-/** A group's session is gone, so what needs it is off until a member signs in as the group again. */
+/** `group`'s session is gone, so what needs it is off until a member signs in as the group again. */
 export class GroupDisconnectedError extends UserError {
-	constructor() {
+	constructor(readonly group: string) {
 		super('Local Network is disconnected from this group', 409);
 		this.name = 'GroupDisconnectedError';
+	}
+}
+
+/** `group`'s account isn't active, so nothing of it is read or written, as for a person's (ADR 0020). */
+export class GroupInactiveError extends UserError {
+	constructor(readonly group: string) {
+		super("This group's account isn't active", 404);
+		this.name = 'GroupInactiveError';
 	}
 }
 
@@ -36,6 +48,9 @@ export type GroupAuditEvent = Omit<AuditEvent, 'actor' | 'actorRole'>;
 type Membership = { roles: string[] };
 
 type RoleCapabilities = { capabilities: string[] };
+
+/** A group's space reads: credentials minted with its session's delegation tokens, and the reader that checks records with them. */
+type GroupReaders = { credentials: SpaceCredentialManager; records: SpaceReader };
 
 /**
  * A listRepoOps page, values left out. Its ops only point at records, so its commit MAC isn't checked: each record
@@ -65,11 +80,8 @@ const OPS_PAGE = 500;
  * the session turns off what needs it.
  */
 export class GroupSessions {
-	/**
-	 * Each group's space reads, by group DID: credentials minted with its session's delegation tokens, which register the
-	 * spaces read for their notices, and the reader that checks records with them.
-	 */
-	private readonly readers = new Map<string, { credentials: SpaceCredentialManager; records: SpaceReader }>();
+	/** Each group's space reads, by group DID. Its credentials register the spaces read for their notices. */
+	private readonly readers = new Map<string, GroupReaders>();
 
 	constructor(
 		private readonly deps: {
@@ -91,6 +103,10 @@ export class GroupSessions {
 			approve: (group: string, kind: SpaceKind) => Promise<string>;
 			/** The registration a read of a group space asks for, so its host sends the space's notices here. */
 			notify?: (space: string) => Promise<NotifyRegistration | null>;
+			/** Whether pauseGroupReads is on, which stops every read of a group space. */
+			paused?: () => Promise<boolean>;
+			/** The group account's status, as its host answers getRepoStatus (AccountStatuses.status). */
+			accountStatus: (group: string) => Promise<AccountStatus>;
 		}
 	) {}
 
@@ -139,17 +155,19 @@ export class GroupSessions {
 		}
 	}
 
-	/** The kind of a group whose session Local Network holds, or null. */
+	/** The kind of an active group whose session Local Network holds, or null. */
 	async connectedKind(group: string): Promise<SpaceKind | null> {
 		const row = await this.row(group);
 
-		return row && !row.endedAt ? row.kind : null;
+		return row && !row.endedAt && (await this.isActive(group)) ? row.kind : null;
 	}
 
 	async connection(group: string): Promise<GroupConnection> {
 		const row = await this.row(group);
 
 		if (!row) return 'none';
+
+		if (!(await this.isActive(group))) return 'inactive';
 
 		return row.endedAt ? 'disconnected' : 'connected';
 	}
@@ -208,16 +226,19 @@ export class GroupSessions {
 	}
 
 	/** A record the group wrote in one of its spaces (`type`, key `self`), read through its session; null if none. */
-	read(group: string, type: string, collection: string, rkey: string) {
-		return this.readRecord(group, { space: spaceUri(group, type, 'self'), repo: group, collection, rkey });
+	async read(group: string, type: string, collection: string, rkey: string) {
+		const record = await this.get({ space: spaceUri(group, type, 'self'), repo: group, collection, rkey });
+
+		return record?.value ?? null;
 	}
 
-	/** A record in one of `group`'s spaces, read through its session and checked against its MAC; null if none. */
-	async readRecord(group: string, input: { space: string; repo: string; collection: string; rkey: string }) {
+	/**
+	 * A record in a group's space, read from the group's host through its session and checked against its MAC; null if
+	 * none.
+	 */
+	async get(input: { space: string; repo: string; collection: string; rkey: string }): Promise<StoredRecord | null> {
 		try {
-			const record = await this.ending(group, () => this.reader(group).records.get(input));
-
-			return record?.value ?? null;
+			return await this.reading(input.space, ({ records }) => records.get(input));
 		} catch (error) {
 			// A space the writer has written nothing to yet has no repo of theirs in it. The space reader wraps what a host
 			// answered in a SpaceUnavailableError.
@@ -228,18 +249,22 @@ export class GroupSessions {
 		}
 	}
 
+	/** Every record in `collection` across a group space's writers, read from the group's host through its session. */
+	list(input: { space: string; collection: string }): Promise<SpaceRecord[]> {
+		return this.reading(input.space, ({ records }) => records.list(input));
+	}
+
 	/**
-	 * What `repo` changed in `group`'s `space` after revision `since` (from its start without one), a page at a time, and
-	 * the revision that reads up to, if any. The ops are only pointers: readRecord reads and checks what they name.
+	 * What `repo` changed in a group's `space` after revision `since` (from its start without one), a page at a time, and
+	 * the revision that reads up to, if any. The ops are only pointers: get reads and checks what they name.
 	 */
-	async changes(group: string, input: { space: string; repo: string; since?: string }) {
+	async changes(input: { space: string; repo: string; since?: string }) {
 		const { space, repo, since } = input;
-		const reader = this.reader(group).credentials;
 		const nsid = 'com.atproto.space.listRepoOps';
 
-		const page = await this.ending(group, () =>
-			reader.readVerified(repo, async ({ pds }, kemKey) => {
-				const { response } = await reader.macRequest({
+		const page = await this.reading(space, ({ credentials }) =>
+			credentials.readVerified(repo, async ({ pds }, kemKey) => {
+				const { response } = await credentials.macRequest({
 					space,
 					service: pds,
 					audience: repo,
@@ -298,6 +323,26 @@ export class GroupSessions {
 		return this.ending(group, () => this.deps.client(group));
 	}
 
+	/**
+	 * Runs `read` with the readers of the group that is `space`'s authority. While pauseGroupReads is on, the space is
+	 * unavailable and its host isn't asked. Refused once the group's account isn't active, even with a credential still
+	 * in hand.
+	 */
+	private async reading<T>(space: string, read: (readers: GroupReaders) => Promise<T>): Promise<T> {
+		const group = parseSpaceUri(space)?.authority;
+
+		if (!group) throw new Error(`Not a space URI: ${space}`);
+
+		if (await this.deps.paused?.()) {
+			this.deps.logger.info('group reads paused', { space, flag: 'pauseGroupReads' });
+			throw new SpaceUnavailableError(space, new Error('pauseGroupReads is on'));
+		}
+
+		await this.connected(group);
+
+		return this.ending(group, () => read(this.reader(group)));
+	}
+
 	/** Runs `call`, and when it fails because the session ended, marks it so and says so. */
 	private async ending<T>(group: string, call: () => Promise<T>): Promise<T> {
 		try {
@@ -310,11 +355,11 @@ export class GroupSessions {
 
 			if (!isExpectedSessionError(cause)) throw error;
 			await this.end(group, cause);
-			throw new GroupDisconnectedError();
+			throw new GroupDisconnectedError(group);
 		}
 	}
 
-	private reader(group: string) {
+	private reader(group: string): GroupReaders {
 		const existing = this.readers.get(group);
 
 		if (existing) return existing;
@@ -332,9 +377,18 @@ export class GroupSessions {
 	private async connected(group: string) {
 		const row = await this.row(group);
 
-		if (!row || row.endedAt) throw new GroupDisconnectedError();
+		if (!row || row.endedAt) throw new GroupDisconnectedError(group);
+
+		if (!(await this.isActive(group))) {
+			this.deps.logger.info('refused to use the session of an inactive group', { group });
+			throw new GroupInactiveError(group);
+		}
 
 		return row;
+	}
+
+	private async isActive(group: string): Promise<boolean> {
+		return (await this.deps.accountStatus(group)) === 'active';
 	}
 
 	private row(group: string) {

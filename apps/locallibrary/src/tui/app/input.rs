@@ -516,7 +516,9 @@ impl App {
             | Act::SyncGroup
             | Act::RestorePlaylist
             | Act::Replay
-            | Act::Eject => self.drive_key(act),
+            | Act::Eject
+            | Act::RunAll
+            | Act::RunFrom => self.drive_key(act),
             Act::ProfileInclude
             | Act::ProfileHideArtist
             | Act::ProfileDocument
@@ -590,7 +592,7 @@ impl App {
         } else if self.deck.pads {
             // The pads take the keys over: leaving them comes before anything else goes.
             crate::tui::deck::toggle_pads(self);
-        } else if self.job.as_ref().is_some_and(|j| j.committed) {
+        } else if self.too_late_to_stop() {
             // Too late to stop: it says so.
             self.cancel_job();
         } else if let Some(j) = &self.job {

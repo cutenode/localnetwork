@@ -31,3 +31,23 @@ it('calls a listed DJ a Solo DJ at their profile, and one with no place, tagline
 		inquiries: false
 	});
 });
+
+it("names a DJ's card by their alias", () => {
+	const record = {
+		basics: { name: 'Mara Lind' },
+		performer: {},
+		alias: 'Zephyr',
+		createdAt: '2026-01-01T00:00:00Z',
+		updatedAt: '2026-01-01T00:00:00Z'
+	};
+
+	const profile = {
+		did: 'did:plc:mara',
+		uri: 'at://did:plc:mara/computer.localnetwork.profile/self',
+		cid: 'c',
+		record,
+		avatarUrl: null
+	};
+
+	expect(performerSummary({ kind: 'dj', dj: { profile, handle: 'mara.test', genres: [] } }).name).toBe('Zephyr');
+});

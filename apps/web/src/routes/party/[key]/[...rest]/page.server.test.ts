@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import { parseSpaceUri } from '#lib/server/atproto/spaces.ts';
+import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { BERLIN, BERLIN_POINT, givePoint } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
@@ -212,7 +212,40 @@ it("saves the page while its events can't be read, since its name is no event's 
 	await expect(
 		save(HOST, { name: 'Night Shift Late', bio: '', city: '', region: '', country: '' })
 	).rejects.toMatchObject({ status: 303 });
-	await expect(opened(HOST, `/party/${key}/night-shift-late`)).rejects.toMatchObject({ space, status: 503 });
+	expect(await opened(HOST, `/party/${key}/night-shift-late`)).toMatchObject({ events: null });
+});
+
+it("shows the party while its events can't be read, saying so, and fails an event that can't be", async () => {
+	await start(true);
+
+	const event = await t.events.create(await t.viewer(HOST), space, {
+		name: 'Warehouse',
+		audience: 'public',
+		publish: false
+	});
+
+	const { rkey } = parseSpaceRecordUri(event)!;
+	t.net.spacesDown.add(space);
+
+	expect(await opened(STRANGER)).toMatchObject({
+		party: { basics: expect.objectContaining({ name: 'Night Shift' }) },
+		events: null,
+		people: [{ did: HOST, handle: null, role: 'host' }],
+		meta: expect.objectContaining({ title: 'Night Shift' })
+	});
+	await expect(opened(HOST, `/party/${key}/${rkey}/warehouse`)).rejects.toMatchObject({ space, status: 503 });
+
+	t.net.spacesDown.clear();
+	expect((await opened(HOST)).events).toMatchObject([{ name: 'Warehouse', draft: true }]);
+});
+
+it('passes on a failure to read its events that is not its space being unavailable', async () => {
+	await start(true);
+	t.events.ofParty = async () => {
+		throw new Error('the database is gone');
+	};
+
+	await expect(opened(STRANGER)).rejects.toThrow('the database is gone');
 });
 
 it('hands back the latest values when someone saved first, and the field a save was refused for', async () => {

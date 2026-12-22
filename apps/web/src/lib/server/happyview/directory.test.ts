@@ -331,6 +331,22 @@ describe('getStats', () => {
 		});
 	});
 
+	it('raises only ASCII letters in a country, so one that fits its lexicon still fits', async () => {
+		const hv = new FakeHappyView(ROOT);
+		// 10 bytes each. Fully uppercased, they'd be 15 ("ʼNʼNʼNʼNʼN") and 30.
+		await listPerformer(hv, { location: { city: 'Ada', country: 'ŉŉŉŉŉ' } });
+		await listPerformer(hv, { location: { city: 'Bea', country: 'ΐΐΐΐΐ' } });
+		await listPerformer(hv, { location: { city: 'Cy', country: 'de' } });
+
+		expect(await query(hv, 'getStats')).toMatchObject({
+			cities: [
+				{ city: 'Ada', country: 'ŉŉŉŉŉ', count: 1 },
+				{ city: 'Bea', country: 'ΐΐΐΐΐ', count: 1 },
+				{ city: 'Cy', country: 'DE', count: 1 }
+			]
+		});
+	});
+
 	it('lists genres past U+FFFF after the rest, in UTF-8 byte order', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listPerformer(hv, { genres: ['𝄞 jazz', '𝄞', 'Ｚ'] });
@@ -1696,6 +1712,18 @@ describe('searchPerformers', () => {
 		expect(performerNames(await search(hv, { limit: 60, cursor: 'nonsense' }))).toEqual(['Three', 'Two', 'One']);
 		// HappyView refuses a limit past the lexicon's maximum, 60.
 		expect((await call(hv, 'searchPerformers', { limit: 99 })).status).toBe(400);
+	});
+
+	it('sorts a DJ by their alias, and finds them by it or by their own name', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:mara', 'Mara Lind', { performer: {}, alias: 'Zephyr' });
+		await listDj(hv, 'did:plc:yuki', 'Yuki');
+		const find = async (params: Params) => performerNames(await search(hv, { sort: 'name', ...params }));
+
+		// Zephyr sorts after Yuki, though Mara Lind would sort before.
+		expect(await find({})).toEqual(['Yuki', 'Mara Lind']);
+		expect(await find({ q: 'zephyr' })).toEqual(['Mara Lind']);
+		expect(await find({ q: 'lind' })).toEqual(['Mara Lind']);
 	});
 
 	it('orders names by their UTF-8 bytes, whatever their case, then by URI', async () => {

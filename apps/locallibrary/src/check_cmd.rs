@@ -13,6 +13,9 @@ use locallibrary::progress::Ctx;
 
 use crate::output::{Outcome, Output, dim, heading};
 
+/// How to give the models a check tests against, when none are given or remembered.
+pub const PLAYERS_HINT: &str = "`--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
+
 #[derive(Args)]
 #[command(after_long_help = "Examples:
   locallibrary check --players CDJ-3000X,CDJ-2000NXS2
@@ -88,8 +91,7 @@ pub(crate) fn render(r: &CheckReport, verbose: bool) {
         match i.check == "players" && unknown {
             true => {
                 let mut i = i.clone();
-                i.finding.message +=
-                    "; `--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
+                i.finding.message += &format!("; {PLAYERS_HINT}");
                 item(&i);
             }
             false => item(i),

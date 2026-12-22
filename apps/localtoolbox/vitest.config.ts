@@ -136,7 +136,7 @@ export default defineConfig({
 			// Copied from the shadcn-svelte registry rather than written here, and
 			// the entry point, which is three lines of mounting.
 			exclude: ['src/lib/components/ui/**', 'src/main.ts', '**/*.d.ts'],
-			// CI's pull request comment reads the summary, and json for each
+			// CI's coverage report reads the summary, and json for each
 			// changed file's uncovered lines.
 			reporter: ['text', 'html', 'lcov', 'json-summary', 'json'],
 			reportsDirectory: 'coverage',

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'internal.test';
-import { asciiLower, byteLength, compareBytes, musicBrainzId, normalizeName } from './checks';
+import { asciiLower, asciiUpper, byteLength, compareBytes, musicBrainzId, normalizeName } from './checks';
 
 describe('asciiLower', () => {
 	it('should lower A to Z and leave every other letter as it is', () => {
 		expect(asciiLower('Neon TIDE Über 100% A%42')).toBe('neon tide Über 100% a%42');
+	});
+});
+
+describe('asciiUpper', () => {
+	it('should raise a to z and leave every other letter as it is', () => {
+		expect(asciiUpper('neon tide über ŉ 100% a%4f')).toBe('NEON TIDE üBER ŉ 100% A%4F');
 	});
 });
 

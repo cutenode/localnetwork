@@ -379,6 +379,7 @@ jobs:
           name: web
           report: coverage/lcov.info
           root: apps/web
+          artifact: web-patch-coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -600,13 +601,13 @@ jobs:
           path: apps/web/fuzz/artifacts
           if-no-files-found: ignore
 
-  # Coverage and size on the pull request, in one comment each push updates: the integration job's
-  # coverage against main's latest (davelosert/vitest-coverage-report-action, with each changed
-  # file's), then the client bundle's size against main's (.github/actions/size-report). Both go
-  # to the run's summary too, which is all a fork's pull request gets: its token can't comment.
-  # It can't fail the call, so a comment that can't post never holds up a merge. It needs one of
-  # the two: the coverage, which integration uploads whether or not its tests pass, or the sizes,
-  # which verify uploads when it gets that far.
+  # Coverage and size for the pull request: the integration job's coverage against main's latest
+  # (davelosert/vitest-coverage-report-action, with each changed file's) in the run's summary, and
+  # the client bundle's size against main's (.github/actions/size-report) there and in the
+  # web-size-summary artifact, which pr-artifacts.yml shows on the Artifacts tab. It can't fail the
+  # call, so a report that can't be made never holds up a merge. It needs one of the two: the
+  # coverage, which integration uploads whether or not its tests pass, or the sizes, which verify
+  # uploads when it gets that far.
   report:
     name: Coverage and size report
     needs: [verify, integration]
@@ -618,7 +619,8 @@ jobs:
       contents: read
       # main's coverage and sizes, from its runs' artifacts.
       actions: read
-      pull-requests: write
+      # The pull request's changed files, for the coverage report's.
+      pull-requests: read
     steps:
       # For the local actions and vite.config.ts, whose coverage thresholds the report shows.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -647,6 +649,7 @@ jobs:
         with:
           working-directory: apps/web
           json-summary-compare-path: ${{ steps.main-coverage.outputs.found == 'true' && format('{0}/main-coverage/coverage-summary.json', runner.temp) || '' }}
+          comment-on: none
       - id: size
         if: hashFiles('apps/web/sizes/sizes.json') != ''
         uses: ./.github/actions/size-report
@@ -654,11 +657,8 @@ jobs:
           sizes: apps/web/sizes/sizes.json
           artifact: web-sizes
           output: ${{ runner.temp }}/size.md
-      # Added to the coverage action's comment, found by the marker its README documents (its
-      # postfix is the working directory), so the pull request keeps one comment.
       - if: steps.size.outcome == 'success'
-        uses: ./.github/actions/pr-comment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          marker: <!-- vitest-coverage-report-marker-apps/web -->
-          section: size
-          body-path: ${{ runner.temp }}/size.md
+          name: web-size-summary
+          path: ${{ runner.temp }}/size.md

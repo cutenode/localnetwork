@@ -176,7 +176,7 @@ fn finished(
     let made = match made {
         Ok(m) => m,
         Err(e @ loclib_rekordbox_db::Error::PartlyWritten { .. }) => {
-            warnings.push(e.to_string());
+            warnings.push(Error::from(e).to_string());
             recover(vault, db, key)?;
             return Ok(CollectionWrite { written: 1, warnings, ..Default::default() });
         }
