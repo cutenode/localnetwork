@@ -2,9 +2,12 @@
 # to break one file at a time.
 package fixtures
 
-passed_if := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')))"
+passed_if := "always()"
 
-passed_step := {"run": "exit 1"}
+passed_steps := [
+	{"uses": "actions/checkout@abc"},
+	{"uses": "./.github/actions/gate", "with": {"needs": "${{ toJSON(needs) }}", "work": "${{ toJSON(needs.changes.outputs) }}"}},
+]
 
 base_step := {"id": "base", "uses": "./.github/actions/last-passed"}
 
@@ -18,7 +21,7 @@ workflow(on, name, filter) := {
 	"concurrency": {"group": name, "cancel-in-progress": true},
 	"jobs": {
 		"changes": {"steps": changes_steps(filter)},
-		"passed": {"name": name, "if": passed_if, "needs": ["changes"], "steps": [passed_step]},
+		"passed": {"name": name, "if": passed_if, "needs": ["changes"], "steps": passed_steps},
 	},
 }
 
@@ -93,7 +96,7 @@ repo := [
 			"changes": {"steps": changes_steps("run:\n  - 'apps/**'\n  - 'packages/**'\n  - '!**/*.md'\n")},
 			"verify": {"needs": "changes"},
 			"e2e": {"needs": "changes", "uses": "./.github/workflows/site-e2e.yml", "permissions": {"contents": "read", "pull-requests": "write"}},
-			"passed": {"name": "Site CI passed", "if": passed_if, "needs": ["changes", "verify", "e2e"], "steps": [passed_step]},
+			"passed": {"name": "Site CI passed", "if": passed_if, "needs": ["changes", "verify", "e2e"], "steps": passed_steps},
 		},
 	}},
 	{"path": ".github/workflows/site-e2e.yml", "contents": {
