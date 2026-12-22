@@ -76,6 +76,12 @@ More on each part: [the website](../apps/web/README.md), [locallibrary](../apps/
 
 ## Checks
 
+Before you push:
+
+1. `pnpm verify:changed` runs what CI runs on your branch's changes, patch coverage included ([Gates](#gates)).
+2. The pre-push hook runs the quicker part on every push: type checks, unit tests and the TypeScript projects' patch coverage ([Git hooks](#git-hooks)). Don't skip it.
+3. The budgets run in CI only, since they measure Linux release builds against the base's. If one grows on purpose, add the `Budget-Raise:` trailer its failure prints ([Gates](#gates)).
+
 Run the checks for what you touched before you open a pull request. All of them run from the repository root, and CI runs each one only when a pull request changes its files ([What CI runs](#what-ci-runs)).
 
 ```bash
@@ -171,7 +177,7 @@ node tools/readmes/cli.ts drift origin/main body.md
 
 ### Git hooks
 
-The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
+The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). The pre-push hook checks the patch coverage of the TypeScript projects a push changes. The Rust workspace's needs a coverage build, so it runs only with `PATCH_COVERAGE_RUST=1` set (`PATCH_COVERAGE_RUST=1 git push`); `pnpm verify:changed` always runs it. Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
 
 ```bash
 LEFTHOOK_EXCLUDE='tests localtoolbox' git push    # several jobs: 'tests localtoolbox,typecheck localtoolbox'
@@ -210,7 +216,7 @@ A new check, or a stricter setting on one, would turn every open pull request it
 
 Besides each check passing, a pull request has to stay within these:
 
-- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), by [diff-cover](https://github.com/Bachmann1234/diff_cover) over its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. To check before you push, run the same diff-cover over the branch and your uncommitted edits with `node tools/coverage/cli.ts patch <lcov.info> --root <project folder>`, which needs pipx or uv (`brew install uv`). Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
+- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), from its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. To check before you push, `node tools/coverage/cli.ts changed <tools|web|localtoolbox|atstore|rust>` runs the project's tests that the branch and your uncommitted edits reach, under coverage, and holds the changed lines to the same share. `pnpm verify:changed` runs it for each project you changed, and so does the pre-push hook ([Git hooks](#git-hooks)). The website's needs Docker running when the change reaches its integration tests. With a report already made, `node tools/coverage/cli.ts patch <lcov.info> --root <project folder>` checks it alone. Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
 - Budgets: locallibrary's performance budgets and the website's sizes (the JavaScript every page loads, the largest page's own, and the CSS) are in [benchmarks/README.md](../benchmarks/README.md). Each holds a pull request to how much it grows the number over the commit it merges into, and a merge queue group to how much its pull requests grow it together, so main's growth never turns a pull request red and no pull request edits a committed number. To grow one on purpose, add a commit with a `Budget-Raise: <area>/<metric> +<amount>: <why>` trailer; the failure gives the exact line.
 - Flags: a release flag in `flags/` has a `removeBy` date, and the website's tests fail once it passes ([flags/README.md](../flags/README.md)). Remove the flag, or move the date in a pull request that says why.
 - Changelog: a locallibrary change people will notice adds its changelog line in `apps/locallibrary/changes/`, in a file named after the branch without `bnb/` ([changes/README.md](../apps/locallibrary/changes/README.md)). No check sees it, so the template asks.
