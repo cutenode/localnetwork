@@ -1,17 +1,22 @@
 //! A file read ahead of where it's being decoded, on a thread of its own, so the audio thread
-//! never waits on the drive. The decoder is pulled on the audio callback, which has to hand over
-//! its next buffer (about 46 ms of sound) in time: one slow read (an iPod's hard disk spinning
-//! up, a cheap USB stick pausing to write, Spotlight indexing the same drive) would be heard as a
-//! dropout. With the file read ahead, the decoder reads bytes already in memory.
+//! playing on never waits on the drive. The decoder is pulled on the audio callback, which has
+//! to hand over its next buffer (about 46 ms of sound) in time: one slow read (an iPod's hard
+//! disk spinning up, a cheap USB stick pausing to write, Spotlight indexing the same drive) would
+//! be heard as a dropout. With the file read ahead, the decoder reads bytes already in memory.
 //!
 //! The file is kept as chunks: [`AHEAD`] bytes from where the decoder reads, and [`BEHIND`] back
 //! from there, for loops and short seeks back, at most 16 MiB a track. Only a seek further than
-//! that waits on the drive, and then only for one chunk, which the reader fetches before any
-//! other.
+//! that waits on the drive: for the chunk the reader is in the middle of, then the one sought
+//! to, which it fetches before any other.
+//!
+//! Dropping the reader doesn't close the file at once: its thread closes it when the read it's
+//! in returns. An eject waits for that ([`wait_closed`]).
 
 use rustc_hash::FxHashMap;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// The size of a chunk: small enough that a read the decoder waits for (after a long seek) is
 /// short, even from a hard disk.
@@ -54,12 +59,57 @@ impl Shared {
     }
 }
 
+/// The paths of the files read-ahead threads have open, once for each.
+static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// Signalled when a read-ahead thread closes its file.
+static CLOSED: Condvar = Condvar::new();
+/// How long [`wait_closed`] waits: a read from a hard disk spinning back up takes a few seconds.
+const CLOSING: Duration = Duration::from_secs(10);
+
+fn open_paths() -> MutexGuard<'static, Vec<PathBuf>> {
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Wait until no read-ahead thread has a file under `root` open, for at most [`CLOSING`]: an
+/// eject waits on this after stopping the player, or a thread still in a read from the drive
+/// would keep it busy. Past that, the eject goes on, and fails if the drive is still busy.
+pub fn wait_closed(root: &Path) {
+    let open = open_paths();
+    let _ = CLOSED.wait_timeout_while(open, CLOSING, |open| open.iter().any(|p| p.starts_with(root)));
+}
+
+/// Held by a read-ahead thread while its file at the path is open.
+struct Holding(PathBuf);
+
+impl Holding {
+    fn new(path: &Path) -> Holding {
+        open_paths().push(path.to_path_buf());
+        Holding(path.to_path_buf())
+    }
+}
+
+impl Drop for Holding {
+    fn drop(&mut self) {
+        let mut open = open_paths();
+        if let Some(i) = open.iter().position(|p| *p == self.0) {
+            open.swap_remove(i);
+        }
+        drop(open);
+        CLOSED.notify_all();
+    }
+}
+
 impl ReadAhead {
-    /// Read `source`, `len` bytes long, ahead on a new thread.
-    pub fn new<R: Read + Seek + Send + 'static>(source: R, len: u64) -> io::Result<ReadAhead> {
+    /// Read `source`, the file at `path`, `len` bytes long, ahead on a new thread.
+    pub fn new<R: Read + Seek + Send + 'static>(source: R, len: u64, path: &Path) -> io::Result<ReadAhead> {
         let shared = Arc::new(Shared { state: Mutex::new(State::default()), changed: Condvar::new() });
         let theirs = shared.clone();
-        std::thread::Builder::new().name("read-ahead".into()).spawn(move || fill(source, len, &theirs))?;
+        let holding = Holding::new(path);
+        std::thread::Builder::new().name("read-ahead".into()).spawn(move || {
+            fill(source, len, &theirs);
+            // The file is closed (`fill` took it): an eject can go on.
+            drop(holding);
+        })?;
         Ok(ReadAhead { shared, len, pos: 0, current: None })
     }
 
@@ -220,4 +270,4 @@ fn read_chunk<R: Read + Seek>(source: &mut R, index: u64, len: u64, at: &mut Opt
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

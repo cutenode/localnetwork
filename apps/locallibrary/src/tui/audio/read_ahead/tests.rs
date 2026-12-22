@@ -9,7 +9,8 @@ fn bytes(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i % 251) as u8).collect()
 }
 
-/// A drive that takes `delay` for every read, counts them, and says when it's dropped.
+/// A drive that takes `delay` for every read, counts them (as they start), and says when it's
+/// dropped.
 struct Slow {
     inner: Cursor<Vec<u8>>,
     delay: Duration,
@@ -34,8 +35,8 @@ impl Slow {
 
 impl Read for Slow {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        std::thread::sleep(self.delay);
         let n = self.reads.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(self.delay);
         if self.fail_after.is_some_and(|f| n >= f) {
             return Err(io::Error::other("the drive went away"));
         }
@@ -58,6 +59,11 @@ impl Drop for Slow {
     }
 }
 
+/// Whether a read-ahead thread has a file under `root` open.
+pub fn open_under(root: &Path) -> bool {
+    open_paths().iter().any(|p| p.starts_with(root))
+}
+
 fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let until = Instant::now() + Duration::from_secs(10);
     while !done() {
@@ -72,7 +78,7 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
 fn reads_and_seeks_give_the_files_bytes() {
     let len = (AHEAD + BEHIND + 3 * CHUNK + 123) as usize;
     let data = bytes(len);
-    let mut r = ReadAhead::new(Cursor::new(data.clone()), len as u64).unwrap();
+    let mut r = ReadAhead::new(Cursor::new(data.clone()), len as u64, Path::new("")).unwrap();
     let mut all = Vec::new();
     r.read_to_end(&mut all).unwrap();
     assert!(all == data, "read through");
@@ -102,7 +108,7 @@ fn reads_and_seeks_give_the_files_bytes() {
 /// A file shorter than it said ends where it does.
 #[test]
 fn a_file_shorter_than_it_said_ends_there() {
-    let mut r = ReadAhead::new(Cursor::new(bytes(1000)), 5000).unwrap();
+    let mut r = ReadAhead::new(Cursor::new(bytes(1000)), 5000, Path::new("")).unwrap();
     let mut all = Vec::new();
     r.read_to_end(&mut all).unwrap();
     assert_eq!(all.len(), 1000);
@@ -117,7 +123,7 @@ fn what_is_read_ahead_never_waits_on_the_drive() {
     let data = bytes(len);
     let slow = Slow::new(data.clone(), Duration::from_millis(20));
     let reads = slow.reads.clone();
-    let mut r = ReadAhead::new(slow, len as u64).unwrap();
+    let mut r = ReadAhead::new(slow, len as u64, Path::new("")).unwrap();
     let mut first = [0; 1];
     r.read_exact(&mut first).unwrap();
     wait_until("the read ahead", || r.ahead() == len as u64 - 1);
@@ -140,7 +146,7 @@ fn a_loop_plays_from_memory() {
     let data = bytes(len);
     let slow = Slow::new(data.clone(), Duration::from_millis(1));
     let reads = slow.reads.clone();
-    let mut r = ReadAhead::new(slow, len as u64).unwrap();
+    let mut r = ReadAhead::new(slow, len as u64, Path::new("")).unwrap();
     // Play up to BEHIND in, and let it read ahead from there (from the chunk the last byte
     // played was in).
     let mut played = vec![0; BEHIND as usize];
@@ -167,7 +173,7 @@ fn a_failing_drive_errors_instead_of_hanging() {
     let len = (4 * CHUNK) as usize;
     let mut slow = Slow::new(bytes(len), Duration::ZERO);
     slow.fail_after = Some(1);
-    let mut r = ReadAhead::new(slow, len as u64).unwrap();
+    let mut r = ReadAhead::new(slow, len as u64, Path::new("")).unwrap();
     let mut buf = vec![0; CHUNK as usize];
     r.read_exact(&mut buf).unwrap();
     let err = r.read_exact(&mut buf).unwrap_err();
@@ -183,7 +189,7 @@ fn a_source_that_panics_errors_instead_of_hanging() {
     let len = (4 * CHUNK) as usize;
     let mut slow = Slow::new(bytes(len), Duration::ZERO);
     slow.panic_after = Some(1);
-    let mut r = ReadAhead::new(slow, len as u64).unwrap();
+    let mut r = ReadAhead::new(slow, len as u64, Path::new("")).unwrap();
     let mut buf = vec![0; CHUNK as usize];
     r.read_exact(&mut buf).unwrap();
     let err = r.read_exact(&mut buf).unwrap_err();
@@ -195,9 +201,24 @@ fn a_source_that_panics_errors_instead_of_hanging() {
 fn dropping_the_reader_lets_the_file_go() {
     let slow = Slow::new(bytes((AHEAD * 4) as usize), Duration::from_millis(1));
     let dropped = slow.dropped.clone();
-    let r = ReadAhead::new(slow, AHEAD * 4).unwrap();
+    let r = ReadAhead::new(slow, AHEAD * 4, Path::new("")).unwrap();
     drop(r);
     wait_until("the file to be let go", || dropped.load(Ordering::SeqCst));
+}
+
+/// Dropped in the middle of a slow read (a disk spinning back up), the reader's file stays open
+/// until the read returns: an eject waits for it to close, and only for files on its own drive.
+#[test]
+fn an_eject_waits_for_the_drives_files_to_close() {
+    let slow = Slow::new(bytes((4 * CHUNK) as usize), Duration::from_millis(500));
+    let (reads, dropped) = (slow.reads.clone(), slow.dropped.clone());
+    let r = ReadAhead::new(slow, 4 * CHUNK, Path::new("/Volumes/IPOD/Contents/a.mp3")).unwrap();
+    wait_until("a read to start", || reads.load(Ordering::SeqCst) > 0);
+    drop(r);
+    wait_closed(Path::new("/Volumes/USB"));
+    assert!(!dropped.load(Ordering::SeqCst), "another drive's eject doesn't wait for it");
+    wait_closed(Path::new("/Volumes/IPOD"));
+    assert!(dropped.load(Ordering::SeqCst), "closed when the eject goes on");
 }
 
 /// However the decoder reads and seeks (back into a loop, far ahead past what's read, past the
@@ -208,7 +229,7 @@ fn prop_reads_and_seeks_anywhere_give_the_files_bytes(tc: hegel::TestCase) {
     // Up to past what's kept ahead and behind, so chunks are dropped and read again.
     let len = tc.draw(gs::integers::<usize>().max_value(((AHEAD + 2 * BEHIND) as usize) + 3 * CHUNK as usize));
     let data = bytes(len);
-    let mut r = ReadAhead::new(Cursor::new(data.clone()), len as u64).unwrap();
+    let mut r = ReadAhead::new(Cursor::new(data.clone()), len as u64, Path::new("")).unwrap();
     let mut file = Cursor::new(data);
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(20)) {
         let to = match tc.draw(gs::integers::<u8>().max_value(3)) {

@@ -27,6 +27,9 @@ mod output;
 pub use output::OutputClock;
 mod read_ahead;
 use read_ahead::ReadAhead;
+#[cfg(test)]
+pub use read_ahead::tests::open_under;
+pub use read_ahead::wait_closed;
 use rodio::mixer::Mixer;
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Decoder, Player, Sample, SampleRate, Source};
@@ -638,8 +641,8 @@ fn stream_error(errors: &StreamErrors, e: rodio::cpal::StreamError) {
 
 /// An audio file opened and ready to play. Opening reads the start of the file (from a USB
 /// drive, which can be slow), so it happens on a worker thread; see [`open_file`]. The rest is
-/// read ahead of the decoder on a thread of its own ([`ReadAhead`]), so playing never waits on
-/// the drive.
+/// read ahead of the decoder on a thread of its own ([`ReadAhead`]), so playing waits on the
+/// drive only after a jump past what it kept.
 pub struct OpenedFile {
     /// (Boxed: moved about while it waits to be played, and it's big.)
     decoder: Box<Decoder<ReadAhead>>,
@@ -663,7 +666,7 @@ pub fn open_file(path: &Path) -> Result<OpenedFile> {
     probe::vet_container(path)?;
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let len = file.metadata().with_context(|| format!("reading {}", path.display()))?.len();
-    let data = ReadAhead::new(file, len).with_context(|| format!("reading {}", path.display()))?;
+    let data = ReadAhead::new(file, len, path).with_context(|| format!("reading {}", path.display()))?;
     let mut builder = Decoder::builder().with_data(data).with_byte_len(len).with_seekable(true).with_gapless(true);
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         builder = builder.with_hint(&ext.to_ascii_lowercase());

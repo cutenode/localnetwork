@@ -640,7 +640,7 @@ pub const EVERY_FIELD: [locallibrary::query::SortField; 15] = {
 
 /// A plan for the player's dialogs, as the library hands one back: `operation`, said in
 /// `summary`, with `warnings`; `noop` when applying it would change nothing. Applying it writes
-/// nothing, and reports `{}`.
+/// nothing (it calls `applying`, to look around as it's applied), and reports `{}`.
 #[derive(Default)]
 pub struct Plan {
     pub operation: &'static str,
@@ -648,6 +648,7 @@ pub struct Plan {
     pub warnings: Vec<String>,
     pub noop: bool,
     pub drives: Vec<locallibrary::op::Touched>,
+    pub applying: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl locallibrary::op::AnyPlanned for Plan {
@@ -686,6 +687,9 @@ impl locallibrary::op::AnyPlanned for Plan {
         _: Option<&locallibrary::Vault>,
         _: &locallibrary::Ctx<'_>,
     ) -> locallibrary::Result<serde_json::Value> {
+        if let Some(applying) = &self.applying {
+            applying();
+        }
         Ok(serde_json::json!({}))
     }
     fn as_any(&self) -> &dyn std::any::Any {
