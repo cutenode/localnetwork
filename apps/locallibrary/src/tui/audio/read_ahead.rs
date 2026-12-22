@@ -144,6 +144,7 @@ impl Drop for ReadAhead {
 /// and those ahead only past another [`BEHIND`]: a loop that goes back then plays on would
 /// otherwise drop the furthest chunks and read them again with every chunk it plays.
 fn fill<R: Read + Seek>(mut source: R, len: u64, shared: &Shared) {
+    let _stopped = Stopped(shared);
     let last = len.div_ceil(CHUNK);
     let mut at = None;
     loop {
@@ -174,6 +175,22 @@ fn fill<R: Read + Seek>(mut source: R, len: u64, shared: &Shared) {
                 shared.changed.notify_all();
                 return;
             }
+        }
+    }
+}
+
+/// Fails the read when the reading thread panics (a source that panics on a read), so the decoder
+/// gets an error rather than waiting for chunks no one will read: the track ends, as one whose
+/// decoder panics does, instead of the audio thread hanging.
+struct Stopped<'a>(&'a Shared);
+
+impl Drop for Stopped<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let mut state = self.0.lock();
+            state.failed.get_or_insert_with(|| (io::ErrorKind::Other, "reading the file ahead stopped".into()));
+            drop(state);
+            self.0.changed.notify_all();
         }
     }
 }
@@ -222,11 +239,19 @@ mod tests {
         reads: Arc<AtomicUsize>,
         dropped: Arc<AtomicBool>,
         fail_after: Option<usize>,
+        panic_after: Option<usize>,
     }
 
     impl Slow {
         fn new(data: Vec<u8>, delay: Duration) -> Slow {
-            Slow { inner: Cursor::new(data), delay, reads: Arc::default(), dropped: Arc::default(), fail_after: None }
+            Slow {
+                inner: Cursor::new(data),
+                delay,
+                reads: Arc::default(),
+                dropped: Arc::default(),
+                fail_after: None,
+                panic_after: None,
+            }
         }
     }
 
@@ -236,6 +261,9 @@ mod tests {
             let n = self.reads.fetch_add(1, Ordering::SeqCst);
             if self.fail_after.is_some_and(|f| n >= f) {
                 return Err(io::Error::other("the drive went away"));
+            }
+            if self.panic_after.is_some_and(|f| n >= f) {
+                panic!("a source that panics");
             }
             self.inner.read(buf)
         }
@@ -369,6 +397,20 @@ mod tests {
         assert!(err.to_string().contains("the drive went away"), "{err}");
         r.seek(SeekFrom::Start(10)).unwrap();
         r.read_exact(&mut buf[..100]).unwrap();
+    }
+
+    /// A source that panics stops the read with an error for what it hadn't read, rather than
+    /// leaving the decoder (on the audio thread) waiting for it.
+    #[test]
+    fn a_source_that_panics_errors_instead_of_hanging() {
+        let len = (4 * CHUNK) as usize;
+        let mut slow = Slow::new(bytes(len), Duration::ZERO);
+        slow.panic_after = Some(1);
+        let mut r = ReadAhead::new(slow, len as u64).unwrap();
+        let mut buf = vec![0; CHUNK as usize];
+        r.read_exact(&mut buf).unwrap();
+        let err = r.read_exact(&mut buf).unwrap_err();
+        assert!(err.to_string().contains("reading the file ahead stopped"), "{err}");
     }
 
     /// Dropping the reader stops its thread, which lets the file go.
