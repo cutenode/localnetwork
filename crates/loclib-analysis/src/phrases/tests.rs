@@ -201,9 +201,43 @@ fn a_track_is_cut_where_its_kick_comes_in_and_goes() {
 fn too_little_to_phrase_is_none() {
     assert_eq!(phrases(&[0.0; 44_100], &grid(4, 1), None), None);
     assert_eq!(phrases(&[], &[], None), None);
-    // More beats than a PSSI can number.
-    assert_eq!(phrases(&[], &grid(usize::from(u16::MAX), 1), None), None);
+    assert_eq!(phrases(&[], &grid(32, 1), None), None);
     assert!(crate::Grid::of(&[], 0.0).is_none());
+}
+
+/// `secs` of a 220 Hz sine.
+fn tone(secs: f64) -> Vec<f32> {
+    let rate = f64::from(RATE);
+    (0..(secs * rate) as usize)
+        .map(|i| (0.3 * (std::f64::consts::TAU * 220.0 * i as f64 / rate).sin()) as f32)
+        .collect()
+}
+
+#[test]
+fn a_grid_longer_than_a_pssi_can_number_has_no_phrases() {
+    // Two bars, the second from the middle beat, the beats a millisecond apart.
+    let n = usize::from(u16::MAX);
+    let beats: Vec<Beat> = (0..n).map(|i| beat(if i == n / 2 { 1 } else { 2 }, i as u32)).collect();
+    let mono = tone(n as f64 / 1000.0 + 0.1);
+    assert_eq!(phrases(&mono, &beats, Some(Mood::High)), None);
+    // A beat fewer fits.
+    assert!(phrases(&mono, &beats[..n - 1], Some(Mood::High)).is_some());
+}
+
+#[test]
+fn silence_has_no_phrases() {
+    assert_eq!(phrases(&vec![0.0; 33 * RATE as usize], &grid(64, 1), None), None);
+}
+
+#[test]
+fn the_last_bar_is_measured_up_to_where_the_music_ends() {
+    // 12 bars of music, then 8 of silence.
+    let (mut mono, _) = quiet_loud_quiet(4, 4);
+    mono.resize(20 * 2 * RATE as usize, 0.0);
+    let t = Track::of(&mono, &grid(80, 1)).unwrap();
+    assert!((48..=49).contains(&t.end), "{}", t.end);
+    let last = *t.starts.last().unwrap();
+    assert_eq!(t.bars.last(), Some(&mean(&t.beats[last..t.end])));
 }
 
 #[test]
@@ -222,4 +256,140 @@ fn the_models_are_fitted_to_a_row_for_each_phrase_starting_on_a_bar() {
     assert!(rows.segments[1].1[0] > rows.segments[0].1[0], "{:?}", rows.segments);
     assert!(training_rows(&mono, &beats, &[]).is_none());
     assert!(training_rows(&[], &[], &[0]).is_none());
+}
+
+use hegel::TestCase;
+use hegel::generators as gs;
+
+/// However the bars change, the phrases cover them in order: from bar 0 to the last, each at
+/// least a bar and at most [`LONGEST`] long.
+#[hegel::test(test_cases = 200)]
+fn prop_phrases_cover_the_bars_in_order(tc: TestCase) {
+    let novelty = tc.draw(gs::vecs(gs::floats::<f64>().min_value(0.0).max_value(4.0)).max_size(200));
+    let weight = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(10.0));
+    let bounds = segment(&novelty, weight);
+    assert_eq!((bounds[0], bounds[bounds.len() - 1]), (0, novelty.len()));
+    assert!(bounds.windows(2).all(|w| w[0] < w[1] && w[1] - w[0] <= LONGEST), "{bounds:?}");
+}
+
+/// A bar starts on the grid's first beat and on every beat 1 after it, and nowhere else.
+#[hegel::test(test_cases = 200)]
+fn prop_bars_start_at_the_first_beat_and_every_beat_1(tc: TestCase) {
+    let numbers = tc.draw(gs::vecs(gs::integers::<u16>().min_value(1).max_value(4)).max_size(64));
+    let beats: Vec<Beat> = numbers.iter().enumerate().map(|(i, n)| beat(*n, (i * 500) as u32)).collect();
+    let want: Vec<usize> = (0..beats.len()).filter(|i| *i == 0 || beats[*i].beat_number == 1).collect();
+    assert_eq!(bar_starts(&beats), want);
+}
+
+/// Percentiles run from the least value at 0 to the most at 100, rising in between.
+#[hegel::test(test_cases = 200)]
+fn prop_percentiles_rise_from_the_least_to_the_most(tc: TestCase) {
+    let values = tc.draw(gs::vecs(gs::floats::<f64>().min_value(-1e6).max_value(1e6)).min_size(1).max_size(50));
+    let p = || gs::floats::<f64>().min_value(0.0).max_value(100.0);
+    let (a, b) = (tc.draw(p()), tc.draw(p()));
+    let (least, most) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, m), v| (l.min(*v), m.max(*v)));
+    assert_eq!((percentile(&values, 0.0), percentile(&values, 100.0)), (least, most));
+    let (lo, hi) = (percentile(&values, a.min(b)), percentile(&values, a.max(b)));
+    assert!(least <= lo && lo <= hi + 1e-6 && hi <= most, "{lo} {hi} of {values:?}");
+}
+
+/// Each verse takes the number of the first verse that sounds like it, else the next one, up to
+/// `most`; every other phrase keeps its kind.
+#[hegel::test(test_cases = 200)]
+fn prop_verses_are_numbered_by_the_first_they_sound_like(tc: TestCase) {
+    let kind = gs::sampled_from(vec![
+        PhraseKind::Intro,
+        PhraseKind::Verse(1),
+        PhraseKind::Bridge,
+        PhraseKind::Chorus,
+        PhraseKind::Outro,
+    ]);
+    let kinds = tc.draw(gs::vecs(kind).max_size(20));
+    // Each phrase sounds like one of four, far apart from each other.
+    let which = tc.draw(gs::vecs(gs::integers::<usize>().max_value(3)).min_size(kinds.len()).max_size(kinds.len()));
+    let sounds: Vec<Features> = which.iter().map(|w| [*w as f64 * 3.0; DIMS]).collect();
+    let most = tc.draw(gs::sampled_from(vec![2u8, 6]));
+    let mut heard: Vec<usize> = Vec::new();
+    let want: Vec<PhraseKind> = kinds
+        .iter()
+        .zip(&which)
+        .map(|(k, w)| match k {
+            PhraseKind::Verse(_) => {
+                let n = heard.iter().position(|h| h == w).unwrap_or_else(|| {
+                    heard.push(*w);
+                    heard.len() - 1
+                });
+                PhraseKind::Verse((n as u8).min(most - 1) + 1)
+            }
+            k => *k,
+        })
+        .collect();
+    assert_eq!(number_verses(&kinds, &sounds, most), want);
+}
+
+/// The music ends after the last beat within [`ENDED`] of the median level that isn't silent,
+/// and at 0 when every beat is.
+#[hegel::test(test_cases = 200)]
+fn prop_the_music_ends_after_its_last_beat_near_the_median(tc: TestCase) {
+    let silent = 1e-6f64.ln();
+    let levels = tc.draw(gs::vecs(gs::sampled_from(vec![silent, -10.0, -5.0, 0.0, 3.0, 8.0, 10.0])).max_size(40));
+    let beats: Vec<Features> = levels.iter().map(|l| level(*l)).collect();
+    let end = music_end(&beats);
+    let floor = (percentile(&levels, 50.0) - ENDED).max(silent);
+    assert!(levels[end..].iter().all(|l| *l <= floor), "{end} of {levels:?}");
+    assert!(end == 0 || levels[end - 1] > floor, "{end} of {levels:?}");
+}
+
+/// Bars of a tone, then silence: the bars run from the first beat to where the music ends, each
+/// the mean of its beats up to there, and so do the phrases. The models get a row for each of
+/// rekordbox's phrases that starts on a bar of the music, and none without any.
+#[hegel::test(test_cases = 10)]
+// A bar of music is too little to phrase.
+#[hegel::explicit_test_case(music = 1usize, silence = 0usize, first = 1u16, gains = vec![0.9f32])]
+fn prop_bars_and_phrases_stop_where_the_music_does(tc: TestCase) {
+    let music = tc.draw(gs::integers::<usize>().max_value(10));
+    let silence = tc.draw(gs::integers::<usize>().max_value(6));
+    let first = tc.draw(gs::integers::<u16>().min_value(1).max_value(4));
+    // 10 dB apart at most, so no bar of the music counts as its end.
+    let gains = tc.draw(gs::vecs(gs::sampled_from(vec![0.3f32, 0.9])).min_size(music).max_size(music));
+    let beats = grid((music + silence) * 4, first);
+    let mono: Vec<f32> = tone(((music + silence) * 2) as f64)
+        .iter()
+        .enumerate()
+        .map(|(i, s)| gains.get(i / (2 * RATE as usize)).map_or(0.0, |g| g * s))
+        .collect();
+    let Some(t) = Track::of(&mono, &beats) else {
+        assert!(music < 3, "{music} bars of music");
+        assert!(phrases(&mono, &beats, None).is_none() && training_rows(&mono, &beats, &[0]).is_none());
+        return;
+    };
+    assert!(music > 0);
+    assert!((music * 4..=music * 4 + 1).contains(&t.end) && t.end <= beats.len(), "{} of {music} bars", t.end);
+    assert_eq!(t.starts[0], 0);
+    assert!(t.starts.windows(2).all(|w| w[0] < w[1]) && t.starts.iter().all(|s| *s < t.end), "{:?}", t.starts);
+    for (i, s) in t.starts.iter().enumerate() {
+        assert_eq!(t.bars[i], mean(&t.beats[*s..t.starts.get(i + 1).copied().unwrap_or(t.end)]));
+    }
+    let mood = tc.draw(gs::sampled_from(vec![None, Some(Mood::High), Some(Mood::Mid), Some(Mood::Low)]));
+    let s = phrases(&mono, &beats, mood).unwrap();
+    assert!(mood.is_none_or(|m| m == s.mood), "{s:?}");
+    assert_eq!(s.phrases[0].start_beat, 1);
+    assert_eq!(usize::from(s.phrases[s.phrases.len() - 1].end_beat), t.end + 1, "{s:?}");
+    // A phrase every few bars, and one after the music.
+    let every = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
+    let mut theirs: Vec<usize> = t.starts.iter().step_by(every).copied().collect();
+    theirs.push(t.end);
+    let rows = training_rows(&mono, &beats, &theirs).unwrap();
+    let which: Vec<usize> = rows.segments.iter().map(|(i, _)| *i).collect();
+    assert_eq!(which, (0..theirs.len() - 1).collect::<Vec<_>>());
+    assert!(training_rows(&mono, &beats, &[]).is_none());
+}
+
+/// A phrase of 8 bars is the likeliest, and every length has some chance.
+#[hegel::test(test_cases = 200)]
+#[hegel::explicit_test_case(bars = 32usize)]
+fn prop_8_bars_is_the_likeliest_phrase(tc: TestCase) {
+    let bars = tc.draw(gs::integers::<usize>().min_value(1).max_value(200));
+    let p = length_prior(bars);
+    assert!(p.is_finite() && p <= length_prior(8), "{bars}: {p}");
 }

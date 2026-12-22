@@ -98,11 +98,12 @@ struct Track {
 
 impl Track {
     fn of(mono: &[f32], beats: &[Beat]) -> Option<Track> {
-        if beats.len() >= usize::from(u16::MAX) {
+        let frames = frame_features(mono);
+        if frames.is_empty() || beats.len() >= usize::from(u16::MAX) {
             return None;
         }
         let all: Vec<usize> = (0..beats.len()).collect();
-        let per_beat = span_features(&frame_features(mono), beats, &all);
+        let per_beat = span_features(&frames, beats, &all);
         let end = music_end(&per_beat);
         let starts: Vec<usize> = bar_starts(beats).into_iter().filter(|s| *s < end).collect();
         if starts.len() < 2 {
@@ -111,7 +112,7 @@ impl Track {
         let bars: Vec<Features> = starts
             .iter()
             .enumerate()
-            .map(|(i, s)| mean(&per_beat[*s..starts.get(i + 1).copied().unwrap_or(per_beat.len())]))
+            .map(|(i, s)| mean(&per_beat[*s..starts.get(i + 1).copied().unwrap_or(end)]))
             .collect();
         let z = standardised(&bars);
         Some(Track { beats: per_beat, starts, end, bars, z })
@@ -212,11 +213,13 @@ pub(crate) fn bar_starts(beats: &[Beat]) -> Vec<usize> {
 }
 
 /// The beat the music ends at: the one after the last within [`ENDED`] of the beats' median
-/// level. All of them when none is.
+/// level and louder than silence. 0 when every beat is silent.
 fn music_end(beats: &[Features]) -> usize {
+    // A frame of nothing but zeros has this level (see `frame_features`).
+    let silent = 1e-6f64.ln();
     let levels: Vec<f64> = beats.iter().map(|b| b[LEVEL]).collect();
-    let floor = percentile(&levels, 50.0) - ENDED;
-    levels.iter().rposition(|l| *l > floor).map_or(beats.len(), |i| i + 1)
+    let floor = (percentile(&levels, 50.0) - ENDED).max(silent);
+    levels.iter().rposition(|l| *l > floor).map_or(0, |i| i + 1)
 }
 
 /// The `p`th percentile of `values`, between the nearest two (as numpy's default does); 0 of none.
