@@ -104,6 +104,7 @@ flowchart TD
     synced -->|no| edit["The decrypted backup edited in one transaction,<br/>stamped from localUpdateCount"]
     edit --> swap["Checked, encrypted with its salt, read back,<br/>renamed over master.db if it hasn't changed"]
     swap --> master
+    swap -.->|"noted beside master.db: until rekordbox saves,<br/>the agent's log is as new as before this write"| synced
     swap --> written[("Vault: written.json,<br/>what each write replaced")]
     written -->|"undo: put back as a new change,<br/>a track changed since is left"| cue
     written -->|"undo of keys and BPMs:<br/>put back as a new change"| backup

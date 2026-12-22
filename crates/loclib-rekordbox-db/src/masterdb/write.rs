@@ -312,6 +312,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     }
     new.keep();
     sync_dir(master);
+    sync::own_write(master, &before);
     share::swap_in(replaced, &pending, &backup, &share_backup, count)?;
     if closed(target).and_then(|()| alone(master)).is_err() {
         return Err(Error::OpenedDuringSwap(backup));
