@@ -190,7 +190,8 @@
 
 	// Registered once, as the component starts, the way beforeNavigate has to be.
 	untrack(() => guardNavigation)((navigation) => {
-		if (done || !dirty || activity === 'saving') return;
+		// After a save asked to sign in again, nothing saves until they do, and leaving to sign in keeps the draft.
+		if (done || !dirty || activity === 'saving' || activity === 'reauth') return;
 		// Leaving the site or reloading: cancelling is what brings up the browser's own question.
 		navigation.cancel();
 

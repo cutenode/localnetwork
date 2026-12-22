@@ -110,6 +110,10 @@
 
 	const here = $derived(url ?? page.url);
 
+	const signer = $derived(viewer === undefined ? page.data.viewer : viewer);
+
+	const signInForm = $props.id();
+
 	const editHref = $derived(editUrl(here, true));
 
 	const viewHref = $derived(editUrl(here, false));
@@ -236,7 +240,7 @@
 		error={shown?.error}
 		{editHref}
 		{viewHref}
-		signInHref={`/login?next=${encodeURIComponent(editHref)}`}
+		{signInForm}
 		bind:menuOpen
 		bind:editButton
 		panel={editor && (menuOpen || activity === 'conflict') ? panel : undefined}
@@ -262,7 +266,7 @@
 			{name}
 			{status}
 			{labels}
-			draftKey={draftKey(viewer === undefined ? page.data.viewer : viewer, `edit:${subject.uri}`)}
+			draftKey={draftKey(signer, `edit:${subject.uri}`)}
 			{restore}
 			{viewHref}
 			bind:activity
@@ -278,6 +282,15 @@
 {:else}
 	{@render children(view)}
 	{@render bar()}
+{/if}
+
+<!-- The bar's sign-in again posts the account's DID to sign-in, as SignInAgain does, since /login sends a GET from
+     someone signed in straight back. It sits outside the page's form, which the bar is inside while editing. -->
+{#if signedOut || activity === 'reauth'}
+	<form id={signInForm} method="POST" action="/login" hidden>
+		<input type="hidden" name="handle" value={signer?.did} />
+		<input type="hidden" name="next" value={editHref} />
+	</form>
 {/if}
 
 {#if editor && role}<editor.SaveToast message={toast?.message ?? null} undo={toast?.undo} onclose={() => (toast = null)} />{/if}

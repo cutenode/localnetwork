@@ -100,7 +100,7 @@
 		error={refused}
 		editHref="#edit"
 		viewHref="#view"
-		signInHref="#sign-in"
+		signInForm="sign-in"
 		menuOpen={menu}
 		panel={menu || activity === 'conflict' ? panel : undefined}
 		onvisitor={nothing}

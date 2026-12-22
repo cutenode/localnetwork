@@ -97,6 +97,23 @@ async function editPage(props: Partial<Parameters<typeof render<typeof EditPageH
 	return { screen, went, follow };
 }
 
+/**
+ * Where a sign-in-again button sends someone, and with what: the form it submits. It posts their DID to sign-in, since
+ * /login's page sends someone signed in straight back to `next`.
+ */
+async function signInPost(name: string) {
+	const button = page.getByRole('button', { name });
+	await expect.element(button).toBeInTheDocument();
+	// SAFETY: the bar draws its sign-in-again buttons as <button>s, and getByRole found one.
+	const { form } = button.element() as HTMLButtonElement;
+
+	return (
+		form && { action: form.getAttribute('action'), method: form.method, fields: Object.fromEntries(new FormData(form)) }
+	);
+}
+
+const signingIn = { action: '/login', method: 'post', fields: { handle: owner.viewer.did, next: EDIT } };
+
 /** The editor loads after the page draws, and puts focus on the name once its form is listening for changes. */
 async function editorReady() {
 	await expect.element(page.getByRole('textbox', { name: 'Name (required)' })).toHaveFocus();
@@ -262,15 +279,16 @@ describe('edit mode', () => {
 
 	it('keeps the changes after a failed save, and asks to sign in again when the session ran out', async () => {
 		answer({ type: 'failure', status: 401, data: { error: 'Sign in again', reauth: true } });
-		await editPage({ editing: true });
+		const { follow } = await editPage({ editing: true });
 
 		await typeInName(' Duo');
 		await page.getByRole('button', { name: 'Save' }).click();
 		await expect.element(bar()).toMatchTextContent(/Sign in again to save Your changes stay in this browser/);
-		await expect
-			.element(page.getByRole('link', { name: 'Sign in again' }))
-			.toHaveAttribute('href', `/login?next=${encodeURIComponent(EDIT)}`);
 		await expect.element(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Halflight Duo');
+		expect(await signInPost('Sign in again')).toEqual(signingIn);
+		// Leaving for sign-in asks nothing: saving can't work until they're back, and the draft waits for them.
+		expect(follow()).toBe(true);
+		await expect.poll(() => localStorage.length).toBe(1);
 	});
 
 	it('says a save failed for any other reason, and keeps Save', async () => {
@@ -511,7 +529,7 @@ describe('edit mode', () => {
 		await render(EditPageHarness, { ...owner, signedOut: true });
 
 		await expect.element(bar()).toMatchTextContent(/Your sign-in ran out/);
-		await expect.element(page.getByRole('link', { name: 'Sign in to edit' })).toBeInTheDocument();
+		expect(await signInPost('Sign in to edit')).toEqual(signingIn);
 		expect(page.getByRole('link', { name: 'Edit' }).elements()).toHaveLength(0);
 	});
 

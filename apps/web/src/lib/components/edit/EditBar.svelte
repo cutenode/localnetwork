@@ -34,7 +34,7 @@
 		error,
 		editHref,
 		viewHref,
-		signInHref,
+		signInForm,
 		menuOpen = $bindable(false),
 		panel,
 		editButton = $bindable(),
@@ -59,7 +59,8 @@
 		error?: string;
 		editHref: string;
 		viewHref: string;
-		signInHref: string;
+		/** The id of the form that signs in again: outside the bar, which sits inside the page's form while editing. */
+		signInForm: string;
 		menuOpen?: boolean;
 		panel?: Snippet;
 		editButton?: HTMLAnchorElement;
@@ -166,7 +167,7 @@
 					{#if phase === 'view'}
 						{@render menuToggle()}
 						{#if signedOut}
-							<a href={signInHref} class="btn-primary btn-sm">Sign in to edit</a>
+							<button form={signInForm} class="btn-primary btn-sm">Sign in to edit</button>
 						{:else if editable}
 							{@render visitorButton()}
 							<!-- Staff opening it is logged by the page's load, so hovering mustn't load it ahead. -->
@@ -190,7 +191,7 @@
 						<!-- A conflict holds the panel, and on a phone the row needs the room. -->
 						{#if activity !== 'conflict'}{@render menuToggle()}{@render visitorButton()}{/if}
 						{#if activity === 'reauth'}
-							<a href={signInHref} class="btn-primary btn-sm">Sign in again</a>
+							<button form={signInForm} class="btn-primary btn-sm">Sign in again</button>
 						{:else}
 							<a href={viewHref} class={['btn-ghost btn-sm', isDraft && 'max-sm:hidden', isBusy && 'pointer-events-none opacity-50']} aria-disabled={isBusy || undefined} onclick={takeOver(ondiscard)}>{dirty === false ? 'Done' : 'Discard'}</a>
 							{#if isDraft}
