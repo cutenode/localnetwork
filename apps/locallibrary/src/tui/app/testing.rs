@@ -254,6 +254,16 @@ pub fn png(colour: [u8; 3]) -> Vec<u8> {
     png
 }
 
+/// Embeds a cover of one colour in the audio file at `path`, big enough to be artwork (an 8 px one
+/// isn't).
+pub fn embed_cover(path: &Path, colour: [u8; 3]) {
+    use locallibrary::artwork::{Artwork, embed_in_file};
+    let mut big = Vec::new();
+    let image = image::RgbImage::from_pixel(300, 300, image::Rgb(colour));
+    image.write_to(&mut std::io::Cursor::new(&mut big), image::ImageFormat::Png).unwrap();
+    embed_in_file(path, &Artwork::from_bytes(&big).unwrap()).unwrap();
+}
+
 /// [`playing`], with cover art.
 pub fn on_deck_art() -> (App, TempDir) {
     let (mut app, dir) = playing(TrackAnalysis::default());
@@ -640,7 +650,7 @@ pub const EVERY_FIELD: [locallibrary::query::SortField; 15] = {
 
 /// A plan for the player's dialogs, as the library hands one back: `operation`, said in
 /// `summary`, with `warnings`; `noop` when applying it would change nothing. Applying it writes
-/// nothing, and reports `{}`.
+/// nothing (it calls `applying`, to look around as it's applied), and reports `{}`.
 #[derive(Default)]
 pub struct Plan {
     pub operation: &'static str,
@@ -648,6 +658,7 @@ pub struct Plan {
     pub warnings: Vec<String>,
     pub noop: bool,
     pub drives: Vec<locallibrary::op::Touched>,
+    pub applying: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl locallibrary::op::AnyPlanned for Plan {
@@ -686,6 +697,9 @@ impl locallibrary::op::AnyPlanned for Plan {
         _: Option<&locallibrary::Vault>,
         _: &locallibrary::Ctx<'_>,
     ) -> locallibrary::Result<serde_json::Value> {
+        if let Some(applying) = &self.applying {
+            applying();
+        }
         Ok(serde_json::json!({}))
     }
     fn as_any(&self) -> &dyn std::any::Any {

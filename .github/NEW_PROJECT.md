@@ -43,7 +43,7 @@ How to add a tool, a locallibrary plugin or a shared library: what to create, wh
 6. Wire it into `ci.yml`:
    - its paths in the `changes` job's filter, with an output for them;
    - a job that calls `<tool>-ci.yml` when the output is true;
-   - that job in `passed`'s `needs`, and in its `if` as a skipped check;
+   - that job in `passed`'s `needs` (the gate reads the output of the same name, with `_` for `-`, to fail a skipped call that had work);
    - its folder and filter in `readers` in `tools/policy/workflows.rego`, so the policy checks that the filter has what its code reads from other folders.
 7. If its CI has a coverage report job that comments on the pull request, name it in `reports` in `tools/policy/workflows.rego`.
 8. If it runs as a service:
@@ -181,7 +181,7 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
 | pnpm         | `packageManager` in the root `package.json` (12.6.0); one lockfile for every TypeScript app                                              |
 | TypeScript   | strict, in each app's `tsconfig.json`                                                                                                    |
 | UI           | Svelte 5 with Vite and Tailwind; SvelteKit with `adapter-node` for the website, a Manifest V3 build for the extension                    |
-| Rust         | 1.96.1 with clippy and rustfmt, from `rust-toolchain.toml`; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.91 |
+| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.91    |
 | Rust edition | 2024, inherited from `[workspace.package]`                                                                                               |
 
 The repository root is two workspaces at once:
@@ -256,14 +256,14 @@ Pull requests, merge queue groups and pushes to `main` run one workflow, `ci.yml
 
 1. A `changes` job runs [dorny/paths-filter](https://github.com/dorny/paths-filter) over each tool's files, with one output per tool. A tool's files include the shared ones it depends on: the lockfile, `.node-version`, the lint and format configs, and its workflow.
 2. A job per tool calls its workflow, `<tool>-ci.yml`, when the tool's output is true.
-3. A `passed` job named "CI passed" fails when any call failed or was cancelled, was skipped while its output was true, or the pull request was a draft. Otherwise it's skipped, which GitHub counts as passing, so it takes no runner.
+3. A `passed` job named "CI passed" fails when any call failed or was cancelled, was skipped while its output was true, or the pull request was a draft, and passes otherwise (`.github/actions/gate`).
 
 What each part compares and counts:
 
 - On a push, `changes` diffs against the last commit the workflow passed on (`.github/actions/last-passed`). A run that failed, or that a newer push cancelled, leaves its files to the next run.
 - On a merge queue group, it diffs against the commit the group goes on top of.
 - A draft pull request runs nothing until it's marked ready for review.
-- `passed`'s `if` is `!cancelled() && (...)`, with the conditions it fails on. When the whole run is cancelled, as a newer push does, it ends cancelled, not failed, and the ruleset doesn't count that as passing either.
+- `passed`'s `if` is `always()`, so it never ends skipped, which the ruleset counts as passing. Under `!cancelled()`, a job GitHub cancelled when it got no runner made `cancelled()` true in a run nobody cancelled, and the skipped check let merge queue groups through (LOC-1668). When a newer run on the same commit cancels a pull request's run, the gate ends cancelled, not failed, and the ruleset doesn't count that as passing either.
 - A call's result covers every job in it, so a job skipped because one it needs didn't finish fails its tool's call.
 
 A tool's workflow, `<tool>-ci.yml`:
@@ -311,7 +311,7 @@ Mutation testing, fuzzing, every browser and release builds run weekly in `<tool
 
 The "Protect Main" ruleset, `.github/rulesets/protect-main.json`, requires three things besides a code owner's approval ([Pull requests](CONTRIBUTING.md#pull-requests)):
 
-- "CI passed". It passes when it's skipped, so a tool's checks never block a pull request that doesn't touch it.
+- "CI passed". A tool's calls skipped with nothing to do pass it, so a tool's checks never block a pull request that doesn't touch it.
 - "PR issue passed", from `pr-issue.yml`. It runs on its own, so editing a description or a label doesn't run CI again. On a merge queue group it passes at once, since each pull request in it already passed.
 - Code scanning: `codeql.yml`'s CodeQL analysis of the workflows, the TypeScript and the Rust, leaving out the Rust tests (`.github/codeql/codeql-config.yml`). `ci.yml` calls it with every language on every pull request, group and push, whatever changed, because the rule holds a commit until it has a result in each category `main` has.
 

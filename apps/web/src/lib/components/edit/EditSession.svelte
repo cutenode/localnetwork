@@ -167,6 +167,14 @@
 		};
 	};
 
+	/**
+	 * Lets the page go without the leave question, for signing in again: what's typed stays in the draft, which the
+	 * editor opens with once sign-in brings them back.
+	 */
+	export function release() {
+		done = true;
+	}
+
 	/** Drops what's typed and goes back to the page, handing the typing on so the toast can undo it. */
 	export async function discard() {
 		const typed = readFields(form);

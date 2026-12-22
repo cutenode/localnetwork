@@ -7,8 +7,8 @@
 // script, the Tailwind variants shadcn-svelte's components rely on, and the
 // storage keys the exported state file is written under.
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { HOSTS, PAGE_HOSTS, SITES, type Site } from '../src/tools/third-party-downloads/sites/index.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -668,6 +668,31 @@ describe('stylesheets', () => {
 
 		expect(sources.length).toBeGreaterThan(0);
 		expect(bare).toEqual([]);
+	});
+});
+
+describe('the tests', () => {
+	// Stryker runs them in a copy of this folder that sits as deep in the repo as this one
+	// (stryker.config.mjs, tempDirName), so a path out of the folder reaches the same file there only
+	// if it climbs to the repo root first. From test/, ../../web is apps/web here and nothing in the
+	// sandbox, which stopped the weekly run before it tried a mutant.
+	it('import and read files outside this folder through the repo root', () => {
+		// Paths taken from the test file's own folder: imports, and reads from import.meta.dirname.
+		const fromTheFile = /(?:from |import\(|import\.meta\.dirname, )'(\.\.\/[^']*)'/g;
+		const sandbox = resolve(ROOT, '..', '..', '.stryker-tmp', 'sandbox');
+
+		const strays = globSync('test/**/*.ts', { cwd: ROOT }).flatMap((file) => {
+			const dir = dirname(resolve(ROOT, file));
+
+			return [...read(file).matchAll(fromTheFile)].flatMap(([, path]) => {
+				const here = resolve(dir, path);
+				const leaves = relative(ROOT, here).startsWith('..');
+
+				return leaves && resolve(sandbox, relative(ROOT, dir), path) !== here ? [`${file}: ${path}`] : [];
+			});
+		});
+
+		expect(strays).toEqual([]);
 	});
 });
 

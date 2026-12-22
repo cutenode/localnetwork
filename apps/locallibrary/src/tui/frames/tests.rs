@@ -225,7 +225,7 @@ fn frames_allocate_what_their_budgets_say() {
                 (StepKind::Check, Stage::Running),
                 (StepKind::Eject, Stage::Waiting),
             ];
-            SetRun { job: 99, steps, drives: Vec::new() }
+            SetRun { job: 99, steps, ..Default::default() }
         });
         if name == "palette" {
             app.open_palette();

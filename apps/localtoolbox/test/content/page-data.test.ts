@@ -97,6 +97,7 @@ describe('what is let by', () => {
 		['another host', 'https://api.soundcloud.com/tracks', {}],
 		['a relative URL, which is the page’s own host', '/tracks', {}],
 		['an answer it does not read', `${API}/tracks/1/comments`, {}],
+		['a path that only ends like one it reads', `${API}/me/play-history/tracks`, {}],
 		['a playlist named by something other than its id', `${API}/playlists/soundcloud:system-playlists:x`, {}],
 		['anything deeper under a user', `${API}/users/42/followers`, {}],
 		['an answer that is not a 200', `${API}/tracks`, { status: 404 }],

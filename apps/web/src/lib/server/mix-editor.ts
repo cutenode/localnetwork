@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { EditRole, EditSubject, FieldValues } from '#lib/components/edit/types.ts';
 import { setPickerValue } from '#lib/format.ts';
 import type { DjSetView, Mix, ProfileView, Viewer } from '#lib/types.ts';
-import { grantsProfile } from './atproto/oauth';
+import { profileWrites } from './profile-editor';
 import { FieldError } from './core';
 import { openEditor } from './edit-mode';
 import { parseMixes } from './forms/sections';
@@ -18,6 +18,8 @@ export type MixEditMode = {
 	version: string;
 	/** Their sign-in can't write their profile, which the bar says before they start rather than on Save. */
 	signedOut: boolean;
+	/** Their account's server won't grant profile writes (profileWrites). */
+	unsupported: boolean;
 	editor: { values: FieldValues; sets: Promise<DjSetView[] | null> } | null;
 };
 
@@ -52,7 +54,7 @@ export async function mixEditMode(
 		...context,
 		editing,
 		version: profile.cid,
-		signedOut: !grantsProfile(signIn?.grantedScope, viewer.did, app.rootDid),
+		...profileWrites(signIn, viewer.did, app.rootDid),
 		// The sets are streamed, so the page shows while HappyView reads them.
 		editor: editing ? { values: mixFieldValues(found.mix), sets: app.sets.published([viewer.did]) } : null
 	};
