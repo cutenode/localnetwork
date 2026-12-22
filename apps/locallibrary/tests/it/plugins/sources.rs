@@ -131,6 +131,27 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
         .collect();
     keyed.sort();
     assert_eq!(keyed, [("a", "A"), ("b", "")]);
+
+    // In JSON, the plan answered is the one applied: b.wav is tried again, and fails again.
+    let again = env.run(&[
+        "--json",
+        "--yes",
+        "collection",
+        "export",
+        path(&stick),
+        "--from",
+        "echo:folder",
+        "--folder",
+        path(&music),
+        "--analyze",
+    ]);
+    let out: Value = serde_json::from_str(&again.out).unwrap_or_else(|e| panic!("{e}: {}{}", again.out, again.err));
+    let lines = |key: &str| -> Vec<String> {
+        out["plan"][key].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(out["applied"], json!(true), "{out}");
+    assert!(lines("warnings").iter().any(|w| w.starts_with("echo.heard couldn't analyse 1 track(s)")), "{out}");
+    assert!(!lines("summary").iter().any(|s| s.ends_with("once confirmed")), "{out}");
 }
 
 #[test]
