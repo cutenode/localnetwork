@@ -11,6 +11,12 @@ export function asciiLower(value: string): string {
 	return decodeURIComponent(encodeURIComponent(value).toLowerCase());
 }
 
+/** `value` with a to z raised and every other character as it is, so its UTF-8 length stays the same. */
+export function asciiUpper(value: string): string {
+	// As asciiLower: escaping leaves only ASCII to raise, and the escapes' hex digits are already uppercase.
+	return decodeURIComponent(encodeURIComponent(value).toUpperCase());
+}
+
 /** How many bytes `value` takes as UTF-8, which is what a lexicon's maxLength counts. */
 export function byteLength(value: string): number {
 	// An escape is %XX for each byte of a character it escapes, and what's left unescaped is ASCII, a byte each. Native

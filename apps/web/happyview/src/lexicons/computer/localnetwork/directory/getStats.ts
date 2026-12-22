@@ -3,7 +3,7 @@
 import type { QueryCtx } from 'happyview:ctx';
 import type { facet, place } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getStats';
-import { compareBytes } from '../../../../lib/checks';
+import { asciiUpper, compareBytes } from '../../../../lib/checks';
 import { listedDjs } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { listedProfiles } from '../../../../lib/performers';
@@ -27,8 +27,9 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 		const { locality: city, country } = address(performer.basics.location as Json | undefined) ?? {};
 
 		if (!city || !country) continue;
-		// Cities are told apart as written, and countries in any case.
-		const at = { city, country: country.toUpperCase() };
+		// Cities are told apart as written, and countries ASCII case aside, as getCharts does. Raising other letters could
+		// take a country past its lexicon's 10 bytes ("ŉ" becomes "ʼN").
+		const at = { city, country: asciiUpper(country) };
 		const key = `${at.city}|${at.country}`;
 
 		cities.set(key, { ...at, count: (cities.get(key)?.count ?? 0) + 1 });
