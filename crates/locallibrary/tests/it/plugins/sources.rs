@@ -1113,13 +1113,13 @@ fn analysing() -> String {
 
 /// What `heard` answers for a file: a grid of `beats` from 100 ms, a waveform of 750 columns at
 /// 75 a second, a key and a tempo.
-fn heard(beats_n: usize, key: &str, tempo: f64) -> Value {
+fn heard(beats_n: usize, key: &str, tempo: impl Into<Value>) -> Value {
     let bands = Bands((0..750).map(|i| [(i % 256) as u8, 100, 200]).collect());
     json!({
         "grid": beats(beats_n),
         "wave": { "blob": "wave.bands", "columns_per_sec": 75.0 },
         "key": key,
-        "tempo": tempo,
+        "tempo": tempo.into(),
         "blobs": { "wave.bands": bands.pack() },
     })
 }
@@ -1159,7 +1159,8 @@ fn analysing_gives_tracks_what_the_source_lacks() {
     put(&music.join("given.wav"), &wav(10.0), Some(told));
     std::fs::write(music.join("given.wav.heard"), heard(4, "5A", 99.0).to_string()).unwrap();
     put(&music.join("bare.wav"), &wav(10.0), None);
-    std::fs::write(music.join("bare.wav.heard"), heard(18, "11B", 126.0).to_string()).unwrap();
+    // A tempo as a whole number in the JSON, read as the same number.
+    std::fs::write(music.join("bare.wav.heard"), heard(18, "11B", 126).to_string()).unwrap();
     // No answer beside it: `heard` reads the WAV as JSON, and fails.
     put(&music.join("broken.wav"), &wav(1.0), None);
 
@@ -1233,6 +1234,8 @@ enum Answer {
     None,
     /// An answer of this many beats, a key (in Camelot, or not one) and a tempo.
     Heard(usize, &'static str, f64),
+    /// As `Heard`, with the tempo a whole number in its JSON.
+    Whole(usize, &'static str, i64),
 }
 
 /// With `analyze`, however many tracks there are, whatever the source gives each and whatever the
@@ -1248,6 +1251,7 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
         Answer::Heard(0, "8A", 126.0),
         Answer::Heard(12, "11B", 124.0),
         Answer::Heard(6, "not a key", -1.0),
+        Answer::Whole(4, "8A", 128),
     ]);
     let drawn: Vec<(bool, Answer)> = tc.draw(gs::vecs(gs::tuples2(gs::booleans(), answers)).max_size(4));
     for (i, (gives, answer)) in drawn.iter().enumerate() {
@@ -1256,8 +1260,13 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
             false => json!({ "title": format!("t{i}") }),
         };
         put(&music.join(format!("t{i}.wav")), &wav(10.0), Some(told));
-        if let Answer::Heard(n, key, tempo) = answer {
-            std::fs::write(music.join(format!("t{i}.wav.heard")), heard(*n, key, *tempo).to_string()).unwrap();
+        let said = match *answer {
+            Answer::None => None,
+            Answer::Heard(n, key, tempo) => Some(heard(n, key, tempo)),
+            Answer::Whole(n, key, tempo) => Some(heard(n, key, tempo)),
+        };
+        if let Some(said) = said {
+            std::fs::write(music.join(format!("t{i}.wav.heard")), said.to_string()).unwrap();
         }
     }
     let planned = f.build_analysing(&[&music], true).unwrap();
@@ -1270,7 +1279,13 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
     assert_eq!(tracks.len(), drawn.len());
     for (i, (gives, answer)) in drawn.iter().enumerate() {
         let (t, a) = tracks.iter().find(|(t, _)| t.title == format!("t{i}")).unwrap();
-        match (gives, answer) {
+        // A whole-number tempo is read as the same number.
+        let answer = match *answer {
+            Answer::Whole(n, key, tempo) => Answer::Heard(n, key, tempo as f64),
+            other => other,
+        };
+        match (gives, &answer) {
+            (false, Answer::Whole(..)) => unreachable!("read as Heard above"),
             (true, _) => {
                 assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("Cm", 99.0, 16), "t{i} keeps what it was given");
             }
