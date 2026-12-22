@@ -125,6 +125,20 @@
 	/** Neon's page once they play as Nightshift, which heads it and names their cards. */
 	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift' };
 
+	/** A profile at the long end of everything: a long name and tagline, and the most genres a profile can have. */
+	const long = {
+		...data(fan, followState(48230), true),
+		name: 'The Hypnotic Frequency Collective',
+		profile: neonProfile({
+			...profile.record,
+			basics: { ...profile.record.basics, name: 'The Hypnotic Frequency Collective' },
+			performer: {
+				tagline: 'Long, patient sets of deep, hypnotic and dubby techno, from warm-up to the last record at sunrise',
+				genres: ['techno', 'hypnotic techno', 'dub techno', 'electro', 'ambient', 'deep house', 'minimal', 'acid', 'breakbeat', 'IDM', 'leftfield', 'drum and bass']
+			}
+		})
+	};
+
 	/** Neon's page with the booking facts a promoter checks first, which lead the page on a phone. */
 	const withFacts = {
 		...data(fan, followState(13), true),
@@ -152,7 +166,7 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(await canvas.findByRole('link', { name: 'Follow 1,204 followers' })).toHaveAttribute('href', '/login?next=%2F%40neon.test%23follow');
+		await expect(await canvas.findByRole('link', { name: 'Follow 1.2K followers' })).toHaveAttribute('href', '/login?next=%2F%40neon.test%23follow');
 	}}
 >
 	{@render page(data(null, followState(1204)))}
@@ -200,7 +214,7 @@
 	globals={phone}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		const glance = canvas.getByRole('heading', { name: 'At a glance' });
+		const glance = canvas.getByRole('heading', { name: 'Booking' });
 		// The tabs join once what streams in (sets, press kits, shows) arrives, after the first render.
 		const tabs = await canvas.findByRole('tablist');
 		// On a phone the facts a promoter books on come before everything under the tabs.
@@ -212,7 +226,45 @@
 
 <Story name="Booking facts beside the tabs on a wide screen" asChild>{@render page(withFacts)}</Story>
 
-<Story name="Listed DJ, saved to the planner" asChild>{@render page(data(fan, followState(13), true, true))}</Story>
+<Story
+	name="Listed DJ, saved to the planner"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// Save is in the menu beside Send inquiry, with anything else the page can do.
+		await userEvent.click(canvas.getByLabelText('More'));
+		await expect(canvas.getByRole('button', { name: 'Saved to your planner' })).toBeVisible();
+	}}
+>
+	{@render page(data(fan, followState(13), true, true))}
+</Story>
+
+<Story
+	name="Long name, tagline and genres"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// The name keeps to one line beside the picture, and the genres to one row, then a chip for the rest.
+		await expect(await canvas.findByRole('button', { name: '+7 genres' })).toBeVisible();
+		await expect(canvas.queryByRole('link', { name: 'drum and bass' })).toBeNull();
+	}}
+>
+	{@render page(long)}
+</Story>
+
+<Story
+	name="Long name, tagline and genres on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// On a phone the genres get two rows; the chip after them shows the rest.
+		await userEvent.click(await canvas.findByRole('button', { name: '+6 genres' }));
+		await expect(canvas.getByRole('link', { name: 'drum and bass' })).toBeVisible();
+	}}
+>
+	{@render page(long)}
+</Story>
 
 <Story name="Listed DJ, saved, on a phone" asChild globals={phone}>{@render page(data(fan, followState(13), true, true))}</Story>
 

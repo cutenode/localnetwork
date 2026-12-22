@@ -11,6 +11,7 @@ import {
 	ownProfileUrl,
 	placeLabel,
 	pluralize,
+	shortCount,
 	requestTitle,
 	shortDid,
 	stageName,
@@ -98,6 +99,16 @@ describe('format helpers', () => {
 			expect(formatShowDate('2026-12-12T23:30:00.000Z', true)).toMatch(/^Dec 12, 2026, 11:30\sPM$/);
 			expect(formatShowDate(null)).toBe('');
 		});
+	});
+});
+
+describe('shortCount', () => {
+	it('should keep a count under a thousand whole and shorten bigger ones to three or four characters', () => {
+		// Act
+		const counts = [13, 999, 5612, 48230, 123456, 1204000, 15300000].map(shortCount);
+
+		// Assert
+		expect(counts).toEqual(['13', '999', '5.6K', '48K', '123K', '1.2M', '15M']);
 	});
 });
 

@@ -32,7 +32,7 @@
 		<div class="flex flex-col gap-2">
 			<h3 class="section-title">Highlights</h3>
 			<ul class="flex flex-col gap-2">
-				{#each performer.highlights as highlight, index (index)}<li class="border-l-2 border-line-strong pl-3 text-fg-soft">{highlight}</li>{/each}
+				{#each performer.highlights as highlight, index (index)}<li>{highlight}</li>{/each}
 			</ul>
 		</div>
 	{/if}
