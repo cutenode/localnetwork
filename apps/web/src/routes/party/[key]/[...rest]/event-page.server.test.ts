@@ -735,18 +735,26 @@ it("names a listed event's calendar copy and the hosts who joined themselves in 
 	const { loadData, locals } = routeEvent({ app: app(), url: path, params: paramsOf(path), flags: on });
 	await loadData<PageServerData>(load);
 
-	expect(locals.crawlerHead).toContain(
-		`<meta name="at:alternate" content="at://${ROOT}/${CALENDAR_EVENT}/${rkey}" /><meta name="at:author" content="at://${HOST}" />`
-	);
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			`<meta name="at:alternate" content="at://${ROOT}/${CALENDAR_EVENT}/${rkey}" /><meta name="at:author" content="at://${HOST}" />`
+		)
+	});
 	// The page outlives the copy once the event goes private, and staff added the cohost.
-	expect(locals.crawlerHead).not.toMatch(/at:canonical|did:plc:added|did:plc:door/);
-	expect(locals.crawlerHead).toContain(
-		`"@type":"MusicEvent","name":"Winter Opening","url":"https://localnetwork.test${path}","startDate":"2026-12-05T23:00:00+01:00"`
-	);
-	expect(locals.crawlerHead).toContain(
-		'"address":{"@type":"PostalAddress","addressLocality":"Berlin","addressCountry":"DE"}'
-	);
-	expect(locals.crawlerHead).toContain('"offers":{"@type":"Offer","url":"https://tickets.example/winter"}');
+	expect(locals).toMatchObject({ crawlerHead: expect.not.stringMatching(/at:canonical|did:plc:added|did:plc:door/) });
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			`"@type":"MusicEvent","name":"Winter Opening","url":"https://localnetwork.test${path}","startDate":"2026-12-05T23:00:00+01:00"`
+		)
+	});
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			'"address":{"@type":"PostalAddress","addressLocality":"Berlin","addressCountry":"DE"}'
+		)
+	});
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining('"offers":{"@type":"Offer","url":"https://tickets.example/winter"}')
+	});
 });
 
 it('names no calendar copy for an event its venue lists only once it confirms, while it waits', async () => {
@@ -759,8 +767,10 @@ it('names no calendar copy for an event its venue lists only once it confirms, w
 	const { loadData, locals } = routeEvent({ app: app(), url: path, params: paramsOf(path), flags: on });
 	expect((await loadData<PageServerData>(load)).meta.noindex).toBe(false);
 
-	expect(locals.crawlerHead).not.toContain('at:alternate');
-	expect(locals.crawlerHead).toContain(`<meta name="at:author" content="at://${HOST}" />`);
+	expect(locals).toMatchObject({ crawlerHead: expect.not.stringContaining('at:alternate') });
+	expect(locals).toMatchObject({
+		crawlerHead: expect.stringContaining(`<meta name="at:author" content="at://${HOST}" />`)
+	});
 });
 
 it("gives a private event opened from its link, a draft and one never confirmed nothing in the head but the site's card", async () => {
@@ -775,11 +785,11 @@ it("gives a private event opened from its link, a draft and one never confirmed 
 		const { loadData, locals } = routeEvent({ app: app(), viewer, url: path, params: paramsOf(path), flags: on });
 		const { meta } = await loadData<PageServerData>(load);
 
-		return { meta, crawlerHead: locals.crawlerHead };
+		return { meta, locals };
 	};
 
 	for (const shown of [await head(null, secret, `?t=${linkToken}`), await head(HOST, draft), await head(DOOR, never)]) {
-		expect(shown.crawlerHead).toBeUndefined();
+		expect(shown.locals).not.toHaveProperty('crawlerHead');
 		expect(shown.meta).toMatchObject({ noindex: true, image: { url: 'https://localnetwork.test/og/site.png' } });
 		expect(shown.meta.url).not.toContain('?');
 	}
