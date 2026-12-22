@@ -24,6 +24,15 @@
 			await expect(within(canvasElement).getByRole('region', { name: 'Edit this page' })).toBeInTheDocument();
 		};
 
+	/** Checks `text` shows whole on its one line, which the bar cuts with an ellipsis when it runs out of room. */
+	const showsWhole =
+		(text: RegExp) =>
+		async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+			await document.fonts.ready;
+			const line = within(canvasElement).getByText(text);
+			await expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+		};
+
 	/** The light palette (packages/tokens/theme.css), which applies under a `light` class on the root. */
 	const light = () => {
 		document.documentElement.classList.add('light');
@@ -88,6 +97,10 @@
 <Story name="Sign-in ran out on save" args={{ phase: 'edit', dirty: true, activity: 'reauth' }} globals={desktop} />
 
 <Story name="Sign-in ran out on save, phone, light" args={{ phase: 'edit', dirty: true, activity: 'reauth' }} globals={phone} beforeEach={light} />
+
+<Story name="Account's server doesn't allow editing" args={{ unsupported: true }} globals={desktop} />
+
+<Story name="Account's server doesn't allow editing, phone, light" args={{ unsupported: true }} globals={phone} beforeEach={light} play={showsWhole(/server doesn.t allow/)} />
 
 <Story name="Leaving with changes" args={{ phase: 'edit', dirty: true, leaving: true }} globals={desktop} />
 
