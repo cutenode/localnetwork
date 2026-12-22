@@ -47,7 +47,10 @@ const app = (attempts = 10) => ({
 	oauth,
 	limits: { login: new RateLimiter(attempts, attempts / 60) },
 	identity: {
+		// A DID comes back as it is, as Identity.resolveIdentifier gives it.
 		resolveIdentifier: async (identifier: string) => {
+			if (identifier.startsWith('did:')) return identifier;
+
 			if (identifier === 'dj.test') return DJ;
 			throw new Error(`no such handle ${identifier}`);
 		}
@@ -102,7 +105,16 @@ it('starts sign-in at the account host, carrying where to go after', async () =>
 });
 
 // The edit bar's sign-in again (LOC-1675): the site still knows them, so the action mustn't send them back as load does.
-it('starts sign-in again for someone still signed in, whose grant can no longer save', async () => {
+it('starts sign-in again for someone still signed in, whose grant can no longer save, keeping what they approved', async () => {
+	await t.accounts.recordLogin({
+		did: DJ,
+		handle: 'dj.test',
+		pdsUrl: 'https://pds.test',
+		grantedScope: 'atproto account:email',
+		spacesCapable: false,
+		publicWrites: true
+	});
+
 	await expect(
 		callRoute(actions.default, {
 			app: app(),
@@ -112,7 +124,13 @@ it('starts sign-in again for someone still signed in, whose grant can no longer 
 		})
 	).rejects.toMatchObject({ status: 303, location: 'https://pds.test/oauth/authorize?request_uri=urn:request:1' });
 
-	expect(oauth.started).toMatchObject([{ identifier: DJ, state: JSON.stringify({ next: '/@dj.test?edit' }) }]);
+	expect(oauth.started).toMatchObject([
+		{
+			identifier: DJ,
+			state: JSON.stringify({ next: '/@dj.test?edit' }),
+			account: { grantedScope: 'atproto account:email' }
+		}
+	]);
 });
 
 it('passes on the scopes an account approved before', async () => {

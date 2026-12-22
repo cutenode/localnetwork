@@ -101,7 +101,7 @@
 	const summary: Summary = $derived.by(() => {
 		if (activity === 'open-failed') return { title: "Couldn't open the editor", detail: 'Check your connection and try again', tone: 'critical' };
 
-		if (phase === 'view') return { title: name, detail: unsupported ? "Your account's server doesn't allow editing here yet" : signedOut ? 'Your sign-in ran out' : statusLine[status] };
+		if (phase === 'view') return { title: name, detail: unsupported ? "Your server doesn't allow editing here yet" : signedOut ? 'Your sign-in ran out' : statusLine[status] };
 
 		if (activity === 'saving') return { title: isDraft ? 'Saving draft' : 'Saving', detail: 'Keep this page open for a moment' };
 

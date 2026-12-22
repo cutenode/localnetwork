@@ -549,7 +549,7 @@ describe('edit mode', () => {
 	it("offers neither Edit nor a sign-in when the account's server won't allow the writes", async () => {
 		await render(EditPageHarness, { ...owner, unsupported: true });
 
-		await expect.element(bar()).toMatchTextContent(/Your account's server doesn't allow editing here yet/);
+		await expect.element(bar()).toMatchTextContent(/Your server doesn't allow editing here yet/);
 		await expect.element(page.getByRole('button', { name: 'View as visitor' })).toBeInTheDocument();
 		expect(page.getByRole('link', { name: 'Edit' }).elements()).toHaveLength(0);
 		expect(page.getByRole('button', { name: 'Sign in to edit' }).elements()).toHaveLength(0);
