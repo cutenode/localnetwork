@@ -3,7 +3,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from './page.ts';
-import { BUDGETS, LIGHTHOUSE, REDRAWS, type Run, SCREENSHOTS } from './plan.ts';
+import {
+	BUDGETS,
+	FUZZ_COVERAGE,
+	LIGHTHOUSE,
+	LOCALTOOLBOX_COVERAGE,
+	REDRAWS,
+	RUST_COVERAGE,
+	type Run,
+	SCREENSHOTS,
+	WEB_COVERAGE
+} from './plan.ts';
 
 const run: Run = {
 	id: 77,
@@ -190,6 +200,43 @@ describe('the run summary pages', () => {
 
 		expect(html).not.toMatch(/<script|onerror|javascript:/);
 		expect(html).toContain('<a href="https://github.com/cutenode/localnetwork">main</a>');
+	});
+
+	it("shows each app's patch coverage with its total, apart from the other app's", () => {
+		put(
+			'web-patch-coverage/patch-coverage.md',
+			'## Patch coverage: web\n\nAll lines: 99.90% (999 of 1000 lines)\n\n| File | Missing |\n| --- | --- |\n| src/a.ts | 12 |\n'
+		);
+		put(
+			'localtoolbox-patch-coverage/patch-coverage.md',
+			'## Patch coverage: localtoolbox\n\nAll lines: 100.00% (5 of 5 lines)\n'
+		);
+
+		const web = page(WEB_COVERAGE, scratch, run);
+
+		expect(web).toContain('<h1>Web coverage</h1>');
+		expect(web).toContain('All lines: 99.90% (999 of 1000 lines)');
+		expect(rows.html(web)).toEqual([
+			['File', 'Missing'],
+			['src/a.ts', '12']
+		]);
+		expect(web).not.toContain('localtoolbox');
+		expect(page(LOCALTOOLBOX_COVERAGE, scratch, run)).toContain('All lines: 100.00% (5 of 5 lines)');
+	});
+
+	it('shows each coverage report from its own artifact, though both name their file coverage.md', () => {
+		put('rust-coverage/coverage.md', '| Crate | Lines |\n| --- | --- |\n| loclib | 91% |\n');
+		put('fuzz-coverage-report/coverage.md', '| Target | Lines |\n| --- | --- |\n| tags | 40% |\n');
+		put('fuzz-coverage-report/html/index.html', '<p>uncovered</p>');
+
+		expect(rows.html(page(RUST_COVERAGE, scratch, run))).toEqual([
+			['Crate', 'Lines'],
+			['loclib', '91%']
+		]);
+		expect(rows.html(page(FUZZ_COVERAGE, scratch, run))).toEqual([
+			['Target', 'Lines'],
+			['tags', '40%']
+		]);
 	});
 
 	it('is nothing without a summary', () => {

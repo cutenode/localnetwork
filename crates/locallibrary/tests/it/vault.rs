@@ -1,6 +1,7 @@
 mod api;
 mod copy;
 mod copy_repairs;
+mod details;
 mod pull_plans;
 mod records;
 mod upkeep;

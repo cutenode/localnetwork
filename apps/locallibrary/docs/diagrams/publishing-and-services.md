@@ -142,6 +142,7 @@ flowchart LR
     core["locallibrary-core"] --> pds["The account's server:<br/>sign-in, records, blobs"]
     core --> handle["A handle's DNS or web<br/>address: finding its DID"]
     core --> plc["plc.directory: a did:plc<br/>account's server"]
+    core --> publisher["A plugin's publisher's server:<br/>the program plugin install fetches"]
     core --> lexicons["Each other authority's _lexicon<br/>DNS record and data server:<br/>its lexicons, kept a week"]
     core --> happyview["happyview.localnetwork.computer:<br/>the directory"]
     core --> website["localnetwork.computer:<br/>requestIndex, getFlags"]
@@ -149,7 +150,7 @@ flowchart LR
     core --> iroh["iroh and n0's relays:<br/>vault serve, vault fetch"]
 ```
 
-Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/identity.rs`](../../../../crates/locallibrary/src/atmosphere/identity.rs), [`crates/locallibrary/src/atmosphere/directory.rs`](../../../../crates/locallibrary/src/atmosphere/directory.rs), [`crates/locallibrary/src/atmosphere/flags.rs`](../../../../crates/locallibrary/src/atmosphere/flags.rs), [`crates/locallibrary/src/atmosphere/repo.rs`](../../../../crates/locallibrary/src/atmosphere/repo.rs), [`crates/locallibrary/src/peers/mod.rs`](../../../../crates/locallibrary/src/peers/mod.rs)
+Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/identity.rs`](../../../../crates/locallibrary/src/atmosphere/identity.rs), [`crates/locallibrary/src/atmosphere/directory.rs`](../../../../crates/locallibrary/src/atmosphere/directory.rs), [`crates/locallibrary/src/atmosphere/flags.rs`](../../../../crates/locallibrary/src/atmosphere/flags.rs), [`crates/locallibrary/src/atmosphere/repo.rs`](../../../../crates/locallibrary/src/atmosphere/repo.rs), [`crates/locallibrary/src/atmosphere/release.rs`](../../../../crates/locallibrary/src/atmosphere/release.rs), [`crates/locallibrary/src/peers/mod.rs`](../../../../crates/locallibrary/src/peers/mod.rs)
 
 ## Online services of plugins and the browser
 

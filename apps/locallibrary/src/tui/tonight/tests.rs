@@ -249,7 +249,7 @@ fn a_drive_unplugged_before_its_check_is_said_and_skipped() {
     std::fs::remove_dir_all(&roots[0]).unwrap();
     run(&mut app, "check");
     wait(&mut app, |a| a.job.is_none());
-    assert!(last_message(&app).contains("they were unplugged"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("the drives to check were unplugged"), "{}", last_message(&app));
 }
 
 /// The plan a sync made, in its confirm: what it asks, and the drives it writes.

@@ -58,6 +58,7 @@ mod imports;
 pub(crate) mod net;
 mod operations;
 mod panels;
+pub mod pin;
 mod process;
 mod providers;
 mod secrets;

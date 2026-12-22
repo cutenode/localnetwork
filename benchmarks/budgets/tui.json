@@ -42,6 +42,16 @@
 			"unit": "bytes",
 			"measures": "Bytes allocated by one frame of the Prepare view at 160x45, with the 3,886-track fixture open and a track playing."
 		},
+		"prepare-running.allocations": {
+			"allowance": 0,
+			"unit": "allocations",
+			"measures": "Allocations of one frame of the Prepare view with tonight's steps running as one job, at 160x45, with the 3,886-track fixture open and a track playing."
+		},
+		"prepare-running.bytes": {
+			"allowance": 0,
+			"unit": "bytes",
+			"measures": "Bytes allocated by one frame of the Prepare view with tonight's steps running as one job, at 160x45, with the 3,886-track fixture open and a track playing."
+		},
 		"palette.allocations": {
 			"allowance": 0,
 			"unit": "allocations",

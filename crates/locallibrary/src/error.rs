@@ -179,6 +179,8 @@ pub enum Reason {
     ChooseExport,
     /// Several drives could be meant: name one (`fields.drives`).
     ChooseDrive,
+    /// Several kept changes start with the id given: give more of it (`fields.changes`).
+    ChooseChange,
     /// No export has that name (`fields.export`): start one, or name another.
     UnknownExport,
     /// It needs the vault, and there's none (or it isn't given).

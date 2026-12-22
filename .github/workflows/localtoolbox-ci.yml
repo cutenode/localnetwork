@@ -46,6 +46,7 @@ jobs:
           name: localtoolbox
           report: coverage/lcov.info
           root: apps/localtoolbox
+          artifact: localtoolbox-patch-coverage
       # The same suite in a random order, then every test twice over, as `pnpm verify` runs it: a
       # test that leans on what an earlier one left behind fails here.
       - run: pnpm test:shuffle
@@ -69,11 +70,11 @@ jobs:
           name: localtoolbox-sizes
           path: apps/localtoolbox/sizes.json
 
-  # Coverage and size on the pull request, in one comment each push updates: the coverage against
-  # main's latest (davelosert/vitest-coverage-report-action, with each changed file's), then the
-  # package's size against main's (.github/actions/size-report). Both go to the run's summary
-  # too, which is all a fork's pull request gets: its token can't comment. It can't fail the call,
-  # so a comment that can't post never holds up a merge.
+  # Coverage and size for the pull request: the coverage against main's latest
+  # (davelosert/vitest-coverage-report-action, with each changed file's) in the run's summary, and
+  # the package's size against main's (.github/actions/size-report) there and in the
+  # localtoolbox-size-summary artifact, which pr-artifacts.yml shows on the Artifacts tab. It can't
+  # fail the call, so a report that can't be made never holds up a merge.
   report:
     name: Coverage and size report
     needs: verify
@@ -85,7 +86,8 @@ jobs:
       contents: read
       # main's coverage and sizes, from its runs' artifacts.
       actions: read
-      pull-requests: write
+      # The pull request's changed files, for the coverage report's.
+      pull-requests: read
     steps:
       # For the local actions and vitest.config.ts, whose coverage thresholds the report shows.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,6 +118,7 @@ jobs:
           json-summary-path: localtoolbox-coverage/coverage-summary.json
           json-final-path: localtoolbox-coverage/coverage-final.json
           json-summary-compare-path: ${{ steps.main-coverage.outputs.found == 'true' && format('{0}/main-coverage/coverage-summary.json', runner.temp) || '' }}
+          comment-on: none
       - id: size
         if: hashFiles('apps/localtoolbox/sizes/sizes.json') != ''
         uses: ./.github/actions/size-report
@@ -123,11 +126,8 @@ jobs:
           sizes: apps/localtoolbox/sizes/sizes.json
           artifact: localtoolbox-sizes
           output: ${{ runner.temp }}/size.md
-      # Added to the coverage action's comment, found by the marker its README documents (its
-      # postfix is the working directory), so the pull request keeps one comment.
       - if: steps.size.outcome == 'success'
-        uses: ./.github/actions/pr-comment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          marker: <!-- vitest-coverage-report-marker-apps/localtoolbox -->
-          section: size
-          body-path: ${{ runner.temp }}/size.md
+          name: localtoolbox-size-summary
+          path: ${{ runner.temp }}/size.md

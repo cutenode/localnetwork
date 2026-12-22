@@ -214,6 +214,7 @@ impl VaultApiMachine {
             summary: Default::default(),
             lineage: Vec::new(),
             files,
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         let id = self.vault.save_snapshot(snap).unwrap().id;
         self.snapshots.insert(id, ModelSnapshot { export_id, created, beside: false, own_object });
@@ -696,7 +697,7 @@ impl UndoMachine {
                 api::undo_apply(&named, &Ctx::silent()).unwrap()
             }
         };
-        assert_eq!(put_back.id, id, "the undo copy the plan named");
+        assert_eq!(put_back.undo_copy.id, id, "the undo copy the plan named");
         assert_eq!(library(&self.root), expected, "undo put back the library before the change");
         match force {
             true => {

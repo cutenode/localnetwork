@@ -58,8 +58,7 @@ export const CALLS = {
 			'other-os': [],
 			msrv: ['locallibrary_msrv'],
 			deny: ['locallibrary_deny'],
-			semver: ['locallibrary_semver'],
-			report: [TESTS]
+			semver: ['locallibrary_semver']
 		}
 	},
 	web: {

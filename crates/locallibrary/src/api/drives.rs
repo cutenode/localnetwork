@@ -1199,7 +1199,7 @@ pub(super) fn plan_provision(
                 },
             };
             let head = lib.head.ok_or_else(|| Error::NotFound(format!("export {:?} has no snapshots", lib.name)))?;
-            let snap = vault.load_snapshot(&head)?.info();
+            let snap = vault.load_info(&head)?;
             steps.push(format!(
                 "write {:?}'s latest snapshot ({}, {} tracks) onto it",
                 lib.name, snap.short_id, snap.summary.tracks

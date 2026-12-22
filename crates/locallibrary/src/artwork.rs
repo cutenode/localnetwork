@@ -354,6 +354,22 @@ pub struct UnembedReport {
     pub skipped: Vec<Skip>,
 }
 
+/// The newest embed after `b` that rewrote `path` too, which taking `b` back has to wait for.
+pub fn later_embed(vault: &Vault, b: &EmbedUndoCopy, path: &Path) -> Option<String> {
+    let (embeds, _) = readable_embeds(vault);
+    embeds.into_iter().find(|e| e.created > b.created && e.files.iter().any(|f| f.path == path)).map(|e| e.id)
+}
+
+/// Why `path`, one of the files `b` rewrote, is left as it is now that it changed since: by a
+/// later embed (`later`, to take back first), or by something else.
+pub fn changed_since_embed(path: &Path, later: Option<&str>) -> Skip {
+    let reason = match later {
+        Some(id) => format!("changed since, by the art embedded as {id}: undo that first"),
+        None => "changed since the art went in".into(),
+    };
+    Skip::new(path.display().to_string(), reason)
+}
+
 /// Put back the files an embed rewrote (the latest, or `id`), each only if it hasn't changed
 /// since. The undo copy goes once every file is back.
 pub fn restore_embedded(vault: &Vault, id: Option<&str>) -> Result<UnembedReport> {
@@ -366,7 +382,7 @@ pub fn restore_embedded(vault: &Vault, id: Option<&str>) -> Result<UnembedReport
                 fsutil::copy_file(&dir.join(&f.saved), &f.path, Some(f.mtime_before), None, true, &Ctx::silent())?;
                 report.restored.push(f.path.clone());
             }
-            Ok(_) => report.skipped.push(Skip::new(f.path.display().to_string(), "changed since the art went in")),
+            Ok(_) => report.skipped.push(changed_since_embed(&f.path, later_embed(vault, &b, &f.path).as_deref())),
             Err(_) => report.skipped.push(Skip::new(f.path.display().to_string(), "gone")),
         }
     }

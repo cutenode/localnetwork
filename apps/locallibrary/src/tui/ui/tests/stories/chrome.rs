@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::time::Instant;
 
+use locallibrary::api::StepKind;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -14,6 +15,7 @@ use crate::tui::app::testing::job;
 use crate::tui::app::testing::signed_in;
 use crate::tui::app::{App, View};
 use crate::tui::edits::{Action, Modal};
+use crate::tui::prepare::run::{SetRun, Stage};
 use crate::tui::screens::{Fixture, fixture};
 use crate::tui::ui::{Footer, Header};
 
@@ -91,8 +93,8 @@ const FOOTER: [State; 9] = [
 
 /// The footer's states that tell the time, put in each as it's drawn so the seconds and the
 /// spinner read the same every run: one ctrl-c, and a job, then one too far in to
-/// stop.
-const AS_DRAWN: [State; 3] = [
+/// stop, then tonight's steps as one job writing, which stops once the step is done.
+const AS_DRAWN: [State; 4] = [
     ("quit", |app| {
         // Any other key starts over, then one ctrl-c.
         app.on_key(KeyCode::Char('j').into());
@@ -100,6 +102,11 @@ const AS_DRAWN: [State; 3] = [
     }),
     ("job", |app| (app.started, app.job) = (Instant::now(), Some(job(true, false)))),
     ("job-committed", |app| (app.started, app.job) = (Instant::now(), Some(job(true, true)))),
+    ("job-steps", |app| {
+        (app.started, app.job) = (Instant::now(), Some(job(true, true)));
+        let steps = vec![(StepKind::Sync, Stage::Running), (StepKind::Eject, Stage::Waiting)];
+        app.set_run = Some(SetRun { job: 99, steps, drives: Vec::new() });
+    }),
 ];
 
 /// Searching the whole drive, not the list shown.

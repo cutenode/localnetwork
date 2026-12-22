@@ -16,6 +16,7 @@ import { loadConfig } from './config';
 import { nowIso } from './db';
 import { DJ_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
+import { SpaceUnavailableError } from './sync/space-reader';
 import { FakeSpaceHost } from './testing/space-host';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
@@ -286,6 +287,17 @@ describe('createApp', () => {
 		await expect(app.groups.renew(NEON, members)).rejects.toThrow(GroupDisconnectedError);
 
 		expect(await app.db.selectFrom('groupSpace').select('spaceUri').execute()).toEqual([{ spaceUri: members }]);
+	});
+
+	it.for([
+		['through its session', {}, GroupDisconnectedError],
+		['nowhere while pauseGroupReads is on', { FLAG_OVERRIDES: 'pauseGroupReads=on' }, SpaceUnavailableError]
+	] as const)("reads a group's space %s", async ([, env, refusal]) => {
+		const app = await start({ ...NO_KEY, ...env });
+		const space = `at:space/${NEON}/computer.localnetwork.space.party/self`;
+
+		// The group never granted a session here, so a read through it stops there.
+		await expect(app.core.spaceReader.list({ space, collection: NOTE })).rejects.toThrow(refusal);
 	});
 
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {

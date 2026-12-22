@@ -221,7 +221,6 @@ report_only := {}
 # The outside_passed jobs that can't fail, as "<workflow path>#<job id>", so a job elsewhere that
 # only shares the name isn't let off. A new tool's coverage report goes here.
 reports := {
-	".github/workflows/locallibrary-ci.yml#report",
 	".github/workflows/locallibrary-ci.yml#semver",
 	".github/workflows/localtoolbox-ci.yml#report",
 	".github/workflows/web-ci.yml#report",

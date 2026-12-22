@@ -187,7 +187,7 @@ fn prop_answers_are_read_whole_up_to_the_limit(tc: TestCase) {
             }
             Err(e) => {
                 assert!(length > MAX_BODY, "{length}: {e}");
-                assert!(matches!(e, NetError::TooBig), "{e}");
+                assert!(matches!(e, NetError::TooBig(MAX_BODY)), "{e}");
                 assert_eq!(e.to_string(), "the answer is over 1 MB");
             }
         }

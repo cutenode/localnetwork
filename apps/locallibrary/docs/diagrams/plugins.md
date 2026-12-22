@@ -93,7 +93,7 @@ Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/local
 
 ## Loading plugins
 
-How the plugins in `plugins/`, and any a developer gives for one run, end up in a host. A clash is with a command, a sidecar method or another plugin, or an account nothing can meet.
+How the plugins in `plugins/`, those installed from a release, and any a developer gives for one run, end up in a host. A clash is with a command, a sidecar method or another plugin, or an account nothing can meet.
 
 ```mermaid
 flowchart TD
@@ -102,16 +102,20 @@ flowchart TD
     dev["--dev-plugin MANIFEST[:PROGRAM],<br/>or LOCALLIBRARY_DEV_PLUGINS"] --> rules{"Its manifest keeps<br/>a third party's rules?"}
     rules -->|no| fail["The run fails, saying why"]
     rules -->|yes| given["A spec: run that program"]
-    specs --> check{"Debug builds, or plugins<br/>given: a clash?"}
+    installed["Installed: plugin install<br/>from a release's link"] --> readable{"Its install record reads and<br/>keeps a third party's rules?"}
+    readable -->|no| out
+    readable -->|yes| kept["A spec: run its program,<br/>unless one given has its id"]
+    specs --> check{"Debug builds, or plugins<br/>given or installed: a clash?"}
     given --> check
-    check -->|"yes, a shipped plugin"| out["Left out, and said why"]
+    kept --> check
+    check -->|"yes, a shipped or<br/>installed plugin"| out["Left out, and said why"]
     check -->|"yes, or a shipped plugin's<br/>id: a given plugin"| fail
-    check -->|"no, or a release<br/>with none given"| host["The plugin host. A repeated id or<br/>cli place refuses every plugin"]
+    check -->|"no, or a release with<br/>none given or installed"| host["The plugin host. A repeated id or<br/>cli place refuses every plugin"]
     host --> lazy["Started when first used"]
     host --> account["Account plugins:<br/>signed in from, never started"]
 ```
 
-Source: [`build.rs`](../../build.rs), [`src/plugins.rs`](../../src/plugins.rs), [`crates/locallibrary/src/plugin.rs`](../../../../crates/locallibrary/src/plugin.rs)
+Source: [`build.rs`](../../build.rs), [`src/plugins.rs`](../../src/plugins.rs), [`src/plugins/install.rs`](../../src/plugins/install.rs), [`crates/locallibrary/src/plugin.rs`](../../../../crates/locallibrary/src/plugin.rs)
 
 ## A plugin process's life
 

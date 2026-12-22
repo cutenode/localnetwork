@@ -1,5 +1,5 @@
 use super::*;
-use crate::mix::{CoverSource, MixInfo, MixWaveform, Span, Transition};
+use crate::mix::{CoverSource, MixInfo, MixSource, MixWaveform, Span, Transition};
 
 fn report() -> MixReport {
     let track = Track {
@@ -30,6 +30,7 @@ fn report() -> MixReport {
         presence_step: 2.0,
         jumps: 1,
         alternates: vec![],
+        source: 0,
     };
     MixReport {
         mix: MixInfo {
@@ -46,8 +47,7 @@ fn report() -> MixReport {
             labels: vec![],
             cover: None,
         },
-        drive: "DNA".into(),
-        drive_id: None,
+        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
         library: Default::default(),
         plays: vec![play.clone(), play],
         transitions: vec![Transition {

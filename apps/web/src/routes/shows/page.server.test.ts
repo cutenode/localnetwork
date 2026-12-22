@@ -129,6 +129,31 @@ it("lists parties' published events beside the shows once party pages are on, bu
 	expect(await listed((await opened('/shows?view=following')).shows)).toEqual([hamburg.uri, berlin.uri]);
 });
 
+it("lists the shows and the other parties' events while a party's space can't be read, naming that party", async () => {
+	const admin = await f.t.viewer(ADMIN);
+	const geo = { latitude: '52.51', longitude: '13.42' };
+	const venue = await f.t.venues.add(admin, { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, geo });
+	const start = (name: string) => f.t.parties.start(admin, { basics: { name }, avatar: 'keep', publish: true });
+	const [down, up] = [await start('Night Shift'), await start('Day Shift')];
+
+	const night = {
+		date: `${YEAR}-11-06`,
+		start: '22:00',
+		venue: venue.space,
+		audience: 'public',
+		publish: true
+	} as const;
+
+	await f.t.events.create(admin, down, { ...night, name: 'Winter Opening' });
+	const kept = await f.t.events.create(admin, up, { ...night, name: 'Day Opening' });
+	f.t.net.spacesDown.add(down);
+
+	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/shows', flags: { spacePages: true } });
+
+	expect(await listed(data.shows)).toEqual([kept, hamburg.uri, berlin.uri]);
+	expect(await data.shows).toMatchObject({ unreadable: { names: ['Night Shift'], others: 0 } });
+});
+
 it("shows no one's shows on the Following tab while signed out, without asking the directory", async () => {
 	const shows = new ShowService(f.t.core, f.t.performerRegistry, offlineDirectory(), f.t.indexedRepo, 0);
 

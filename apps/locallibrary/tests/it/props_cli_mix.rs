@@ -155,9 +155,15 @@ fn prop_a_recorded_mix_prints_the_tracklist_its_json_has(tc: TestCase) {
     for r in reports {
         assert_eq!(r["plays"].as_array().unwrap().len(), plays.len(), "the same recording: {v}");
     }
+    // Where the tracks were looked for: drive A, and every play points at it.
+    let sources = report["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{report}");
+    assert_eq!((sources[0]["kind"].as_str(), sources[0]["name"].as_str()), (Some("drive"), Some("A")), "{report}");
+    assert!(report.get("drive").is_none(), "{report}");
     for p in plays {
         let id = p["track"]["id"].as_u64().unwrap();
         assert!(played.contains(&id), "track {id} wasn't played ({parts:?}, {sounds:?}): {v}");
+        assert_eq!(p["source"].as_u64(), Some(0), "{p}");
     }
     // Written again with --replace, the tracklist printed is the JSON's.
     let mut again = args.clone();

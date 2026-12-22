@@ -484,6 +484,10 @@ pub enum Act {
     RestorePlaylist,
     Replay,
     Eject,
+    /// Get tonight's drives ready for a set: Prepare's Tonight steps as one job.
+    RunAll,
+    /// Prepare's Tonight steps as one job, from the step selected.
+    RunFrom,
     SmartList,
     SmartApply,
     SmartNew,
@@ -815,10 +819,13 @@ pub static KEYMAP: &[Binding] = &[
     // -----------------------------------------------------------------------------------------
     note(S::Prepare, "enter", "run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right", G::Prepare),
     key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same steps, each with its letter", G::Prepare).label("actions"),
+    key(S::Prepare, &[K::Ch('g')], "g  t", A::RunAll, "", "Tonight's steps as one job, asked once / from the step selected, skipping those above it (esc stops it)", G::Prepare).label("run all"),
+    key(S::Prepare, &[K::Ch('t')], "", A::RunFrom, "run from this step", "", G::Prepare).label("run from here").words("prep, skip, resume"),
     note(S::Prepare, "tab", "the next group of steps, Tonight then Fix (shift-tab: back)", G::Prepare),
     note(S::Prepare, ":", "smart playlists' rules, a smart playlist from the search and exporting a list are in the commands", G::Prepare),
     tip(S::Prepare, "", A::Activate, 9).label("run"),
     tip(S::Prepare, "", A::PaneActions, 8),
+    tip(S::Prepare, "", A::RunAll, 7),
     tip(S::Prepare, "", A::Undo, 6),
     tip(S::Prepare, "", A::Refresh, 3),
     tip(S::Prepare, "", A::Jobs, 2).label("jobs"),
@@ -1002,6 +1009,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "smart new", A::SmartNew, "smart playlist from the search", "a rule-based playlist from the search box's filter and the list's sort", G::Commands),
     key(S::Global, &[], "export", A::ExportList, "export the list shown (M3U8, CSV, text)", "write the playlist, set, session or all tracks shown to a file on this computer", G::Commands),
     key(S::Global, &[], "eject", A::Eject, "eject the drive", EJECT, G::Commands).label("eject"),
+    key(S::Global, &[], "prep", A::RunAll, "get ready for a set", "save, sync, pack, check and eject tonight's drives as one job, asked once (esc stops it)", G::Commands).words("prep, run all, night before"),
     key(S::Global, &[], "", A::Snapshots, "browse snapshots", "the snapshots in the vault, in the Drives view", G::Commands),
     key(S::Global, &[], "", A::SignIn, "sign in", "sign in to your Atmosphere account, in the localnetwork view", G::Commands),
     key(S::Global, &[], "players", A::Players, "player models you play on…", "the player models the drive's export is played on, remembered for its checks (space marks)", G::Commands)

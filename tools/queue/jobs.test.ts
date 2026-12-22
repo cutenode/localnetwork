@@ -987,7 +987,7 @@ describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () 
 				name.startsWith('locallibrary/')
 			);
 
-		expect(rust()).toEqual(['locallibrary/build', 'locallibrary/test', 'locallibrary/coverage', 'locallibrary/report']);
+		expect(rust()).toEqual(['locallibrary/build', 'locallibrary/test', 'locallibrary/coverage']);
 		expect(rust(['locallibrary_tests'])).toEqual([]);
 	});
 
@@ -1105,8 +1105,7 @@ describe.skipIf(bash < 4)("a change to a call's wiring", () => {
 			'locallibrary/build',
 			'locallibrary/test',
 			'locallibrary/hegel',
-			'locallibrary/coverage',
-			'locallibrary/report'
+			'locallibrary/coverage'
 		]);
 		expect(failed).toBe(false);
 	});

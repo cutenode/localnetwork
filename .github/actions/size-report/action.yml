@@ -2,7 +2,7 @@ name: Size report
 description: >-
   A table of what this run measured (a JSON object of names and sizes in bytes, from its
   `artifact`) beside the same from main's latest push run that has one, written to the run's
-  summary and to `output` for the pull request comment. Needs `actions: read`.
+  summary and to `output` for the pull request's Artifacts tab (pr-artifacts.yml). Needs `actions: read`.
 
 inputs:
   sizes:

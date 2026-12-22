@@ -342,6 +342,7 @@ fn a_cue_waits_for_the_grid_being_saved() {
         before: Vec::new(),
         structure: None,
         bpm: 0.0,
+        duration_secs: 0,
         beats: Vec::new(),
     });
     press(&mut app, "f1");

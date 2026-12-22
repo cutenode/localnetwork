@@ -7,10 +7,12 @@
 //! line says why as it starts, the sidecar's `plugins.list` has it with why, and every other
 //! plugin works. A developer may give plugins locallibrary doesn't ship for one run
 //! (`--dev-plugin`, [`DEV_PLUGINS`]): those run as any other, held to a third party's rules, and
-//! one that can't run fails the run instead of being left out.
+//! one that can't run fails the run instead of being left out. Plugins installed from a release
+//! ([`install`]) run on every run, held to the same rules, and one that can't is left out.
 
 pub mod checks;
 pub mod events;
+pub mod install;
 pub mod params;
 pub mod providers;
 pub mod roles;
@@ -63,7 +65,7 @@ pub fn needed_to_parse(args: &[OsString]) -> bool {
     if std::env::var_os(TEST_PLUGINS).is_some() {
         return true;
     }
-    if !dev_values().0.is_empty() {
+    if !dev_values().0.is_empty() || !install::all().is_empty() {
         return true;
     }
     let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).take_while(|a| *a != "--").collect();
@@ -134,6 +136,8 @@ struct Loaded {
     left_out: Vec<(Manifest, String)>,
     /// The ids of the plugins given for this run, which locallibrary doesn't ship.
     dev: Vec<String>,
+    /// The plugins installed from a release, by id: its direct link.
+    installed: FxHashMap<String, String>,
 }
 
 static LOADED: OnceLock<std::result::Result<Loaded, String>> = OnceLock::new();
@@ -166,6 +170,13 @@ pub fn left_out() -> &'static [(Manifest, String)] {
 pub fn dev() -> Vec<&'static Manifest> {
     let Some(Ok(l)) = LOADED.get() else { return Vec::new() };
     l.dev.iter().filter_map(|id| l.plugins.manifest(id).ok()).collect()
+}
+
+/// The direct link of the release the plugin `id` was installed from, if it was installed from one
+/// and runs.
+pub fn installed_from(id: &str) -> Option<&'static str> {
+    let Some(Ok(l)) = LOADED.get() else { return None };
+    l.installed.get(id).map(String::as_str)
 }
 
 /// Fails, saying why, when plugins were given for this run and can't run: every command does
@@ -293,12 +304,23 @@ fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
     clash
 }
 
-/// Why `m`, a plugin locallibrary doesn't ship, couldn't run beside those it does, if it
-/// couldn't (see [`unfit`]).
-pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
-    let shipped: Vec<Manifest> = BUILT_IN.iter().map(|&(_, json, _)| shipped_manifest(json)).collect();
-    let all: Vec<&Manifest> = shipped.iter().chain([m]).collect();
+/// Why `m`, a plugin locallibrary doesn't ship, couldn't run beside those it does and those
+/// installed with other ids, if it couldn't (see [`unfit`]).
+pub fn unfit_beside_others(m: &Manifest) -> Option<String> {
+    let shipped = BUILT_IN.iter().map(|&(_, json, _)| shipped_manifest(json));
+    let installed = install::all().into_iter().filter_map(|(id, i)| i.ok().filter(|_| id != m.id));
+    let others: Vec<Manifest> = shipped.chain(installed.map(|i| i.manifest)).collect();
+    let all: Vec<&Manifest> = others.iter().chain([m]).collect();
     unfit(m, check(&all, true).pop().flatten())
+}
+
+/// A plugin installed as `id` whose install record can't be read, by its id alone: enough to say
+/// it's left out, and why.
+fn unread(id: &str) -> Manifest {
+    let stand_in = serde_json::json!({ "id": id, "name": id, "version": "", "protocol": "" });
+    // From text, as every other manifest is read: `from_value` builds a second copy of a
+    // manifest's whole deserializer into the binary (180 KB).
+    serde_json::from_str(&stand_in.to_string()).expect("a manifest's required keys")
 }
 
 fn load() -> Result<Loaded> {
@@ -331,11 +353,39 @@ fn load() -> Result<Loaded> {
         dev_specs.push(PluginSpec::third_party(m, launch)?);
         given.push(file);
     }
-    let manifests = all.iter().map(|(s, _)| &s.manifest).chain(dev_specs.iter().map(|s| &s.manifest));
-    let mut clashes = check(&manifests.collect::<Vec<_>>(), !dev_specs.is_empty());
-    for ((spec, file), clash) in dev_specs.iter().zip(&given).zip(clashes.split_off(all.len())) {
+    // A plugin given for this run takes the place of the one installed with its id.
+    let mut installed = Vec::new();
+    for (id, read) in install::all().into_iter().filter(|(id, _)| !dev_specs.iter().any(|s| &s.manifest.id == id)) {
+        let i = match read {
+            Ok(i) => i,
+            Err(why) => {
+                left_out.push((unread(&id), why));
+                continue;
+            }
+        };
+        let launch = Launch { program: i.program, args: Vec::new(), env_remove: env_remove.clone() };
+        match PluginSpec::third_party(i.manifest.clone(), launch) {
+            Ok(spec) => installed.push((spec, i.release)),
+            Err(e) => left_out.push((i.manifest, e.to_string())),
+        }
+    }
+    let manifests = all.iter().map(|(s, _)| &s.manifest).chain(installed.iter().map(|(s, _)| &s.manifest));
+    let manifests = manifests.chain(dev_specs.iter().map(|s| &s.manifest));
+    let mut clashes = check(&manifests.collect::<Vec<_>>(), !dev_specs.is_empty() || !installed.is_empty());
+    let dev_clashes = clashes.split_off(all.len() + installed.len());
+    for ((spec, file), clash) in dev_specs.iter().zip(&given).zip(dev_clashes) {
         if let Some(why) = unfit(&spec.manifest, clash) {
             return Err(Error::Invalid(format!("the plugin in {} can't run: {why}", file.display())));
+        }
+    }
+    let (mut kept, mut from) = (Vec::new(), FxHashMap::default());
+    for ((spec, release), clash) in installed.into_iter().zip(clashes.split_off(all.len())) {
+        match unfit(&spec.manifest, clash) {
+            Some(why) => left_out.push((spec.manifest, why)),
+            None => {
+                from.insert(spec.manifest.id.clone(), release);
+                kept.push(spec);
+            }
         }
     }
     for ((spec, how), clash) in all.into_iter().zip(clashes) {
@@ -350,6 +400,7 @@ fn load() -> Result<Loaded> {
         }
     }
     let dev = dev_specs.iter().map(|s| s.manifest.id.clone()).collect();
+    specs.extend(kept);
     specs.extend(dev_specs);
     let stderr = Options::default().log;
     let log: Log = Arc::new(move |id, line| match LOG.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
@@ -369,7 +420,7 @@ fn load() -> Result<Loaded> {
     events::tell_applied();
     // What core reads tracks' keys, tempos and levels from.
     locallibrary::fields::roles::set_offered(plugins.roles());
-    Ok(Loaded { plugins, serves, left_out, dev })
+    Ok(Loaded { plugins, serves, left_out, dev, installed: from })
 }
 
 /// Where plugins' logs go instead of stderr, while the player draws on the terminal.
@@ -841,6 +892,8 @@ pub struct Listed {
     pub uploads_from: Vec<String>,
     /// It's running now: plugins start when they're first used, and stop once they're idle.
     pub running: bool,
+    /// The direct link of the release it was installed from, if it was: nobody has reviewed it.
+    pub installed: Option<String>,
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
     /// the sidecar lists these: the command line says why as it starts.
     pub left_out: Option<String>,
@@ -876,6 +929,7 @@ impl Listed {
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
             uploads_from: uploads_from(m),
             running: plugins.is_running(&m.id),
+            installed: installed_from(&m.id).map(String::from),
             left_out: None,
             held_back: plugins.held_back_as_known(&m.id, vault).ok().flatten(),
         }

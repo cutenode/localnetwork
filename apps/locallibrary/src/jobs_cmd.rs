@@ -239,13 +239,16 @@ struct Shown<'a> {
     dry_run: bool,
     /// The check lists the tracks a player won't load.
     verbose: bool,
+    /// Said under the plan.
+    hint: Option<&'a str>,
 }
 
 /// Show the plan, ask, apply, report.
 fn run_job(plan: Planned<JobPlan>, vault: &Vault, shown: Shown<'_>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let Shown { heading, nothing, dry_run, verbose } = shown;
+    let Shown { heading, nothing, dry_run, verbose, hint } = shown;
     if !out.json {
         render_plan(heading, &plan);
+        hint.into_iter().for_each(output::hint);
     }
     if plan.noop {
         return Ok(out.nothing(&plan, nothing));
@@ -317,7 +320,13 @@ pub fn refresh(args: RefreshArgs, vault_path: &Option<PathBuf>, out: Output, ctx
     let target = plan.targets.first().map(|t| format!("{} ({})", t.name, t.root.display())).unwrap_or_default();
     let heading = format!("Refresh {target} after rekordbox's export");
     let nothing = "nothing to do: the drive has everything rekordbox's export left out";
-    run_job(plan, &vault, Shown { heading: &heading, nothing, dry_run: args.dry_run, verbose: false }, out, ctx)
+    run_job(
+        plan,
+        &vault,
+        Shown { heading: &heading, nothing, dry_run: args.dry_run, verbose: false, hint: None },
+        out,
+        ctx,
+    )
 }
 
 /// The plugins' operations the `--then`s give, each split into words as a shell would:
@@ -397,9 +406,14 @@ pub fn prep(args: PrepArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx
         ..Default::default()
     };
     let plan = api::set_job_plan(&vault, &req, ctx)?;
+    // The plan says only that no models are remembered: how to give some is the command line's.
+    let export = plan.targets.iter().find_map(|t| locallibrary::Device::open(&t.root).ok()?.state()?.export_id);
+    let unknown = req.players.is_empty() && vault.player_models()?.to_check(export).is_empty();
+    let hint = unknown.then_some(crate::check_cmd::PLAYERS_HINT);
     let names: Vec<&str> = plan.targets.iter().map(|t| t.name.as_str()).collect();
     let heading = format!("Get {} ready for a set", names.join(", "));
-    let shown = Shown { heading: &heading, nothing: "nothing to do", dry_run: args.dry_run, verbose: args.verbose };
+    let shown =
+        Shown { heading: &heading, nothing: "nothing to do", dry_run: args.dry_run, verbose: args.verbose, hint };
     run_job(plan, &vault, shown, out, ctx)
 }
 

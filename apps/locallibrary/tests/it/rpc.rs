@@ -1009,7 +1009,7 @@ fn mix_reports_kept_in_the_vault_are_listed_read_and_rendered() {
             "artist": "Example DJ", "genre": null, "date": null, "recorder": null, "duration_secs": 3600.0,
             "sample_rate": 44100, "channels": 2, "labels": [], "cover": null,
         },
-        "drive": "DNA",
+        "sources": [{ "kind": "drive", "name": "DNA" }],
         "library": { "tracks": 0, "indexed": 0, "fingerprinted": 0, "missing": [], "failed": [], "hashes": 0 },
         "plays": [], "transitions": [], "unidentified": [{ "start": 0.0, "end": 3600.0 }], "coverage": 0.0,
         "waveform": { "columns_per_sec": 4.0, "peak": [], "low": [], "mid": [], "high": [] },
@@ -1022,8 +1022,8 @@ fn mix_reports_kept_in_the_vault_are_listed_read_and_rendered() {
     let list = s.call(2, "mix.reports.list", json!({}))["result"].clone();
     assert_eq!(list[0]["id"], "live-at-the-warehouse", "{list}");
     assert_eq!(
-        (&list[0]["title"], &list[0]["drive"], &list[0]["html"]),
-        (&json!("Live at the Warehouse"), &json!("DNA"), &Value::Null)
+        (&list[0]["title"], &list[0]["sources"], &list[0]["html"]),
+        (&json!("Live at the Warehouse"), &json!([{ "kind": "drive", "name": "DNA" }]), &Value::Null)
     );
 
     let got = s.call(3, "mix.reports.get", json!({ "id": "live-at-the-warehouse" }))["result"].clone();

@@ -6,8 +6,8 @@
 // coverage: crates/loclib-anlz/src/**
 // floor: lines 69 regions 66
 //! Analysis files (`ANLZ0000.DAT`, `.EXT`, `.2EX`): every reader, and the rewrites that start
-//! from a file on the drive (a relocated track's path, its cues, its times shifted, its beat grid,
-//! waveforms and phrases).
+//! from a file on the drive (a relocated track's path, its cues, its times shifted, its beat grid
+//! as read, nudged or with bar 1 moved, waveforms and phrases).
 
 #![no_main]
 
@@ -69,6 +69,19 @@ fuzz_target!(|data: &[u8]| {
         }
         let _ = anlz::write_beat_grid(data, &anlz::doubled_grid(&beats));
         let _ = anlz::write_beat_grid(data, &anlz::halved_grid(&beats));
+
+        // The grid edit's nudges and bar 1 moves. Two seconds later puts beats in before the first
+        // at any tempo from 30 BPM, and i32::MIN drops them all. Moving bar 1 renumbers beats
+        // without moving one.
+        let moved = anlz::downbeat_moved(&beats, 1);
+        assert!(moved.iter().zip(&beats).all(|(m, b)| m.time_ms == b.time_ms), "bar 1 moved a beat");
+        let _ = anlz::write_beat_grid(data, &moved);
+        for ms in [250, -250, 2_000, i32::MIN] {
+            let _ = anlz::write_beat_grid(data, &anlz::shifted_grid(&beats, ms));
+        }
+        if let Some(first) = beats.first() {
+            let _ = anlz::write_beat_grid(data, &anlz::bar_one_at(&beats, first.time_ms.saturating_add(120)));
+        }
     }
     let _ = anlz::without_extended_grid(data);
     if let Ok(structure) = anlz::song_structure(data) {

@@ -130,6 +130,10 @@ html:has([data-site-menu]) [data-edit-bar] {
 	z-index: 1;
 	animation-duration: 0s;
 }
+/* What covered the page while a transition that turns round took its picture (retarget.ts) isn't part of it. */
+::view-transition-group(frozen-frame) {
+	display: none;
+}
 /* The sides' pills (SideMark's names) move into and out of the /for crumb bar, so they go over it, not under. */
 ::view-transition-group(side-djs),
 ::view-transition-group(side-promoters) {

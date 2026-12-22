@@ -306,9 +306,16 @@ impl JobPlan {
 
     /// As a [`Planned`]: the steps' summaries and warnings together.
     fn planned(self, operation: &'static str) -> Planned<JobPlan> {
+        Planned::new(operation, self, ()).totaled()
+    }
+}
+
+impl Planned<JobPlan> {
+    /// The steps' summaries and warnings together, as they stand now.
+    fn totaled(mut self) -> Planned<JobPlan> {
         let mut summary = Vec::new();
         let mut warnings = Vec::new();
-        for s in &self.steps {
+        for s in &self.plan.steps {
             warnings.extend(s.warnings.iter().cloned());
             if !s.runs {
                 continue;
@@ -318,9 +325,26 @@ impl JobPlan {
                 false => summary.extend(s.summary.iter().map(|l| format!("{}: {l}", s.title))),
             }
         }
-        let destructive = self.running().any(|s| s.destructive);
-        let noop = self.running().next().is_none();
-        Planned::new(operation, self, ()).summary(summary).warnings(warnings).destructive(destructive).noop(noop)
+        (self.summary, self.warnings) = (Vec::new(), Vec::new());
+        let destructive = self.plan.running().any(|s| s.destructive);
+        let noop = self.plan.running().next().is_none();
+        self.summary(summary).warnings(warnings).destructive(destructive).noop(noop)
+    }
+
+    /// The job from step `from` on: each step above it says "skipped" and doesn't run, but for
+    /// a save with work to do, which keeps history lists from being lost to a sync.
+    pub fn from_step(mut self, from: StepKind) -> Planned<JobPlan> {
+        let above = self.plan.steps.iter().position(|s| s.step == from).unwrap_or(0);
+        for s in &mut self.plan.steps[..above] {
+            if s.step == StepKind::Pull && s.runs {
+                continue;
+            }
+            s.runs = false;
+            s.reason = Some("skipped".into());
+            s.warnings.clear();
+            s.work.clear();
+        }
+        self.totaled()
     }
 }
 
@@ -1288,13 +1312,13 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
     let models = match players.is_empty() {
         false => players.clone(),
         true => {
-            let r = vault.player_models()?;
             let lib = devices.iter().find_map(|d| d.state().and_then(|s| s.export_id));
-            lib.and_then(|id| r.exports.get(&id).cloned()).filter(|m| !m.is_empty()).unwrap_or(r.default)
+            vault.player_models()?.to_check(lib).to_vec()
         }
     };
+    // In words any front end can show: the CLI and the player each say how to set them.
     check_step.summary.push(match models.is_empty() {
-        true => format!("check {} (no player models remembered: `players set` adds them)", names.join(", ")),
+        true => format!("check {} (no player models remembered)", names.join(", ")),
         false => format!("check {} for the {}", names.join(", "), models.join(", ")),
     });
     check_step.runs = true;

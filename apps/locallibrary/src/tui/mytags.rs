@@ -113,14 +113,14 @@ impl App {
         let vault_root = self.vault_root.clone();
         self.task("Reading the rules".into(), move |_| {
             let vault =
-                Vault::open(&vault_root).map_err(|_| Error::NotFound("a vault: pull a drive to make one".into()))?;
+                Vault::open(&vault_root).map_err(|_| Error::NotFound("no vault yet: saving a drive makes one".into()))?;
             let all = api::smart_list(&vault)?;
             let mut lines = Vec::new();
             if all.playlists.is_empty() {
                 lines.push((Tone::Text, "No rules yet.".to_string()));
                 lines.push((
                     Tone::Faint,
-                    "Search with a filter (/ bpm:124-128 key:8A~), then : and \"smart playlist from the search\"."
+                    "In Library, search with a filter (/ bpm:124-128 key:8A~), then : and \"smart playlist from the search\"."
                         .to_string(),
                 ));
             }
@@ -160,7 +160,8 @@ impl App {
         };
         let (drive, vault_root) = (root.display().to_string(), self.vault_root.clone());
         self.plan(root, move |ctx| {
-            let vault = Vault::open(&vault_root).map_err(|_| Error::NotFound("a vault with rules in it".into()))?;
+            let vault = Vault::open(&vault_root)
+                .map_err(|_| Error::NotFound("no smart playlists yet: make one in Library from a search".into()))?;
             Ok(Box::new(api::smart_apply_plan(&vault, &DriveRef { drive }, ctx)?))
         });
     }
