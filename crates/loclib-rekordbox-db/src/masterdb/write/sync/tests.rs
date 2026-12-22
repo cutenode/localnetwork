@@ -103,6 +103,19 @@ fn the_note_speaks_only_for_the_file_it_noted() {
     std::fs::write(&note, kept).unwrap();
     assert_eq!(verdict(&master, &log), None);
     std::fs::write(&master, b"after").unwrap();
+    // Set, since a coarse clock (NTFS) can leave a rewrite this quick at the noted time.
+    let later = SystemTime::now() - Duration::from_secs(60);
+    std::fs::File::options().write(true).open(&master).unwrap().set_modified(later).unwrap();
+    assert!(verdict(&master, &log).is_some_and(|w| w.contains("hasn't run since")));
+}
+
+/// A write after which rekordbox's last save can't be told (here, no modified time before it)
+/// leaves no note, and takes away the one an earlier write left: master.db's own time counts.
+#[test]
+fn a_write_that_cant_be_noted_takes_the_old_note_away() {
+    let (_dir, master, log) = written_here(60, 61);
+    assert_eq!(verdict(&master, &log), None);
+    own_write(&master, &Fingerprint { modified: None, ..Fingerprint::of(&master).unwrap() });
     assert!(verdict(&master, &log).is_some_and(|w| w.contains("hasn't run since")));
 }
 
