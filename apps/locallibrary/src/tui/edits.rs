@@ -1571,16 +1571,16 @@ impl App {
         let outer = CancelToken::new();
         let touched: Vec<PathBuf> = c.plan.drives().iter().filter(|t| t.writes).map(|t| t.root.clone()).collect();
         let label = wording(&*c.plan, &c.drive).doing;
-        // Ejecting waits for a track being opened, whose file would keep the drive busy. It reports
-        // no phases, so a cancel would have nothing to stop it at.
+        // Ejecting waits for a track being opened, and for files the player read ahead to close,
+        // since either would keep the drive busy. It reports no phases, so a cancel would have
+        // nothing to stop it at.
         let eject = c.plan.operation() == "eject";
         let run = super::prepare::run::SetRun::of(id, &*c.plan);
-        let opening =
-            (eject || run.as_ref().is_some_and(super::prepare::run::SetRun::ejects)).then(|| self.opener_idle());
-        if opening.is_some() {
-            for t in c.plan.drives() {
-                let root = t.root.clone();
-                self.let_go_of(&root);
+        let opening = (eject || run.as_ref().is_some_and(super::prepare::run::SetRun::ejects))
+            .then(|| (self.opener_idle(), c.plan.drives().iter().map(|t| t.root.clone()).collect::<Vec<_>>()));
+        if let Some((_, roots)) = &opening {
+            for root in roots {
+                self.let_go_of(root);
             }
         }
         self.job = Some(Job {
@@ -1602,7 +1602,13 @@ impl App {
         let vault_root = self.vault_root.clone();
         let failed_root = root.clone();
         let job = move || {
-            let _opened = opening.as_ref().map(|o| o.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+            let _opened = opening.as_ref().map(|(o, roots)| {
+                let opened = o.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                for root in roots {
+                    super::audio::wait_closed(root);
+                }
+                opened
+            });
             // A plugin's command stops when the plugin can, so esc asks it at once, not only as
             // its progress comes in.
             let inner = if plugin_command { outer.clone() } else { CancelToken::new() };

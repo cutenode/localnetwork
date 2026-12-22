@@ -1504,6 +1504,37 @@ fn ejecting_lets_go_of_the_drive() {
     drop(dir);
 }
 
+/// Ejecting the drive a track plays from waits for the track's file, read ahead on a thread of
+/// its own, to close: stopped, the track goes only as the output plays on, a moment later.
+#[test]
+fn ejecting_waits_for_the_tracks_file_to_close() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (_dir, mut app, mut out) = playing_wavs(&[8000]);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    assert!(audio::open_under(&root));
+    let open_at_eject = Arc::new(Mutex::new(None));
+    let (seen, r) = (open_at_eject.clone(), root.clone());
+    let drives = vec![locallibrary::op::Touched::path(&root, false, Vec::new())];
+    let applying: Box<dyn Fn() + Send + Sync> = Box::new(move || *seen.lock().unwrap() = Some(audio::open_under(&r)));
+    let plan = Plan { operation: "eject", drives, applying: Some(applying), ..Default::default() };
+    app.plan(root, move |_| Ok(Box::new(plan)));
+    settle(&mut app);
+    let playing = Arc::new(AtomicBool::new(true));
+    let output = playing.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        while output.load(Ordering::SeqCst) {
+            out.by_ref().take(80).for_each(drop);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    press(&mut app, "y");
+    wait(&mut app, |a| a.job.is_none());
+    playing.store(false, Ordering::SeqCst);
+    assert_eq!(*open_at_eject.lock().unwrap(), Some(false), "closed when the eject went on");
+}
+
 /// The queue played on to a track on another drive (LOC-995, as the queue property found it): letting go of
 /// the export's drive leaves that track playing, and going to it leaves the library's search alone, since
 /// only the drive open in the library has a list to show it in.
