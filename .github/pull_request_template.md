@@ -1,4 +1,4 @@
-<!-- The checks CI runs, and how to run them first: https://github.com/cutenode/localnetwork/blob/main/.github/CONTRIBUTING.md#checks -->
+<!-- Before you push, run `pnpm verify:changed`: the checks CI runs on what this branch changes, patch coverage included. More: https://github.com/cutenode/localnetwork/blob/main/.github/CONTRIBUTING.md#checks -->
 
 ## What and why
 

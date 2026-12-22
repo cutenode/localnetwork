@@ -47,6 +47,10 @@ on:
         description: Whether a pull request changed what `dist plan` reads (locallibrary_dist).
         type: boolean
         required: true
+      signing:
+        description: Whether a pull request or merge queue group changed how a release signs Windows (locallibrary_signing).
+        type: boolean
+        required: true
       windows:
         description: Whether to run other-os on Windows.
         type: boolean
@@ -215,8 +219,8 @@ jobs:
       # has published it.
       - if: inputs.crates
         run: node tools/crates-io/cli.ts check
-      # A release or the weekly build without the AZURE_* secrets builds Windows this way: the
-      # configuration left has to plan too. Last of the checks, as it changes dist-workspace.toml.
+      # Every release and the weekly run build Windows this way: the configuration left has to
+      # plan too. Last of the checks, as it changes dist-workspace.toml.
       - if: inputs.dist
         uses: ./.github/actions/unsigned-windows
       - if: inputs.dist
@@ -258,6 +262,57 @@ jobs:
         with:
           passes: ${{ inputs.passes }}
           name: locallibrary_clippy_windows
+
+  # locallibrary-release.yml's Windows signing, which only a release can do for real, over an archive
+  # dist fakes (`--artifacts=lies`, nothing compiled), with a stand-in signer: the binary goes out
+  # bare and comes back changed, tools/dist-repack puts it in its archive and rehashes it, and dist's
+  # global build has to sum the archive as it now is (LOC-1323).
+  signing:
+    name: Windows signing (dry run)
+    if: inputs.signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # dist reads the workspace through cargo.
+      - run: rustup toolchain install
+      - uses: ./.github/actions/install-dist
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # As build-local-artifacts builds Windows, but fake. A release writes the notices with `cargo
+      # notices`; here only that the archive takes them matters.
+      - name: Build a stand-in Windows archive
+        run: |
+          echo "Third-party notices" > THIRD-PARTY-NOTICES.md
+          dist build --artifacts=lies --target x86_64-pc-windows-msvc --output-format=json > dist-manifest.json
+          cp dist-manifest.json target/distrib/x86_64-pc-windows-msvc-dist-manifest.json
+          sha256sum target/distrib/locallibrary-x86_64-pc-windows-msvc.zip | cut -d' ' -f1 > "$RUNNER_TEMP/unsigned"
+      # As sign-windows-artifacts gets the binary and the settings, with a signer that appends the
+      # account it was given.
+      - name: Sign with a stand-in
+        run: |
+          node tools/dist-repack/cli.ts settings dist-workspace.toml > "$RUNNER_TEMP/settings"
+          account=$(sed -n 's/^account-name=//p' "$RUNNER_TEMP/settings")
+          mkdir signed
+          cp target/distrib/locallibrary-x86_64-pc-windows-msvc/locallibrary.exe signed/
+          printf 'signed by %s' "$account" >> signed/locallibrary.exe
+      - run: node tools/dist-repack/cli.ts repack target/distrib/x86_64-pc-windows-msvc-dist-manifest.json signed
+      - name: Build the global artifacts
+        run: dist build --artifacts=global --output-format=json > global-manifest.json
+      - name: Check the archive, its checksums and the manifest agree
+        run: |
+          cd target/distrib
+          zip=locallibrary-x86_64-pc-windows-msvc.zip
+          hash=$(sha256sum "$zip" | cut -d' ' -f1)
+          if [ "$hash" = "$(cat "$RUNNER_TEMP/unsigned")" ]; then echo "::error::$zip didn't change"; exit 1; fi
+          grep -q 'signed by localnetwork$' <(unzip -p "$zip" locallibrary.exe)
+          sha256sum -c "$zip.sha256"
+          sha256sum -c sha256.sum
+          jq -e --arg zip "$zip" --arg hash "$hash" '.artifacts[$zip].checksums.sha256 == $hash' ../../global-manifest.json
 
   # Build, then test in 3 shards, then coverage, with the Hegel coverage beside the shards. The
   # build job compiles the tests once, instrumented for coverage, into a nextest archive that the

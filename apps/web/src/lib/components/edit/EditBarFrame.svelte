@@ -21,6 +21,7 @@
 		missing = [],
 		role = 'owner',
 		signedOut = false,
+		unsupported = false,
 		menu = false,
 		leaving = false,
 		toast = null,
@@ -35,6 +36,7 @@
 		missing?: string[];
 		role?: EditRole;
 		signedOut?: boolean;
+		unsupported?: boolean;
 		menu?: boolean;
 		leaving?: boolean;
 		toast?: string | null;
@@ -96,11 +98,12 @@
 		{name}
 		{role}
 		{signedOut}
+		{unsupported}
 		shortcuts
 		error={refused}
 		editHref="#edit"
 		viewHref="#view"
-		signInHref="#sign-in"
+		signInForm="sign-in"
 		menuOpen={menu}
 		panel={menu || activity === 'conflict' ? panel : undefined}
 		onvisitor={nothing}

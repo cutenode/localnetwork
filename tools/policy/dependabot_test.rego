@@ -22,3 +22,12 @@ test_other_ecosystem_does_not_count if {
 	denied := dependabot.deny with input as tracked_with(["apps/site/Cargo.lock"])
 	denied == {".github/dependabot.yml: add /apps/site to the cargo entry's directories, so Dependabot updates apps/site/Cargo.lock"}
 }
+
+test_toolchain_by_directory if {
+	count(dependabot.deny) == 0 with input as tracked_with(["rust-toolchain.toml"])
+}
+
+test_toolchain_not_updated if {
+	denied := dependabot.deny with input as tracked_with(["apps/tool/rust-toolchain.toml"])
+	denied == {".github/dependabot.yml: add /apps/tool to the rust-toolchain entry's directories, so Dependabot updates apps/tool/rust-toolchain.toml"}
+}

@@ -1,59 +1,82 @@
-# One pull request a month for every ecosystem together (the `dependencies` multi-ecosystem
-# group, which each entry joins with `patterns: ["*"]`), leaving out releases less than a week old
-# so a compromised release has time to be caught and pulled first. CI runs for one pull request a
-# month, where one per ecosystem made it four.
+# Every day, Dependabot opens one pull request per ecosystem with its patch and minor updates (the
+# `actions`, `cargo` and `npm` groups) and one pull request for each major update, so a major that
+# breaks the build holds up nothing else. Releases less than a week old are left out (`cooldown`),
+# so a compromised release has time to be caught and pulled first.
+#
+# Each ecosystem has groups of its own rather than joining one multi-ecosystem group: an ecosystem
+# in one gets only that group and no pull request for what it leaves out, so majors would never
+# come (dependabot/dependabot-core#17013). While a group's pull request is open, Dependabot holds
+# back that ecosystem's new majors, and opens them once it's merged
+# (dependabot/dependabot-core#14202).
 #
 # The workflows pin actions to commits; this keeps the pins current. locallibrary-release.yml's
 # pins are also listed in dist-workspace.toml ([dist.github-action-commits]): update them there
 # too.
 #
 # Cargo (the workspace, and fuzz/ with a lockfile of its own) and npm (the pnpm workspace, and
-# apps/locallibrary/bombadil with an npm lockfile of its own): the lockfiles only, the
-# semver-compatible updates `cargo update`, `pnpm update` and `npm update` would make. Cargo.toml
-# (and its `=` pins) and package.json are changed by hand. tools/policy/dependabot.rego checks that
-# every lockfile's folder is listed.
+# apps/locallibrary/bombadil with an npm lockfile of its own): `increase` raises the requirement in
+# Cargo.toml (`=` pins included) and package.json to the new version along with the lockfile.
+# Dependabot doesn't compare a crate's rust-version with the workspace's, so a bump can need a
+# newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor release as major,
+# but npm counts it as minor, so those come in the npm group even though they can break.
+# tools/policy/dependabot.rego checks that every lockfile's folder and rust-toolchain.toml are
+# listed.
 #
-# Docker: the digest apps/web/Dockerfile pins its base image to. The tag names only Node's major
-# version, which follows .node-version and is changed by hand. Dependabot has no security updates
-# for Docker, so there's no security group.
+# Docker: the tags and digests apps/web/Dockerfile pins its two images to, a pull request for each.
+# Node's tag names only its major version, which follows .node-version and is changed by hand.
+# Dependabot has no security updates for Docker, so there's no security group.
 #
-# Security updates don't wait for the month or the cooldown: they come as soon as an advisory is
-# published, grouped into one pull request per ecosystem by the `*-security` groups. The
-# multi-ecosystem group only covers version updates.
+# rust-toolchain: a pull request for each Rust release, a week after it's out, on which CI runs
+# the new clippy and rustfmt.
+#
+# Security updates don't wait for the schedule or the cooldown: they come as soon as an advisory
+# is published, grouped into one pull request per ecosystem by the `*-security` groups.
 version: 2
-multi-ecosystem-groups:
-  dependencies:
-    schedule:
-      interval: monthly
 updates:
   - package-ecosystem: github-actions
     directory: /
-    multi-ecosystem-group: dependencies
-    patterns: ["*"]
+    schedule:
+      interval: daily
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 25
     groups:
       actions-security:
         applies-to: security-updates
         patterns: ["*"]
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: cargo
     directories: ["/", "/fuzz"]
-    multi-ecosystem-group: dependencies
-    patterns: ["*"]
+    schedule:
+      interval: daily
     cooldown:
       default-days: 7
-    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 25
+    versioning-strategy: increase
     groups:
       cargo-security:
         applies-to: security-updates
         patterns: ["*"]
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directories: ["/", "/apps/locallibrary/bombadil"]
-    multi-ecosystem-group: dependencies
-    patterns: ["*"]
+    schedule:
+      interval: daily
     cooldown:
       default-days: 7
-    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 25
+    versioning-strategy: increase
+    # apps/web pins @atproto to the spaces alpha (its README says why), so only a newer alpha
+    # build is offered, never a release.
+    ignore:
+      - dependency-name: "@atproto/*"
+        versions: [">=0.0.1"]
+      - dependency-name: "@atproto-labs/*"
+        versions: [">=0.0.1"]
     # pnpm-workspace.yaml names these at exact versions (allowBuilds, trustPolicyExclude), which
     # Dependabot can't update, so a bump of any of them comes on its own to fix by hand.
     groups:
@@ -65,12 +88,21 @@ updates:
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /apps/web
-    multi-ecosystem-group: dependencies
-    patterns: ["*"]
+    schedule:
+      interval: daily
     cooldown:
       default-days: 7
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7

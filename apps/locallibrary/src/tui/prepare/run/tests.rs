@@ -146,7 +146,9 @@ fn run_all_needs_a_drive_marked() {
 fn running(app: &mut App, step: StepKind) {
     app.job = Some(job(true, false));
     let steps = [StepKind::Sync, StepKind::Check, StepKind::Eject];
-    app.set_run = Some(SetRun { job: 99, steps: steps.map(|k| (k, Stage::Waiting)).to_vec(), drives: Vec::new() });
+    let (steps, drives) =
+        (steps.map(|k| (k, Stage::Waiting)).to_vec(), app.drives.iter().map(|d| d.root.clone()).collect());
+    app.set_run = Some(SetRun { job: 99, steps, drives, ..Default::default() });
     app.handle_msg(Msg::Step { job: 99, step: step.id() });
 }
 
@@ -249,7 +251,7 @@ fn prop_a_runs_rows_move_on_with_its_steps(tc: hegel::TestCase) {
     let before = steps.clone();
     let waiting: Vec<StepKind> = steps.iter().filter(|(_, s)| *s == Stage::Waiting).map(|(k, _)| *k).collect();
     app.job = Some(job(true, false));
-    app.set_run = Some(SetRun { job: 99, steps, drives: Vec::new() });
+    app.set_run = Some(SetRun { job: 99, steps, ..Default::default() });
     let begun = tc.draw(gs::integers::<usize>().max_value(waiting.len()));
     for (i, &kind) in waiting[..begun].iter().enumerate() {
         if tc.draw(gs::booleans()) {
@@ -311,7 +313,7 @@ fn prop_a_runs_rows_move_on_with_its_steps(tc: hegel::TestCase) {
                 let halted = stopped.or(unnamed).or(problems.then_some(StepKind::Check));
                 let said = match (stopped, halted) {
                     (Some(k), _) => Some(format!("stopped at {}: {message}", k.id())),
-                    (None, None) => Some("ready for the set".to_string()),
+                    (None, None) => Some("Done: ".to_string()),
                     _ => None,
                 };
                 let applied = Applied { operation: "set".into(), report: serde_json::Value::Null, job: Some(report) };
@@ -461,7 +463,7 @@ fn a_run_says_how_it_ended() {
         reports: Vec::new(),
     };
     ended(&mut app, report(locallibrary::api::JobReport { steps: vec![eject], ..Default::default() }));
-    assert_eq!(last_message(&app), "ready for the set: ejected DEMO");
+    assert!(last_message(&app).starts_with("Done: DEMO · ejected "), "{}", last_message(&app));
     assert_eq!(stage(&app, StepKind::Eject), Some(Stage::Done));
     assert!(fresh_screen(&mut app).contains("done"));
     running(&mut app, StepKind::Check);
@@ -472,11 +474,11 @@ fn a_run_says_how_it_ended() {
         reports: Vec::new(),
     };
     ended(&mut app, report(locallibrary::api::JobReport { steps: vec![check], ..Default::default() }));
-    assert_eq!(last_message(&app), "ready for the set");
+    assert_eq!(last_message(&app), "Done: DEMO");
     // A step running that the report doesn't name halted there.
     running(&mut app, StepKind::Sync);
     ended(&mut app, report(locallibrary::api::JobReport::default()));
-    assert_eq!((last_message(&app), stage(&app, StepKind::Sync)), ("ready for the set", Some(Stage::Failed)));
+    assert_eq!((last_message(&app), stage(&app, StepKind::Sync)), ("Done: DEMO", Some(Stage::Failed)));
     assert_eq!(STEPS[app.prepare.selected().unwrap()].act, Some(Act::SyncGroup));
 
     running(&mut app, StepKind::Check);

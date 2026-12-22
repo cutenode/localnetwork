@@ -78,16 +78,19 @@ deny contains msg if {
 	msg := sprintf("%s: add a `passed` job that fails when any other job fails (see localtoolbox-ci.yml)", [path])
 }
 
-# It starts a runner only to fail, so its conditions are the job's own `if`, after `!cancelled()`:
-# a job skipped by its `if` counts as passing. Under `always()` it also ran in a run that a newer one
-# cancelled, saw its needs cancelled and failed, so a red check sat beside the newer run's
-# (LOC-1527). Under `!cancelled()` a cancelled run leaves it cancelled, which the ruleset doesn't
-# count as passing either, while a job cancelled on its own (a timeout) still fails it.
+# A skipped passed job counts as passing, so it runs under `always()` and its gate decides. Under
+# `!cancelled()`, a job GitHub cancelled made `cancelled()` true in a run nobody cancelled (LOC-1668).
 deny contains msg if {
 	some path, wf in gated
-	passed := wf.jobs.passed
-	not startswith(object.get(passed, "if", ""), "!cancelled() && (")
-	msg := sprintf("%s: the passed job's `if` should be `!cancelled() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped, but not in a run a newer one cancelled", [path])
+	object.get(wf.jobs.passed, "if", "") != "always()"
+	msg := sprintf("%s: the passed job's `if` should be `always()`; under any other it can end skipped, which the ruleset counts as passing", [path])
+}
+
+# The passed job runs ./.github/actions/gate, which fails it, with `value` for input `name`.
+gate_input(job, name, value) if {
+	some step in job.steps
+	step.uses == "./.github/actions/gate"
+	step["with"][name] == value
 }
 
 # A job that needs passed runs after it (ci.yml's production job), so passed can't need it back.
@@ -108,20 +111,27 @@ deny contains msg if {
 
 deny contains msg if {
 	some path, wf in gated
-	passed := wf.jobs.passed
-	not fails_on_failure(passed)
-	msg := sprintf("%s: the passed job should exit 1 when a job it needs failed, was cancelled, or was skipped with work to do", [path])
+	not gate_input(wf.jobs.passed, "needs", "${{ toJSON(needs) }}")
+	msg := sprintf("%s: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails when a job it needs failed or was cancelled", [path])
 }
 
 # A job skipped because one it needs didn't finish reports `skipped`, as one with nothing to check
-# does, so the job's `if` also checks for skipped jobs next to the changes job's outputs: #88's
-# tests were skipped after its macOS build was cancelled, and locallibrary CI passed.
-fails_on_failure(job) if {
-	contains(job["if"], "contains(needs.*.result, 'failure')")
-	contains(job["if"], "contains(needs.*.result, 'cancelled')")
-	contains(job["if"], "'skipped'")
-	some step in job.steps
-	contains(step.run, "exit 1")
+# does, so the gate fails a skipped job whose changes output was true (#88's skipped tests).
+deny contains msg if {
+	some path, wf in gated
+	wf.jobs.changes
+	not gate_input(wf.jobs.passed, "work", "${{ toJSON(needs.changes.outputs) }}")
+	msg := sprintf("%s: give the passed job's gate `work: ${{ toJSON(needs.changes.outputs) }}`, or a job skipped with work to do passes it", [path])
+}
+
+# The gate reads a job's work from the changes output named as the job, with `_` for `-`.
+deny contains msg if {
+	some path, wf in gated
+	wf.jobs.changes
+	some id, job in wf.jobs
+	some [_, output] in regex.find_all_string_submatch_n(`^needs\.changes\.outputs\.(\w+) == 'true'$`, object.get(job, "if", ""), 1)
+	output != replace(id, "-", "_")
+	msg := sprintf("%s: job %q runs on the changes output %q; name it %q, which is the output the passed job's gate reads", [path, id, output, replace(output, "_", "-")])
 }
 
 # A draft's run skips the work, and skipped jobs pass the passed check, so a draft marked ready
@@ -139,14 +149,8 @@ deny contains msg if {
 	some path, wf in gated
 	some value in object.get(wf.jobs.changes, "outputs", {})
 	contains(value, "draft")
-	not fails_on_draft(wf.jobs.passed)
-	msg := sprintf("%s: the passed job should exit 1 when the changes job's draft output is true, or a draft's skipped jobs pass it", [path])
-}
-
-fails_on_draft(job) if {
-	contains(job["if"], "needs.changes.outputs.draft == 'true'")
-	some step in job.steps
-	step["if"] == "needs.changes.outputs.draft == 'true'"
+	not gate_input(wf.jobs.passed, "draft", "${{ needs.changes.outputs.draft }}")
+	msg := sprintf("%s: give the passed job's gate `draft: ${{ needs.changes.outputs.draft }}`, or a draft's skipped jobs pass it", [path])
 }
 
 deny contains msg if {

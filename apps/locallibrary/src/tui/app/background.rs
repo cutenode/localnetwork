@@ -361,6 +361,10 @@ impl App {
                 // says.
                 self.tonight_marks.retain(|r, _| self.drives.iter().any(|d| d.root == *r));
                 self.prepare_states.forget();
+                // A drive of the last run back in: what its Done line said may be true no longer.
+                if self.done.as_ref().is_some_and(|d| d.drives.iter().any(|r| added.contains(r))) {
+                    self.done = None;
+                }
                 if !added.is_empty() {
                     let names: Vec<String> = added.iter().map(|r| self.drive_label(r)).collect();
                     self.toast(format!("{} plugged in", names.join(", ")), Level::Info);

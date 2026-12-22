@@ -48,6 +48,7 @@ export const CALLS = {
 			test: [TESTS],
 			budgets: ['locallibrary_budgets'],
 			'release-budgets': ['locallibrary_release'],
+			signing: ['locallibrary_signing'],
 			// The coverage job waits for it and reads its profiles.
 			hegel: ['locallibrary_hegel', TESTS],
 			'fuzz-targets': ['locallibrary_fuzz'],

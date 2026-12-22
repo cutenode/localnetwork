@@ -8,6 +8,8 @@
 //                                                       just under its numbers, keeps the rest, and
 //                                                       prints each floor it raised
 //   node tools/coverage/cli.ts patch <lcov.info> ...    the lines the branch changes, against patch.json
+//   node tools/coverage/cli.ts changed <project> ...    runs the tests the branch's changes reach, under
+//                                                       coverage, and checks `patch` on what they cover
 //   node tools/coverage/cli.ts totals <coverage.json>   the workspace's totals against the thresholds in
 //                                                       .cargo/config.toml, failing on a miss
 //
@@ -16,6 +18,7 @@
 // crates/<name>, plugins/<name> or vendor/<name>. Floors are in tools/coverage/floors.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Outcome } from '../outcome.ts';
+import { changed } from './changed.ts';
 import { patch } from './patch.ts';
 
 export const METRICS = ['lines', 'functions', 'regions'] as const;
@@ -188,6 +191,8 @@ export function run(args: string[]): Outcome {
 	const [command, report, ...extra] = args;
 
 	if (command === 'patch') return patch(args.slice(1));
+
+	if (command === 'changed') return changed(args.slice(1));
 
 	const known = command === 'report' || command === 'ratchet' || command === 'totals';
 

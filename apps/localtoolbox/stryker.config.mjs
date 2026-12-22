@@ -13,7 +13,9 @@ export default {
 	// Each sandbox is a copy of this folder, so it has to sit as deep in the repo
 	// as this folder does for paths that reach out of it to resolve, like
 	// bug-report.test.ts reading the issue form. Inside this folder they missed,
-	// and that test file failed before any of its tests ran.
+	// and that test file failed before any of its tests ran. Those paths climb
+	// to the repo root first, since a sibling folder like ../../web is beside
+	// the sandbox too (consistency.test.ts checks).
 	tempDirName: '../../.stryker-tmp',
 	// The files vitest.config.ts holds to full coverage. The components are left
 	// out for the reason they have a lower floor there: much of what they compile

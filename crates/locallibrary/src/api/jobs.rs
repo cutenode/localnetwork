@@ -133,6 +133,12 @@ impl StepKind {
     }
 }
 
+/// Why a sync step doesn't run when its drives match already: they're identical.
+pub const SYNC_MATCHED: &str = "the drives hold the same export already";
+/// Why a set's sync step doesn't run when it can't tell which drive is newest: nothing's copied,
+/// so the drives aren't known to be identical, and the set's eject keeps them mounted.
+pub const SYNC_BLOCKED: &str = "no drive is newer than all the others";
+
 /// Plans an operation again, on the drives as they are now.
 type Replan = Box<dyn Fn(Option<&Vault>, &Ctx<'_>) -> Result<Box<dyn AnyPlanned>> + Send + Sync>;
 
@@ -826,7 +832,7 @@ fn sync_step(
         step.summary.push(format!("{} already {verb} {name}", matching.join(", ")));
     }
     step.runs = !step.work.is_empty();
-    Ok(Ok(step.unless_runs("the drives hold the same export already")))
+    Ok(Ok(step.unless_runs(SYNC_MATCHED)))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1281,7 +1287,7 @@ pub fn set_job_plan(vault: &Vault, req: &SetJobRequest, ctx: &Ctx<'_>) -> Result
                     "can't tell which drive holds the newest export: {}",
                     blocked.first().map(String::as_str).unwrap_or("")
                 ));
-                step.idle("no drive is newer than all the others")
+                step.idle(SYNC_BLOCKED)
             }
         }
     };
