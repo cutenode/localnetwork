@@ -67,6 +67,16 @@ fn copy_on_write_is_off_until_turned_on() {
     assert!(env.fails(2, &["vault", "copy-on-write", "maybe"]).contains("not `on` or `off`"));
 }
 
+/// `vault collection-covers off` says in text that the player stops saving covers, every run,
+/// whatever the property below happens to draw.
+#[test]
+fn collection_covers_turned_off_say_so() {
+    let env = Env::ascii();
+    let off = "the player doesn't save files' covers in rekordbox's collection";
+    assert_eq!(env.ok(&["vault", "collection-covers", "off"]).trim(), format!("v {off}"));
+    assert_eq!(env.ok(&["vault", "collection-covers"]).trim(), off);
+}
+
 /// `vault collection-covers`, in any run of showing it and turning it on and off, in text or JSON:
 /// on until it's turned off, it says which, and a setting goes out with the vault's settings.
 #[hegel::test(test_cases = 3)]
