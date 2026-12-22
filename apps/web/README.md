@@ -50,7 +50,7 @@ Inbox email and DMs go to the log locally, and bug reports go to a stand-in spac
 | `pnpm test:e2e`         | Playwright, on a network of its own. Needs Docker                                                             |
 | `pnpm test:coverage`    | Unit, component, desktop story and integration tests under the coverage thresholds. Needs Docker              |
 
-[Scripts and tests](docs/testing.md) lists every script, and covers the end-to-end ports, fuzzing and Lighthouse. The repo-wide scripts (`pnpm verify`, `pnpm verify:changed`) and what CI adds to them are in [CONTRIBUTING](../../.github/CONTRIBUTING.md#checks).
+[Scripts and tests](docs/testing.md) lists the other scripts, and covers the end-to-end ports, fuzzing and Lighthouse. The repo-wide scripts (`pnpm verify`, `pnpm verify:changed`) and what CI adds to them are in [CONTRIBUTING](../../.github/CONTRIBUTING.md#checks).
 
 The git hooks format and lint staged files on commit, and run the type check and unit tests on push.
 

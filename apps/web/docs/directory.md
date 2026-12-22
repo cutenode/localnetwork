@@ -1,94 +1,185 @@
 # The directory
 
-The root's listings, the DJ stats, sets, press kits, shows, calendar events, follows and RSVPs the site reads from other repos, and the other apps' records it reads are served by [HappyView](https://happyview.dev) 3, not the app. Production uses Local Network's hosted instance, and the host picks its upgrades.
+The app doesn't serve public records itself. [HappyView](https://happyview.dev) 3 does: root's listings, DJs' stats, sets, shows and press kits, calendar events, follows, RSVPs, and the few records from other apps the site reads. Production uses Local Network's hosted instance at `https://happyview.localnetwork.computer`, and the host picks its upgrades.
 
-On the hosted instance, HappyProto's shared Network store holds the records of every collection we index and runs our record scripts over them, and SQL over `happyview_records` runs on its Postgres. Reads there are fast only by account, so every query filters on `did`, and SQL its parser (sqlparser's generic dialect) can't read, like `WITH ... AS MATERIALIZED` or a cast before `COLLATE` (`?::text COLLATE "C"`, written `(?::text) COLLATE "C"` instead), is refused as a write to the records it names.
+Two things about the hosted instance shape the rest of this page:
+
+- Its shared store reads fast only by account, so every query filters on `did`. Its SQL parser (sqlparser's generic dialect) also treats SQL it can't read as a write and refuses it. `WITH ... AS MATERIALIZED` is one case. A cast before `COLLATE` is another, so write `(?::text) COLLATE "C"`.
+- It refuses to re-read a single account. See [Re-reads](#re-reads).
 
 ## The HappyView project
 
-The scripts are a HappyView project in TypeScript, in [`happyview/`](../happyview/). Each sits beside its lexicon in `happyview/src/lexicons/<nsid path>/`, with its tests in `<name>.test.ts`: a record script, `<name>.index.ts`, has HappyView follow Jetstream for that collection and decides what it keeps, and a query script, `<name>.ts`, answers that `computer.localnetwork.directory.*` query ([`lexicons/computer/localnetwork/directory/`](../../../lexicons/computer/localnetwork/directory/)). Indexing another collection is one record script there.
+The scripts are a HappyView project in TypeScript, in [`happyview/`](../happyview/). Each sits beside its lexicon in `happyview/src/lexicons/<nsid path>/`, with tests in `<name>.test.ts`:
 
-Each script default-exports `handle(input, ctx)` and imports HappyView's libraries: `happyview.db` for record reads, `happyview.sql` for SQL, `happyview.http` for the PDS reads, and `internal.logging`. Code they share is in `happyview/src/lib/`.
+- A record script, `<name>.index.ts`, has HappyView follow Jetstream for that collection and decides what it keeps. Indexing another collection takes one new record script.
+- A query script, `<name>.ts`, answers one `computer.localnetwork.directory.*` query ([`lexicons/computer/localnetwork/directory/`](../../../lexicons/computer/localnetwork/directory/)).
 
-The record scripts for other apps' collections are dashboard scripts instead, since those lexicons aren't in the project: each `happyview/dashboard/<nsid>.ts` is a thin wrapper over `happyview/src/lib/record-scripts/`.
+Each script default-exports `handle(input, ctx)` and imports HappyView's libraries: `happyview.db` for record reads, `happyview.sql` for SQL, `happyview.http` for PDS reads, and `internal.logging`. Shared code is in `happyview/src/lib/`.
 
-`pnpm happyview:project` copies our lexicons into `happyview/src/lexicons/`, leaving out the queries and procedures the web app serves, which have no script there, and writes the genre taxonomy and fee tiers from `src/lib/taxonomy/` into `happyview/src/lib/taxonomy.ts`, so the app's TypeScript stays their source of truth; both are git-ignored, and `pnpm install` writes them too.
+Other apps' lexicons aren't in the project, so their record scripts are dashboard scripts. Each `happyview/dashboard/<nsid>.ts` is a thin wrapper over `happyview/src/lib/record-scripts/`.
 
-`happyview/happyview.toml` pins the HappyView version and plugins (with `happyview.lock`) and turns indexing off for each of our record lexicons no script reads. Our lexicons are in [`lexicons/computer/`](../../../lexicons/computer/); another authority's comes from the network, pinned in [`lexicons/network.json`](../../../lexicons/network.json) and installed by `pnpm lexicons:install` ([`lexicons/README.md`](../../../lexicons/README.md)). The deploy sends only ours to HappyView, and has it track the other authorities' it needs as network lexicons (`[network_lexicons]` in `happyview/happyview.toml`), ingesting the records of those a record script handles.
+`pnpm happyview:project` writes two git-ignored things, and `pnpm install` runs it too:
+
+- Our lexicons, copied into `happyview/src/lexicons/`, without the queries and procedures the web app answers itself.
+- `happyview/src/lib/taxonomy.ts`, the genre taxonomy and fee tiers from `src/lib/taxonomy/`, so the app's TypeScript stays their source.
+
+`happyview/happyview.toml` pins the HappyView version and plugins (with `happyview.lock`), and turns indexing off for each of our record lexicons that no script reads. Other authorities' lexicons come from the network: [`lexicons/README.md`](../../../lexicons/README.md) says how they're pinned and installed. The deploy sends HappyView only ours and has it track the others it needs (`[network_lexicons]` in `happyview.toml`).
 
 ## Record scripts
 
-A record script decides what HappyView keeps of one collection.
+Jetstream filters by collection and anyone can write a record, so each script decides what to keep. Paths are under `happyview/src/lexicons/computer/localnetwork/` unless they start with `dashboard/`.
 
-- `listing.index.ts` keeps only the root account's act, party and venue listings, since Jetstream filters by collection and anyone can write one, and only when their name, people, managers and update time have the types the directory reads. `performer/formerly.index.ts` and `performer/unclaimed.index.ts` keep only the root's records of where an old project page went and of lineup DJs with no profile yet, for `getRecords`; no query reads them. `city.index.ts` keeps only the root's city points, which `searchPerformers` and `matchPerformers` join to a profile's city (`happyview/src/lib/performers.ts`).
-- `dj/set.index.ts` keeps every account's sets (anyone can come to be listed), and stores what the site shows (title, date, kind, venue, address, who it was played with and as, links, and the tracklist as written, with tempo, keys and transitions) plus each named track's title, artists (the first eight it names), IDs and start, which the support queries count. Its address, sources and `createdAt` are kept as written, since locallibrary reads its own sets back before replacing them; set views leave out who it was played as, the sources and `createdAt`, and an address they couldn't show (a field that isn't a string, or a country outside 2 to 10 bytes) isn't kept. The queries only read sets by the directory's DJs, the DJs the root lists. MusicBrainz IDs are stored as bare lowercase UUIDs whether a set writes `mbid:<uuid>` or the UUID; placeholder credits (ID, Unknown Artist, Various Artists) aren't, and a set whose date isn't YYYY-MM-DD isn't kept.
-- `dj/recording.index.ts` keeps every account's set recordings, which locallibrary uploads and a set's `recording` points at: the audio blob as written, how long it plays and `createdAt`, and nothing else. A recording without an audio blob isn't kept.
-- `profile.index.ts` keeps every account's Local Network profile at the key `self`, as written, when each field the site reads has the type it expects and its places fit their lexicon. `listing/profile.index.ts` keeps only the root's DJ listings, each keyed by the DID it names.
-- `dj/profile.index.ts`, `locallibrary/settings.index.ts` and `locallibrary/keybinds.index.ts` keep every account's DJ stats, rekordbox settings and player keys as written, at the key `self`. `epk.index.ts` keeps only the root's press kits naming a performer: a DJ's profile, or one of the root's listings.
-- `show.index.ts` keeps a DJ's shows of their own profile, since only the DJ announces their own shows, and only those whose `event` is the author's calendar event under the show's own record key. It keeps just the performer, that strongRef and `createdAt`. `follow.index.ts` keeps only follows of the profiles HappyView keeps and of the root's party listings (only listed parties can be followed), leaving out an account following its own. Jetstream sends every account's calendar events, from every calendar app, so `happyview/dashboard/community.lexicon.calendar.event.ts` keeps only the root's (party events' public copies) and events by an account with a Local Network profile, as written. It checks the author rather than a show naming the event, so it doesn't matter which of the two HappyView hears of first. Listings and the announce form read each show's calendar event, which `listShows` and `getShows` join by the show's record key, and the show's strongRef to it says when it changed since. `happyview/dashboard/community.lexicon.calendar.rsvp.ts` keeps RSVPs from any calendar app to the root's calendar events, by the subject's URI, with just the event and the answer.
-- Other apps' records get record scripts too, since Jetstream sends every account's. `happyview/dashboard/app.bsky.graph.verification.ts` keeps only the root's verifications. `happyview/dashboard/app.bsky.actor.profile.ts` keeps every account's Bluesky profile (at the key `self`) as written: the hosted instance backfills all of them and keeps them current, so an account that's listed, gets verified or makes a profile here later already has one. The site reads only the display names and pronouns: profile pages show the pronouns and verification statuses compare the names. Saving a profile asks HappyView to re-read that account's Bluesky profile. The profile form changes them on the account's Bluesky profile once they allow `repo:app.bsky.actor.profile?action=update`, an optional scope asked for at their first edit. `happyview/dashboard/app.bsky.graph.follow.ts` keeps only the subject and date of follows by the people behind a performer with a press kit that treats people they follow differently from anyone (a DJ for their own), since any of them following someone counts. `happyview/dashboard/app.userinput.space.ts` keeps only `USERINPUT_SPACE`, whose version each bug report pins (record scripts get it beside `ROOT_DID`). `happyview/dashboard/dev.keytrace.claim.ts` keeps every account's Keytrace proofs as written, since whoever claims an unclaimed DJ may have no profile here; the app checks each one's signature and CID.
+Root's records only:
 
-Follows and profiles are busy: on 2026-10-24 Bluesky carried about 42 follow events and 1.3 profile changes a second. HappyView runs a script for each, which cost about 1.3 ms of CPU on a laptop under HappyView 2, nearly all of it HappyView's own cost per script run; the profile script now only checks the record key. The follow script makes one read keyed by the root, for its press kits that read follows and name the follower's profile, which finds nothing for nearly every follow. On the shared store a record script only hides records it has run over, so an account's raw follows show up in `listRecords` until it has; the site only reads the follows of a performer's people, for press kits that read them. HappyView 3 writes an event log row for each run only with verbose event logging on, so keep that off.
+| Script                                                        | Keeps                                                                                                                 |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `listing.index.ts`                                            | Act, party and venue listings, when their name, people, managers and update time have the types the directory reads   |
+| `listing/profile.index.ts`                                    | DJ listings, each keyed by the DID it names                                                                           |
+| `performer/formerly.index.ts`, `performer/unclaimed.index.ts` | Where old project pages went, and lineup DJs with no profile yet. No query reads them. They're there for `getRecords` |
+| `city.index.ts`                                               | City points, which `searchPerformers` and `matchPerformers` join to a profile's city                                  |
+| `epk.index.ts`                                                | Press kits that name a performer: a DJ's profile or one of root's listings                                            |
+| `dashboard/app.bsky.graph.verification.ts`                    | Verifications                                                                                                         |
+| `dashboard/app.userinput.space.ts`                            | Only `USERINPUT_SPACE`, whose version each bug report pins                                                            |
+
+Every account's records, since anyone can come to be listed:
+
+| Script                                                                                    | Keeps                                                                                                                                   |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile.index.ts`                                                                        | The Local Network profile at `self`, as written, when each field the site reads has the right type and its places fit their lexicon     |
+| `dj/profile.index.ts`, `locallibrary/settings.index.ts`, `locallibrary/keybinds.index.ts` | DJ stats, rekordbox settings and player keys at `self`, as written                                                                      |
+| `dj/picks.index.ts`, `dj/playlist.index.ts`                                               | Picks at `self` and shared playlists, tracks as written                                                                                 |
+| `dj/set.index.ts`                                                                         | Sets. See below                                                                                                                         |
+| `dj/recording.index.ts`                                                                   | A set recording's audio blob, its length and `createdAt`. One without an audio blob isn't kept                                          |
+| `dashboard/app.bsky.actor.profile.ts`                                                     | The Bluesky profile at `self`, as written                                                                                               |
+| `dashboard/dev.keytrace.claim.ts`                                                         | Keytrace proofs, as written. Whoever claims an unclaimed DJ may have no profile here, and the app checks each proof's signature and CID |
+
+Records that point at something HappyView already keeps:
+
+| Script                                          | Keeps                                                                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `show.index.ts`                                 | A DJ's shows of their own profile, whose `event` is the author's calendar event under the show's own record key. Only the performer, that strongRef and `createdAt` |
+| `follow.index.ts`                               | Follows of profiles HappyView keeps and of root's party listings. An account following itself is left out                                                           |
+| `dashboard/community.lexicon.calendar.event.ts` | Root's events (the public copies of party events) and events by an account with a Local Network profile, as written                                                 |
+| `dashboard/community.lexicon.calendar.rsvp.ts`  | RSVPs to root's calendar events from any calendar app: the event and the answer                                                                                     |
+| `dashboard/app.bsky.graph.follow.ts`            | The subject and date of follows by the people behind a performer whose press kit treats people they follow differently                                              |
+
+The calendar event script checks the event's author, so it doesn't matter whether HappyView hears of a show or its event first. `listShows` and `getShows` join each show to its event by record key, and the show's strongRef says when the event has changed since.
+
+### Sets
+
+`dj/set.index.ts` stores what the site shows of a set, plus each named track's title, first eight artists, IDs and start, which the support queries count. Its header comment has the full list. A few rules are easy to trip over:
+
+- A set whose date isn't `YYYY-MM-DD` isn't kept.
+- The address, sources and `createdAt` are kept as written, because locallibrary reads its own sets back before replacing them. Set views leave out who it was played as, the sources and `createdAt`.
+- An address the site couldn't show isn't kept: a field that isn't a string, or a country outside 2 to 10 bytes.
+- MusicBrainz IDs are stored as bare lowercase UUIDs, whether the set writes `mbid:<uuid>` or the UUID. Placeholder credits (ID, Unknown Artist, Various Artists) aren't stored.
+
+The queries read only sets by DJs root lists.
+
+### Bluesky profiles and follows
+
+The hosted instance backfills every account's Bluesky profile and keeps it current, so an account that's listed or verified later already has one. The site reads only display names and pronouns. Profile pages show the pronouns, and verification compares the names. The profile form can change both once the person allows `repo:app.bsky.actor.profile?action=update`, an optional scope asked for at their first edit.
+
+These two collections are busy. On 2026-10-24 Bluesky carried about 42 follow events and 1.3 profile changes a second, and HappyView runs a script for each. The profile script only checks the record key. The follow script makes one read keyed by root, which finds nothing for nearly every follow. HappyView 3 writes an event log row per run only with verbose event logging on, so keep that off.
+
+On the shared store a record script hides only records it has run over. An account's raw follows show in `listRecords` until then. The site reads follows only for a performer's people, for press kits that use them.
 
 ## Re-reads
 
-Jetstream only brings records written after HappyView started keeping them, so the app asks HappyView to re-read accounts. The hosted instance refuses every one: since [HappyView 3.0.0-beta.43](https://github.com/gamesgamesgamesgamesgames/happyview/releases/tag/v3.0.0-beta.43) it answers 400, "<collection> is backfilled as a whole, not per account", because its shared store crawls the network for each of our collections whole ([LOC-1129](https://linear.app/localnetwork/issue/LOC-1129)). So on the hosted instance every collection depends on that crawl for records Jetstream didn't bring, and HappyView has no other way to re-read one account.
+Jetstream brings only records written after HappyView started keeping a collection. For older ones the app asks HappyView to re-read accounts from their PDS.
 
-The app's client reads the refusal as nothing re-read: it's logged, the directory sync still succeeds, and nothing that waits on a re-read counts it as done. A HappyView that crawls PDSes itself, like the one in Docker, does re-read them.
+The hosted instance refuses every such request. Since [HappyView 3.0.0-beta.43](https://github.com/gamesgamesgamesgamesgames/happyview/releases/tag/v3.0.0-beta.43) it answers 400, "<collection> is backfilled as a whole, not per account", because its shared store crawls the network for each of our collections whole ([LOC-1129](https://linear.app/localnetwork/issue/LOC-1129)). So in production, records Jetstream didn't bring arrive only with that crawl. The app logs the refusal and treats it as nothing re-read: the directory sync still succeeds, and nothing waiting on a re-read counts it as done. A HappyView that crawls PDSes itself, like the one in Docker, does re-read.
 
-The app asks for the root's and the directory's DJs' sets, recordings, stats, press kits, calendar events, profiles and Bluesky profiles from their PDS: for each of them once per version of each one's record script (one job per 500 accounts per collection, retried until all start, the version kept in the app database). The same goes, once per script version, for the root's verifications, DJ listings and listings, the bug report space, the Bluesky follows of the people behind performers whose press kits read follows, and every account's Local Network follows (one job naming no accounts, which HappyView fills from the relay's list of repos that hold follows). Follows come last, since their scripts keep only follows of what HappyView already has.
+When the app asks:
 
-On boot it re-reads the root's DJ listings and listings and waits for them. The edit form's set picker also re-reads its accounts' sets when it opens (one backfill for all of them, each account at most every ten minutes), and a profile or the space HappyView doesn't have yet is re-read, and waited for, when it's needed.
+- Once per version of each record script, for root and the directory's DJs: their sets, recordings, stats, press kits, calendar events, profiles and Bluesky profiles. One job covers 500 accounts of one collection and is retried until all start. The version is kept in the app database.
+- Once per script version: root's verifications, DJ listings and listings, the bug report space, the Bluesky follows of people behind performers whose press kits read follows, and every account's Local Network follows. Follows come last, since their scripts keep only follows of what HappyView already has.
+- On boot: root's DJ listings and listings, and the app waits for them. Then every performer's shows in one batch.
+- When the edit form's set picker opens: its accounts' sets, each account at most every ten minutes.
+- When a profile is saved: that account's Bluesky profile.
+- When a profile or the bug report space is needed and HappyView doesn't have it yet. The app waits for it.
+- After publishing a listing, show, follow, RSVP or press kit, the app waits up to 5 seconds for HappyView to index it so the next page shows it. If it doesn't show up in time, the app asks for a re-read of that collection from that one account.
 
-The `pauseBackfills` flag stops all of these without a deploy, including the ones that follow one change (a late write, a DJ listing). Only the boot re-read of the root's DJ listings and listings still runs, since the directory lists nothing without them.
+All of this needs `HAPPYVIEW_API_KEY`. The `pauseBackfills` flag stops every re-read without a deploy, except the boot re-read of root's DJ listings and listings, since the directory lists nothing without them.
 
-locallibrary reads its account's sets, recordings, stats, settings and keys back from HappyView before replacing them, so it first calls `computer.localnetwork.directory.requestIndex`, a procedure this app answers itself (`src/routes/xrpc/`) with inter-service auth from the account's PDS. It asks HappyView to re-read those five collections from the caller's repo, and only theirs, under the picker's limit (each account and collection at most every ten minutes; a call in between answers from the last re-read), and waits up to 5 seconds: `indexed` says whether it finished, so it's always false on the hosted instance, which refuses the re-read. While the `pauseRequestIndex` flag is on, it answers `indexed: false` without re-reading anything.
+### requestIndex
+
+locallibrary reads its account's sets, recordings, stats, settings and keys back from HappyView before replacing them. So it first calls `computer.localnetwork.directory.requestIndex`, a procedure this app answers itself (`src/routes/xrpc/`) with inter-service auth from the account's PDS.
+
+The app asks HappyView to re-read those five collections from the caller's repo only, at most every ten minutes per account and collection, and waits up to 5 seconds. `indexed` says whether it finished, so on the hosted instance it's always false. A call inside the ten minutes answers from the last re-read. With the `pauseRequestIndex` flag on, it answers `indexed: false` and re-reads nothing.
 
 ## Queries
 
-- `listShows` lists upcoming shows by performer URI, near a place, or by the performers an account follows, and checks again that each show's performer is a DJ the root lists. `getShows` looks shows up by URI, `getFollowStatus` counts a profile's or a listing's followers and finds an account's follow, and `getRsvpStatus` counts who's going to and interested in a party event, each account once by its latest RSVP, and finds an account's RSVPs to it. Anyone can follow or RSVP, so those counts page through `happyview.db` rather than SQL keyed by account.
-- `searchPerformers`, `matchPerformers` and `getStats` search, rank and count the performers the directory lists (`happyview/src/lib/performers.ts`): a DJ counts when the root lists them and their profile has the performer section on, by the genres their DJ stats say they play most when the section names none. Both share their filters and ranking (`happyview/src/lib/search.ts`), and budget fit reads public fee tiers only. Match results carry reason codes, which the app turns into text. `getSets` and `listSets` look up sets by URI and by account, without their tracks.
-- `getRecords` (up to 25 URIs) and `listRecords` (one account's records of one collection, last record key first, with a cursor) read any record HappyView keeps, as its record script stored it, the way `com.atproto.repo.getRecord` and `listRecords` read a PDS. For calendar events, the bug report space and DJ stats, a record HappyView lacks is read from the account's own PDS instead (`happyview/src/lib/pds.ts`, through the `happyview-http` library plugin), without being stored or run through a record script, so those don't wait for a backfill. Those reads go only to https on a named public host (`happyview/src/lib/fetchable.ts`). `listProofs` always asks the account's own PDS for its Keytrace proofs, never the index, and fails when it doesn't answer, since a claim rests on them. The app's `IndexedRepo` (`src/lib/server/happyview/indexed.ts`) wraps them for the DJ stats and sets on profiles, press kits, follows, shows and their calendar events, verifications and display names, and the bug report space. A HappyView that's down reads as nothing for pages that list them, and fails a read that a change or an access decision depends on (opening one press kit, counting a performer's press kits, syncing their spaces' members, a press kit's "people you follow" rule, editing a show, verifying, posting a bug report). A press kit draft and a show edit save only over the versions their form was opened on, and publishing a press kit or re-issuing a verification swaps on the version HappyView serves, so none overwrites a change the person hasn't seen: they're asked to reload.
-- `getCharts`, `getArtist`, and `searchArtists` count supports. A play counts for the DJ who published its set. They group every stored play by track and artist in SQL on each request (about a third of a second for 2,000 sets of 25 tracks on a laptop, measured on SQLite), so no counts are kept anywhere; the app reuses an answer for a minute, and the pages may be cached for as long.
+Each query's lexicon in [`lexicons/computer/localnetwork/directory/`](../../../lexicons/computer/localnetwork/directory/) describes what it answers. How they're built:
+
+- `getFollowStatus` and `getRsvpStatus` page through `happyview.db`. Anyone can follow or RSVP, so SQL keyed by account wouldn't help.
+- `searchPerformers`, `matchPerformers` and `getStats` share `happyview/src/lib/performers.ts`, and search and match share their filters and ranking (`happyview/src/lib/search.ts`). Match results carry reason codes, which the app turns into text.
+- `getRecords` and `listRecords` read a record as its script stored it. For calendar events, the bug report space and DJ stats, a record HappyView lacks is read from the account's own PDS (`happyview/src/lib/pds.ts`), without being stored or run through a record script, so those don't wait for a backfill. These reads go only to https on a named public host (`happyview/src/lib/fetchable.ts`).
+- `listProofs` always asks the account's own PDS and fails when it doesn't answer, since a claim rests on its Keytrace proofs.
+- `getCharts`, `getArtist` and `searchArtists` group every stored play by track and artist in SQL on each request, about a third of a second for 2,000 sets of 25 tracks on a laptop (measured on SQLite). No counts are stored. The app reuses an answer for a minute, and the pages may be cached as long.
+
+### When HappyView is down
+
+The app's `IndexedRepo` (`src/lib/server/happyview/indexed.ts`) wraps these queries. A HappyView that's down reads as nothing for pages that only list things. A read that a change or an access decision depends on fails: opening a press kit, counting a performer's press kits, syncing their spaces' members, a press kit's "people you follow" rule, editing a show, verifying, posting a bug report.
+
+A press kit draft and a show edit save only over the version their form opened on. Publishing a press kit or re-issuing a verification swaps on the version HappyView serves. So nobody overwrites a change they haven't seen. They're asked to reload.
 
 ## Inactive accounts
 
-HappyView also follows Jetstream's account events. It removes the records of an account that's deleted, taken down or suspended, but keeps a deactivated account's, and a taken-down account's records come back only with a re-read. So the app asks an account's PDS whether it's active (`com.atproto.sync.getRepoStatus`) and keeps each answer in memory for half an hour (`src/lib/server/atproto/account-status.ts`, [ADR 0020](../../../docs/adr/0020-inactive-accounts-are-asked-of-their-pds.md)). `searchPerformers`, `matchPerformers`, `getStats`, `getCharts`, `getArtist`, `searchArtists`, `getSets` and `listShows` take an `inactive` list of up to 100 DIDs and leave out those accounts' sets, shows and listed profiles.
+HappyView follows Jetstream's account events. It removes the records of an account that's deleted, taken down or suspended, keeps a deactivated account's, and brings a taken-down account's records back only with a re-read. So the app asks each account's PDS itself ([ADR 0020](../../../docs/adr/0020-inactive-accounts-are-asked-of-their-pds.md)):
 
-The app sends the deactivated, taken-down and suspended ones among the people who perform here (listed DJs, DJs with a space of their own, and everyone in a performer's space) (HappyView already dropped a deleted account's records), checked eight at a time in the background once the list is half an hour old, so pages never wait on it. After a restart, inactive accounts can show until the first check finishes, usually within seconds. An inactive answer is checked against a freshly fetched DID document, so an account that just moved PDS isn't taken for deleted or deactivated. A PDS that can't be asked leaves the account as last seen, or active. When a taken-down or suspended account is active again, the app asks HappyView to re-read its records (the hosted instance refuses, so they stay gone there until its crawl brings them back).
+- It calls `com.atproto.sync.getRepoStatus` and keeps each answer in memory for half an hour (`src/lib/server/atproto/account-status.ts`).
+- It checks the people who perform here: listed DJs, DJs with a space of their own, and everyone in a performer's space. Checks run eight at a time in the background once the list is half an hour old, so pages never wait.
+- An inactive answer is checked against a freshly fetched DID document, so an account that just moved PDS isn't taken for gone.
+- A PDS that can't be asked leaves the account as last seen, or active.
+
+`searchPerformers`, `matchPerformers`, `getStats`, `getCharts`, `getArtist`, `searchArtists`, `getSets` and `listShows` take an `inactive` list of up to 100 DIDs and leave out those accounts' sets, shows and listed profiles. The app sends the deactivated, taken-down and suspended ones.
+
+After a restart, inactive accounts can show until the first check finishes, usually within seconds. When a taken-down or suspended account is active again, the app asks HappyView to re-read it.
 
 ## Checking the scripts
 
-Pull requests run `pnpm happyview:check` (`hpy happyview check --locked`), `pnpm happyview:types` (hpy's types, then a strict `tsc -p happyview`) and `pnpm happyview:test` in the `happyview` job of `web-ci.yml`, with no key. `happyview:test` runs the `.test.ts` files in HappyView's own QuickJS runtime; `SCRIPT_INSTRUCTION_LIMIT=1000000 SCRIPT_WALL_CLOCK_SECONDS=10` gives them production's limits, and CI runs them again at 750,000 so a script fails once its largest input takes over three quarters of that.
+Pull requests run three scripts in the `happyview` job of `web-ci.yml`, with no key:
 
-Running these locally needs hpy (`brew install happyproto/tap/hpy`). The directory queries' SQL needs Postgres, so `tests/integration/script-budgets.test.ts` holds them to 750,000 the same way in HappyView in Docker, over the largest directories `directory.test.ts` runs them on.
+- `pnpm happyview:check` runs `hpy happyview check --locked`.
+- `pnpm happyview:types` writes hpy's types, then runs a strict `tsc -p happyview`.
+- `pnpm happyview:test` runs the `.test.ts` files in HappyView's own QuickJS runtime.
 
-The app's unit tests run the project's scripts in Node over PGlite (`FakeHappyView`, `src/lib/server/testing/happyview.ts`), and dev and the integration tests load the project into HappyView in Docker (`scripts/lib/happyview.ts`), uploading the network lexicons from `lexicons/network/` instead of having HappyView fetch them, so it starts without the internet.
+`SCRIPT_INSTRUCTION_LIMIT=1000000 SCRIPT_WALL_CLOCK_SECONDS=10` gives the tests production's limits. CI runs them again at 750,000, so a script fails once its largest input takes over three quarters of the budget. The directory queries' SQL needs Postgres, so `tests/integration/script-budgets.test.ts` holds them to 750,000 in HappyView in Docker.
+
+Locally these need hpy (`brew install happyproto/tap/hpy`).
+
+The app's unit tests run the project's scripts in Node over PGlite (`FakeHappyView` in `src/lib/server/testing/happyview.ts`). Dev and the integration tests load the project into HappyView in Docker (`scripts/lib/happyview.ts`) and upload the network lexicons from `lexicons/network/`, so it starts without the internet.
 
 ## Deploying the scripts
 
-The app uploads nothing to HappyView. The `happyview-deploy.yml` workflow, which CI runs on a push to main that changes what it sends, runs `pnpm happyview:deploy` (`scripts/happyview-deploy.ts`). It bundles the dashboard scripts and uploads them, then runs `hpy happyview deploy`, which sends the project, installs the plugins `happyview.lock` pins and has HappyView track the other authorities' lexicons its `[network_lexicons]` lists. Last, it checks what HappyView serves, our lexicons' publishing, and that the queries answer with the root's data.
+The app uploads nothing to HappyView. CI runs the `happyview-deploy.yml` workflow on a push to main that changes what it sends. The workflow runs `pnpm happyview:deploy` (`scripts/happyview-deploy.ts`), which:
 
-Until `pnpm happyview:prune` runs on production, HappyView also keeps the dashboard copies of the scripts and lexicons the project replaced, and the `happyview-lua` interpreter; the prune removes them once a parity run comes back clean, along with the Lua scripts and lexicons in our namespace the project no longer has (the old project collection and queries), so run it after the projects move ([Moving projects](deploying.md#moving-projects)). It refuses while HappyView serves any other script in Lua, which would be left with no interpreter. Then it asks HappyView to re-read the root's records of our collections, since it drops what arrives while their lexicons are gone. The hosted instance refuses that re-read, so every account's records of our collections that arrive between the two deploys can be lost, and the prune refuses without `--accept-gap`.
+1. Bundles the dashboard scripts and uploads them.
+2. Runs `hpy happyview deploy`, which sends the project, installs the plugins `happyview.lock` pins, and has HappyView track the network lexicons.
+3. Checks what HappyView serves, that our lexicons are published, and that the queries answer with root's data.
 
-The queries read the root's DID and the bug report space from the script variables `ROOT_DID` and `USERINPUT_SPACE`, set with `hpy happyview env push` (see [Deploying](deploying.md#deploying)).
+The queries read root's DID and the bug report space from the script variables `ROOT_DID` and `USERINPUT_SPACE`. [Deploying](deploying.md#deploying) has the keys, the variables and how to run a deploy by hand. The directory queries are lexicons too, so `pnpm lexicons:publish` publishes a new one with the rest.
 
-With `HAPPYVIEW_API_KEY` set, the app asks HappyView to re-read the root's DJ listings and listings when it boots and waits for that to finish (or logs that HappyView refused, as the hosted instance does), and then every performer's shows in one batch, the root's included. After publishing a listing, a show, a follow, an RSVP, or a press kit it waits (up to 5 seconds) for HappyView to index it, so the next page shows it; when a show or its calendar event, a follow, an RSVP, or a press kit doesn't show up in time, the app asks HappyView to re-read that collection from that one account's repo.
+### Pruning
 
-The directory queries are lexicons too, so `pnpm lexicons:publish` publishes a new one with the rest (see [Deploying](deploying.md#deploying)).
+Until `pnpm happyview:prune` runs on production, HappyView still keeps the dashboard copies of scripts and lexicons the project replaced, and the `happyview-lua` interpreter. The prune removes them, along with the Lua scripts and lexicons in our namespace the project no longer has (the old project collection and its queries). Run it after the projects move ([Moving projects](deploying.md#moving-projects)), once a parity run comes back clean.
+
+It refuses while HappyView serves any other script in Lua, which would be left with no interpreter. Afterward it asks HappyView to re-read root's records of our collections, because HappyView drops what arrives while their lexicons are gone. The hosted instance refuses that re-read, so records that arrive between the two deploys can be lost, and the prune won't run without `--accept-gap`.
 
 ## Reads that don't go through HappyView
 
-The app reads public records only from HappyView, never straight from a PDS (`com.atproto.repo.getRecord` or `listRecords`, `com.atproto.sync.getRecord` or `getRepo`) or from Bluesky's AppView. The reads that can't go through it:
+The app reads public records only from HappyView. It doesn't read them from a PDS (`com.atproto.repo.getRecord` or `listRecords`, `com.atproto.sync.getRecord` or `getRepo`) or from Bluesky's AppView. These are the exceptions:
 
-- Space records and their blobs, which the app syncs from the space hosts itself (see [Sync](data.md#sync)).
-- Blobs in public repos: party pictures and profile avatars (`/media/<did>/<cid>`), tracklists and recordings (`/media/audio/<did>/<cid>`), with `com.atproto.sync.getBlob`, until HappyView serves blobs. Another account's avatar is served only when it's the one its indexed profile names, through the guarded fetch below. A party's picture that only its space holds (while it's a draft, since only the listing is public) comes through the space with `com.atproto.space.getBlob`, only to whoever can see the page, and isn't cached.
-- A performer's people, from the root's repo in its space, when deciding who's in a booking thread (opening one, and each change to them), since an index that's behind could let someone removed back in.
-- The root's own unclaimed DJs (at startup and hourly) and its own calendar events, since one HappyView lacks would be added twice, or stay public once its event isn't listed.
+- Space records and their blobs, which the app syncs itself ([Sync](data.md#sync)).
+- Blobs in public repos, with `com.atproto.sync.getBlob`, until HappyView serves blobs: party pictures and avatars at `/media/<did>/<cid>`, tracklists and recordings at `/media/audio/<did>/<cid>`. Another account's avatar is served only when its indexed profile names it.
+- A draft party's picture, which only its space holds. It comes through `com.atproto.space.getBlob`, only for people who can see the page, and isn't cached.
+- A performer's people, from root's repo in its space, when deciding who's in a booking thread. An index that's behind could let someone removed back in.
+- Root's own unclaimed DJs (at startup and hourly) and its own calendar events. One HappyView lacked would be added twice, or stay public after its event is unlisted.
 - Keytrace's keys, from its own server (`src/lib/server/keytrace/proofs.ts`). The proofs they sign come through HappyView.
-- DID and handle resolution, OAuth, and the root's session.
-- Whether an account is active (`com.atproto.sync.getRepoStatus` on its PDS), which HappyView doesn't serve ([Inactive accounts](#inactive-accounts)).
-- HappyView's own re-reads of a repo (`/admin/backfill`, [Re-reads](#re-reads)), which it makes from the account's PDS. The hosted instance refuses them.
-- Tooling: the integration tests, the dev network, and `pnpm lexicons:publish`.
+- DID and handle resolution, OAuth, and root's session.
+- Whether an account is active ([Inactive accounts](#inactive-accounts)).
+- HappyView's own re-reads (`/admin/backfill`), which it makes from the account's PDS.
+- Tooling: the integration tests, the dev network and `pnpm lexicons:publish`.
 
-`pnpm exec ast-grep scan` at the repo root fails any other read: its [`no-direct-pds-read`](../../../tools/ast-grep/rules/no-direct-pds-read.yml) rule lists these, and the lines of app code it allows carry an `ast-grep-ignore` comment saying why.
+`pnpm exec ast-grep scan` at the repo root fails any other read. Its [`no-direct-pds-read`](../../../tools/ast-grep/rules/no-direct-pds-read.yml) rule lists these, and each line of app code it allows carries an `ast-grep-ignore` comment saying why.
