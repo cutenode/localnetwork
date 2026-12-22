@@ -45,6 +45,9 @@ struct Score {
     bars: usize,
     same: usize,
     same_coarse: usize,
+    /// The same, with the mood worked out.
+    worked_same: usize,
+    worked_same_coarse: usize,
     /// Boundaries matched within a bar whose phrases' labels (told rekordbox's mood) agree.
     matched_same: usize,
     /// Seconds working out the phrases (and the grid, on ours).
@@ -60,6 +63,8 @@ impl std::ops::AddAssign for Score {
         self.bars += o.bars;
         self.same += o.same;
         self.same_coarse += o.same_coarse;
+        self.worked_same += o.worked_same;
+        self.worked_same_coarse += o.worked_same_coarse;
         self.matched_same += o.matched_same;
         self.secs += o.secs;
     }
@@ -152,10 +157,13 @@ fn compare(
     let (from, to) = (theirs[0].0, theirs[theirs.len() - 1].1);
     let mut t = from + 2.0 * period;
     while t < to {
-        if let (Some(a), Some(b)) = (kind_at(&theirs, t), kind_at(&told, t)) {
+        // Told rekordbox's mood or not, the phrases start in the same places.
+        if let (Some(a), Some(b), Some(w)) = (kind_at(&theirs, t), kind_at(&told, t), kind_at(&mine, t)) {
             score.bars += 1;
             score.same += usize::from(a == b);
             score.same_coarse += usize::from(coarse(a) == coarse(b));
+            score.worked_same += usize::from(a == w);
+            score.worked_same_coarse += usize::from(coarse(a) == coarse(w));
         }
         t += 4.0 * period;
     }
@@ -406,11 +414,13 @@ fn summary(name: &str, s: &Score, tracks: usize) {
     let (p, r) = (pct(s.bar, s.ours), pct(s.bar, s.theirs));
     let f = if p + r > 0.0 { 2.0 * p * r / (p + r) } else { 0.0 };
     eprintln!(
-        "{name:<14} {tracks:>4}  beat P {:>5.1} R {:>5.1} | bar P {p:>5.1} R {r:>5.1} F {f:>5.1} | labels {:>5.1} (verse {:>5.1}) matched {:>5.1} | {:>4.0} ms",
+        "{name:<14} {tracks:>4}  beat P {:>5.1} R {:>5.1} | bar P {p:>5.1} R {r:>5.1} F {f:>5.1} | labels {:>5.1} (verse {:>5.1}), mood worked out {:>5.1} (verse {:>5.1}) matched {:>5.1} | {:>4.0} ms",
         pct(s.beat, s.ours),
         pct(s.beat, s.theirs),
         pct(s.same, s.bars),
         pct(s.same_coarse, s.bars),
+        pct(s.worked_same, s.bars),
+        pct(s.worked_same_coarse, s.bars),
         pct(s.matched_same, s.bar),
         1000.0 * s.secs / tracks.max(1) as f64,
     );
@@ -463,13 +473,15 @@ fn main() {
         }
     });
     let rows: Vec<Row> = rows.into_inner().unwrap();
-    println!("title\tgenre\trb_mood\tmood\ttheirs\tours\tbar_hits\tlabels\tour_grid_bar_hits\tour_grid_ours");
+    println!(
+        "title\tgenre\trb_mood\tmood\ttheirs\tours\tbar_hits\tlabels\tlabels_mood_worked_out\tour_grid_bar_hits\tour_grid_ours"
+    );
     for r in &rows {
         let s = &r.rb_grid;
         let (g_hits, g_ours) =
             r.our_grid.map_or((String::new(), String::new()), |g| (g.bar.to_string(), g.ours.to_string()));
         println!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.2}\t{g_hits}\t{g_ours}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{g_hits}\t{g_ours}",
             r.title,
             r.genre,
             mood_name(r.rb_mood),
@@ -478,6 +490,7 @@ fn main() {
             s.ours,
             s.bar,
             s.same as f64 / s.bars.max(1) as f64,
+            s.worked_same as f64 / s.bars.max(1) as f64,
         );
     }
     eprintln!("{} tracks with rekordbox phrases of {} paired", rows.len(), tracks.len());
