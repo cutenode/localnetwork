@@ -41,7 +41,14 @@ pub(crate) struct S {
     pub id: u32,
     pub title: String,
     pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    pub composer: String,
+    pub comment: String,
     pub location: String,
+    /// Written with the shorter header of an older iPod's database, which ends before the BPM
+    /// and media type.
+    pub old: bool,
     pub rating: u8,
     pub year: u32,
     pub bpm: u16,
@@ -64,6 +71,18 @@ fn song(s: &S, utf8: bool) -> Vec<u8> {
     body.extend(text(ARTIST, &s.artist, utf8));
     body.extend(text(LOCATION, &s.location, utf8));
     body.extend(text(GENRE, "Electronic", utf8));
+    // Its file type, as iTunes names it, which isn't read.
+    body.extend(text(6, "MPEG audio file", utf8));
+    for (kind, t) in
+        [(ALBUM, &s.album), (ALBUM_ARTIST, &s.album_artist), (COMPOSER, &s.composer), (COMMENT, &s.comment)]
+    {
+        if !t.is_empty() {
+            body.extend(text(kind, t, utf8));
+        }
+    }
+    // A data object that isn't a string, as iTunes writes some (chapter data, say).
+    body.extend(place());
+    let header = if s.old { 0x9C } else { 0x184 };
     let fields: &[(usize, &[u8])] = &[
         (0x0C, &3u32.to_le_bytes()),
         (0x10, &s.id.to_le_bytes()),
@@ -74,7 +93,8 @@ fn song(s: &S, utf8: bool) -> Vec<u8> {
         (0x7A, &s.bpm.to_le_bytes()),
         (0xD0, &s.media_type.to_le_bytes()),
     ];
-    chunk(b"mhit", 0x184, fields, &body, None)
+    let fields: Vec<(usize, &[u8])> = fields.iter().copied().filter(|(at, b)| at + b.len() <= header).collect();
+    chunk(b"mhit", header, &fields, &body, None)
 }
 
 fn playlist(p: &P) -> Vec<u8> {
@@ -105,7 +125,8 @@ fn set(kind: u32, list: &[u8; 4], items: &[Vec<u8>]) -> Vec<u8> {
 pub(crate) fn database(songs: &[S], playlists: &[P], utf8: bool) -> Vec<u8> {
     let songs: Vec<Vec<u8>> = songs.iter().map(|s| song(s, utf8)).collect();
     let lists: Vec<Vec<u8>> = playlists.iter().map(playlist).collect();
-    let body = [set(SONGS, b"mhlt", &songs), set(PLAYLISTS, b"mhlp", &lists)].concat();
+    // iTunes 9 and later add a data set of the albums (`mhla`), which isn't read.
+    let body = [set(SONGS, b"mhlt", &songs), set(4, b"mhla", &[]), set(PLAYLISTS, b"mhlp", &lists)].concat();
     chunk(b"mhbd", 0x68, &[(0x14, &2u32.to_le_bytes())], &body, None)
 }
 
@@ -117,7 +138,15 @@ pub(crate) fn s(id: u32, title: &str, location: &str) -> S {
 fn songs_and_playlists_read_as_itunes_wrote_them() {
     let songs = [
         S { rating: 80, year: 2007, bpm: 128, ..s(51, "拽犯法么", ":iPod_Control:Music:F23:ABCD.mp3") },
-        s(52, "备胎", ":iPod_Control:Music:F01:WXYZ.m4a"),
+        S {
+            album: "Hits".into(),
+            album_artist: "Various".into(),
+            composer: "Someone".into(),
+            comment: "from a CD".into(),
+            media_type: 2,
+            old: true,
+            ..s(52, "备胎", ":iPod_Control:Music:F01:WXYZ.m4a")
+        },
     ];
     let lists = [
         P { name: "LEQI".into(), songs: vec![51, 52], master: true, ..P::default() },
@@ -143,7 +172,12 @@ fn songs_and_playlists_read_as_itunes_wrote_them() {
             },
             "{utf8}"
         );
-        assert_eq!(db.songs[1].bpm, None, "0 is no BPM");
+        let old = &db.songs[1];
+        assert_eq!(old.bpm, None, "0 is no BPM");
+        let tags = (old.album.as_str(), old.album_artist.as_str(), old.composer.as_str(), old.comment.as_str());
+        assert_eq!(tags, ("Hits", "Various", "Someone", "from a CD"));
+        // An older iPod's header ends before the media type: it's music.
+        assert_eq!(old.media_type, 0);
         let lists: Vec<_> =
             db.playlists.iter().map(|p| (p.name.as_str(), p.songs.clone(), p.master, p.smart)).collect();
         assert_eq!(
@@ -210,4 +244,151 @@ fn prop_a_damaged_database_reads_or_is_refused(tc: TestCase) {
     let cut = tc.draw(gs::integers::<usize>().max_value(db.len()));
     db.truncate(cut);
     let _ = read(&db);
+}
+
+/// A database of the song `it` (an `mhit` as bytes) alone.
+fn of_song(it: Vec<u8>) -> Vec<u8> {
+    chunk(b"mhbd", 0x68, &[], &set(SONGS, b"mhlt", &[it]), None)
+}
+
+/// A database of the playlist `yp` (an `mhyp` as bytes) alone.
+fn of_playlist(yp: Vec<u8>) -> Vec<u8> {
+    chunk(b"mhbd", 0x68, &[], &set(PLAYLISTS, b"mhlp", &[yp]), None)
+}
+
+/// Each length that runs past what holds it, and each chunk where another belongs, is refused,
+/// saying which; a chunk iTunes might add that isn't read is passed over.
+#[test]
+fn lengths_that_lie_are_refused_saying_which() {
+    let why = |db: &[u8]| read(db).unwrap_err().why;
+    let list = chunk(b"mhlt", 0x5C, &[], &[], Some(0));
+    assert_eq!(why(&chunk(b"mhbd", 0x68, &[], &list, None)), "expected mhsd, found mhlt");
+    // The database says it ends inside its first data set.
+    let songs = set(SONGS, b"mhlt", &[]);
+    assert_eq!(why(&chunk(b"mhbd", 0x68, &[], &songs, Some(0x68 + 12))), "a data set runs past the database");
+    // The data set says it ends inside its song.
+    let it = song(&s(1, "a", ":a.mp3"), false);
+    let list = chunk(b"mhlt", 0x5C, &[], &it, Some(1));
+    let short = chunk(b"mhsd", 0x60, &[(12, &SONGS.to_le_bytes())], &list, Some(0x60 + 0x5C + 20));
+    assert_eq!(why(&chunk(b"mhbd", 0x68, &[], &short, None)), "mhit runs past its list");
+    // The song says it ends inside its title.
+    let title = text(TITLE, "a title", false);
+    assert_eq!(why(&of_song(chunk(b"mhit", 0x184, &[], &title, Some(0x184 + 8)))), "mhod runs past mhit");
+    // A title with no room for its encoding and length, or longer than its data object.
+    let cut = chunk(b"mhod", 0x18, &[(12, &TITLE.to_le_bytes())], &[0; 8], None);
+    assert_eq!(why(&of_song(chunk(b"mhit", 0x184, &[], &cut, None))), "a string is cut off");
+    let mut long = text(TITLE, "a title", true);
+    long[0x18 + 4..0x18 + 8].copy_from_slice(&1000u32.to_le_bytes());
+    assert_eq!(why(&of_song(chunk(b"mhit", 0x184, &[], &long, None))), "a string of 1000 bytes runs past its chunk");
+    // The playlist says it ends inside its name.
+    let name = text(TITLE, "a playlist", false);
+    assert_eq!(why(&of_playlist(chunk(b"mhyp", 0x6C, &[], &name, Some(0x6C + 8)))), "mhod runs past its playlist");
+
+    let unknown = chunk(b"mhzz", 0x18, &[], &[0; 4], None);
+    let it = chunk(
+        b"mhit",
+        0x184,
+        &[(0x10, &7u32.to_le_bytes())],
+        &[unknown.clone(), text(TITLE, "kept", true)].concat(),
+        None,
+    );
+    assert_eq!(read(&of_song(it)).unwrap().songs[0].title, "kept");
+    let yp = chunk(b"mhyp", 0x6C, &[], &[unknown, text(TITLE, "kept", false)].concat(), None);
+    assert_eq!(read(&of_playlist(yp)).unwrap().playlists[0].name, "kept");
+}
+
+/// The places of the chunks in `db`, walking it as the reader does: each chunk's tag, where it is,
+/// and where its string's length is when it's a string.
+fn chunks(db: &[u8]) -> Vec<(usize, Option<usize>)> {
+    let tags: [&[u8; 4]; 10] =
+        [b"mhbd", b"mhsd", b"mhlt", b"mhit", b"mhod", b"mhlp", b"mhyp", b"mhip", b"mhla", b"mhzz"];
+    (0..db.len().saturating_sub(12))
+        .filter(|&at| tags.iter().any(|t| db[at..at + 4] == t[..]))
+        .map(|at| (at, (&db[at..at + 4] == b"mhod").then_some(at + 0x18 + 4)))
+        .collect()
+}
+
+/// Any database whose lengths or tags lie, in any chunk (a length cut short, made longer, or out
+/// of all reason; a string's length; a tag swapped for another), reads or is refused, saying where
+/// in the file: never a panic, nor a read past its end.
+#[hegel::test(test_cases = 300)]
+fn prop_a_database_whose_lengths_lie_reads_or_is_refused(tc: TestCase) {
+    let words = || gs::sampled_from(vec!["", "a", "拽犯法么", "Hits"]);
+    let songs: Vec<S> = (0..tc.draw(gs::integers::<u32>().max_value(3)))
+        .map(|i| S {
+            album: tc.draw(words()).into(),
+            album_artist: tc.draw(words()).into(),
+            composer: tc.draw(words()).into(),
+            comment: tc.draw(words()).into(),
+            old: tc.draw(gs::booleans()),
+            ..s(i, tc.draw(words()), &format!(":iPod_Control:Music:F0{i}:A.mp3"))
+        })
+        .collect();
+    let lists: Vec<P> = (0..tc.draw(gs::integers::<u32>().max_value(2)))
+        .map(|i| P {
+            name: tc.draw(words()).into(),
+            songs: vec![0, i, 9],
+            master: i == 0,
+            smart: tc.draw(gs::booleans()),
+            nested: tc.draw(gs::booleans()),
+        })
+        .collect();
+    let mut db = database(&songs, &lists, tc.draw(gs::booleans()));
+    // The playlists as a podcasts data set (the last data set), which stands in for them.
+    if tc.draw(gs::booleans()) {
+        let last = chunks(&db).into_iter().map(|(at, _)| at).rfind(|&at| &db[at..at + 4] == b"mhsd").unwrap();
+        db[last + 12..last + 16].copy_from_slice(&PODCASTS.to_le_bytes());
+    }
+    let whole = read(&db).unwrap();
+    assert_eq!((whole.songs.len(), whole.playlists.len()), (songs.len(), lists.len()));
+    let places = chunks(&db);
+    for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)) {
+        let (at, string) = places[tc.draw(gs::integers::<usize>().max_value(places.len() - 1))];
+        let to = |tc: &TestCase, near: u32| match tc.draw(gs::integers::<u8>().max_value(3)) {
+            0 => tc.draw(gs::integers::<u32>().max_value(near + 64)),
+            1 => near.saturating_sub(tc.draw(gs::integers::<u32>().max_value(64))),
+            2 => tc.draw(gs::integers::<u32>()),
+            _ => near + tc.draw(gs::integers::<u32>().max_value(64)),
+        };
+        let word = |db: &[u8], at: usize| u32::from_le_bytes(db[at..at + 4].try_into().unwrap());
+        match tc.draw(gs::integers::<u8>().max_value(5)) {
+            // Its whole length ending inside what it holds first.
+            4 => {
+                let header = word(&db, at + 4);
+                let v = header.saturating_add(tc.draw(gs::integers::<u32>().max_value(24)));
+                db[at + 8..at + 12].copy_from_slice(&v.to_le_bytes());
+            }
+            // A data set's kind (songs, playlists, podcasts, albums...).
+            5 if &db[at..at + 4] == b"mhsd" => {
+                db[at + 12..at + 16].copy_from_slice(&tc.draw(gs::integers::<u32>().max_value(5)).to_le_bytes());
+            }
+            // Its whole length (a list's count).
+            0 => {
+                let v = to(&tc, word(&db, at + 8));
+                db[at + 8..at + 12].copy_from_slice(&v.to_le_bytes());
+            }
+            // Its header's length.
+            1 => {
+                let v = to(&tc, word(&db, at + 4));
+                db[at + 4..at + 8].copy_from_slice(&v.to_le_bytes());
+            }
+            // A string's length.
+            2 if string.is_some_and(|w| w + 4 <= db.len()) => {
+                let w = string.unwrap();
+                let v = to(&tc, word(&db, w));
+                db[w..w + 4].copy_from_slice(&v.to_le_bytes());
+            }
+            // Its tag, for another.
+            _ => {
+                let tags = [*b"mhsd", *b"mhit", *b"mhod", *b"mhyp", *b"mhip", *b"mhzz"];
+                db[at..at + 4].copy_from_slice(&tc.draw(gs::sampled_from(tags.to_vec())));
+            }
+        }
+    }
+    match read(&db) {
+        Ok(read) => {
+            assert!(read.songs.len() <= songs.len().max(1) * 4, "{} songs from {}", read.songs.len(), songs.len())
+        }
+        Err(e) => assert!(e.at <= db.len(), "{e} is past the file's {} bytes", db.len()),
+    }
 }

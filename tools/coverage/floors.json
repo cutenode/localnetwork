@@ -111,6 +111,11 @@
 			"functions": 96.7,
 			"regions": 98.6
 		},
+		"plugins/ipod": {
+			"lines": 99.4,
+			"functions": 96.4,
+			"regions": 97.6
+		},
 		"plugins/mixcloud": {
 			"lines": 99.8,
 			"functions": 99.8,

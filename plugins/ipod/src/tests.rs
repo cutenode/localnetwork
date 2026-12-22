@@ -133,8 +133,9 @@ fn a_database_changed_between_pages_is_refused() {
 #[hegel::test(test_cases = 10)]
 fn prop_pages_hold_each_song_once(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let n = tc.draw(gs::integers::<u32>().max_value(3 * PER_PAGE as u32));
-    let long = "x".repeat(tc.draw(gs::sampled_from(vec![1, 4000])));
+    let n = tc.draw(gs::integers::<u32>().max_value(2 * PER_PAGE as u32 + 1));
+    // A page of a thousand songs of 5,000 characters is over a quarter of a message: a blob.
+    let long = "x".repeat(tc.draw(gs::sampled_from(vec![1, 5000])));
     let songs: Vec<S> = (0..n).map(|i| s(i, &long, &format!(":iPod_Control:Music:F{:02}:{i}.mp3", i % 50))).collect();
     ipod(dir.path(), &songs, &[P { name: "all".into(), songs: (0..n).collect(), ..P::default() }]);
     let scratch = tempfile::tempdir().unwrap();
@@ -148,4 +149,220 @@ fn prop_pages_hold_each_song_once(tc: TestCase) {
     assert_eq!(paths, want);
     let last = pages.last().unwrap();
     assert_eq!(last.playlists.iter().map(|p| p.tracks.len()).sum::<usize>(), n as usize);
+}
+
+/// A page too big for a quarter of a message is written to the scratch folder and named, and a
+/// folder it can't be written to is an error naming the file.
+#[test]
+fn a_page_too_big_for_a_message_comes_in_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = "x".repeat(5000);
+    let songs: Vec<S> =
+        (0..PER_PAGE as u32).map(|i| s(i, &long, &format!(":iPod_Control:Music:F00:{i}.mp3"))).collect();
+    ipod(dir.path(), &songs, &[]);
+    let host = FakeHost::start(MANIFEST, serve);
+    let req = |scratch: &Path| json!({ "source": "itunesdb", "options": {}, "roots": [dir.path()], "context": { "scratch": scratch } });
+    let scratch = tempfile::tempdir().unwrap();
+    let page: LibraryPage = host.request(method::READ_LIBRARY, &req(scratch.path())).unwrap();
+    assert_eq!((page.blob.as_deref(), page.tracks.len()), (Some("page.json"), 0));
+    let held: LibraryPage = serde_json::from_slice(&std::fs::read(scratch.path().join("page.json")).unwrap()).unwrap();
+    assert_eq!(held.tracks.len(), PER_PAGE);
+
+    let gone = scratch.path().join("gone");
+    let err = host.request::<LibraryPage>(method::READ_LIBRARY, &req(&gone)).unwrap_err();
+    assert!(err.message.contains(&gone.join("page.json").display().to_string()), "{err:?}");
+}
+
+/// What a song is on the iPod drawn for [`prop_an_ipod_reads_as_its_database_says`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Song,
+    Video,
+    /// A location that's empty.
+    NoFile,
+    /// A location that leaves the iPod.
+    Escaping,
+}
+
+/// How the iPod is chosen.
+#[derive(Debug, Clone, Copy)]
+enum Chosen {
+    /// The folder it's mounted at.
+    Root,
+    /// A folder on it.
+    Music,
+    /// Named with the `ipod` option, another folder chosen.
+    Named,
+    /// Named, but not by an absolute path.
+    Relative,
+    /// A folder with no iPod in or above it.
+    Elsewhere,
+    /// Named with the `ipod` option, a folder with no iPod.
+    NamedWrong,
+    /// The iPod, whose database is damaged.
+    Damaged,
+}
+
+/// Whatever an iPod holds (songs, videos, songs with no file or one off the iPod, playlists of any
+/// of them or of songs it doesn't have, named alike, with a slash, or smart) and however it's
+/// chosen (each way, in turn), the source answers its songs by their files in order, its playlists
+/// but the master and empty ones, named apart, and a warning for each kind of thing left out; or
+/// refuses, saying why.
+#[hegel::test(test_cases = 30)]
+fn prop_an_ipod_reads_as_its_database_says(tc: TestCase) {
+    let (dir, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = dir.path();
+    let kinds = vec![Kind::Song, Kind::Video, Kind::NoFile, Kind::Escaping];
+    let kinds: Vec<Kind> = tc.draw(gs::vecs(gs::sampled_from(kinds)).max_size(6));
+    let songs: Vec<S> = kinds
+        .iter()
+        .enumerate()
+        .map(|(i, kind)| {
+            let at = match kind {
+                Kind::Song | Kind::Video => format!(":iPod_Control:Music:F01:{i}.mp3"),
+                Kind::NoFile => String::new(),
+                Kind::Escaping => format!(":iPod_Control:..:..:{i}"),
+            };
+            S { media_type: if *kind == Kind::Video { 2 } else { 1 }, ..s(i as u32, &format!("t{i}"), &at) }
+        })
+        .collect();
+    // Ids up to one past the songs: that one the iPod doesn't have.
+    let names = vec!["Club", "club", " ", "Hard/Fast"];
+    let mut lists: Vec<P> = (0..tc.draw(gs::integers::<usize>().max_value(4)))
+        .map(|_| P {
+            name: tc.draw(gs::sampled_from(names.clone())).into(),
+            songs: tc.draw(gs::vecs(gs::integers::<u32>().max_value(kinds.len() as u32)).max_size(4)),
+            smart: tc.draw(gs::booleans()),
+            nested: tc.draw(gs::booleans()),
+            master: false,
+        })
+        .collect();
+    // A playlist in a folder, of every song, as many iPods have.
+    lists.push(P { name: "Sets/Friday".into(), songs: (0..kinds.len() as u32).collect(), ..P::default() });
+    let master = P { name: "LEQI".into(), songs: (0..kinds.len() as u32).collect(), master: true, ..P::default() };
+    ipod(root, &songs, &[[master].as_slice(), &lists].concat());
+    let music = root.join("iPod_Control/Music");
+    std::fs::create_dir_all(&music).unwrap();
+
+    // Damaged last, as it spoils the database for the rest.
+    let every = [
+        Chosen::Root,
+        Chosen::Music,
+        Chosen::Named,
+        Chosen::Relative,
+        Chosen::Elsewhere,
+        Chosen::NamedWrong,
+        Chosen::Damaged,
+    ];
+    for chosen in every {
+        read_as_chosen(root, elsewhere.path(), &music, chosen, &kinds, &lists);
+    }
+}
+
+/// [`prop_an_ipod_reads_as_its_database_says`] for one way of choosing the iPod at `root` holding
+/// songs of `kinds` and `lists`.
+fn read_as_chosen(root: &Path, elsewhere: &Path, music: &Path, chosen: Chosen, kinds: &[Kind], lists: &[P]) {
+    let (options, folder) = match chosen {
+        Chosen::Root => (json!({}), root),
+        Chosen::Music => (json!({}), music),
+        Chosen::Named => (json!({ "ipod": root }), elsewhere),
+        Chosen::Relative => (json!({ "ipod": "LEQI" }), root),
+        Chosen::Elsewhere => (json!({}), elsewhere),
+        Chosen::NamedWrong => (json!({ "ipod": elsewhere }), root),
+        Chosen::Damaged => {
+            std::fs::write(root.join(DATABASE), b"mhbd and then nothing").unwrap();
+            (json!({}), root)
+        }
+    };
+    let answered = pages(options, &[folder], None);
+    let refused = |why: &str| {
+        let err = answered.as_ref().unwrap_err();
+        assert!(err.message.contains(why), "{chosen:?}: {err:?}");
+    };
+    match chosen {
+        Chosen::Relative => return refused("the iPod must be an absolute path, not LEQI"),
+        Chosen::Elsewhere => return refused("no iPod_Control/iTunes/iTunesDB in or above the folders chosen"),
+        Chosen::Damaged => return refused("iPod_Control/iTunes/iTunesDB: at byte"),
+        Chosen::NamedWrong => return refused(&elsewhere.join(DATABASE).display().to_string()),
+        Chosen::Root | Chosen::Music | Chosen::Named => {}
+    }
+    let pages = answered.unwrap();
+    // A song's file, when it has one on the iPod (and the iPod has the song).
+    let file =
+        |i: usize| (kinds.get(i) == Some(&Kind::Song)).then(|| root.join(format!("iPod_Control/Music/F01/{i}.mp3")));
+    let tracks: Vec<PathBuf> = pages[0].tracks.iter().map(|t| t.path.clone()).collect();
+    assert_eq!(tracks, (0..kinds.len()).filter_map(file).collect::<Vec<_>>());
+
+    // The playlists the model says, named apart in order.
+    let (mut want, mut taken, mut no_file) = (Vec::new(), Vec::<String>::new(), 0);
+    for list in lists {
+        let files: Vec<PathBuf> = list.songs.iter().filter_map(|&id| file(id as usize)).collect();
+        no_file += list.songs.len() - files.len();
+        if files.is_empty() {
+            continue;
+        }
+        let base = if list.name.trim().is_empty() { "Untitled playlist" } else { list.name.as_str() };
+        let name = (1..).map(|n| if n == 1 { base.to_string() } else { format!("{base} ({n})") });
+        let name = name.into_iter().find(|n| !taken.contains(&n.to_lowercase())).unwrap();
+        taken.push(name.to_lowercase());
+        want.push((name, files, list.smart));
+    }
+    let got: Vec<(String, Vec<PathBuf>)> =
+        pages[0].playlists.iter().map(|p| (p.path.clone(), p.tracks.clone())).collect();
+    assert_eq!(got, want.iter().map(|(n, f, _)| (n.clone(), f.clone())).collect::<Vec<_>>());
+
+    let count = |k: Kind| kinds.iter().filter(|&&x| x == k).count();
+    let unplaced = count(Kind::NoFile) + count(Kind::Escaping);
+    let smart = want.iter().filter(|(_, _, smart)| *smart).count();
+    let slashed: Vec<&String> = want.iter().map(|(n, _, _)| n).filter(|n| n.contains('/')).collect();
+    let mut warnings = Vec::new();
+    if count(Kind::Video) > 0 {
+        warnings.push(format!("{} video(s) left out", count(Kind::Video)));
+    }
+    if unplaced > 0 {
+        warnings.push(format!("{unplaced} song(s) left out: no file on the iPod named"));
+    }
+    if no_file > 0 {
+        warnings.push(format!("{no_file} playlist entr(ies) left out: a video, or a song with no file"));
+    }
+    if smart > 0 {
+        warnings.push(format!("{smart} smart playlist(s) hold the songs iTunes chose when it last synced"));
+    }
+    if let Some(first) = slashed.first() {
+        warnings.push(format!("{} playlist name(s) with a / are built as folders, e.g. {first:?}", slashed.len()));
+    }
+    assert_eq!(pages[0].warnings, warnings);
+}
+
+/// A cursor reads from the song it says while the database is as it was when the read began; one
+/// past the last song, one that isn't a cursor, or one from before iTunes rewrote the database is
+/// refused.
+#[hegel::test(test_cases = 30)]
+fn prop_a_cursor_reads_from_its_song_or_is_refused(tc: TestCase) {
+    let dir = tempfile::tempdir().unwrap();
+    let n = tc.draw(gs::integers::<usize>().max_value(5));
+    let songs: Vec<S> = (0..n as u32).map(|i| s(i, "t", &format!(":iPod_Control:Music:F00:{i}.mp3"))).collect();
+    ipod(dir.path(), &songs, &[]);
+    let stamp = Stamp::of(&dir.path().join(DATABASE)).unwrap();
+    let from = tc.draw(gs::integers::<usize>().max_value(n + 2));
+    let cursor = match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 => stamp.cursor(from),
+        1 => format!("{from}:{}", stamp.len),
+        _ => Stamp { len: stamp.len + 1, ..stamp }.cursor(from),
+    };
+    let host = FakeHost::start(MANIFEST, serve);
+    let req = json!({ "source": "itunesdb", "options": {}, "roots": [dir.path()], "cursor": cursor });
+    let answered = host.request::<LibraryPage>(method::READ_LIBRARY, &req);
+    match (from_cursor(&cursor), answered) {
+        (None, Err(e)) => assert!(e.message.contains("isn't a cursor"), "{e:?}"),
+        (Some((_, began)), Err(e)) if began != stamp => {
+            assert!(e.message.contains("changed while it was read"), "{e:?}")
+        }
+        (Some(_), Err(e)) => {
+            assert!(from > n, "{e:?}");
+            assert!(e.message.contains(&format!("has no song {from}")), "{e:?}");
+        }
+        (Some(_), Ok(page)) => assert_eq!(page.tracks.len(), n - from),
+        (None, Ok(page)) => panic!("{cursor:?} read {page:?}"),
+    }
 }
