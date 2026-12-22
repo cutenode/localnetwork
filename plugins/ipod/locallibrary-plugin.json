@@ -1,0 +1,33 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "ipod",
+	"name": "iPod",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "fs:read",
+			"reason": "It reads the iPod's iTunesDB, and its songs are files on the iPod you choose."
+		}
+	],
+	"contributes": {
+		"sources": [
+			{
+				"name": "itunesdb",
+				"title": "iPod: a click-wheel iPod's songs, ratings and playlists",
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"ipod": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "The iPod, where it's mounted (default: the folder chosen that holds iPod_Control)"
+						}
+					}
+				}
+			}
+		]
+	}
+}

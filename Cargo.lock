@@ -4087,6 +4087,7 @@ dependencies = [
  "locallibrary-plugin-demos",
  "locallibrary-plugin-discogs",
  "locallibrary-plugin-interop",
+ "locallibrary-plugin-ipod",
  "locallibrary-plugin-mixcloud",
  "locallibrary-plugin-musicbrainz",
  "locallibrary-plugin-plyr",
@@ -4296,6 +4297,19 @@ dependencies = [
  "loclib-plugin",
  "loclib-progress",
  "rusqlite",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "locallibrary-plugin-ipod"
+version = "0.1.0"
+dependencies = [
+ "hegeltest",
+ "loclib-model",
+ "loclib-plugin",
  "rustc-hash",
  "serde",
  "serde_json",
