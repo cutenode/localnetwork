@@ -3823,11 +3823,11 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
 }
 
-/// A track rekordbox saved no cover for (added, not yet analysed) shows the one in its file; one
-/// it saved a cover for shows that, whatever the file holds; one with neither shows none.
+/// On a drive, a track the export saved no artwork for shows none, though its file holds a cover:
+/// players read only the drive's artwork files, and `art missing` lists it. One it saved artwork
+/// for shows that.
 #[test]
-fn a_track_without_a_saved_cover_shows_its_files() {
-    use locallibrary::artwork;
+fn on_a_drive_a_track_without_saved_artwork_shows_none_whatever_its_file_holds() {
     let (dir, root) = demo_drive();
     let vault_root = dir.path().join("vault");
     let device = Device::open_export(&root).unwrap();
@@ -3836,24 +3836,17 @@ fn a_track_without_a_saved_cover_shows_its_files() {
     added.artwork_path = None;
     let audio = device.path(&paths::key(&added.file_path));
     std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
+    embed_cover(&audio, [200, 40, 90]);
     let colour = |t: &Track| track_info(&root, t, None, None, &vault_root).art.map(|a| a.image().get_pixel(0, 0).0);
-    assert_eq!(colour(&added), None, "nothing saved or embedded");
-
-    // Big enough to be artwork (an 8 px one isn't).
-    let mut big = Vec::new();
-    let image = image::RgbImage::from_pixel(300, 300, image::Rgb([200, 40, 90]));
-    image.write_to(&mut std::io::Cursor::new(&mut big), image::ImageFormat::Png).unwrap();
-    artwork::embed_in_file(&audio, &artwork::Artwork::from_bytes(&big).unwrap()).unwrap();
-    let shown = colour(&added).expect("the file's cover");
-    assert!(shown[0] > 150 && shown[1] < 100, "{shown:?}");
+    assert_eq!(colour(&added), None, "the file's cover isn't the drive's");
 
     let mut saved = added.clone();
     saved.artwork_path = Some("/PIONEER/Artwork/00001/saved.png".into());
     let image = device.path(&paths::key(saved.artwork_path.as_ref().unwrap()));
     std::fs::create_dir_all(image.parent().unwrap()).unwrap();
     std::fs::write(&image, png([20, 40, 220])).unwrap();
-    let shown = colour(&saved).expect("rekordbox's cover");
-    assert!(shown[2] > 150 && shown[0] < 100, "the saved one first: {shown:?}");
+    let shown = colour(&saved).expect("the drive's artwork");
+    assert!(shown[2] > 150 && shown[0] < 100, "{shown:?}");
 }
 
 /// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one
