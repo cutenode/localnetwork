@@ -95,12 +95,19 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
 /// the last ([`own_write`]), when the time rekordbox last saved it before that counts. A write
 /// here doesn't change whether sync is on, so it doesn't make the agent's log old: setting a hot
 /// cue and then taking it back with `u` isn't refused for the first write.
+/// A WAL beside `master` holding anything is rekordbox saving too, though `master` itself hasn't
+/// changed yet: its time counts when it's later.
 fn rekordbox_saved(master: &Path) -> Option<SystemTime> {
     let written = std::fs::metadata(master).and_then(|m| m.modified()).ok()?;
-    match OwnWrite::read(master) {
-        Some(own) if Fingerprint::of(master).is_ok_and(|now| now == own.after) => Some(own.saved),
-        _ => Some(written),
-    }
+    let saved = match OwnWrite::read(master) {
+        Some(own) if Fingerprint::of(master).is_ok_and(|now| now == own.after) => own.saved,
+        _ => written,
+    };
+    let wal = std::fs::metadata(format!("{}-wal", master.display()))
+        .ok()
+        .filter(|m| m.len() > 0)
+        .and_then(|m| m.modified().ok());
+    Some(wal.map_or(saved, |wal| wal.max(saved)))
 }
 
 /// What a write here left `master.db` as, and when rekordbox last saved it before, kept beside it
