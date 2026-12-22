@@ -29,8 +29,11 @@
 # rust-toolchain: a pull request for each Rust release, a week after it's out, on which CI runs
 # the new clippy and rustfmt.
 #
-# Security updates don't wait for the schedule or the cooldown: they come as soon as an advisory
-# is published, grouped into one pull request per ecosystem by the `*-security` groups.
+# Security updates don't wait for the schedule: they come as soon as an advisory is published,
+# grouped into one pull request per ecosystem by the `*-security` groups. They still pick a version
+# outside the cooldown, while pnpm resolves a transitive package to its newest release, so a fix
+# whose newest release is under a week old fails (dependency_file_not_resolvable) and needs a pull
+# request by hand. So does a pnpm advisory: Dependabot doesn't update `packageManager`.
 version: 2
 updates:
   - package-ecosystem: github-actions
