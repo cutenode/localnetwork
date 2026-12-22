@@ -38,9 +38,24 @@ function countryName(code: string): string {
 	}
 }
 
-/** A picked place on one line, as the search suggested it: "Shanghai, Shanghai Municipality, China". */
+/** Countries where a city is named with its state or province, as in "Portland, Oregon". */
+const NAMED_WITH_REGION = new Set(['US', 'CA', 'AU']);
+
+/**
+ * The region, when it says something on a place's line: in a country that names cities with it, and not repeating the
+ * city, as "Shanghai Municipality" and "State of Berlin" do.
+ */
+function regionOnLine(city: string, region = '', country: string): string {
+	if (!NAMED_WITH_REGION.has(country.toUpperCase())) return '';
+
+	return city && region.toLowerCase().includes(city.toLowerCase()) ? '' : region;
+}
+
+/** A picked place on one line: "Shanghai, China", "Brooklyn, New York, United States". */
 export const placeLine = (place: { city: string; region?: string; country: string }) =>
-	[place.city, place.region, place.country && countryName(place.country)].filter(Boolean).join(', ');
+	[place.city, regionOnLine(place.city, place.region, place.country), place.country && countryName(place.country)]
+		.filter(Boolean)
+		.join(', ');
 
 /** What a place suggestion shows, and what tells two apart, as the city search's options list them. */
 export const placeText = (place: Place) => place.label;

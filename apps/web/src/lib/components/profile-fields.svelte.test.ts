@@ -226,7 +226,7 @@ describe('PromoterFields', () => {
 		await search().fill('Leip');
 		await page.getByRole('option', { name: 'Leipzig, Saxony, Germany' }).click();
 
-		await expect.element(page.getByRole('listitem').filter({ hasText: 'Leipzig, Saxony, Germany' })).toBeVisible();
+		await expect.element(page.getByRole('listitem').filter({ hasText: 'Leipzig, Germany' })).toBeVisible();
 		await expect.element(search()).toHaveValue('');
 		expect(posted(form, 'bookCity', 'bookRegion', 'bookCountry')).toEqual({
 			bookCity: ['Berlin', 'Leipzig'],

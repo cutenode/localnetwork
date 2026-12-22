@@ -53,7 +53,7 @@ describe('PlacePicker', () => {
 		await page.getByRole('option', { name: 'Leipzig, Saxony, Germany' }).click();
 
 		expect(asked).toEqual(['/api/places?q=Leip']);
-		await expect.element(page.getByText('Leipzig, Saxony, Germany')).toBeVisible();
+		await expect.element(page.getByText('Leipzig, Germany')).toBeVisible();
 		await expect.element(search()).not.toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Change' })).toBeVisible();
 		expect(place()).toEqual(['Leipzig', 'Saxony', 'DE', '51339700', '12373100']);
@@ -63,7 +63,7 @@ describe('PlacePicker', () => {
 	it('shows a saved place on one line, its country named, and says when it has no point from the search', async () => {
 		await render(PlacePicker, { values: { city: 'Shanghai', region: 'Shanghai Municipality', country: 'CN' } });
 
-		await expect.element(page.getByText('Shanghai, Shanghai Municipality, China')).toBeVisible();
+		await expect.element(page.getByText('Shanghai, China')).toBeVisible();
 		await expect.element(page.getByText(MISSING)).toBeVisible();
 	});
 
@@ -87,7 +87,7 @@ describe('PlacePicker', () => {
 		expect(place().slice(0, 3)).toEqual(['Leipzig', 'Saxony', 'DE']);
 		await page.getByRole('button', { name: 'Keep Leipzig' }).click();
 
-		await expect.element(page.getByText('Leipzig, Saxony, Germany')).toBeVisible();
+		await expect.element(page.getByText('Leipzig, Germany')).toBeVisible();
 	});
 
 	it('removes a place that may be left out, and has no remove for one that may not', async () => {
@@ -122,7 +122,7 @@ describe('PlacePicker', () => {
 		await page.getByRole('button', { name: 'Search for the city instead' }).click();
 		await expect.element(search()).toHaveFocus();
 		await page.getByRole('button', { name: 'Keep Kaskinen' }).click();
-		await expect.element(page.getByText('Kaskinen, Ostrobothnia, Finland')).toBeVisible();
+		await expect.element(page.getByText('Kaskinen, Finland')).toBeVisible();
 	});
 
 	it('drops picked coordinates once the place is edited by hand', async () => {
