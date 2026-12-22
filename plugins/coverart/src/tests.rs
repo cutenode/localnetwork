@@ -10,7 +10,8 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{ImageFormat, RgbImage};
 use loclib_plugin::test_util::{FakeHost, Response, Sent};
 use loclib_plugin::{
-    EventName, Fetch, Fetched, Listener, Manifest, NetLimit, Provider, ProviderKind, Suggestion, method,
+    Analysis, EventName, Fetch, Fetched, FieldType, FieldValue, Listener, Manifest, NetLimit, Output, Provider,
+    ProviderKind, Suggestion, method,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -1894,4 +1895,222 @@ fn prop_served_for_real_it_looks_up_nothing_it_neednt(tc: TestCase) {
     }
     assert_eq!(session.got().len(), 0);
     assert_eq!(session.stop(), Vec::new());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The `cover` analyzer
+// ---------------------------------------------------------------------------------------------
+
+/// Tags for an audio file: its artist, title, album and ISRC, each left out when empty.
+#[derive(Default)]
+struct FileTags<'a> {
+    artist: &'a str,
+    title: &'a str,
+    album: &'a str,
+    isrc: &'a str,
+}
+
+/// A short silent MP3 in `dir` tagged with `tags`, and with `picture` as its front cover if
+/// given.
+fn mp3_file(dir: &Path, tags: &FileTags, picture: Option<&[u8]>) -> PathBuf {
+    use lofty::config::WriteOptions;
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
+    let path = dir.join("track.mp3");
+    std::fs::write(&path, loclib_testkit::audio::mp3(20, None)).unwrap();
+    let mut tag = Tag::new(TagType::Id3v2);
+    for (set, value) in [(Tag::set_artist as fn(&mut Tag, String), tags.artist), (Tag::set_title, tags.title)] {
+        if !value.is_empty() {
+            set(&mut tag, value.into());
+        }
+    }
+    if !tags.album.is_empty() {
+        tag.set_album(tags.album.into());
+    }
+    if !tags.isrc.is_empty() {
+        tag.insert_text(ItemKey::Isrc, tags.isrc.into());
+    }
+    if let Some(picture) = picture {
+        let built = Picture::unchecked(picture.to_vec()).pic_type(PictureType::CoverFront).mime_type(MimeType::Jpeg);
+        tag.push_picture(built.build());
+    }
+    tag.save_to_path(&path, WriteOptions::default()).unwrap();
+    path
+}
+
+impl Session {
+    /// Asks the `cover` analyzer about the audio file at `audio`, track `id` of the drive
+    /// `context` names (if one), with a scratch folder of its own.
+    fn cover(&self, id: u32, audio: &Path, mut context: Value) -> Result<Analysis, RpcError> {
+        let scratch = TempDir::new().unwrap();
+        context["scratch"] = json!(scratch.path());
+        self.scratches.lock().unwrap().push(scratch);
+        let track = json!({ "id": id, "file_path": "/Contents/track.mp3", "audio_path": audio });
+        let req = json!({ "analyzer": "cover", "track": track, "context": context });
+        self.host.send(method::ANALYZE_TRACK, &req).wait()
+    }
+}
+
+/// An analysis's cover file (in the latest request's scratch folder, read), source and release
+/// group.
+type CoverSeen = (Option<Vec<u8>>, FieldValue, FieldValue);
+
+fn cover_seen(session: &Session, mut a: Analysis) -> CoverSeen {
+    let names: Vec<&str> = a.fields.keys().map(String::as_str).collect();
+    assert_eq!(names, ["cover", "source", "release_group"]);
+    let cover = match a.fields.shift_remove("cover").unwrap() {
+        FieldValue::Null => None,
+        value => {
+            let Some(Output::Cover(c)) = Output::of(FieldType::Cover, &value).unwrap() else { panic!("{value:?}") };
+            assert!(!c.blob.contains(['/', '\\']), "a name in the folder: {}", c.blob);
+            Some(std::fs::read(session.scratch().join(&c.blob)).unwrap())
+        }
+    };
+    (cover, a.fields.shift_remove("source").unwrap(), a.fields.shift_remove("release_group").unwrap())
+}
+
+fn text(s: &str) -> FieldValue {
+    FieldValue::String(s.into())
+}
+
+/// The analyzer's in the manifest: a cover, where it's from and its release group.
+#[test]
+fn the_manifest_has_the_cover_analyzer() {
+    let manifest = Manifest::parse(MANIFEST).unwrap();
+    let [analyzer] = manifest.contributes.analyzers.as_slice() else { panic!("one analyzer") };
+    assert_eq!(analyzer.name, "cover");
+    let fields: Vec<(&str, FieldType)> = analyzer.fields.iter().map(|(n, t)| (n.as_str(), *t)).collect();
+    assert_eq!(
+        fields,
+        [("cover", FieldType::Cover), ("source", FieldType::String), ("release_group", FieldType::String)]
+    );
+}
+
+/// A file with a cover of its own gives it, as it is, asking nothing online, whatever its tags.
+#[test]
+fn a_file_s_own_cover_comes_first() {
+    let dir = TempDir::new().unwrap();
+    let picture = jpeg(300, 300, true);
+    let tags = FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() };
+    let audio = mp3_file(dir.path(), &tags, Some(&picture));
+    let session = start(services_as_they_are);
+    for context in [json!({ "drive": "USB" }), json!({})] {
+        let a = session.cover(1, &audio, context).unwrap();
+        assert_eq!(cover_seen(&session, a), (Some(picture.clone()), text(analyzer::EMBEDDED), FieldValue::Null));
+    }
+    assert!(session.got().is_empty(), "{:?}", session.got());
+    assert!(session.stop().is_empty(), "it reads no library");
+}
+
+/// Without one, on a drive: the library's tags find the album on MusicBrainz, and its release
+/// group's front cover is the Cover Art Archive's, as it is.
+#[test]
+fn a_track_without_a_cover_on_a_drive_gets_its_album_s() {
+    let dir = TempDir::new().unwrap();
+    // The file's tags say nothing: the library's are read.
+    let audio = mp3_file(dir.path(), &FileTags::default(), None);
+    let session = start(services_as_they_are);
+    let track = loclib_model::Track { id: 7, artist: "Bicep".into(), album: "Bicep".into(), ..Default::default() };
+    session.host.on_read("tracks.get", move |params| {
+        assert_eq!((&params["drive"], &params["ids"]), (&json!("USB"), &json!([7])));
+        Ok(json!({ "tracks": [track.clone()], "missing": [] }))
+    });
+    let a = session.cover(7, &audio, json!({ "drive": "USB" })).unwrap();
+    let (cover, source, group) = cover_seen(&session, a);
+    assert_eq!((source, group), (text(SOURCE), text(BICEP)));
+    let image = image::load_from_memory(&cover.unwrap()).unwrap();
+    assert_eq!((image.width(), image.height()), (500, 400), "the Cover Art Archive's own");
+    assert_eq!(session.covers(), [format!("/release-group/{BICEP}/front-500")]);
+    let reads: Vec<String> = session.stop().into_iter().map(|(m, _)| m).collect();
+    assert_eq!(reads, ["tracks.get"]);
+}
+
+/// With no drive (rekordbox's collection, or an audio file on none), the file's own tags are
+/// looked up: by its ISRC first.
+#[test]
+fn a_track_on_no_drive_is_looked_up_by_its_file_s_tags() {
+    let dir = TempDir::new().unwrap();
+    let tags = FileTags { artist: "Young Fathers", title: "In My View", album: "Cocoa Sugar", isrc: ISRC };
+    let audio = mp3_file(dir.path(), &tags, None);
+    let session = start(services_as_they_are);
+    let a = session.cover(1, &audio, json!({})).unwrap();
+    let (cover, source, group) = cover_seen(&session, a);
+    assert!(cover.is_some());
+    assert_eq!((source, group), (text(SOURCE), text(COCOA_SUGAR)));
+    assert_eq!(session.searches(), [("/ws/2/recording/".to_string(), format!("isrc:{ISRC}"))]);
+    assert!(session.stop().is_empty(), "it reads no library");
+}
+
+/// Nothing found, several release groups (which is the album isn't sure), an album with no
+/// cover, and a file with no tags at all: worked out, with no cover.
+#[test]
+fn a_cover_not_surely_found_is_none() {
+    let none = || (None, FieldValue::Null, FieldValue::Null);
+    let dir = TempDir::new().unwrap();
+    let session = start(|req: &Req| match req.path.starts_with(COVERS) {
+        true => status(404),
+        false => services_as_they_are(req),
+    });
+    let cases = [
+        FileTags { artist: "Nobody", album: "Nothing", ..FileTags::default() },
+        FileTags::default(),
+        FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() },
+    ];
+    for tags in &cases {
+        let audio = mp3_file(dir.path(), tags, None);
+        let a = session.cover(1, &audio, json!({})).unwrap();
+        assert_eq!(cover_seen(&session, a), none(), "{:?}", (tags.artist, tags.album));
+    }
+    // Bicep's cover was asked for, and the Archive has none.
+    assert_eq!(session.covers(), [format!("/release-group/{BICEP}/front-500")]);
+    session.stop();
+}
+
+/// MusicBrainz refusing the search, or out of reach, fails the track (to be asked again), rather
+/// than keeping no cover for it.
+#[test]
+fn a_search_refused_fails_the_track() {
+    let dir = TempDir::new().unwrap();
+    let audio = mp3_file(dir.path(), &FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() }, None);
+    for reply in [(|| status(500)) as fn() -> Reply, || fails("external")] {
+        let session = start(move |_: &Req| reply());
+        let e = session.cover(1, &audio, json!({})).unwrap_err();
+        assert_eq!(e.kind(), Some("external"), "{e:?}");
+        session.stop();
+    }
+}
+
+/// A file whose tags can't be read, or that has none, is looked up by nothing: no cover, nothing
+/// asked online.
+#[test]
+fn a_file_without_readable_tags_has_no_cover() {
+    let dir = TempDir::new().unwrap();
+    let session = start(services_as_they_are);
+    let garbage = dir.path().join("garbage.mp3");
+    std::fs::write(&garbage, b"not audio at all").unwrap();
+    let bare = dir.path().join("bare.mp3");
+    std::fs::write(&bare, loclib_testkit::audio::mp3(20, None)).unwrap();
+    for audio in [garbage, bare] {
+        let a = session.cover(1, &audio, json!({})).unwrap();
+        assert_eq!(cover_seen(&session, a), (None, FieldValue::Null, FieldValue::Null), "{}", audio.display());
+    }
+    assert!(session.got().is_empty(), "{:?}", session.got());
+    session.stop();
+}
+
+/// Without a scratch folder for the cover (a host without blobs), or for a track the drive's
+/// library doesn't have, it fails, saying why.
+#[test]
+fn a_cover_needs_a_scratch_folder_and_a_track_the_library_has() {
+    let dir = TempDir::new().unwrap();
+    let audio = mp3_file(dir.path(), &FileTags::default(), None);
+    let session = start(services_as_they_are);
+    let track = json!({ "id": 7, "file_path": "/Contents/track.mp3", "audio_path": audio });
+    let req = json!({ "analyzer": "cover", "track": track, "context": { "scratch": null } });
+    let e: RpcError = session.host.send(method::ANALYZE_TRACK, &req).wait::<Analysis>().unwrap_err();
+    assert!(e.message.contains("no scratch folder for the cover"), "{e:?}");
+    session.host.on_read("tracks.get", |_| Ok(json!({ "tracks": [], "missing": [7] })));
+    let e = session.cover(7, &audio, json!({ "drive": "USB" })).unwrap_err();
+    assert_eq!(kind(&e), ("not_found", "the library has no track #7"));
+    session.stop();
 }

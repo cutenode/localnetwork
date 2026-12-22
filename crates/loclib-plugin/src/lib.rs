@@ -36,7 +36,7 @@ pub use hooks::accounts::{
     ACCOUNT_PLACEHOLDER, AccountNeed, EnsureAccount, Ensured, OptionalScopes, TokenPlace, account_placeholder,
     names_a_user, not_plain_https,
 };
-pub use hooks::analysis::{Output, WaveformBlob};
+pub use hooks::analysis::{CoverBlob, Output, WaveformBlob};
 pub use hooks::analyzers::{
     Analysis, AnalyzeTrack, Analyzer, FieldDisplay, FieldFormat, FieldType, FieldValue, Role, Track,
 };

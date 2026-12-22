@@ -1,9 +1,11 @@
 //! A release group's front cover from the Cover Art Archive, made the image a candidate gives:
 //! what locallibrary stages for players (a square JPEG, centre-cropped) at the larger size they
-//! show, in the request's scratch folder for the host to read.
+//! show, in the request's scratch folder for the host to read. The `cover` analyzer's is the
+//! Cover Art Archive's own, which the host makes the size it keeps.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use image::DynamicImage;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use loclib_plugin::{Fetch, Host, RpcError};
@@ -23,6 +25,30 @@ const SMALLEST: u32 = 16;
 /// Release group `id`'s front cover as a JPEG of [`SIZE`] in `scratch` (its name there), or what
 /// the warning says instead. Fails when the hook is cancelled, or the JPEG can't be written.
 pub(crate) fn front(host: &Host, scratch: &Path, id: &str) -> Result<Result<String, String>, RpcError> {
+    let (download, image) = match download(host, scratch, id)? {
+        Ok(got) => got,
+        Err(why) => return Ok(Err(why)),
+    };
+    // Gone once read: the scratch folder only has so much room, which the covers take up.
+    let _ = std::fs::remove_file(&download);
+    let square = image.resize_to_fill(SIZE, SIZE, FilterType::Lanczos3).to_rgb8();
+    let mut jpeg = Vec::new();
+    square.write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, QUALITY)).expect("an image encodes into memory");
+    let name = format!("cover-{id}.jpg");
+    std::fs::write(scratch.join(&name), jpeg).map_err(|e| RpcError::failed("io", format!("{name}: {e}")))?;
+    Ok(Ok(name))
+}
+
+/// Release group `id`'s front cover as the Cover Art Archive has it, [`THUMBNAIL`] sized, kept in
+/// `scratch` (its name there) for the host to read as it is, or why there's none. Fails as
+/// [`front`] does.
+pub(crate) fn front_as_it_is(host: &Host, scratch: &Path, id: &str) -> Result<Result<String, String>, RpcError> {
+    Ok(download(host, scratch, id)?.map(|(file, _)| file.file_name().unwrap_or_default().to_string_lossy().into()))
+}
+
+/// Release group `id`'s front cover downloaded into `scratch`: the file, and the image it holds;
+/// or why there's none (the file gone). Fails when the hook is cancelled.
+fn download(host: &Host, scratch: &Path, id: &str) -> Result<Result<(PathBuf, DynamicImage), String>, RpcError> {
     let url = format!("{COVER_ART_ARCHIVE}/release-group/{id}/{THUMBNAIL}");
     let download = scratch.join(format!("{THUMBNAIL}-{id}"));
     let fetched = match host.fetch(&Fetch { into_blob: Some(download.clone()), ..Fetch::get(url) }) {
@@ -30,26 +56,19 @@ pub(crate) fn front(host: &Host, scratch: &Path, id: &str) -> Result<Result<Stri
         Err(e) => return Ok(Err(format!("its cover didn't download: {}", e.message))),
         Ok(fetched) => fetched,
     };
-    // Gone once read: the scratch folder only has so much room, which the covers take up.
     let body = std::fs::read(&download).unwrap_or_default();
-    let _ = std::fs::remove_file(&download);
     eprintln!("coverart: Cover Art Archive {id}: {}, {} bytes", fetched.status, body.len());
-    match fetched.status {
-        200 => {}
-        404 => return Ok(Err("the Cover Art Archive has no front cover for it".into())),
-        status => return Ok(Err(format!("its cover didn't download: the Cover Art Archive answered {status}"))),
-    }
-    let image = match image::load_from_memory(&body) {
-        Ok(image) => image,
-        Err(e) => return Ok(Err(format!("its cover isn't an image: {e}"))),
+    let image = match fetched.status {
+        200 => image::load_from_memory(&body).map_err(|e| format!("its cover isn't an image: {e}")),
+        404 => Err("the Cover Art Archive has no front cover for it".into()),
+        status => Err(format!("its cover didn't download: the Cover Art Archive answered {status}")),
     };
-    if image.width() < SMALLEST || image.height() < SMALLEST {
-        return Ok(Err(format!("its cover is too small ({} x {} px)", image.width(), image.height())));
+    let image = image.and_then(|image| match image.width() < SMALLEST || image.height() < SMALLEST {
+        true => Err(format!("its cover is too small ({} x {} px)", image.width(), image.height())),
+        false => Ok(image),
+    });
+    if image.is_err() {
+        let _ = std::fs::remove_file(&download);
     }
-    let square = image.resize_to_fill(SIZE, SIZE, FilterType::Lanczos3).to_rgb8();
-    let mut jpeg = Vec::new();
-    square.write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, QUALITY)).expect("an image encodes into memory");
-    let name = format!("cover-{id}.jpg");
-    std::fs::write(scratch.join(&name), jpeg).map_err(|e| RpcError::failed("io", format!("{name}: {e}")))?;
-    Ok(Ok(name))
+    Ok(image.map(|image| (download, image)))
 }

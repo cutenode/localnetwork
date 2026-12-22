@@ -352,9 +352,12 @@ says so.
 ## Analysis
 
 An analyzer may also work out a track's beat grid, phrases and waveform (fields of type `beats`,
-`phrases` and `waveform`). They're not columns: locallibrary keeps them in the vault beside the
-analyzer's other values, and the player draws them for a track whose drive has none, marked as not
-on the drive. When several analyzers work one out, it's drawn from the one chosen for it in
+`phrases` and `waveform`), and its cover (`cover`). They're not columns: locallibrary keeps them in
+the vault beside the analyzer's other values, and the player draws them for a track whose drive
+has none, marked as not on the drive. A cover is kept as a square JPEG, as large as the image's
+shorter side up to 800 pixels, and the player shows it for a track of rekordbox's collection with
+no cover saved and none in its file, as analysing the track in rekordbox gives it one; on a drive,
+players show only the drive's artwork, so it doesn't. Covers aren't written to tracks yet. When several analyzers work one out, it's drawn from the one chosen for it in
 `locallibrary plugin roles` (see [Roles](#roles)) where that one has worked it out for the track,
 else from the first with one.
 `locallibrary analyze [EXPORT] --apply grid,phrases,waveform` writes them into the
@@ -625,6 +628,16 @@ album's details alone. A track without an album is looked up by its title, and g
 from a single of that name, never from an album it's the title track of. One release group found
 by an ISRC scores 0.95, by name 0.9, and one of several 0.5, for you to choose.
 
+Its `cover` analyzer works out a track's cover: the audio file's own (its front cover, else its
+first picture), else the Cover Art Archive's front cover of the release group MusicBrainz has the
+track on, looked up as `coverart.covers` looks an album up and taken only when it finds one
+release group alone. It reads a track's tags from the drive's library, and on rekordbox's
+collection (or an audio file on no drive) from the file itself. Its `source` field says where the
+cover is from (`embedded`, `Cover Art Archive`) and `release_group` which one it is. As it goes
+online, `analyze` runs it only when it's named (`--plugin coverart`). MusicBrainz refusing a
+search fails the track, to be asked again on the next run. The musicbrainz plugin's release ID
+isn't reused: an analyzer is handed only the track, not another analyzer's values.
+
 The discogs plugin has one of each too, and searches Discogs once for each album: by its name,
 artist and record label when one of its tracks has a label (read from the library), then by its
 name and artist when that finds nothing, as tags spell labels many ways. A track without an album
@@ -667,8 +680,8 @@ library can retag without changing, so a track takes the IDs only when they were
 ISRC, and the artists' only for its credit, as far as the analyzer says (`isrc`, `credits`);
 `sets publish` looks those tracks up again.
 
-A beat grid, phrases and a waveform are chosen the same way, as `grid`, `phrases` and `waveform`,
-from any analyzer that works one out: `plugin roles waveform PLUGIN.ANALYZER` has the player draw
+A beat grid, phrases, a waveform and a cover are chosen the same way, as `grid`, `phrases`,
+`waveform` and `cover`, from any analyzer that works one out: `plugin roles waveform PLUGIN.ANALYZER` has the player draw
 that analyzer's waveform (another's for a track it hasn't analysed), and `analyze --apply waveform`
 write it and no other's. With `--none` neither draws or writes any.
 Unchosen, the player draws each from the first analyzer with one for the track, and `--apply`

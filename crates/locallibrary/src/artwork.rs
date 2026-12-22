@@ -862,18 +862,40 @@ pub const PREVIEW_SIZE: u32 = 512;
 /// plugin's picture), so one wider or taller than 8192 pixels, or needing more than 256 MiB
 /// decoded, is refused without being decoded.
 pub fn to_png(bytes: &[u8]) -> Result<Vec<u8>> {
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height, limits.max_alloc) = (Some(8192), Some(8192), Some(256 << 20));
-    let mut reader =
-        image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| Error::Image(e.to_string()))?;
-    reader.limits(limits);
-    let mut img = reader.decode().map_err(|e| Error::Image(e.to_string()))?;
+    let mut img = decode_limited(bytes)?;
     if img.width().max(img.height()) > PREVIEW_SIZE {
         img = img.resize(PREVIEW_SIZE, PREVIEW_SIZE, FilterType::Triangle);
     }
     let mut out = Cursor::new(Vec::new());
     img.write_to(&mut out, ImageFormat::Png).map_err(|e| Error::Image(e.to_string()))?;
     Ok(out.into_inner())
+}
+
+/// `bytes` decoded, refused without being decoded when wider or taller than 8192 pixels, or
+/// needing more than 256 MiB.
+fn decode_limited(bytes: &[u8]) -> Result<DynamicImage> {
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height, limits.max_alloc) = (Some(8192), Some(8192), Some(256 << 20));
+    let mut reader =
+        image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| Error::Image(e.to_string()))?;
+    reader.limits(limits);
+    reader.decode().map_err(|e| Error::Image(e.to_string()))
+}
+
+/// The largest an analyzer's cover is kept, in pixels a side: rekordbox's collection keeps a
+/// track's cover (`artwork.jpg`) at 800 x 800 at most.
+pub const COVER_SIZE: u32 = 800;
+
+/// An analyzer's cover as the vault keeps it: a square JPEG, centre-cropped, as large as its
+/// shorter side up to [`COVER_SIZE`]. The bytes come from a plugin, so they're decoded as
+/// [`to_png`] decodes them, and one smaller than 16 pixels a side is refused, as any artwork is.
+pub fn cover_jpeg(bytes: &[u8]) -> Result<Vec<u8>> {
+    let image = decode_limited(bytes)?;
+    let side = image.width().min(image.height());
+    if side < 16 {
+        return Err(Error::Image("image is too small to use as artwork".into()));
+    }
+    Artwork { image }.jpeg(side.min(COVER_SIZE))
 }
 
 #[cfg(test)]

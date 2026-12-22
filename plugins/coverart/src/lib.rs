@@ -11,8 +11,11 @@
 //! go to it as files in the request's scratch folder, which it removes once it has read them:
 //! nothing downloaded is kept, as it's cheap to fetch again. Once a drive is plugged in or its
 //! databases change, it suggests fetching covers for its tracks without artwork (see
-//! [`EventNotify::new_tracks`] for when).
+//! [`EventNotify::new_tracks`] for when). Its `cover` analyzer works out a track's cover as
+//! analysing it in rekordbox does: the audio file's own, else the Cover Art Archive's (see
+//! `analyzer`).
 
+mod analyzer;
 mod covers;
 mod musicbrainz;
 
@@ -36,7 +39,8 @@ pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 /// Serves the plugin over `input` and `output` (stdin and stdout, for a real plugin) until `input`
 /// closes.
 pub fn serve(input: impl Read + Send + 'static, output: impl Write + Send + 'static) {
-    loclib_plugin::serve(MANIFEST, Hooks::new().on(provide).on_event(new_tracks), input, output);
+    let hooks = Hooks::new().on(provide).on(analyzer::analyze_track).on_event(new_tracks);
+    loclib_plugin::serve(MANIFEST, hooks, input, output);
 }
 
 /// The artwork provider's name, as the manifest has it.

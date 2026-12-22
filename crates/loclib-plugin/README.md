@@ -476,9 +476,11 @@ scope no account plugin providing the type lists, or can't reach one of those ho
 No method of its own: an analyzer's fields may also be a beat grid (`beats`: `[{beat_number,
 bpm, time_ms}]`), phrases (`phrases`: `{mood, phrases: [{kind, start_beat, end_beat,
 fill_beat?}]}`) or a waveform (`waveform`: `{blob, columns_per_sec}`, the file holding three bytes
-a column, its lows, mids and highs, 0-255, `Bands` packed, no more than a day of audio), one
-of each at most, or `null`. `FieldValue::beats`, `FieldValue::phrases` and `FieldValue::waveform`
-make them and `Output` reads them. Every plugin the SDK serves has the feature, and a host without it refuses a manifest
+a column, its lows, mids and highs, 0-255, `Bands` packed, no more than a day of audio) or a
+cover (`cover`: `{blob}`, the file holding an image the host reads, a JPEG or a PNG say, at least
+16 pixels a side, which it keeps as a square JPEG), one of each at most, or `null`.
+`FieldValue::beats`, `FieldValue::phrases`, `FieldValue::waveform` and `FieldValue::cover` make
+them and `Output` reads them. Every plugin the SDK serves has the feature, and a host without it refuses a manifest
 declaring such a field. They're not columns: the host keeps them apart, draws them where a drive
 has none and writes them into analysis files only when the user asks. An operation's
 `set_analysis` edit needs `analysis:plan`.
@@ -516,9 +518,9 @@ context names no drive, and reads of a library are refused until the answer.
   field of another type than its role's is refused. Doctor's tempos, keys and levels, the check before a set, ordering a set, writing keys
   and BPMs to tracks and the MusicBrainz IDs of a set published to an Atmosphere account read a
   role from the analyzer the user chose for it, else the only one, else the first. Roles need no
-  feature of their own: a host that doesn't know them leaves them out. A beat grid, phrases and a
-  waveform need no role: locallibrary lets the user choose whose to draw and write from every
-  analyzer with one.
+  feature of their own: a host that doesn't know them leaves them out. A beat grid, phrases, a
+  waveform and a cover need no role: locallibrary lets the user choose whose to draw and write
+  from every analyzer with one.
 
 ### atmosphere
 

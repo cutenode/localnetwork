@@ -1,8 +1,8 @@
 //! Plugins' analyzers (`track/analyze`): each track's audio file is handed to the plugin (read
 //! only), a few at a time, and the fields it answers, once they're of the types the analyzer
 //! declares, are kept in the [`crate::fields`] vault for the analyzer's version; its beat grid,
-//! phrases and waveform (feature `analysis`) in the [`crate::fields::overlay`] vault beside it,
-//! the waveform read from the file its answer names in the request's scratch folder. Measured
+//! phrases, waveform and cover (feature `analysis`) in the [`crate::fields::overlay`] vault beside
+//! it, the waveform and cover read from the files its answer names in the request's scratch folder. Measured
 //! for a report instead ([`Plugins::measure`]), nothing is kept, and the audio files may be on no
 //! drive.
 
@@ -349,7 +349,8 @@ impl Slot {
 
     /// An analyzer's structured fields as the overlay vault keeps them (of the types `declared`
     /// says, checked already): its waveform read from `scratch` and put at 150 columns a second,
-    /// its beat grid one the analysis files can hold. Null ones are left out.
+    /// its cover read from `scratch` and made a square JPEG, its beat grid one the analysis files
+    /// can hold. Null ones are left out.
     fn overlay(
         &self,
         structured: &Fields,
@@ -379,6 +380,15 @@ impl Slot {
                     let bands = anlz::at_detail_rate(&bands, w.columns_per_sec)
                         .map_err(|e| self.misbehaved(format!("its {name}: {e}")))?;
                     o.waveform = Some(bands);
+                }
+                Some(Output::Cover(c)) => {
+                    let mut bytes = Vec::new();
+                    let read =
+                        scratch.blob(&c.blob).and_then(|mut f| f.read_to_end(&mut bytes).map_err(|e| e.to_string()));
+                    read.map_err(|why| self.misbehaved(format!("its {name}: {why}")))?;
+                    let jpeg = crate::artwork::cover_jpeg(&bytes)
+                        .map_err(|e| self.misbehaved(format!("its {name} isn't an image locallibrary reads: {e}")))?;
+                    o.cover = Some(jpeg);
                 }
             }
         }
