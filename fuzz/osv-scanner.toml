@@ -20,6 +20,13 @@ reason = "the AVX-512 backend's bug is fixed only in 5.1.0, and jacquard-oauth's
 
 [[PackageOverrides]]
 ecosystem = "crates.io"
+name = "rsa"
+version = "0.9.10"
+vulnerability.ignore = true
+reason = "fixed in 0.10.0, but jose-jwk 0.1.2 (the latest, under jacquard-oauth 0.12.2) takes ^0.9 through its default crypto feature; no fuzz target uses an RSA key; LOC-1659 removes this once jose-jwk moves to 0.10"
+
+[[PackageOverrides]]
+ecosystem = "crates.io"
 name = "paste"
 version = "1.0.15"
 vulnerability.ignore = true

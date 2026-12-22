@@ -9,7 +9,7 @@
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2027-01-31
-reason = "zod 3.x comes in through @atproto/* (^3.23.8), and only 4.6.6 has the fix; the app's own zod 4 is fixed"
+reason = "zod 3.x comes in through @atproto/* (^3.23.8), and only 4.6.6 has the fix; the app's own zod 4 is fixed; LOC-1660 removes this once @atproto moves to zod 4"
 
 # Rust (Cargo.lock)
 
@@ -64,7 +64,7 @@ ecosystem = "crates.io"
 name = "rsa"
 version = "0.9.10"
 vulnerability.ignore = true
-reason = "no fixed release; jacquard-oauth's jose-jwk pulls it in for JWK types, and sign-in signs with an ES256 DPoP key and never holds an RSA private key"
+reason = "fixed in 0.10.0, but jose-jwk 0.1.2 (the latest, under jacquard-oauth 0.12.2) takes ^0.9 through its default crypto feature; sign-in signs with an ES256 DPoP key and never holds an RSA private key; LOC-1659 removes this once jose-jwk moves to 0.10"
 
 [[PackageOverrides]]
 ecosystem = "crates.io"
