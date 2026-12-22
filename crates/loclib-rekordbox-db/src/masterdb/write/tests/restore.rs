@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// A restore is a write here, not rekordbox saving: with the agent's log as new as rekordbox last
+/// left the collection, a write after a restore goes through, and so does putting the restore's
+/// own backup back.
+#[test]
+fn a_restore_doesnt_make_the_log_old() {
+    let lib = Lib::new(&writable(), false);
+    let ago = |mins: u64| std::time::SystemTime::now() - std::time::Duration::from_secs(mins * 60);
+    let touch = |path: &Path, at| File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    touch(lib.target.agent_log.as_ref().unwrap(), ago(60));
+    touch(&lib.target.master_db, ago(61));
+    let written = write(&lib.target, |e| e.set_cues(TRACK, &[hot(0, 1)])).unwrap();
+    let restored = restore(&lib.target, &written.backup.unwrap()).unwrap();
+    write(&lib.target, |e| e.set_cues(TRACK, &[hot(0, 2)])).unwrap();
+    restore(&lib.target, &restored.backup).unwrap();
+}
+
 /// A write of cues and an analysis file, then its backups put back: the collection and the file
 /// are byte for byte as before, and the restore's own backup puts the write back again.
 #[test]
