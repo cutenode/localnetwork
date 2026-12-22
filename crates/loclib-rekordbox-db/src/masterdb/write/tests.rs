@@ -123,10 +123,13 @@ impl Lib {
         let mut out = Vec::new();
         let rekordbox = self.target.master_db.parent().unwrap();
         let lock = beside(&self.target.master_db, "locallibrary-lock");
+        let wrote = beside(&self.target.master_db, "locallibrary-wrote");
         for dir in [rekordbox, &self.dir.path().join("work"), &self.target.backups] {
             for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let keep =
-                    e.path() == self.target.master_db || e.path() == lock || (backups && dir == self.target.backups);
+                let keep = e.path() == self.target.master_db
+                    || e.path() == lock
+                    || e.path() == wrote
+                    || (backups && dir == self.target.backups);
                 if !keep {
                     out.push(e.path().display().to_string());
                 }
@@ -592,6 +595,27 @@ fn refusals_leave_master_db_untouched() {
     let mut lib = Lib::new(&writable(), false);
     aged(&mut lib, 9 * 60);
     write(&lib.target, |e| e.set_cues(TRACK, &[hot(0, 1)])).unwrap();
+}
+
+/// A write here isn't rekordbox saving: the agent's log, as new as rekordbox last left the
+/// collection, still speaks for it after one (setting a hot cue, then taking it back), until
+/// rekordbox saves again.
+#[test]
+fn a_write_here_doesnt_make_the_log_old() {
+    let lib = Lib::new(&writable(), false);
+    let ago = |mins: u64| std::time::SystemTime::now() - std::time::Duration::from_secs(mins * 60);
+    let touch = |path: &Path, at| File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    touch(lib.target.agent_log.as_ref().unwrap(), ago(60));
+    touch(&lib.target.master_db, ago(61));
+    write(&lib.target, |e| e.set_cues(TRACK, &[hot(0, 1)])).unwrap();
+    write(&lib.target, |e| e.set_cues(TRACK, &[])).unwrap();
+    write(&lib.target, |e| e.set_cues(TRACK, &[hot(0, 2)])).unwrap();
+    // rekordbox saving it since (here, its time moving on) leaves the log old again.
+    touch(&lib.target.master_db, std::time::SystemTime::now());
+    let Err(Error::Refused(Refusal::CloudSync(why))) = write(&lib.target, |e| e.set_cues(TRACK, &[])) else {
+        panic!("written over a collection rekordbox saved after its agent last ran")
+    };
+    assert!(why.contains("hasn't run since rekordbox last saved"), "{why}");
 }
 
 /// An empty WAL or shared memory file, which a clean close can leave, doesn't stop a write.
