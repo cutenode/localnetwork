@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import NearInput from '#lib/components/NearInput.svelte';
 	import ShowList from '#lib/components/ShowList.svelte';
+	import UnreadableEvents from '#lib/components/UnreadableEvents.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -97,6 +98,7 @@
 			{#await data.shows}
 				<ShowList shows={undefined} rows={3} {nearest} {empty} />
 			{:then result}
+				{#if result?.unreadable}<UnreadableEvents unreadable={result.unreadable} />{/if}
 				<ShowList shows={result?.items ?? null} {nearest} {empty} retryHref={here} children={action} />
 				{#if result?.cursor}<a class="btn-secondary self-start" href={later(result.cursor)}>Later shows</a>{/if}
 			{/await}

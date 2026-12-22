@@ -16,6 +16,7 @@ import { cards } from '#lib/server/og/serve.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
 import type { EventInput } from '#lib/server/services/events.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
+import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { Flags } from '#lib/types.ts';
@@ -175,6 +176,13 @@ describe("a venue's", () => {
 		await make({ name: 'Second Night', date: '2026-12-12' });
 
 		expect((await current(venueCard, { key: venue.skey })).location).not.toBe(location);
+	});
+
+	it("fails rather than draw part of its nights while a party's space can't be read, since a card is kept", async () => {
+		await make();
+		t.net.spacesDown.add(party);
+
+		await expect(get(venueCard, { key: venue.skey, version: 'old' })).rejects.toBeInstanceOf(SpaceUnavailableError);
 	});
 
 	it("is a 404 for a venue that isn't there, and while spacePages is off", async () => {

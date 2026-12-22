@@ -410,6 +410,7 @@ fn prop_musicbrainz_ids_come_from_the_vault_without_the_drive(tc: TestCase) {
                 summary: LibrarySummary::default(),
                 lineage: vec![],
                 files: vec![entry],
+                min_reader: crate::vault::MANIFEST_READER,
             })
             .unwrap();
         vault.set_head(lib.id, s.id).unwrap();
@@ -491,6 +492,7 @@ fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
                 summary: LibrarySummary::default(),
                 lineage: vec![],
                 files: vec![entry],
+                min_reader: crate::vault::MANIFEST_READER,
             })
             .unwrap();
         vault.set_head(lib.id, s.id).unwrap();

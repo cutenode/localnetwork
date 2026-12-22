@@ -530,7 +530,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try, install, remove"]
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
     hub --> space["personal-space<br/>status, on, off, sync"]

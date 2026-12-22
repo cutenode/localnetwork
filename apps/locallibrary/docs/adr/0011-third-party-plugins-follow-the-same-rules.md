@@ -1,8 +1,8 @@
 # A third-party plugin follows the same rules as a built-in one
 
 A third-party plugin is one locallibrary doesn't ship. It runs as you: you name it on each run
-(`--dev-plugin`, or `LOCALLIBRARY_DEV_PLUGINS`), and it's never installed on its own. Every run
-warns that it's loaded and names its capabilities with the reason its manifest gives for each,
+(`--dev-plugin`, or `LOCALLIBRARY_DEV_PLUGINS`), or install it from its release's link, unreviewed
+(ADR 0008). Every run warns that one you named is loaded, installing warns it's unreviewed, and names its capabilities with the reason its manifest gives for each,
 and `locallibrary plugin check` vets it before you run it. Once it runs, it's held to exactly the
 same rules as a built-in plugin, but one (the token exchange, below): the same capabilities, the same access to accounts and the same
 checks of its manifest. Where it came from changes what you're told about it, never what it may
