@@ -80,7 +80,7 @@ import { SpaceSyncer } from './sync/engine';
 import { GroupNotices } from './groups/notices';
 import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
-import { SpaceReader } from './sync/space-reader';
+import { byAuthority, SpaceReader } from './sync/space-reader';
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 
@@ -150,6 +150,8 @@ export async function createApp(options: CreateAppOptions) {
 		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm)),
 		// Only called on a read, once `groupNotices` below exists.
 		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space),
+		// Only called on a read, once `flags` below exists. A kill switch that's only ever on for everyone.
+		paused: async () => (await flags.evaluate(null)).pauseGroupReads,
 		// Only called from its methods, once `accountStatuses` below exists.
 		accountStatus: (group) => accountStatuses.status(group)
 	});
@@ -278,7 +280,11 @@ export async function createApp(options: CreateAppOptions) {
 
 			return { bytes, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
 		},
-		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
+		spaceReader: byAuthority(
+			rootDid,
+			new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
+			groups
+		),
 		fetchBlob: async (did, cid, maxBytes) => {
 			const { pds } = await identity.resolve(did);
 			const response = await getBlob(identity.serviceApiFetch, { pds, did, cid, signal: AbortSignal.timeout(15_000) });

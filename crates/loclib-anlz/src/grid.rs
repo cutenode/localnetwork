@@ -22,6 +22,10 @@ use super::*;
 /// The header fields `PQTZ` has before its beat count, as rekordbox 6 writes them.
 const HEADER: [u8; 8] = [0, 0, 0, 0, 0, 0x08, 0, 0];
 
+/// The most beats [`shifted_grid`] adds before a grid's first: more than a day's at 655.35 BPM, the
+/// fastest tempo `PQTZ` holds.
+const MAX_FILL: f64 = 1_000_000.0;
+
 /// The beats a grid can hold: in order, each 1-4 in its bar, at a tempo of hundredths of a BPM
 /// up to 655.35. The tempos as `PQTZ` keeps them (to hundredths), or why not.
 pub fn checked_grid(beats: &[Beat]) -> Result<Vec<Beat>> {
@@ -102,6 +106,8 @@ pub fn halved_grid(beats: &[Beat]) -> Vec<Beat> {
 /// as rekordbox's grid edit makes. Beats that would come before the track's start are dropped, and
 /// where the first beat moves a beat's length or more past the start, beats are added before it at
 /// its tempo, numbered back through its bar, so the grid still begins within a beat of the start.
+/// A first beat more than a million beats in gets none added: only a damaged file has one, and
+/// filling it would take gigabytes.
 /// Phrases count beats, so a grid written this way has its phrases moved to the beats nearest their
 /// times (see `analysis_edit`). Checked when written ([`checked_grid`]).
 pub fn shifted_grid(beats: &[Beat], ms: i32) -> Vec<Beat> {
@@ -112,7 +118,8 @@ pub fn shifted_grid(beats: &[Beat], ms: i32) -> Vec<Beat> {
     let mut out: Vec<Beat> = moved.collect();
     let Some(first) = out.first().copied() else { return out };
     let period = beat_ms(first.bpm);
-    if period.is_nan() || period < 1.0 {
+    let is_too_far_in = f64::from(first.time_ms) / period > MAX_FILL;
+    if period.is_nan() || period < 1.0 || is_too_far_in {
         return out;
     }
     let mut before = Vec::new();

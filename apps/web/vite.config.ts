@@ -378,7 +378,7 @@ export default defineConfig({
 				'src/lib/lexicons/**',
 				'src/lib/paraglide/**'
 			],
-			// CI's pull request comment reads the summary, and json for each changed file's uncovered lines.
+			// CI's coverage report reads the summary, and json for each changed file's uncovered lines.
 			reporter: ['text', 'html', 'lcov', 'json-summary', 'json'],
 			thresholds: { lines: 99.9, functions: 99.7, statements: 99.6, branches: 95.7 }
 		},

@@ -17,6 +17,13 @@
         "$ref": "#/$defs/Skip"
       },
       "description": "Files changed since the art went in (or gone): left as they are."
+    },
+    "later": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Later embeds that rewrote some of the same files, newest first: take them back first."
     }
   },
   "required": [

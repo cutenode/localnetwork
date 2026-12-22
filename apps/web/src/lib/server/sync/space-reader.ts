@@ -17,6 +17,9 @@ import { downloadRepo } from './repo-archive';
 /** A record in a space, with the writer whose repo holds it. */
 export type SpaceRecord = StoredRecord & { repo: string };
 
+/** What reads a space's records on demand. */
+export type SpaceReads = Pick<SpaceReader, 'list' | 'get'>;
+
 /** What com.atproto.space.getRecord answers, kept as JSON for validateRecord. */
 const spaceRecordOutput = z.object({ uri: z.string(), cid: z.string(), value: z.record(z.string(), z.json()) });
 
@@ -233,4 +236,14 @@ export class SpaceReader {
 			];
 		});
 	}
+}
+
+/**
+ * Reads each space from its authority: the root's spaces with `root`, the root's credential, and any other, a group's,
+ * with `groups`, through the group's shared session.
+ */
+export function byAuthority(rootDid: string, root: SpaceReads, groups: SpaceReads): SpaceReads {
+	const reader = (space: string) => (parseSpaceUri(space)?.authority === rootDid ? root : groups);
+
+	return { list: (input) => reader(input.space).list(input), get: (input) => reader(input.space).get(input) };
 }

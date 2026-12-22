@@ -169,6 +169,7 @@ fn snapshot_of(vault: &Vault, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) ->
             summary: Default::default(),
             lineage: vec![],
             files,
+            min_reader: crate::vault::MANIFEST_READER,
         })
         .unwrap()
 }

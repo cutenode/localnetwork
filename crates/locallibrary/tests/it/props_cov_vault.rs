@@ -54,6 +54,7 @@ fn snapshot(library: Uuid, parents: Vec<Hash>, object: Hash, fp: &[u8]) -> Snaps
             class: FileClass::Audio,
             hash: Some(object),
         }],
+        min_reader: locallibrary::vault::MANIFEST_READER,
     }
 }
 

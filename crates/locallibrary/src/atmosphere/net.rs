@@ -28,8 +28,8 @@ const MAX_REDIRECTS: usize = 5;
 pub(crate) enum NetError {
     #[error("{0}")]
     Refused(String),
-    #[error("the answer is over {} MB", MAX_BODY >> 20)]
-    TooBig,
+    #[error("the answer is over {} MB", .0 >> 20)]
+    TooBig(usize),
     #[error("{}", with_causes(.0))]
     Http(#[from] reqwest::Error),
 }
@@ -61,11 +61,16 @@ fn redirect_refused(previous: usize, url: &str) -> Option<String> {
 }
 
 /// An answer's body, up to [`MAX_BODY`].
-pub(crate) async fn body(mut response: reqwest::Response) -> Result<Vec<u8>, NetError> {
+pub(crate) async fn body(response: reqwest::Response) -> Result<Vec<u8>, NetError> {
+    body_up_to(response, MAX_BODY).await
+}
+
+/// An answer's body, up to `most` bytes.
+pub(crate) async fn body_up_to(mut response: reqwest::Response, most: usize) -> Result<Vec<u8>, NetError> {
     let mut out = Vec::new();
     while let Some(chunk) = response.chunk().await? {
-        if out.len() + chunk.len() > MAX_BODY {
-            return Err(NetError::TooBig);
+        if out.len() + chunk.len() > most {
+            return Err(NetError::TooBig(most));
         }
         out.extend_from_slice(&chunk);
     }

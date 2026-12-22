@@ -301,6 +301,7 @@ fn prop_a_snapshot_database_listed_without_a_hash_cant_be_compared_from(tc: hege
             class: paths::FileClass::Database,
             hash: None,
         }],
+        min_reader: crate::vault::MANIFEST_READER,
     };
     let err = Side::from_snapshot(&vault, &snapshot, "stored").unwrap_err();
     assert_eq!(err.to_string(), Error::invalid(format!("{key} has no hash")).to_string());

@@ -16,5 +16,6 @@ mod reports;
 mod restore;
 mod status;
 mod sync;
+mod undo_hints;
 mod vault;
 mod watch;

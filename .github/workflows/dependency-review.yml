@@ -35,9 +35,6 @@ jobs:
     permissions:
       # Submitting the lockfile's packages to the dependency graph.
       contents: write
-      # The summary comment, posted only when the review fails. Pull requests from forks get a
-      # read-only token, and the action logs a warning in place of the comment.
-      pull-requests: write
     steps:
       # A fork's pull request gets a read-only token, which can't submit, so its review sees only
       # what the dependency graph reads itself. The checkout is the lockfile and the action that
@@ -69,7 +66,8 @@ jobs:
           fi
           echo "ghsas=$ghsas" >> "$GITHUB_OUTPUT"
       # Reads the base and head commits through the API.
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - id: review
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           # Like `pnpm audit --prod` in npm-advisories.yml: an advisory of any severity fails, in
           # what ships (the runtime scope) and not the dev tooling.
@@ -137,4 +135,14 @@ jobs:
             pkg:npm/elkjs,
             pkg:npm/robust-predicates,
             pkg:npm/sentry
-          comment-summary-in-pr: on-failure
+      # A failed review's report, which pr-artifacts.yml shows on the pull request's Artifacts tab,
+      # a fork's pull request's too.
+      - if: failure() && steps.review.outcome == 'failure'
+        env:
+          REPORT: ${{ steps.review.outputs.comment-content }}
+        run: printf '%s\n' "$REPORT" > "$RUNNER_TEMP/dependency-review.md"
+      - if: failure() && steps.review.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-review-summary
+          path: ${{ runner.temp }}/dependency-review.md

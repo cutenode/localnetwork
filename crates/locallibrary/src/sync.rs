@@ -1238,13 +1238,13 @@ fn pull_into(
         let saved = (device.state().and_then(|s| s.head()))
             .filter(|h| h.fingerprint == fp)
             .and_then(|h| h.snapshot)
-            .and_then(|id| vault.load_snapshot(&id).ok())
+            .and_then(|id| vault.load_info(&id).ok())
             .filter(|s| s.export_id == lib.id);
         if let Some(s) = saved {
             return Ok(PullReport {
                 export: lib.name.clone(),
                 export_id: lib.id,
-                snapshot: Some(s.info()),
+                snapshot: Some(s),
                 up_to_date: true,
                 imported_files: 0,
                 imported_bytes: 0,
@@ -1253,13 +1253,14 @@ fn pull_into(
             });
         }
     } else if let Some(head_id) = lib.head {
-        let head = vault.load_snapshot(&head_id)?;
+        // Its details answer a pull with nothing new; its lineage is read only when there is.
+        let head = vault.load_info(&head_id)?;
         if head.fingerprint == fp || legacy.contains(&head.fingerprint) {
             link_device(vault, device, &lib, fp, Some(head_id), LineageOp::Pull, library.tracks.len())?;
             return Ok(PullReport {
                 export: lib.name.clone(),
                 export_id: lib.id,
-                snapshot: Some(head.info()),
+                snapshot: Some(head),
                 up_to_date: true,
                 imported_files: 0,
                 imported_bytes: 0,
@@ -1267,6 +1268,7 @@ fn pull_into(
                 reused_files: 0,
             });
         }
+        let head = vault.load_snapshot(&head_id)?;
         let descends = device.state().is_some_and(|s| s.knows(&head.fingerprint, &head.lineage));
         if !descends && !opts.force {
             let mut older = None;
@@ -1386,6 +1388,7 @@ fn pull_into(
         summary: library.summary(),
         lineage,
         files: entries,
+        min_reader: crate::vault::MANIFEST_READER,
     })?;
     if beside.is_none() {
         vault.set_head(lib.id, snap.id)?;
@@ -1543,7 +1546,7 @@ fn guard_unsaved_changes(vault: &Vault, device: &Device, fps: &[Hash], snapshot:
         .and_then(|s| s.head())
         .filter(|h| fps.contains(&h.fingerprint))
         .and_then(|h| h.snapshot)
-        .and_then(|id| vault.load_snapshot(&id).ok())
+        .and_then(|id| vault.load_info(&id).ok())
         .is_some_and(|s| fps.contains(&s.fingerprint));
     let in_library = match vault.export_by_id(snapshot.export_id)? {
         Some(lib) => {

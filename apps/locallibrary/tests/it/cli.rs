@@ -148,12 +148,14 @@ fn commands_come_with_the_features_built_in() {
     let (_, settings) = help(&["settings", "--help"]);
     let (_, profile) = help(&["profile", "--help"]);
     let (_, accounts) = help(&["account", "--help"]);
+    let (_, plugins) = help(&["plugin", "--help"]);
     let account = cfg!(feature = "account");
     // Every build has `account`, for the accounts plugins use. The feature adds the DJ account's.
     assert!(top.contains("\n  account "), "{top}");
     assert_eq!(accounts.contains("\n  login "), account, "{accounts}");
     assert_eq!(settings.contains("\n  publish "), account, "{settings}");
     assert_eq!(profile.contains("\n  publish "), account, "{profile}");
+    assert_eq!(plugins.contains("\n  install "), account, "{plugins}");
     assert_eq!(top.contains("\n  tui "), cfg!(feature = "tui"), "{top}");
     // Without the DJ account, `status` is read as an account to show, and it names none: a usage error.
     let (code, _) = help(&["account", "status"]);

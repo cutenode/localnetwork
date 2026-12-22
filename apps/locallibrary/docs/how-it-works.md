@@ -363,9 +363,10 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   The plan shows the files and databases that change,
   how the playlists and tracks change, the history lists it drops, and the recorded edits that come
   off the drive's journal (the one the undo copy was made for, and any made since), so `edits replay`
-  doesn't make them again; `undo --list` shows what can be undone. Putting an undo copy back goes
+  doesn't make them again; `undo --list` shows what can be undone, and marks what needs `--force`
+  and why. A change goes by its id or any unique prefix of it. Putting an undo copy back goes
   through the same write routine as every change, and keeps an undo copy of what it replaces first: putting that
-  undo copy back redoes the undo. Each drive keeps the newest 10 undo copies of each kind, counting those
+  undo copy back redoes the undo, and the undo prints the `undo ID` that does it. Each drive keeps the newest 10 undo copies of each kind, counting those
   holding removed tracks' audio (`undo --list` says which) and those undos took apart, so small
   edits don't prune the only copy of a deleted track. Art `art embed` put in files on this computer
   comes back out with `art unembed` (or `undo ID`, with the id `undo --list` gives it). Repairs (`drive verify --repair`,

@@ -147,6 +147,11 @@
     },
     {
       "type": "string",
+      "const": "choose_change",
+      "description": "Several kept changes start with the id given: give more of it (`fields.changes`)."
+    },
+    {
+      "type": "string",
       "const": "unknown_export",
       "description": "No export has that name (`fields.export`): start one, or name another."
     },

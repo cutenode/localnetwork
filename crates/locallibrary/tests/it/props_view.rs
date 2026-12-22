@@ -63,6 +63,7 @@ fn snapshot(vault: &Vault, library: Uuid, files: &[(String, Vec<u8>)]) -> Snapsh
         summary: LibrarySummary::default(),
         lineage: Vec::new(),
         files: files.collect(),
+        min_reader: locallibrary::vault::MANIFEST_READER,
     };
     vault.save_snapshot(snapshot).unwrap()
 }

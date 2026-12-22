@@ -14,7 +14,7 @@
         "string",
         "null"
       ],
-      "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's export that has it].",
+      "description": "Where to take it from: a change's id or a unique prefix of it (as [`super::undo_list`] gives\nit: the drive as it was before that change), or a snapshot's id prefix or label [default:\nthe newest snapshot of the drive's export that has it].",
       "default": null
     },
     "overwrite_archive": {

@@ -42,6 +42,7 @@ pub mod lexicon;
 mod net;
 pub mod personal_space;
 pub mod publishing;
+pub mod release;
 pub mod repo;
 pub mod session_store;
 pub mod teal;

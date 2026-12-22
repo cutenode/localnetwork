@@ -17,6 +17,7 @@ use jacquard_common::BosStr;
 use jacquard_common::deps::fluent_uri::Uri;
 use jacquard_common::http_client::HttpClient;
 use jacquard_common::types::did::Did;
+use jacquard_common::types::ident::AtIdentifier;
 use jacquard_common::types::string::Handle;
 use jacquard_identity::JacquardResolver;
 use jacquard_identity::resolver::{
@@ -43,12 +44,28 @@ pub(crate) struct Resolver {
 pub(crate) fn resolver(public_only: bool) -> Result<Resolver> {
     // Only tests set stand-ins, and `cfg!` leaves them and what they build out of a release.
     let stand_ins = if cfg!(test) { THREAD_IDENTITY.with(|s| s.borrow().clone()) } else { None };
+    let stand_in = |plc: &str| PlcSource::PlcDirectory {
+        base: Uri::parse(format!("{plc}/")).expect("a stand-in PLC directory's address"),
+    };
     let Some((dns, plc)) = stand_ins else {
-        return Ok(Resolver::new(Http::new(public_only)?, system_dns(), PlcSource::default()));
+        return Ok(match test_plc() {
+            Some(plc) => Resolver::new(Http::new(false)?, system_dns(), stand_in(&plc)),
+            None => Resolver::new(Http::new(public_only)?, system_dns(), PlcSource::default()),
+        });
     };
     let _guard = runtime().enter();
-    let base = Uri::parse(format!("{plc}/")).expect("a stand-in PLC directory's address");
-    Ok(Resolver::new(Http::new(false)?, Some(dns_at(dns)), PlcSource::PlcDirectory { base }))
+    Ok(Resolver::new(Http::new(false)?, Some(dns_at(dns)), stand_in(&plc)))
+}
+
+/// The environment variable naming the PLC directory the CLI's tests stand in, which is also the
+/// data server every DID document it gives names. Read only with debug assertions (the tests'
+/// builds).
+pub const TEST_PLC: &str = "LOCALLIBRARY_TEST_PLC";
+
+/// [`TEST_PLC`]'s address, in a build with debug assertions that sets it.
+fn test_plc() -> Option<String> {
+    let set = cfg!(debug_assertions).then(|| std::env::var(TEST_PLC).ok()).flatten();
+    set.filter(|v| !v.trim().is_empty())
 }
 
 /// The DNS servers the system is set to use, or `None` when its DNS settings can't be read.
@@ -63,14 +80,26 @@ thread_local! {
     static THREAD_IDENTITY: RefCell<Option<(SocketAddr, String)>> = const { RefCell::new(None) };
 }
 
-/// Whether `url` is on this thread's stand-in PLC directory, which is the data server its DID
-/// documents name unless a test says otherwise: the one place on this computer a request found
-/// from a DID document goes.
+/// Whether `url` is on this thread's stand-in PLC directory, or [`TEST_PLC`]'s, which is the data
+/// server its DID documents name unless a test says otherwise: the one place on this computer a
+/// request found from a DID document goes.
 pub(crate) fn on_stand_in(url: &str) -> bool {
     let origin = |url: &str| reqwest::Url::parse(url).map(|u| u.origin()).ok();
-    cfg!(test)
-        && THREAD_IDENTITY
-            .with(|s| s.borrow().as_ref().is_some_and(|(_, plc)| origin(plc).is_some_and(|o| origin(url) == Some(o))))
+    let thread = cfg!(test).then(|| THREAD_IDENTITY.with(|s| s.borrow().as_ref().map(|(_, plc)| plc.clone())));
+    thread.flatten().or_else(test_plc).is_some_and(|plc| origin(&plc).is_some_and(|o| origin(url) == Some(o)))
+}
+
+/// The data server `did`'s document names, as jacquard's `pds_for_did` finds it (with its check
+/// that the document is `did`'s), but reading the document the way signing in does
+/// (`resolve_ident_owned` on a borrowed identifier): `pds_for_did` parses it another way, which
+/// would build a second DID document parser into the binary.
+pub(crate) async fn pds_for(resolver: &Resolver, did: &Did) -> std::result::Result<String, IdentityError> {
+    let doc = resolver.resolve_ident_owned(&AtIdentifier::Did(did.borrow())).await?;
+    if doc.id.as_str() != did.as_str() {
+        return Err(IdentityError::doc_id_mismatch(did.clone(), doc));
+    }
+    let pds = doc.pds_endpoint().ok_or_else(|| IdentityError::missing_pds_endpoint(did.as_str()))?;
+    Ok(pds.as_str().to_string())
 }
 
 /// A DNS resolver asking only the server at `server`, made inside the runtime.

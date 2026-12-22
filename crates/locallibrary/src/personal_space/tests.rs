@@ -668,6 +668,7 @@ fn library_with_snapshot(vault: &Vault, pdb: &str, message: &str) -> (Uuid, crat
             summary: Default::default(),
             lineage: vec![],
             files: vec![entry],
+            min_reader: crate::vault::MANIFEST_READER,
         })
         .unwrap();
     vault.set_head(library, snapshot.id).unwrap();
@@ -1972,6 +1973,7 @@ fn prop_private_settings_follow_the_dj_and_this_computers_stay(tc: TestCase) {
         summary: Default::default(),
         lineage: Vec::new(),
         files: Vec::new(),
+        min_reader: crate::vault::MANIFEST_READER,
     };
     let home = crate::vault::ExportRecord { id: library, name: "Home".into(), head: None, created: now, updated: now };
     for vault in [&a, &b] {

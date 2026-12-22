@@ -15,7 +15,7 @@
         "string",
         "null"
       ],
-      "description": "Go back to before this change, by its id in [`undo_list`], taking back every later one on\nits drive too [default: the last change].",
+      "description": "Go back to before this change, by its id in [`undo_list`] or a unique prefix of it, taking\nback every later one on its drive too [default: the last change].",
       "default": null
     },
     "force": {

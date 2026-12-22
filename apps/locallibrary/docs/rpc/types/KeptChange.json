@@ -103,6 +103,13 @@
         "next": {
           "type": "boolean",
           "description": "It's the one `undo` takes back."
+        },
+        "force": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why `undo ID` on it needs `--force`, in a few words, if it does."
         }
       },
       "required": [

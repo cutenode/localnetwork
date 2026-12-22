@@ -387,8 +387,8 @@ pub struct RestoreArgs {
     /// tracks no longer on the drive are left out
     #[arg(long, value_name = "PLAYLIST")]
     playlist: String,
-    /// Where to take it from: a change's id (`undo --list`: the drive as it was before it), or a
-    /// snapshot's id prefix or label [default: the newest snapshot that has it]
+    /// Where to take it from: a change's id or a unique prefix of it (`undo --list`: the drive as
+    /// it was before it), or a snapshot's id prefix or label [default: the newest snapshot that has it]
     #[arg(long, value_name = "ID")]
     from: Option<String>,
     /// Show what restoring would change (playlists and tracks) without restoring
