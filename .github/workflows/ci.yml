@@ -1326,53 +1326,43 @@ jobs:
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
-  # tools/policy/workflows.rego). It starts a runner only to fail: when a tool's workflow failed or
-  # was cancelled, or was skipped while its changes output was true (it didn't run), or on a draft.
-  # Otherwise it's skipped, which GitHub counts as passing. A call's result covers every job in it,
-  # so a job skipped because one it needs didn't finish (#88's tests, after its macOS build was
-  # cancelled) fails its tool's. A job cancelled on its own (a timeout) fails it too, but a cancelled
-  # run, by a newer push or by hand, leaves it cancelled under `!cancelled()`: not a red check beside
-  # the newer run's, and still not a pass for the ruleset (LOC-1527).
+  # tools/policy/workflows.rego). It fails when a tool's workflow failed or was cancelled, or was
+  # skipped while its changes output was true (it didn't run), or on a draft, and passes otherwise
+  # (.github/actions/gate). A call's result covers every job in it, so a job skipped because one it
+  # needs didn't finish (#88's tests, after its macOS build was cancelled) fails its tool's. It runs
+  # under `always()`, never skipped: under `!cancelled()` a macOS job GitHub cancelled when it got no
+  # runner made `cancelled()` true here, in a run nobody cancelled, and the skipped check let nine
+  # merge queue groups through (LOC-1668).
   passed:
     name: CI passed
-    if: >-
-      !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-      || (needs.changes.outputs.locallibrary == 'true' && needs.locallibrary.result == 'skipped')
-      || (needs.changes.outputs.web == 'true' && needs.web.result == 'skipped')
-      || (needs.changes.outputs.localtoolbox == 'true' && needs.localtoolbox.result == 'skipped')
-      || (needs.changes.outputs.atstore == 'true' && needs.atstore.result == 'skipped')
-      || (needs.changes.outputs.mix_report == 'true' && needs.mix-report.result == 'skipped')
-      || (needs.changes.outputs.npm_advisories == 'true' && needs.npm-advisories.result == 'skipped')
-      || (needs.changes.outputs.workflow_lint == 'true' && needs.workflow-lint.result == 'skipped')
-      || (needs.changes.outputs.repo_checks == 'true' && needs.repo-checks.result == 'skipped')
-      || (needs.changes.outputs.dependency_review == 'true' && needs.dependency-review.result == 'skipped')
-      || (needs.changes.outputs.codeql == 'true' && needs.codeql.result == 'skipped')
-      || needs.changes.outputs.draft == 'true')
+    if: always()
     needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql, prune-caches]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To end cancelled when a newer run on the same commit cancelled this one (the gate action).
+      actions: write
     steps:
-      - if: needs.changes.outputs.draft != 'true'
-        run: |
-          echo "::error title=CI failed::A job above failed, was cancelled, or was skipped with work to do."
-          exit 1
-      # A draft's skipped jobs would pass too, and this check would stay green if marking it ready
-      # started no run, as with #211, which merged without its tests running.
-      - if: needs.changes.outputs.draft == 'true'
-        run: |
-          echo "::error title=Draft::Nothing ran because the pull request was a draft. Marking it ready for review starts a new run; if none started, use \"Re-run all jobs\" (re-running failed jobs alone reuses the draft's result)."
-          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/gate
+          persist-credentials: false
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}
+          work: ${{ toJSON(needs.changes.outputs) }}
+          draft: ${{ needs.changes.outputs.draft }}
 
   # On a push to main that passed, after HappyView's deploy in the web job, fast-forwards the
   # production branch to it, and Railway deploys that branch (.railway/railway.ts). Railway's "wait
   # for CI" waits on every check suite on a commit, scheduled runs' too, so a failed weekly run on
-  # main's head used to skip the deploy (LOC-1502). "CI passed" is skipped when nothing failed, and a
-  # run a newer push cancelled moves nothing, whatever "CI passed" ended as. Only the
-  # production-branch environment's deploy key can move the branch, and that environment takes jobs
-  # from main only (tools/production-branch.sh sets both up).
+  # main's head used to skip the deploy (LOC-1502). A run cancelled by hand moves nothing, whatever
+  # "CI passed" ended as. Only the production-branch environment's deploy key can move the branch,
+  # and that environment takes jobs from main only (tools/production-branch.sh sets both up).
   production:
     needs: [changes, passed]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'skipped' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: production-branch

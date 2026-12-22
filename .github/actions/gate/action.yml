@@ -1,0 +1,64 @@
+name: Gate
+description: >-
+  The step of a "... passed" check the ruleset requires. It fails when a job the check needs failed,
+  was cancelled, or was skipped with work to do, or the run was a draft's, and passes otherwise. The
+  job runs under `always()`, so it never ends skipped, which the ruleset counts as passing: under
+  `!cancelled()` a job GitHub cancelled on its own (a macOS runner it never got) turned `cancelled()`
+  true for the rest of a run that wasn't cancelled, the check was skipped, and nine merge queue
+  groups merged without their macOS jobs, two of them with Windows failing (LOC-1668). A pull request's run
+  that a newer one on the same commit cancelled force-cancels itself, so its check ends cancelled
+  beside the newer run's instead of red (LOC-1527). Needs `actions: write` for that.
+
+inputs:
+  needs:
+    description: '`toJSON(needs)`.'
+    required: true
+  work:
+    description: >-
+      A JSON object saying which needed jobs had work to do, by job id with `_` for `-` (ci.yml's
+      changes outputs): one of them skipped fails the check.
+    default: '{}'
+  draft:
+    description: '`true` when the run checked nothing because the pull request was a draft.'
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        WORK: ${{ inputs.work }}
+        DRAFT: ${{ inputs.draft }}
+        EVENT: ${{ github.event_name }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        RUN_ID: ${{ github.run_id }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        # A draft's skipped jobs would pass too, and the check would stay green if marking it ready
+        # started no run, as with #211, which merged without its tests running.
+        if [[ $DRAFT == true ]]; then
+          echo "::error title=Draft::Nothing ran because the pull request was a draft. Marking it ready for review starts a new run; if none started, use \"Re-run all jobs\" (re-running failed jobs alone reuses the draft's result)."
+          exit 1
+        fi
+        bad=$(jq -r --argjson work "$WORK" 'to_entries[] | .value.result as $result
+          | select($result == "failure" or $result == "cancelled" or ($result == "skipped" and $work[.key | gsub("-"; "_")] == "true"))
+          | "\(.key) \({failure: "failed", cancelled: "was cancelled", skipped: "was skipped with work to do"}[$result])"' <<< "$NEEDS")
+        if [[ -z $bad ]]; then
+          exit 0
+        fi
+        while read -r job what; do
+          echo "::error title=Not passed::$job $what."
+        done <<< "$bad"
+        # A newer run in the workflow's concurrency group cancels this one's jobs. On the same commit
+        # its own check reports later, so this one ends cancelled, as under `!cancelled()` before.
+        workflow=${WORKFLOW_REF%@*}
+        if [[ $EVENT == pull_request && $bad == *'was cancelled'* ]] &&
+          [[ $(gh api "repos/$GH_REPO/actions/workflows/${workflow##*/}/runs?head_sha=$HEAD_SHA&event=pull_request" --jq "any(.workflow_runs[]; .id > $RUN_ID)") == true ]]; then
+          echo "::notice::A newer run on this commit cancelled this one, so this check ends cancelled too."
+          # A fork's token can't cancel, and then the check fails.
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/force-cancel" && sleep 60
+        fi
+        exit 1
