@@ -26,17 +26,17 @@ export type GroupClient = RepoClient & Pick<RootRepoClient, 'getDelegationToken'
  */
 export type GroupConnection = 'none' | 'connected' | 'disconnected' | 'inactive';
 
-/** A group's session is gone, so what needs it is off until a member signs in as the group again. */
+/** `group`'s session is gone, so what needs it is off until a member signs in as the group again. */
 export class GroupDisconnectedError extends UserError {
-	constructor() {
+	constructor(readonly group: string) {
 		super('Local Network is disconnected from this group', 409);
 		this.name = 'GroupDisconnectedError';
 	}
 }
 
-/** A group's account isn't active, so nothing of it is read or written, as for a person's (ADR 0020). */
+/** `group`'s account isn't active, so nothing of it is read or written, as for a person's (ADR 0020). */
 export class GroupInactiveError extends UserError {
-	constructor() {
+	constructor(readonly group: string) {
 		super("This group's account isn't active", 404);
 		this.name = 'GroupInactiveError';
 	}
@@ -355,7 +355,7 @@ export class GroupSessions {
 
 			if (!isExpectedSessionError(cause)) throw error;
 			await this.end(group, cause);
-			throw new GroupDisconnectedError();
+			throw new GroupDisconnectedError(group);
 		}
 	}
 
@@ -377,11 +377,11 @@ export class GroupSessions {
 	private async connected(group: string) {
 		const row = await this.row(group);
 
-		if (!row || row.endedAt) throw new GroupDisconnectedError();
+		if (!row || row.endedAt) throw new GroupDisconnectedError(group);
 
 		if (!(await this.isActive(group))) {
 			this.deps.logger.info('refused to use the session of an inactive group', { group });
-			throw new GroupInactiveError();
+			throw new GroupInactiveError(group);
 		}
 
 		return row;

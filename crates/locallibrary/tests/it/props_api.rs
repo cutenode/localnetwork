@@ -214,6 +214,7 @@ impl VaultApiMachine {
             summary: Default::default(),
             lineage: Vec::new(),
             files,
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         let id = self.vault.save_snapshot(snap).unwrap().id;
         self.snapshots.insert(id, ModelSnapshot { export_id, created, beside: false, own_object });

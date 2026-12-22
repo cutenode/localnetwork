@@ -1,8 +1,8 @@
 //! Benchmarks of the library operations whose cost grows with the size of a drive's export:
 //! reading it, filtering, sorting and exporting its tracks, comparing two exports, summarising
 //! its play history, planning a merge, a sync, a pack and a check of drives, converting between
-//! the two databases, planning and applying an edit for each track, and writing a library to a
-//! blank drive.
+//! the two databases, planning and applying an edit for each track, writing a library to a blank
+//! drive, and reading a snapshot from the vault.
 //!
 //! The exports are made up: see [`synthetic`].
 //!
@@ -18,13 +18,14 @@ use locallibrary::convert::{self, ConvertOptions, Target};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::merge::{self, MergeOptions};
-use locallibrary::model::TrackFields;
+use locallibrary::model::{LibrarySummary, TrackFields};
 use locallibrary::pack::{self, PackOptions};
 use locallibrary::profile::{self, ProfileOptions, Sources};
 use locallibrary::progress::Ctx;
 use locallibrary::query::{Filter, QueryContext, TrackSelector, parse_sort, sort_tracks};
 use locallibrary::sync::{self, SyncOptions};
-use locallibrary::vault::Vault;
+use locallibrary::tree::FileEntry;
+use locallibrary::vault::{MANIFEST_READER, Snapshot, Vault};
 use locallibrary::{export, paths, pdb};
 use loclib_model::diff;
 use rekordbox_pdb::PdbEditor;
@@ -292,5 +293,72 @@ fn export_library(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, read, query, compare, play_history, drives, pull, write_pdb, convert, edits, export_library);
+/// Reading a snapshot of 20,000 files from the vault: its whole manifest, its details from the
+/// manifest (with no `snapshots.idx`), and its details from `snapshots.idx`.
+fn manifest_load(c: &mut Criterion) {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    // One stored file for every entry: what is measured is the manifest.
+    let h = vault.import_bytes(b"audio").unwrap();
+    let files = (0..20_000)
+        .map(|i| FileEntry {
+            path: format!("Contents/Artist {}/Album/{i:05} Track.mp3", i % 400),
+            size: 9_000_000 + i,
+            mtime: 1_700_000_000,
+            class: paths::FileClass::Audio,
+            hash: Some(h),
+        })
+        .collect();
+    let snapshot = Snapshot {
+        id: h,
+        export_id: uuid::Uuid::from_u128(1),
+        parents: vec![h],
+        created: chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+        message: None,
+        source: None,
+        fingerprint: h,
+        summary: LibrarySummary::default(),
+        lineage: Vec::new(),
+        files,
+        min_reader: MANIFEST_READER,
+    };
+    let id = vault.save_snapshot(snapshot).unwrap().id;
+    let index = vault.root().join("snapshots.idx");
+    let mut g = c.benchmark_group("manifest_load");
+    g.sample_size(10);
+    g.bench_function("whole/20k", |b| b.iter(|| vault.load_snapshot(&id).unwrap()));
+    g.bench_function("details/20k", |b| {
+        b.iter_batched(
+            || {
+                fs::remove_file(&index).unwrap();
+                Vault::open(vault.root()).unwrap()
+            },
+            |fresh| fresh.load_info(&id).unwrap(),
+            BatchSize::PerIteration,
+        )
+    });
+    g.bench_function("details_indexed/20k", |b| {
+        b.iter_batched(
+            || Vault::open(vault.root()).unwrap(),
+            |fresh| fresh.load_info(&id).unwrap(),
+            BatchSize::PerIteration,
+        )
+    });
+    g.finish();
+}
+
+criterion_group!(
+    benches,
+    read,
+    query,
+    compare,
+    play_history,
+    drives,
+    pull,
+    manifest_load,
+    write_pdb,
+    convert,
+    edits,
+    export_library
+);
 criterion_main!(benches);

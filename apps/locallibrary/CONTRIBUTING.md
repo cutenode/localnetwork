@@ -287,7 +287,7 @@ cargo bench -p loclib-mixid --bench mixid -- matcher/find   # one group
 Crates with work that grows with a library or a recording have
 [criterion](https://bheisler.github.io/criterion.rs/book/) benchmarks in their `benches/`:
 `locallibrary` (reading, querying, comparing, profiling, scanning, writing and converting exports
-of 5k to 20k made-up tracks), `loclib-mixid` (fingerprinting, resampling, indexing and finding
+of 5k to 20k made-up tracks, and reading a snapshot of 20k files from the vault), `loclib-mixid` (fingerprinting, resampling, indexing and finding
 tracks in a mix), `loclib-model`, `loclib-tracklist` and `loclib-interop` (over
 `loclib_model::test_util::library`), `loclib-waveform` (a frame of each widget),
 `loclib-sqlcipher` (decrypting a database, with and without a WAL), `loclib-anlz` (reading every
@@ -478,6 +478,37 @@ the server reads from its own config, since a server drops the launch options a 
 changing one, check from a story's test that it took: the user agent says which
 browser drew the story, and what the flag changes says whether Chromium got it
 (`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for SwiftShader).
+
+## Changing what the vault keeps
+
+People run more than one version against the same vault: an older copy on another computer, a
+release they went back to, a peer fetching from a newer one. A file one version writes has to stay
+readable by the versions before it, or say plainly that it needs a newer one. Format changes follow
+[Cargo's lockfile versions](https://doc.rust-lang.org/cargo/CHANGELOG.html), in three steps:
+
+1. **Read support ships first.** A release learns to read the new form (a field, a `FileClass`, an
+   enum value) and keeps writing the old one. Bump `MANIFEST_READER` in
+   `crates/locallibrary/src/vault.rs` in that release.
+2. **Writers say what they need.** A manifest that uses the new form sets its `min_reader` to the
+   reader that understands it. Older versions refuse it with a message to update, instead of
+   failing on a key they don't know (`Snapshot` and `FileEntry` refuse unknown keys) or reading
+   it wrong. A manifest that doesn't use it keeps the old `min_reader`.
+3. **The default flips many releases later**, once the versions that can't read it are old enough
+   to stop caring about. Until then the new form is opt in.
+
+A few things to keep in mind:
+
+- A snapshot's id hashes its `FileEntry` list (`Snapshot::compute_id`). A new `FileEntry` field
+  must be left out of the JSON when it has its default (`skip_serializing_if`). Otherwise every
+  snapshot saved before it gets a new id and `vault verify` calls them all damaged.
+  `a_snapshot_keeps_its_id` in `crates/locallibrary/src/vault/tests.rs` pins one.
+- A new `FileClass` is a new form like any other: older versions have no fallback for it.
+- `vault.json` (`VAULT_FORMAT`) and a drive's `.locallibrary/state.json` (`STATE_FORMAT`) work
+  the same way for the whole vault and the whole drive. Bump them only for a change no
+  `min_reader` can express, since an older version then can't open the vault or drive at all.
+- `snapshots.idx` is a cache of each snapshot's details, rebuilt as snapshots are read. Bump its
+  `FORMAT` in `crates/locallibrary/src/vault/index.rs` when what a line holds, or how a detail
+  is worked out, changes. It needs no steps: an older file is dropped and rebuilt.
 
 ## Releasing
 

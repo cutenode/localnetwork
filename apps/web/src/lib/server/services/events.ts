@@ -46,6 +46,8 @@ import {
 	venueTime,
 	zoneOf
 } from '../venue-time';
+import { GroupDisconnectedError, GroupInactiveError } from '../groups/sessions';
+import { SpaceUnavailableError } from '../sync/space-reader';
 import { authorOf, recordAttribution } from './attributions';
 import { type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import type { CityPoints } from './city-points';
@@ -446,36 +448,42 @@ export class EventService {
 
 	/**
 	 * The published events naming the venue that are waiting for the venue and whose night isn't over, soonest first,
-	 * for the people who approve them, private ones too. Every party's space is read, once each.
+	 * for the people who approve them, private ones too. Every party's space is read, once each. With `unreadable`, a
+	 * party whose space can't be read right now is left out and added to it; without, the list fails.
 	 */
-	async waiting(venue: string): Promise<EventView[]> {
+	async waiting(venue: string, unreadable?: Set<string>): Promise<EventView[]> {
 		const approvals = this.approvals();
 
 		const naming = (record: EventRecord) =>
 			record.venue === venue && !!record.publishedAt && record.status !== EVENT_STATUS.cancelled;
 
 		const parties = await this.partySpaces();
-		const events = await Promise.all(parties.map((party) => this.partyEvents(party, approvals, naming)));
 
-		return soonestFirst(events.flat()).filter((event) => !event.approved && !event.over);
+		const events = await Promise.all(
+			parties.map((party) => this.unlessUnreadable(party, unreadable, () => this.partyEvents(party, approvals, naming)))
+		);
+
+		return soonestFirst(events.flatMap((read) => read ?? [])).filter((event) => !event.approved && !event.over);
 	}
 
 	/**
 	 * The events listed now, at `venue` or anywhere, soonest first: published, public, listed under their venue's rules,
 	 * cancelled ones too, until their night is over. Waiting for the venue or Confirmed is in each one's standing. They're
 	 * found from the root's calendar copies, which only listed events have (calendarCopy), and each is read from its
-	 * party's space for what its copy doesn't hold, such as whether the venue confirmed it.
+	 * party's space for what its copy doesn't hold, such as whether the venue confirmed it. With `unreadable`, the events
+	 * of a party whose space can't be read right now are left out and the party added to it; without, the list fails, as
+	 * a link preview card, which is kept, must.
 	 */
-	async listed(venue?: string): Promise<EventView[]> {
+	async listed(venue?: string, unreadable?: Set<string>): Promise<EventView[]> {
 		const since = Date.parse(nightsSince(Date.now()));
 		const copies = await this.repos.listAll(this.core.rootDid, CALENDAR_EVENT, { strict: true });
 		const approvals = this.approvals();
 
 		const events = await Promise.all(
 			copies.flatMap((copy) => {
-				const uri = this.copied(copy, since, venue);
+				const event = this.copied(copy, since, venue);
 
-				return uri ? [this.read(uri, approvals)] : [];
+				return event ? [this.unlessUnreadable(event.party, unreadable, () => this.read(event.uri, approvals))] : [];
 			})
 		);
 
@@ -868,11 +876,54 @@ export class EventService {
 	}
 
 	/**
-	 * The URI of the event a calendar copy is of, when its night can still be going at `since` and it's at `venue` (or
-	 * anywhere, left out), from the links calendarCopy wrote into it: its page here names its party and its venue's page
-	 * the venue. Null for any other copy.
+	 * Runs `read` of `party`'s space. When the space can't be read right now (its host is down, or its group's session
+	 * is gone) and the caller gave `unreadable`, it logs that, adds the party there and gives null, so a list shows the
+	 * other parties' events. A party whose group account isn't active gives null for any list. Anything else fails it.
 	 */
-	private copied({ uri, value }: DirectoryRecord, since: number, venue?: string): string | null {
+	private async unlessUnreadable<T>(
+		party: string,
+		unreadable: Set<string> | undefined,
+		read: () => Promise<T>
+	): Promise<T | null> {
+		try {
+			return await read();
+		} catch (error) {
+			const group = parseSpaceUri(party)?.authority;
+			const isPartyGroup = (thrown: { group: string }) => thrown.group === group;
+
+			// Every list leaves an inactive account's records out, as for a person's (ADR 0020), a card's too: it isn't
+			// a gap that's gone in a few minutes.
+			if (error instanceof GroupInactiveError && isPartyGroup(error)) return null;
+
+			// A venue whose approvals can't be read fails the list: those are the root's own spaces, on its own host.
+			const isPartyDown =
+				(error instanceof SpaceUnavailableError && error.space === party) ||
+				(error instanceof GroupDisconnectedError && isPartyGroup(error));
+
+			if (!unreadable || !isPartyDown) throw error;
+
+			// Once per party, however many of its events the list reads.
+			if (!unreadable.has(party))
+				this.core.logger.warn("leaving a party's events out of a list: its space can't be read right now", {
+					err: error,
+					party
+				});
+			unreadable.add(party);
+
+			return null;
+		}
+	}
+
+	/**
+	 * The event a calendar copy is of, and its party's space, when its night can still be going at `since` and it's at
+	 * `venue` (or anywhere, left out), from the links calendarCopy wrote into it: its page here names its party and its
+	 * venue's page the venue. Null for any other copy.
+	 */
+	private copied(
+		{ uri, value }: DirectoryRecord,
+		since: number,
+		venue?: string
+	): { uri: string; party: string } | null {
 		const copy = copyLinks.safeParse(value).data;
 
 		if (!copy || Date.parse(copy.startsAt) < since) return null;
@@ -889,8 +940,9 @@ export class EventService {
 
 		if (!party || (venue && at !== parseSpaceUri(venue)?.skey)) return null;
 		const { rootDid } = this.core;
+		const space = sharedSpace(rootDid, 'party', party);
 
-		return spaceRecordUri(sharedSpace(rootDid, 'party', party), rootDid, COLLECTION.event, rkeyOf(uri));
+		return { uri: spaceRecordUri(space, rootDid, COLLECTION.event, rkeyOf(uri)), party: space };
 	}
 
 	/** The event with its venue and how the venue shows it, which `approvals` says whether the venue confirmed. */

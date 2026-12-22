@@ -19,6 +19,8 @@ mod events;
 #[cfg(feature = "account")]
 mod flags;
 mod imports;
+#[cfg(feature = "account")]
+mod install;
 mod panels;
 mod plans;
 mod props;
