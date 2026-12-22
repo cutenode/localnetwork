@@ -419,6 +419,12 @@ next weekly run, whose summary and issue warn of a drop. A drop only warns, but 
 floor fails the run, once there are weekly numbers to compare with. The HTML reports
 are in the `fuzz-coverage-html` artifact (weekly) and `fuzz-coverage-report` (pull requests).
 
+A replay runs a target's corpus as several processes at once, so what a target covers can't depend
+on what the other processes are doing or what's in the temporary folder. `masterdb` and
+`onelibrary` make decrypted copies' folders, so each process runs its one sweep of abandoned
+folders at start, over a temporary folder of its own (`fuzz/src/lib.rs`, where code more than one
+target needs goes).
+
 The SQLite seeds are made from files in the repository, with the `sqlite3` CLI (OneLibrary's
 plain one with SQLCipher's 80 reserved bytes a page, as `exportLibrary.db` has):
 
