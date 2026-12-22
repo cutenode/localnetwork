@@ -1125,18 +1125,18 @@ jobs:
     timeout-minutes: 30
     env:
       # Wins over rust-toolchain.toml in every step.
-      RUSTUP_TOOLCHAIN: "1.91"
+      RUSTUP_TOOLCHAIN: "1.97"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.91 --profile minimal
+      - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
       # 10 GB, for a check a pull request's next run skips once it passed.
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - run: cargo +1.91 check --workspace --locked
+      - run: cargo +1.97 check --workspace --locked
       # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
       - if: inputs.passes != ''
         uses: ./.github/actions/passed

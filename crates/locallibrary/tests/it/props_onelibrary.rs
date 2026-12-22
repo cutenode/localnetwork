@@ -144,7 +144,7 @@ const FRAME_HEADER: usize = 24;
 /// SQLite's WAL checksum (sqlite.org/fileformat2.html#walformat), words in either byte order.
 fn wal_checksum(big_endian: bool, data: &[u8], seed: (u32, u32)) -> (u32, u32) {
     let (mut s1, mut s2) = seed;
-    for pair in data.chunks_exact(8) {
+    for pair in data.as_chunks::<8>().0 {
         let word = |b: &[u8]| {
             let a: [u8; 4] = b.try_into().unwrap();
             if big_endian { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) }

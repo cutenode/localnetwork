@@ -102,9 +102,9 @@ pub fn write_song_structure(bytes: &[u8], phrases: Option<&SongStructure>) -> Re
         (b, was)
     });
     let old_mood = old.as_ref().and_then(|(b, _)| be_u16(b, 6));
-    let old_entries: Vec<&[u8]> = match &old {
-        Some((b, _)) if old_mood == Some(mood_number(s.mood)) => b[20..].chunks_exact(ENTRY).collect(),
-        _ => Vec::new(),
+    let old_entries: &[[u8; ENTRY]] = match &old {
+        Some((b, _)) if old_mood == Some(mood_number(s.mood)) => b[20..].as_chunks().0,
+        _ => &[],
     };
     let count = s.phrases.len() as u16;
     let mut head = old.as_ref().map_or_else(|| vec![0; 20], |(b, _)| b[..20].to_vec());
@@ -114,7 +114,7 @@ pub fn write_song_structure(bytes: &[u8], phrases: Option<&SongStructure>) -> Re
     put_u16(&mut head, 14, s.phrases.last().expect("checked").end_beat);
     let mut plain = head;
     for (i, p) in s.phrases.iter().enumerate() {
-        let kept = old_entries.get(i).filter(|e| {
+        let kept = old_entries.get(i).filter(|&e| {
             let fill = (e[21] != 0).then(|| be_u16(e, 22).unwrap_or(0)).filter(|b| *b > 0);
             be_u16(e, 2) == Some(p.start_beat)
                 && be_u16(e, 4).map(|k| phrase_kind(s.mood, k)) == Some(p.kind)

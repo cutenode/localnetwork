@@ -22,16 +22,14 @@ pub fn text_of(bytes: &[u8]) -> String {
 }
 
 fn utf16(bytes: &[u8], le: bool) -> String {
-    let units = bytes
-        .chunks_exact(2)
-        .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) });
+    let units = bytes.as_chunks().0.iter().map(|&c| if le { u16::from_le_bytes(c) } else { u16::from_be_bytes(c) });
     char::decode_utf16(units).map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
 }
 
 /// UTF-16 without a BOM: mostly-ASCII text has a zero in every other byte. `Some(true)` for
 /// little-endian.
 fn sniff_utf16(bytes: &[u8]) -> Option<bool> {
-    let pairs: Vec<&[u8]> = bytes[..bytes.len().min(1024)].chunks_exact(2).collect();
+    let pairs: &[[u8; 2]] = bytes[..bytes.len().min(1024)].as_chunks().0;
     if pairs.len() < 2 {
         return None;
     }

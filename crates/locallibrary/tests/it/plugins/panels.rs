@@ -171,7 +171,7 @@ fn prop_a_panels_answer_is_its_view_or_why_it_isnt(tc: TestCase) {
         // The answer, and how the plugin failed (`None`: it's the view answered).
         let (answer, why) = match tc.draw(gs::integers::<u8>().max_value(8)) {
             0 => (json!({ "view": { "kind": "kv", "pairs": [{ "label": "id", "value": 1 }] } }), None),
-            1 => (json!({ "view": tree }), Some(needs).filter(|_| !views)),
+            1 => (json!({ "view": tree }), (!views).then_some(needs)),
             2 => (
                 json!({ "view": question }),
                 Some("the Echo plugin failed: its panel said asks a question, which a panel can't"),
@@ -181,7 +181,7 @@ fn prop_a_panels_answer_is_its_view_or_why_it_isnt(tc: TestCase) {
                 let why = if views { "the Echo plugin failed: a section of its view asks a question" } else { needs };
                 (json!({ "view": sections }), Some(why))
             }
-            4 => (json!({ "view": image, "blobs": { "a.jpg": jpeg(16) } }), Some(needs).filter(|_| !views)),
+            4 => (json!({ "view": image, "blobs": { "a.jpg": jpeg(16) } }), (!views).then_some(needs)),
             5 => {
                 let why =
                     if views { "the Echo plugin failed: its image: its file \"a.jpg\" isn't there" } else { needs };

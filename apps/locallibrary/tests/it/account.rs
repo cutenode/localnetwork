@@ -32,6 +32,24 @@ fn signed_out_status_and_sign_out() {
     assert!(r.code != 0 && (r.out + &r.err).contains("which Atmosphere account?"));
 }
 
+/// Signing in, approved as the browser would (the test sign-in), says who's signed in and exits 0.
+#[test]
+fn signing_in_says_who_and_succeeds() {
+    let pds = MockPds::start();
+    let env = Env::new();
+    let approved = env.outside("approved");
+    sign_in(&approved, &pds.url, &["atproto"], json!({}));
+    // The test sign-in copies the account's files into the vault, so it has to be there.
+    std::fs::create_dir_all(&env.vault).unwrap();
+    let mut login = env.command();
+    login.env("LOCALLIBRARY_TEST_SIGN_IN", &approved).args(["account", "login", DID, "--no-browser", "--session-file"]);
+    let out = login.output().unwrap();
+    let (said, err) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert!(said.contains("Signed in with your Atmosphere account as @dj.example.com"), "{said}");
+    assert_eq!(env.json(&["account", "status"])["account"]["did"], DID);
+}
+
 /// The client metadata document for a client of one's own, printed or written to a file (never
 /// over one that's there unless asked), and where to host it.
 #[test]

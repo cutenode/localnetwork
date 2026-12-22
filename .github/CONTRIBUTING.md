@@ -37,7 +37,7 @@ Push when the machine is quiet. The website's pre-push hook takes about 150 s on
 
 Keep worktrees outside the checkout (`git worktree add ../localnetwork-<name> -b <branch> origin/main`). One nested inside it reads the outer checkout's `.cargo/config.toml` too, since cargo merges every parent folder's, so a branch that changes a cargo alias may not build there. Under an ignored folder (`.claude/`, say), oxfmt and ast-grep skip its files. Push a branch by its name from the checkout that has it: `git push origin <sha>:refs/heads/<branch>` gives lefthook no files to check, so it skips every pre-push job.
 
-`rust-toolchain.toml` pins the Rust toolchain (1.96.1). rustup installs it the first time you run cargo in the checkout. A Rust that doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with CI's.
+`rust-toolchain.toml` pins the Rust toolchain (1.100.1). rustup installs it the first time you run cargo in the checkout. A Rust that doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with CI's.
 
 The rest depends on what you touch. CI pins each version below, and an older one may report different findings. The cargo tools install quickest with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) (`brew install cargo-binstall`); `cargo install --locked` builds them instead.
 
@@ -57,7 +57,7 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | The Windows target and MinGW | clippy for the Windows code | `rustup target add x86_64-pc-windows-gnu`, then `brew install mingw-w64` (or `gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64` on Debian and Ubuntu) |
 | ALSA and SQLCipher | locallibrary's player and its SQLCipher tests (ALSA is Linux only) | `brew install sqlcipher`, or `libasound2-dev sqlcipher` on Debian and Ubuntu |
 | valgrind | `tools/budgets/cachegrind.test.ts`, which skips without it (Linux only) | `valgrind` on Debian and Ubuntu |
-| Rust 1.91 | the oldest Rust locallibrary supports (`rust-version` in `Cargo.toml`) | `rustup toolchain install 1.91 --profile minimal` |
+| Rust 1.97 | the oldest Rust locallibrary supports (`rust-version` in `Cargo.toml`) | `rustup toolchain install 1.97 --profile minimal` |
 | cargo-mutants 27.1.0 | Rust mutation testing | `cargo binstall cargo-mutants@27.1.0` |
 | nightly Rust and cargo-fuzz 0.13.2 | fuzzing ([Fuzzing](../apps/locallibrary/CONTRIBUTING.md#fuzzing)) | `rustup toolchain install nightly --component rust-src && cargo binstall cargo-fuzz@0.13.2` |
 
@@ -127,7 +127,7 @@ The Rust workspace's (see [apps/locallibrary/CONTRIBUTING.md](../apps/locallibra
 ```bash
 cargo coverage                # every test under coverage, held to the thresholds
 cargo hegel-coverage          # the Hegel properties alone, held to the same thresholds
-cargo +1.91 check --workspace --locked
+cargo +1.97 check --workspace --locked
 cargo deny --locked check advisories bans licenses sources
 cargo notices                 # the third-party notices, which fail on a licence about.toml doesn't accept
 node tools/crates-io/cli.ts check  # on pull requests that change a Cargo.toml: every loclib crate's name is free on crates.io, or ours

@@ -1232,7 +1232,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 
 - `pnpm lexicons:goat breaking` ([README](README.md#working-on-it)).
 - The crates.io name check and `cargo package` on a pull request that changes a crate's `Cargo.toml` ([Releasing crates](apps/locallibrary/CONTRIBUTING.md#releasing-crates)).
-- The oldest supported Rust, 1.91 ([locallibrary CONTRIBUTING](apps/locallibrary/CONTRIBUTING.md)).
+- The oldest supported Rust, 1.97 ([locallibrary CONTRIBUTING](apps/locallibrary/CONTRIBUTING.md)).
 
 **Planned**
 
@@ -1241,7 +1241,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 **Ask of a change**
 
 - Blocks: Does it change a published `computer.localnetwork.*` lexicon in a breaking way? Guarded by [goat breaking](.github/workflows/repo-checks.yml), which skips lexicons not published yet.
-- Blocks: Does a crate stop building on Rust 1.91? Guarded by [the msrv job](.github/workflows/locallibrary-ci.yml).
+- Blocks: Does a crate stop building on Rust 1.97? Guarded by [the msrv job](.github/workflows/locallibrary-ci.yml).
 - Blocks: Does a changed `Cargo.toml` give a crate a name taken on crates.io, or files `cargo package` can't pack? Guarded by [the name check](.github/workflows/locallibrary-ci.yml) and [the package step](.github/workflows/locallibrary-ci.yml).
 - Blocks: Does an example in a crate's README stop compiling or passing? Guarded by [the doctests](.github/workflows/locallibrary-ci.yml).
 - Note: Does it break a loclib crate's public API? Guarded by [cargo-semver-checks](.github/workflows/locallibrary-ci.yml), which is [report-only](.github/workflows/locallibrary-ci.yml): it lists each break in the run's summary and never fails.

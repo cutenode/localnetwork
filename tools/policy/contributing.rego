@@ -43,7 +43,7 @@ unlisted := {
 	"./.github/actions/story-screenshots": "it uploads the screenshots a failed story run drew",
 	"pnpm exec playwright install chromium": "Setup installs it",
 	"rustup target add x86_64-pc-windows-gnu": "Setup installs it",
-	"rustup toolchain install 1.91 --profile minimal": "Setup installs it",
+	"rustup toolchain install 1.97 --profile minimal": "Setup installs it",
 	"go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12": "Setup installs it",
 	"./.github/actions/hpy": "Setup installs it",
 	"hpy happyview -C happyview types --locked": "it writes the types pnpm lint reads, as happyview:types does",
