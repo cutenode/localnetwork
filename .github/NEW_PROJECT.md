@@ -181,7 +181,7 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
 | pnpm         | `packageManager` in the root `package.json` (12.6.0); one lockfile for every TypeScript app                                              |
 | TypeScript   | strict, in each app's `tsconfig.json`                                                                                                    |
 | UI           | Svelte 5 with Vite and Tailwind; SvelteKit with `adapter-node` for the website, a Manifest V3 build for the extension                    |
-| Rust         | 1.100.1 with clippy and rustfmt, from `rust-toolchain.toml`; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.97 |
+| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.97    |
 | Rust edition | 2024, inherited from `[workspace.package]`                                                                                               |
 
 The repository root is two workspaces at once:

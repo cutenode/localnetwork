@@ -51,7 +51,7 @@ Account plugins are the exception: each is a `locallibrary-plugin.json` alone in
 `plugins/accounts/<id>/`, outside the workspace, which `build.rs` includes and nothing runs, so
 adding one is adding its folder.
 
-`rust-toolchain.toml` pins the Rust that CI and release builds use (1.100.1, with clippy, rustfmt
+`rust-toolchain.toml` pins the Rust that CI and release builds use (with clippy, rustfmt
 and llvm-tools), and rustup installs it the first time cargo runs in the checkout. A Rust that
 doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with
 CI's. The oldest Rust locallibrary supports (its MSRV) is `rust-version` in Cargo.toml, 1.97;

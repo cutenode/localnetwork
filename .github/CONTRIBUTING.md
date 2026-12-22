@@ -37,7 +37,7 @@ Push when the machine is quiet. The website's pre-push hook takes about 150 s on
 
 Keep worktrees outside the checkout (`git worktree add ../localnetwork-<name> -b <branch> origin/main`). One nested inside it reads the outer checkout's `.cargo/config.toml` too, since cargo merges every parent folder's, so a branch that changes a cargo alias may not build there. Under an ignored folder (`.claude/`, say), oxfmt and ast-grep skip its files. Push a branch by its name from the checkout that has it: `git push origin <sha>:refs/heads/<branch>` gives lefthook no files to check, so it skips every pre-push job.
 
-`rust-toolchain.toml` pins the Rust toolchain (1.100.1). rustup installs it the first time you run cargo in the checkout. A Rust that doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with CI's.
+`rust-toolchain.toml` pins the Rust toolchain. rustup installs it the first time you run cargo in the checkout. A Rust that doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with CI's.
 
 The rest depends on what you touch. CI pins each version below, and an older one may report different findings. The cargo tools install quickest with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) (`brew install cargo-binstall`); `cargo install --locked` builds them instead.
 
