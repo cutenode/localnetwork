@@ -125,6 +125,7 @@ repo := [
 	{"path": ".github/dependabot.yml", "contents": {"updates": [
 		{"package-ecosystem": "cargo", "directory": "/"},
 		{"package-ecosystem": "npm", "directories": ["/", "/apps/site"]},
+		{"package-ecosystem": "rust-toolchain", "directory": "/"},
 	]}},
 	{"path": ".github/ISSUE_TEMPLATE/site-bug.yml", "contents": {"labels": ["bug", "site"]}},
 	{"path": ".github/ISSUE_TEMPLATE/tool-bug.yml", "contents": {"labels": ["bug", "tool"]}},

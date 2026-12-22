@@ -19,11 +19,15 @@
 # Dependabot doesn't compare a crate's rust-version with the workspace's, so a bump can need a
 # newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor release as major,
 # but npm counts it as minor, so those come in the npm group even though they can break.
-# tools/policy/dependabot.rego checks that every lockfile's folder is listed.
+# tools/policy/dependabot.rego checks that every lockfile's folder and rust-toolchain.toml are
+# listed.
 #
 # Docker: the tags and digests apps/web/Dockerfile pins its two images to, a pull request for each.
 # Node's tag names only its major version, which follows .node-version and is changed by hand.
 # Dependabot has no security updates for Docker, so there's no security group.
+#
+# rust-toolchain: a pull request for each Rust release, a week after it's out, on which CI runs
+# the new clippy and rustfmt.
 #
 # Security updates don't wait for the schedule or the cooldown: they come as soon as an advisory
 # is published, grouped into one pull request per ecosystem by the `*-security` groups.
@@ -96,3 +100,9 @@ updates:
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
