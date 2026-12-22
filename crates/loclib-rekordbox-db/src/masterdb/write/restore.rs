@@ -134,12 +134,17 @@ pub fn kept_files(backups: &Path, from: &Path) -> Result<IndexMap<String, PathBu
     Ok(kept)
 }
 
-/// Copy `from` to `to` (its folders made), flushed.
+/// Copy `from` to `to` (its folders made) with `from`'s permissions, flushed.
 fn copy(from: &Path, to: &Path) -> Result<()> {
     let dir = to.parent().unwrap_or(to);
     std::fs::create_dir_all(dir).at(dir)?;
-    std::fs::copy(from, to).at(to)?;
-    std::fs::File::open(to).and_then(|f| f.sync_all()).at(to)
+    // Written and flushed through one handle open to write: Windows refuses to flush a file
+    // through a handle open only to read ("Access is denied").
+    let mut out = std::fs::File::create(to).at(to)?;
+    std::io::copy(&mut std::fs::File::open(from).at(from)?, &mut out).at(to)?;
+    out.sync_all().at(to)?;
+    drop(out);
+    std::fs::set_permissions(to, std::fs::metadata(from).at(from)?.permissions()).at(to)
 }
 
 /// The files under `dir` (none when it isn't there), each by its path below it, `/` between names.
