@@ -176,7 +176,6 @@
 							<p class="m-0 text-small text-muted">Your booking contact and what each fee level costs stay private: <a class="link" href="/dashboard/profile/booking">Booking details</a>.</p>
 						</FormSection>
 					{/if}
-					{#if promoter}<PromoterFields {values} />{/if}
 				</div>
 
 				<aside class="flex min-w-0 flex-col gap-6">
@@ -191,7 +190,8 @@
 					{/if}
 					<section aria-labelledby="where" class="card flex flex-col gap-3 p-5">
 						<h2 id="where" class="section-title">Where</h2>
-						<PlacePicker {values} geocoder={editor.geocoder} required={false} />
+						<PlacePicker {values} geocoder={editor.geocoder} required={false} label="Based in" />
+						{#if promoter}<PromoterFields {values} geocoder={editor.geocoder} />{/if}
 					</section>
 					<section aria-labelledby="links" class="card flex flex-col gap-3 p-5">
 						<h2 id="links" class="section-title">Links</h2>

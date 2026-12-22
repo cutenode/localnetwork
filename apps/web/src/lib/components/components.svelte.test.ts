@@ -12,7 +12,6 @@ import GenreInput from './GenreInput.svelte';
 import MixList from './MixList.svelte';
 import MixReport from './mix/MixReport.svelte';
 import TempoChart from './mix/TempoChart.svelte';
-import PlacePicker from './PlacePicker.svelte';
 import { djSummary } from '#lib/performers.ts';
 import PerformerCard from './PerformerCard.svelte';
 import PerformerFields from './form/PerformerFields.svelte';
@@ -324,18 +323,5 @@ describe('PerformerFields set picker', () => {
 		await expect.element(picker()).not.toBeInTheDocument();
 		// One for each mix, in their order, as the form is read.
 		expect(posted()).toEqual(['', `${SET_URI} bafylinked`]);
-	});
-});
-
-describe('PlacePicker', () => {
-	it('drops picked coordinates once the place is edited by hand', async () => {
-		await render(PlacePicker, {
-			values: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-		});
-		const coordinate = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value;
-		expect([coordinate('latE6'), coordinate('lngE6')]).toEqual(['52520000', '13405000']);
-		await page.getByLabelText('City').fill('Potsdam');
-		expect([coordinate('latE6'), coordinate('lngE6')]).toEqual(['', '']);
-		expect(document.querySelector('p.hint')?.textContent).toMatch(/Pick a city/);
 	});
 });

@@ -1,38 +1,107 @@
 <script lang="ts">
-	import { Plus } from '@lucide/svelte';
+	import { MapPin } from '@lucide/svelte';
+	import { onMount, tick } from 'svelte';
+	import CitySearch from '#lib/components/CitySearch.svelte';
+	import { placeLine, type Place } from '#lib/places.ts';
 	import type { CityFormRow, ProfileFormValues } from '#lib/types.ts';
-	import FormSection from './FormSection.svelte';
 	import RemoveRow from './RemoveRow.svelte';
 
-	/** Where a promoter books (`section.defs#promoter`): up to 12 cities. */
-	let { values = {} }: { values?: ProfileFormValues } = $props();
+	/**
+	 * Where a promoter books (`section.defs#promoter`): up to 12 cities, each posted as `bookCity`, `bookRegion` and
+	 * `bookCountry`. With the geocoder, a city is picked from the search and shows on one line, and the boxes to type
+	 * one in are a row of their own, for a city the search doesn't find. Without it, or before scripts run, every row is
+	 * those boxes.
+	 */
+	let { values = {}, geocoder = true }: { values?: ProfileFormValues; geocoder?: boolean } = $props();
+
+	const MAX = 12;
+
+	type Row = CityFormRow & { key: number; typed: boolean };
 
 	// Rows have stable keys, so removing one leaves the others' inputs with their own rows.
 	let nextKey = 0;
 
-	const emptyCity = (): CityFormRow & { key: number } => ({ city: '', region: '', country: '', key: nextKey++ });
+	const row = (city: CityFormRow, typed: boolean): Row => ({ ...city, key: nextKey++, typed });
 
-	const initialCities = () => {
-		const list = values.cities ?? [];
+	let scripted = $state(false);
 
-		return list.length ? list.map((city) => ({ ...city, key: nextKey++ })) : [emptyCity()];
-	};
+	// The rows start from the saved cities and are the form's own from then on.
+	const savedRows = () => (values.cities ?? []).map((city) => row(city, true));
 
-	let cities = $state<(CityFormRow & { key: number })[]>(initialCities());
+	let rows = $state<Row[]>(savedRows());
+
+	let root = $state<HTMLDivElement>();
+
+	onMount(() => {
+		scripted = true;
+
+		// The saved cities show on one line once the search can replace them; a row someone left empty goes.
+		if (geocoder) rows = rows.filter((city) => city.city || city.country).map((city) => ({ ...city, typed: false }));
+	});
+
+	// Without scripts nothing adds a row, so there's always an empty one to fill.
+	const blank = $derived(!scripted && rows.length === 0);
+
+	/** Edit mode counts changes from the form's `input`, which adding a row from here doesn't raise. */
+	async function changed() {
+		await tick();
+		root?.closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+
+	function pick(place: Place) {
+		const same = (city: CityFormRow) => city.city.toLowerCase() === place.city.toLowerCase() && city.country === place.country;
+
+		if (!rows.some(same)) rows.push(row({ city: place.city, region: place.region ?? '', country: place.country }, false));
+		void changed();
+	}
+
+	async function typeIn() {
+		rows.push(row({ city: '', region: '', country: '' }, true));
+		await tick();
+		[...(root?.querySelectorAll<HTMLInputElement>('input[name=bookCity]:not([type=hidden])') ?? [])].at(-1)?.focus();
+	}
 </script>
 
-<FormSection title="Where you book" description="The cities you put on shows in, so DJs there can find you.">
+{#snippet typedRow(city: CityFormRow, remove?: () => void)}
 	<div class="flex flex-col gap-2">
-		{#each cities as row (row.key)}
-			<div class="grid grid-cols-[minmax(0,1fr)_5.5rem_2.75rem] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_2.75rem]">
-				<input class="input" name="bookCity" bind:value={row.city} maxlength="100" placeholder="City" aria-label="City" />
-				<input class="input max-sm:hidden" name="bookRegion" bind:value={row.region} maxlength="100" placeholder="Region (optional)" aria-label="Region" />
-				<input class="input uppercase" name="bookCountry" bind:value={row.country} minlength="2" maxlength="2" placeholder="DE" aria-label="Country" />
-				<RemoveRow label="Remove city" onclick={() => (cities = cities.filter((city) => city.key !== row.key))} />
-			</div>
-		{/each}
-		{#if cities.length < 12}
-			<button type="button" class="btn-ghost btn-sm self-start" onclick={() => (cities = [...cities, emptyCity()])}><Plus class="size-4" />Add city</button>
-		{/if}
+		<div class="flex gap-2">
+			<input class="input min-w-0 flex-1" name="bookCity" bind:value={city.city} maxlength="100" placeholder="City" aria-label="City you book in" />
+			{#if remove}<RemoveRow label="Remove city" onclick={remove} />{/if}
+		</div>
+		<div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+			<input class="input" name="bookRegion" bind:value={city.region} maxlength="100" placeholder="Region (optional)" aria-label="Region" />
+			<input class="input uppercase" name="bookCountry" bind:value={city.country} minlength="2" maxlength="2" placeholder="Country" aria-label="Country code" />
+		</div>
 	</div>
-</FormSection>
+{/snippet}
+
+<div bind:this={root} class="flex flex-col gap-3 border-t border-line pt-4">
+	<h3 id="book-cities" class="label m-0">Cities you book in</h3>
+	{#if rows.length}
+		<ul class="m-0 flex list-none flex-col gap-2 p-0" aria-labelledby="book-cities">
+			{#each rows as city (city.key)}
+				{@const remove = () => (rows = rows.filter((other) => other.key !== city.key))}
+				<li>
+					{#if city.typed || !geocoder}
+						{@render typedRow(city, remove)}
+					{:else}
+						<input type="hidden" name="bookCity" value={city.city} />
+						<input type="hidden" name="bookRegion" value={city.region} />
+						<input type="hidden" name="bookCountry" value={city.country} />
+						<div class="flex items-center gap-2">
+							<MapPin aria-hidden="true" class="size-4 shrink-0 text-fg-subtle" />
+							<span class="min-w-0 flex-1 text-fg">{placeLine(city)}</span>
+							<RemoveRow label="Remove {city.city}" onclick={remove} />
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else if blank}
+		{@render typedRow({ city: '', region: '', country: '' })}
+	{/if}
+	{#if scripted && rows.length < MAX}
+		{#if geocoder}<CitySearch id="book-search" label="Add a city you book in" hideLabel placeholder="Add a city…" onpick={pick} />{/if}
+		<button type="button" class="btn-ghost btn-sm self-start" onclick={typeIn}>{geocoder ? 'Type one in yourself' : 'Add city'}</button>
+	{/if}
+</div>

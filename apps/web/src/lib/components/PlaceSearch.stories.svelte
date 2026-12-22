@@ -2,6 +2,8 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { Place, PlacesResponse } from '#lib/places.ts';
 	import { phone } from '#lib/testing/viewports.ts';
+	import CitySearch from './CitySearch.svelte';
+	import PromoterFields from './form/PromoterFields.svelte';
 	import NearInput from './NearInput.svelte';
 	import PlacePicker from './PlacePicker.svelte';
 
@@ -50,4 +52,20 @@
 
 <Story name="City picker, suggestions" play={typeAndPick} asChild>
 	<div class="max-w-2xl"><PlacePicker /></div>
+</Story>
+
+<Story name="City picker, a city picked" asChild>
+	<div class="max-w-sm"><PlacePicker values={{ city: 'Shanghai', region: 'Shanghai Municipality', country: 'CN', latE6: 31_222_220, lngE6: 121_458_060 }} required={false} label="Based in" /></div>
+</Story>
+
+<Story name="City picker, a city picked on a phone" globals={phone} asChild>
+	<div><PlacePicker values={{ city: 'Shanghai', region: 'Shanghai Municipality', country: 'CN' }} required={false} label="Based in" /></div>
+</Story>
+
+<Story name="City search, suggestions" play={typeAndPick} asChild>
+	<div class="max-w-sm"><CitySearch id="cities" label="Add a city" onpick={() => {}} /></div>
+</Story>
+
+<Story name="Cities a promoter books in" asChild>
+	<div class="max-w-sm"><PromoterFields values={{ cities: [{ city: 'Berlin', region: 'State of Berlin', country: 'DE' }, { city: 'Leipzig', region: 'Saxony', country: 'DE' }] }} /></div>
 </Story>

@@ -27,6 +27,21 @@ export type Place = {
 	lngE6: number;
 };
 
+const countries = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** A country's name from its two-letter code, or the code as it is when it names none. */
+function countryName(code: string): string {
+	try {
+		return countries.of(code.toUpperCase()) ?? code;
+	} catch {
+		return code;
+	}
+}
+
+/** A picked place on one line, as the search suggested it: "Shanghai, Shanghai Municipality, China". */
+export const placeLine = (place: { city: string; region?: string; country: string }) =>
+	[place.city, place.region, place.country && countryName(place.country)].filter(Boolean).join(', ');
+
 /** What a place suggestion shows, and what tells two apart, as the city search's options list them. */
 export const placeText = (place: Place) => place.label;
 

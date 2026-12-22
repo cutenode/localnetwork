@@ -172,7 +172,7 @@ describe('read by a screen reader', () => {
 			'Region / state',
 			'textbox, Region / state',
 			'Country',
-			'textbox, Country, placeholder US',
+			'textbox, Country',
 			'paragraph',
 			"Pick the venue's city from the search, so a confirmed booking can be announced with it.",
 			'end of paragraph',
