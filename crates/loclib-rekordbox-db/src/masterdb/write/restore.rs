@@ -88,6 +88,7 @@ pub fn restore(target: &Target, from: &Path) -> Result<Restored> {
     rename(&new.0, master).at(master)?;
     new.keep();
     sync_dir(master);
+    super::sync::own_write(master, &before);
     let mut files = Vec::new();
     for (new, file) in staged {
         std::fs::rename(&new.0, &file).at(&file)?;
