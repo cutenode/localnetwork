@@ -98,9 +98,16 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
 /// A WAL beside `master` holding anything is rekordbox saving too, though `master` itself hasn't
 /// changed yet: its time counts when it's later.
 fn rekordbox_saved(master: &Path) -> Option<SystemTime> {
-    let written = std::fs::metadata(master).and_then(|m| m.modified()).ok()?;
+    let meta = std::fs::metadata(master).ok()?;
+    let written = meta.modified().ok()?;
+    // Size and time first, so a master.db rekordbox has saved since isn't read whole to hash.
+    let noted = |own: &OwnWrite| {
+        own.after.len == meta.len()
+            && own.after.modified == Some(written)
+            && Fingerprint::of(master).is_ok_and(|now| now == own.after)
+    };
     let saved = match OwnWrite::read(master) {
-        Some(own) if Fingerprint::of(master).is_ok_and(|now| now == own.after) => own.saved,
+        Some(own) if noted(&own) => own.saved,
         _ => written,
     };
     let wal = std::fs::metadata(format!("{}-wal", master.display()))
