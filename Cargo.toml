@@ -107,7 +107,7 @@ sha2 = "0.10"
 # Edit distance, for "did you mean" on a mistyped filter field or subcommand.
 strsim = "0.11"
 # Decoding for mix identification: what drives and recorders hold (MP3, AAC/ALAC, FLAC, WAV, AIFF).
-symphonia = { version = "0.5", default-features = false, features = ["aac", "aiff", "alac", "flac", "isomp4", "mp3", "pcm", "wav"] }
+symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "flac", "isomp4", "mp3", "pcm", "wav"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time"] }
