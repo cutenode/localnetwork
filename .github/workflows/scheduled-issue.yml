@@ -9,7 +9,8 @@ name: Scheduled failure issue
 #
 # A skipped job isn't a failure: a workflow's changes job skips its suites only when nothing they
 # test changed since a run that passed. So a skip never opens an issue, and a run whose jobs all
-# passed or were skipped, with no findings, closes the open one.
+# passed or were skipped, with no findings, closes the open one. Any other conclusion counts as
+# failed, a job that never started (startup_failure) included.
 on:
   workflow_call:
     inputs:
@@ -47,7 +48,7 @@ jobs:
       # The tracking-issue action.
       contents: read
       issues: write
-    # tools/policy/scheduled-issue.test.ts runs these steps against a stand-in for gh.
+    # tools/policy/scheduled-issue.test.ts runs these steps, jq included, against a stand-in for gh.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,6 +56,9 @@ jobs:
           sparse-checkout: .github/actions/tracking-issue
       # Failed jobs come from the API rather than the caller's `needs`, which only has each job's
       # combined result: this way each matrix leg (a mutants shard, a release target) is named.
+      # Every job but this one has finished, since the caller's job needs all the others. Only
+      # success and skipped pass: the old list of failing conclusions missed action_required and
+      # startup_failure, so a job that never started closed the issue (LOC-1724).
       - id: run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,11 +66,12 @@ jobs:
           FINDINGS: ${{ inputs.findings }}
           RUN_ID: ${{ github.run_id }}
           ATTEMPT: ${{ github.run_attempt }}
+          JOB_ID: ${{ job.check_run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          failed=$(gh run view "$RUN_ID" --attempt "$ATTEMPT" --json jobs --jq '.jobs[]
-            | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
-            | "- [\(.name)](\(.url))"')
+          failed=$(gh run view "$RUN_ID" --attempt "$ATTEMPT" --json jobs | jq -r --arg self "$JOB_ID" '.jobs[]
+            | select((.databaseId | tostring) != $self and .conclusion != "success" and .conclusion != "skipped")
+            | "- [\(.name)](\(.url))\(if .conclusion == "failure" then "" else " (\(.conclusion))" end)"')
           # Without the blank lines a caller's empty outputs leave.
           findings=$(sed '/./,$!d' <<< "$FINDINGS")
           if [ -z "$failed" ] && [ -z "$findings" ]; then

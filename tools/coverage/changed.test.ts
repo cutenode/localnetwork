@@ -1,10 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PROJECTS, changed } from './changed.ts';
-import { run } from './coverage.ts';
+import { PROJECTS, cargoScope, changed } from './changed.ts';
+
+const CLI = join(import.meta.dirname, 'cli.ts');
 
 describe('changed', () => {
 	const start = process.cwd();
@@ -56,11 +57,33 @@ describe('changed', () => {
 	});
 
 	it('fails, naming the command, when the tests fail', () => {
-		expect(changed(['fake'], project('', 'exit 1'))).toEqual({ lines: ['changed: sh -c exit 1 failed'], ok: false });
+		expect(changed(['fake', '--base', 'main'], project('', 'exit 1'))).toEqual({
+			lines: ['changed: sh -c exit 1 failed'],
+			ok: false
+		});
 	});
 
-	it("runs each TypeScript project's CI coverage script under --changed with the thresholds off, and Rust's coverage build", () => {
-		expect(PROJECTS.web.commands('origin/main', '/out')).toEqual([
+	it("fails before any test runs when the checkout doesn't have the base", () => {
+		expect(changed(['fake', '--base', 'nope'], project('', 'touch ran'))).toEqual({
+			lines: ["patch compares with nope, which this checkout doesn't have"],
+			ok: false
+		});
+		expect(existsSync('ran')).toBe(false);
+	});
+
+	it("gives the project the changed files, and passes without a run when they change nothing its tests measure", () => {
+		const seen: string[][] = [];
+		const none = { fake: { root: 'app', commands: (_base: string, _out: string, files: string[]) => (seen.push(files), []) } };
+
+		expect(changed(['fake', '--base', 'main'], none)).toEqual({
+			lines: ["changed: nothing fake's tests measure changed"],
+			ok: true
+		});
+		expect(seen).toEqual([['app/src/a.ts']]);
+	});
+
+	it("runs each TypeScript project's CI coverage script under --changed with the thresholds off", () => {
+		expect(PROJECTS.web.commands('origin/main', '/out', [])).toEqual([
 			[
 				'pnpm',
 				'--dir',
@@ -73,10 +96,6 @@ describe('changed', () => {
 				'--coverage.reporter=lcov',
 				'--coverage.reportsDirectory=/out'
 			]
-		]);
-		expect(PROJECTS.rust.commands('origin/main', '/out')).toEqual([
-			['cargo', 'llvm-cov', 'nextest', '--workspace', '--locked', '--no-report'],
-			['cargo', 'coverage-report', '--lcov', '--output-path', '/out/lcov.info']
 		]);
 	});
 
@@ -91,6 +110,90 @@ describe('changed', () => {
 	});
 
 	it('is a command of cli.ts', () => {
-		expect(run(['changed'])).toEqual({ lines: [usage], ok: false });
+		const { status, stdout } = spawnSync('node', [CLI, 'changed'], { encoding: 'utf8' });
+
+		expect({ status, stdout }).toEqual({ status: 1, stdout: `${usage}\n` });
 	});
+});
+
+// From the root, with ci.yml's locallibrary filter and the workspace's own cargo metadata.
+describe("rust's coverage build", () => {
+	const rust = (...files: string[]) => PROJECTS.rust.commands('origin/main', '/out', files);
+
+	it('builds and reports on one crate alone when the branch changes only it', () => {
+		expect(rust('apps/locallibrary/src/main.rs')).toEqual([
+			['cargo', 'llvm-cov', 'nextest', '-p', 'locallibrary', '--locked', '--no-report'],
+			['cargo', 'coverage-report', '-p', 'locallibrary', '--lcov', '--output-path', '/out/lcov.info']
+		]);
+	});
+
+	it('takes in the crates that depend on the changed one, whose tests CI counts too', () => {
+		const [build] = rust('crates/loclib-memcmp/src/lib.rs');
+
+		expect(build).toEqual(['cargo', 'llvm-cov', 'nextest', '-p', 'locallibrary', '-p', 'loclib-memcmp', '--locked', '--no-report']);
+	});
+
+	it('runs no coverage for a change the filter leaves out: TypeScript, the tools, Markdown', () => {
+		expect(rust('apps/web/src/routes/+page.svelte', 'tools/coverage/changed.ts', 'apps/locallibrary/bombadil/src/x.ts', 'crates/loclib-memcmp/README.md')).toEqual([]);
+	});
+
+	it.each([['Cargo.lock'], ['Cargo.toml'], ['.cargo/config.toml']])('runs the whole workspace for %s, as before', (file) => {
+		expect(rust('apps/locallibrary/src/main.rs', file)).toEqual([
+			['cargo', 'llvm-cov', 'nextest', '--workspace', '--locked', '--no-report'],
+			['cargo', 'coverage-report', '--workspace', '--lcov', '--output-path', '/out/lcov.info']
+		]);
+	});
+});
+
+describe('cargoScope', () => {
+	const workspace = [
+		{ name: 'base', dir: 'crates/base', uses: [] },
+		{ name: 'middle', dir: 'crates/middle', uses: ['crates/base'] },
+		{ name: 'app', dir: 'apps/app', uses: ['crates/middle'] },
+		{ name: 'other', dir: 'crates/other', uses: [] },
+		// A name that starts with another crate's folder isn't in it.
+		{ name: 'base-extra', dir: 'crates/base-extra', uses: [] }
+	];
+
+	it('picks a changed crate and every crate that depends on it, directly or not, each once', () => {
+		expect(cargoScope(['crates/base/src/lib.rs', 'crates/middle/src/lib.rs'], workspace)).toEqual([
+			'-p',
+			'app',
+			'-p',
+			'base',
+			'-p',
+			'middle'
+		]);
+	});
+
+	it('picks a crate no other uses alone', () => {
+		expect(cargoScope(['crates/base-extra/src/lib.rs'], workspace)).toEqual(['-p', 'base-extra']);
+	});
+
+	it('runs the whole workspace for a file in no crate', () => {
+		expect(cargoScope(['crates/other/src/lib.rs', 'fuzz/fuzz_targets/a.rs'], workspace)).toEqual(['--workspace']);
+	});
+});
+
+// CI runs totals, report and patch in jobs that install no node_modules.
+it("runs cli.ts's other commands without node_modules, as only changed needs them", () => {
+	const dir = mkdtempSync(join(tmpdir(), 'coverage-cli-'));
+	const tools = dirname(import.meta.dirname);
+	const files = ['outcome.ts', 'ci-filters.ts', 'coverage/cli.ts', 'coverage/coverage.ts', 'coverage/patch.ts', 'coverage/changed.ts'];
+
+	try {
+		writeFileSync(join(dir, 'package.json'), '{ "type": "module" }');
+
+		for (const file of files) cpSync(join(tools, file), join(dir, 'tools', file));
+
+		const { status, stdout, stderr } = spawnSync('node', ['tools/coverage/cli.ts', 'report'], { cwd: dir, encoding: 'utf8' });
+
+		expect({ status, stdout, stderr }).toEqual({
+			status: 1,
+			stdout: 'usage: cli.ts report|ratchet|totals <coverage.json>\n',
+			stderr: ''
+		});
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
 });
