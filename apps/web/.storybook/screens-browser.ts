@@ -1,9 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { TestProject } from 'vitest/node';
+import { pullMissingImages } from '../../../tools/docker/pull.ts';
 
 /**
  * The browser the stories are drawn and screenshotted in: Playwright's own Linux image, the same
@@ -13,9 +15,9 @@ import type { TestProject } from 'vitest/node';
  */
 
 // A name and port of this checkout's own, so a run in another worktree neither takes this one's port nor removes
-// its browser.
+// its browser. Its test gives another key, to start one apart from a story run's.
 const checkout = createHash('sha256')
-	.update(import.meta.dirname)
+	.update(process.env.SCREENS_BROWSER_CHECKOUT ?? import.meta.dirname)
 	.digest('hex');
 
 const NAME = `localnetwork-screens-browser-${checkout.slice(0, 8)}`;
@@ -152,50 +154,63 @@ export default async function setup(project: TestProject) {
 
 	if (running !== undefined && !shared) docker('rm', '--force', NAME);
 
-	if (!shared)
-		execFileSync(
-			'docker',
-			[
-				'run',
-				'--detach',
-				'--rm',
-				'--name',
-				NAME,
-				'--label',
-				`${OWNER}=${process.pid}`,
-				'--platform',
-				BROWSER_PLATFORM,
-				'--init',
-				'--volume',
-				`${NPM_CACHE}:/root/.npm/_cacache`,
-				// Published on this machine's 127.0.0.1 only, so nothing else on the LAN reaches it. Docker Desktop on a
-				// Mac doesn't share the host's network, so the page reaches the dev server through the test run's own
-				// connection instead (`exposeNetwork` in vite.config.ts).
-				'--publish',
-				`127.0.0.1:${SCREENS_BROWSER_PORT}:${SCREENS_BROWSER_PORT}`,
-				from,
-				'npx',
-				'--yes',
-				`playwright@${version}`,
-				'run-server',
-				'--port',
-				String(SCREENS_BROWSER_PORT),
-				'--host',
-				'0.0.0.0',
-				// Takes the launch options the test run sends, SCREENS_BROWSER_ARGS among them: without it, `run-server`
-				// drops a client's args and Chromium ran without them.
-				'--unsafe'
-			],
-			{ stdio: ['ignore', 'ignore', 'inherit'] }
-		);
-	// The image is pulled once (CI pulls it before the tests, `pnpm screens-browser:pull`); the server then takes a few
-	// seconds to start.
+	// The image is pulled once (CI pulls it before the tests, `pnpm screens-browser:pull`), and here first, so the wait
+	// for the server below doesn't count the download.
+	if (!shared) await pullMissingImages([from], { platform: BROWSER_PLATFORM });
+
+	// The container lives as long as this process's pipe to its stdin (attached alone, so the server's output stays in
+	// `docker logs`): when the pipe closes, at the end of the run or when this process dies however it dies, `cat`
+	// ends, and with it the container. A teardown alone left it running whenever the run was killed (LOC-1706).
+	// `run-server` doesn't read its stdin, so it doesn't see it close.
+	const browser = shared
+		? undefined
+		: spawn(
+				'docker',
+				[
+					'run',
+					'--rm',
+					'--interactive',
+					'--attach',
+					'stdin',
+					'--name',
+					NAME,
+					'--label',
+					`${OWNER}=${process.pid}`,
+					'--platform',
+					BROWSER_PLATFORM,
+					'--init',
+					'--volume',
+					`${NPM_CACHE}:/root/.npm/_cacache`,
+					// Published on this machine's 127.0.0.1 only, so nothing else on the LAN reaches it. Docker Desktop on a
+					// Mac doesn't share the host's network, so the page reaches the dev server through the test run's own
+					// connection instead (`exposeNetwork` in vite.config.ts).
+					'--publish',
+					`127.0.0.1:${SCREENS_BROWSER_PORT}:${SCREENS_BROWSER_PORT}`,
+					from,
+					'sh',
+					'-c',
+					// `--unsafe` takes the launch options the test run sends, SCREENS_BROWSER_ARGS among them: without it,
+					// `run-server` drops a client's args and Chromium ran without them.
+					`npx --yes playwright@${version} run-server --port ${SCREENS_BROWSER_PORT} --host 0.0.0.0 --unsafe & exec cat > /dev/null`
+				],
+				{ stdio: ['pipe', 'ignore', 'inherit'] }
+			);
+
+	const stopped = browser && once(browser, 'exit');
+	const ended = () => browser !== undefined && (browser.exitCode !== null || browser.signalCode !== null);
+
+	const stop = async () => {
+		if (!ended()) browser?.stdin?.end();
+		await stopped;
+	};
+
+	// The server takes a few seconds to start.
 	const started = Date.now();
 
 	while (!(listening() && (await reachable()))) {
-		if (Date.now() - started > 120_000) {
+		if (Date.now() - started > 120_000 || ended()) {
 			// A container left behind would be taken for this checkout's next run's, so the one started here goes.
-			if (!shared) docker('rm', '--force', NAME);
+			await stop();
 
 			throw new Error(`the stories' browser (${from}) didn't start`);
 		}
@@ -205,7 +220,5 @@ export default async function setup(project: TestProject) {
 
 	if (shared) return;
 
-	return () => {
-		docker('rm', '--force', NAME);
-	};
+	return stop;
 }

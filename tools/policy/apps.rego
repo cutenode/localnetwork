@@ -255,6 +255,12 @@ deny contains msg if {
 	msg := "lefthook.yml: set `lefthook: pnpm exec lefthook`, so every worktree's hooks run its own lefthook"
 }
 
+# A failed pre-push job ends the push, rather than the hook going on to the minutes-long jobs after it.
+deny contains msg if {
+	not lib.file("lefthook.yml")["pre-push"].piped
+	msg := "lefthook.yml: set pre-push's `piped: true`, so the first failed job ends the hook"
+}
+
 hook_runs(hook, dir, tool) if {
 	some job in hook_jobs(hook)
 	runs_in(job, dir)
