@@ -45,7 +45,8 @@ const sweeps = (animations = document.getAnimations()) =>
 
 /**
  * Renders the switch with the root layout's onpick, and gives `started`, the animations running the moment a pick's
- * sweep has started. They're read then because a sweep lasts 550ms, and a click can take longer than that to come back.
+ * sweep has started. The sweep is held right there: it lasts 550ms, a click can take longer than that to come back, and
+ * pausing a sweep that has already ended starts it again.
  */
 const renderSwept = async () => {
 	const started = Promise.withResolvers<Animation[]>();
@@ -54,7 +55,16 @@ const renderSwept = async () => {
 		scheme: 'dark',
 		label: 'Colors',
 		labels,
-		onpick: (scheme, from) => void switchPage(scheme, from).then(() => started.resolve(document.getAnimations()))
+		onpick: (scheme, from) =>
+			void switchPage(scheme, from)
+				.then(() => {
+					const running = document.getAnimations();
+
+					for (const sweep of sweeps(running)) sweep.pause();
+
+					return running;
+				})
+				.then(started.resolve)
 	});
 
 	return { started: started.promise };
@@ -188,8 +198,9 @@ describe('ModeSwitch', () => {
 
 		await userEvent.click(page.getByRole('radio', { name: 'Light' }));
 
-		// Held halfway, so the key lands mid-sweep however long the click took to come back.
-		for (const sweep of sweeps(await started)) sweep.pause();
+		// Held where it started, so the key lands mid-sweep however long the click took to come back.
+		await started;
+		expect([sweeps().length, root.matches(':active-view-transition')]).toEqual([1, true]);
 		await userEvent.keyboard('{ArrowRight}');
 
 		expect([...root.classList]).toEqual(['green']);
