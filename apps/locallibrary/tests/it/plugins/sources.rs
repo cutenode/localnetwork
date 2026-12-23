@@ -2,7 +2,10 @@
 //! and in the sidecar (`plugins.source.plan` / `.apply`), with the test plugin reading the files
 //! in the folders it's given.
 
+use std::path::Path;
+
 use super::*;
+use crate::support::Run;
 
 /// The echo manifest asking for `fs:read`, with the library source `folder` (its `per_page` option).
 fn sourcing() -> String {
@@ -83,11 +86,9 @@ fn a_drive_is_built_from_a_plugins_library_source() {
     assert!(info.contains("echo:folder") && info.contains("Library sources ("), "{info}");
 }
 
-/// `--analyze` with `--dry-run` says how many files it would analyse and changes nothing, the store
-/// included; confirmed, the analyzers chosen run, and a file one fails on is built without it, saying
-/// so.
-#[test]
-fn collection_export_from_a_source_analyses_only_once_confirmed() {
+/// An [`Env`] with [`sourcing`]'s plugin and its analyzer `heard` (answering what `<file>.heard`
+/// says, failing without one), and a folder of two WAV files.
+fn heard_music() -> (Env, std::path::PathBuf) {
     let mut env = Env::new();
     let fields = json!({ "grid": "beats", "wave": "waveform", "key": "string", "tempo": "number" });
     let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": { "key": "key", "bpm": "tempo" } });
@@ -97,21 +98,33 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     for name in ["a.wav", "b.wav"] {
         std::fs::write(music.join(name), recording(1, 1.0, 44_100, 16, 0)).unwrap();
     }
+    (env, music)
+}
+
+/// Builds `drive` from the files in `music`, analyzing them, with the arguments `more`.
+fn build_analyzing(env: &Env, drive: &Path, music: &Path, more: &[&str]) -> Run {
+    let mut args = vec!["collection", "export", path(drive), "--from", "echo:folder", "--folder", path(music)];
+    args.extend(["--analyze"].iter().chain(more));
+    env.run(&args)
+}
+
+/// `--analyze` with `--dry-run` says how many files it would analyze and changes nothing, the vault
+/// included; confirmed, the analyzers chosen run, and a file one fails on is built without it, saying
+/// so; built again, what was given before is said once.
+#[test]
+fn collection_export_from_a_source_analyses_only_once_confirmed() {
+    let (env, music) = heard_music();
     // `heard` answers a key and a tempo for a.wav; with nothing beside b.wav, it fails on it.
     std::fs::write(music.join("a.wav.heard"), json!({ "key": "11B", "tempo": 126.0 }).to_string()).unwrap();
-    let stick = env.outside("stick");
-    let build = |more: &[&str]| {
-        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--folder", path(&music)];
-        args.extend(["--analyze"].iter().chain(more));
-        env.run(&args)
-    };
+    let drive = env.outside("drive");
+    let build = |more: &[&str]| build_analyzing(&env, &drive, &music, more);
 
     let dry = build(&["--dry-run"]);
     let said = format!("{}{}", dry.out, dry.err);
     assert_eq!(dry.code, 0, "{said}");
     assert!(said.contains("analyze 2 track(s) with ") && said.contains(" once confirmed"), "{said}");
     assert!(!env.vault.exists(), "a dry run makes no store: {said}");
-    assert!(!stick.join("PIONEER").exists(), "a dry run writes nothing");
+    assert!(!drive.join("PIONEER").exists(), "a dry run writes nothing");
 
     for role in ["key", "bpm", "grid", "waveform"] {
         env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
@@ -122,7 +135,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     assert!(said.contains("analyzed 1 track(s) with echo.heard"), "{said}");
     assert!(said.contains("give the tracks 1 key(s), 1 BPM(s) the source didn't have"), "{said}");
     assert!(said.contains("echo.heard couldn't analyze 1 track(s)"), "{said}");
-    let tracks = env.json(&["tracks", path(&stick)]);
+    let tracks = env.json(&["tracks", path(&drive)]);
     let mut keyed: Vec<(&str, &str)> = tracks["tracks"]
         .as_array()
         .unwrap()
@@ -138,7 +151,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
         "--yes",
         "collection",
         "export",
-        path(&stick),
+        path(&drive),
         "--from",
         "echo:folder",
         "--folder",
@@ -152,6 +165,82 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     assert_eq!(out["applied"], json!(true), "{out}");
     assert!(lines("warnings").iter().any(|w| w.starts_with("echo.heard couldn't analyze 1 track(s)")), "{out}");
     assert!(!lines("summary").iter().any(|s| s.ends_with("once confirmed")), "{out}");
+
+    // What the vault already gives is shown before asking, and not again after analyzing.
+    let again = build(&["--yes"]);
+    let said = format!("{}{}", again.out, again.err);
+    assert_eq!(again.code, 0, "{said}");
+    assert_eq!(said.matches("give the tracks 1 key(s), 1 BPM(s)").count(), 1, "{said}");
+}
+
+/// A confirmed `--analyze` build writes nothing when the drive changed as it analyzed, its library
+/// or the files the plan would remove: the plan shown no longer holds. When it can't be planned
+/// again, a folder made for it goes again.
+#[test]
+fn an_analyzed_build_is_refused_when_what_was_shown_changed_meanwhile() {
+    let (env, music) = heard_music();
+    for role in ["key", "bpm", "grid", "waveform"] {
+        env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
+    }
+    let (one, two) = (env.outside("one"), env.outside("two"));
+    for drive in [&one, &two] {
+        env.ok(&["--yes", "collection", "export", path(drive), "--from", "echo:folder", "--folder", path(&music)]);
+    }
+    let refused = |drive: &Path, music: &Path| {
+        let r = build_analyzing(&env, drive, music, &["--yes"]);
+        assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+        r.err
+    };
+    let heard = |file: &str, then: Value| std::fs::write(music.join(file), then.to_string()).unwrap();
+
+    // The drive's library goes as a.wav is analyzed.
+    let pdb = one.join("PIONEER/rekordbox/export.pdb");
+    heard("a.wav.heard", json!({ "key": "11B", "remove": [pdb] }));
+    let err = refused(&one, &music);
+    assert!(err.contains("changed since the plan was made; plan again"), "{err}");
+    assert!(!pdb.exists(), "nothing written to the drive");
+
+    // A stray file the plan would remove goes from the drive as b.wav is analyzed (a.wav was,
+    // above): its library is as it was, but the files to remove aren't.
+    let stray = two.join("Contents/stray.wav");
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    std::fs::write(&stray, recording(1, 1.0, 44_100, 16, 0)).unwrap();
+    heard("b.wav.heard", json!({ "key": "8A", "remove": [stray] }));
+    let err = refused(&two, &music);
+    assert!(
+        err.contains("two or echo:folder changed since the plan was made: other files would go; plan again"),
+        "{err}"
+    );
+
+    // The source's folder goes as its file is analyzed, so it can't be planned again.
+    let gone = env.outside("gone");
+    std::fs::create_dir_all(&gone).unwrap();
+    std::fs::write(gone.join("c.wav"), recording(1, 1.0, 44_100, 16, 0)).unwrap();
+    std::fs::write(gone.join("c.wav.heard"), json!({ "remove": [gone] }).to_string()).unwrap();
+    let three = env.outside("three");
+    refused(&three, &gone);
+    assert!(!three.exists(), "the folder made for it goes again");
+}
+
+/// A file that lands on the drive while a confirmed `--analyze` build analyzes isn't removed: the
+/// plan shown didn't name it, so the build is refused and the file stays.
+#[test]
+fn an_analyzed_build_never_removes_a_file_the_plan_shown_didnt_name() {
+    let (env, music) = heard_music();
+    let drive = env.outside("drive");
+    env.ok(&["--yes", "collection", "export", path(&drive), "--from", "echo:folder", "--folder", path(&music)]);
+    for role in ["key", "bpm", "grid", "waveform"] {
+        env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
+    }
+    let (theirs, landed) = (env.outside("theirs.wav"), drive.join("Contents/landed.wav"));
+    std::fs::write(&theirs, recording(2, 1.0, 44_100, 16, 0)).unwrap();
+    let copy = json!({ "key": "5A", "copy": [[theirs, landed]] });
+    std::fs::write(music.join("a.wav.heard"), copy.to_string()).unwrap();
+
+    let r = build_analyzing(&env, &drive, &music, &["--yes"]);
+    assert!(landed.exists(), "a file the plan shown didn't name stays: {}{}", r.out, r.err);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.err.contains("changed since the plan was made"), "{}", r.err);
 }
 
 #[test]
