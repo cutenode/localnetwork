@@ -144,3 +144,57 @@ fn prop_files_are_analysed_for_what_is_asked(tc: TestCase) {
         assert!(matches!(&err, Error::Audio(loclib_audio::Error::Io { path, .. }) if *path == gone), "{err}");
     }
 }
+
+/// Phrases worked out on any grid of a track whose kick comes in and goes: they follow one another
+/// from the first beat, start on a bar (or the first beat), are named as the mood names them (so
+/// rekordbox's `PSSI` can hold them), and give the models a row for each phrase to fit to.
+#[hegel::test(test_cases = 4)]
+fn prop_phrases_follow_one_another_on_the_bars(tc: TestCase) {
+    use loclib_analysis::RATE;
+    use loclib_analysis::phrases::{phrases, training_rows};
+    use loclib_model::analysis::{Beat, Mood};
+
+    let bpm = tc.draw(gs::floats::<f64>().min_value(100.0).max_value(180.0));
+    let bars = tc.draw(gs::integers::<usize>().min_value(4).max_value(24));
+    let from = tc.draw(gs::integers::<usize>().min_value(0).max_value(bars - 1));
+    let to = tc.draw(gs::integers::<usize>().min_value(from + 1).max_value(bars));
+    let first = tc.draw(gs::integers::<u16>().min_value(1).max_value(4));
+    let mood = tc.draw(gs::sampled_from(vec![None, Some(Mood::High), Some(Mood::Mid), Some(Mood::Low)]));
+    let beat = 60.0 / bpm;
+    let rate = f64::from(RATE);
+    let mono: Vec<f32> = (0..(bars as f64 * 4.0 * beat * rate) as usize)
+        .map(|i| {
+            let t = i as f64 / rate;
+            let since = t % beat;
+            let kick = if (from..to).contains(&((t / beat / 4.0) as usize)) {
+                0.6 * (-since * 25.0).exp() * (2.0 * PI * 60.0 * since).sin()
+            } else {
+                0.0
+            };
+            (kick + 0.05 * (2.0 * PI * 220.0 * t).sin()) as f32
+        })
+        .collect();
+    let beats: Vec<Beat> = (0..bars * 4)
+        .map(|i| Beat {
+            beat_number: ((usize::from(first) - 1 + i) % 4 + 1) as u16,
+            bpm,
+            time_ms: (i as f64 * beat * 1000.0) as u32,
+        })
+        .collect();
+    let Some(s) = phrases(&mono, &beats, mood) else { return };
+    if let Some(m) = mood {
+        assert_eq!(s.mood, m);
+    }
+    assert_eq!(s.phrases[0].start_beat, 1, "{s:?}");
+    for (i, p) in s.phrases.iter().enumerate() {
+        assert!(p.end_beat > p.start_beat && usize::from(p.end_beat) <= beats.len() + 1, "{s:?}");
+        if let Some(next) = s.phrases.get(i + 1) {
+            assert_eq!(p.end_beat, next.start_beat, "{s:?}");
+            assert_eq!(beats[usize::from(next.start_beat) - 1].beat_number, 1, "{s:?}");
+        }
+        assert!(loclib_anlz::kind_number(s.mood, p.kind).is_some(), "{s:?}");
+    }
+    let starts: Vec<usize> = s.phrases.iter().map(|p| usize::from(p.start_beat) - 1).collect();
+    let rows = training_rows(&mono, &beats, &starts).unwrap();
+    assert_eq!(rows.segments.len(), s.phrases.len(), "{s:?}");
+}

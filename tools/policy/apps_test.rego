@@ -120,9 +120,10 @@ test_pre_push_glob_has_the_filter if {
 	count(apps.deny) == 0 with input as with_hooks(repo, site_push)
 }
 
-# The budget jobs read tools/pr-meta for the raises in a body, and no pre-push job does.
+# The budget jobs read tools/pr-meta for the raises in a body, and the pull request through the API
+# helpers, and no pre-push job does.
 test_pre_push_glob_skips_what_only_the_budgets_read if {
-	filter := "site:\n  - 'apps/site/**'\n  - 'tools/pr-meta/{pr-meta,commands,cli}.ts'\n"
+	filter := "site:\n  - 'apps/site/**'\n  - 'tools/pr-meta/{pr-meta,commands,cli}.ts'\n  - 'tools/{gh-api,pull-request}.sh'\n"
 	push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
 		{"name": "check site", "glob": ["apps/site/**"], "run": "cd apps/site/ && pnpm check && pnpm test"},
 		{"root": "packages/kit/", "run": "pnpm check"}, {"root": "packages/kit/", "run": "pnpm test"},

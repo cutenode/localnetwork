@@ -23,6 +23,21 @@ test_other_ecosystem_does_not_count if {
 	denied == {".github/dependabot.yml: add /apps/site to the cargo entry's directories, so Dependabot updates apps/site/Cargo.lock"}
 }
 
+dependabot_with(cargo) := fixtures.with_file(".github/dependabot.yml", {"updates": [
+	object.union({"package-ecosystem": "cargo", "directory": "/"}, cargo),
+	{"package-ecosystem": "npm", "directories": ["/", "/apps/site"], "versioning-strategy": "increase"},
+	{"package-ecosystem": "rust-toolchain", "directory": "/"},
+]})
+
+test_cargo_strategy_dependabot_takes if {
+	count(dependabot.deny) == 0 with input as dependabot_with({"versioning-strategy": "auto"})
+}
+
+test_cargo_strategy_dependabot_rejects if {
+	denied := dependabot.deny with input as dependabot_with({"versioning-strategy": "increase"})
+	denied == {`.github/dependabot.yml: the cargo entry's versioning-strategy is increase, which Dependabot rejects; use one of ["auto", "lockfile-only"]`}
+}
+
 test_toolchain_by_directory if {
 	count(dependabot.deny) == 0 with input as tracked_with(["rust-toolchain.toml"])
 }
