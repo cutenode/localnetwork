@@ -15,6 +15,11 @@ the BPMs and keys rekordbox stored on a USB drive, but all it needs is audio fil
   The `Analysis`
   serialises, carrying the crate's `VERSION`, so you can cache it by the audio's hash and drop it
   when the version changes.
+- `phrases` works out a track's phrases and mood the way rekordbox's phrase analysis (`PSSI`)
+  names them, from its audio and a beat grid (rekordbox's or `Grid`'s): where the bars' bands,
+  chroma and onsets change, cut into phrases of the lengths rekordbox prefers (8 bars, then 4
+  and 16), each named by a small linear model fitted to rekordbox's own (intro, up, down, chorus
+  and outro in a high-mood track; intro, verses, bridge, chorus and outro in another).
 - `tempo` tells whether a stored tempo and an estimate agree or are off by half, double, 2/3 or
   3/2, and which of the two a library's other tempos make more likely.
 - `benchmark` reads the GiantSteps key and tempo annotations and scores analyzers the way
@@ -72,6 +77,18 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
   a track that changes tempo gets the tempo it holds longest. rekordbox counts the frame holding
   an MP3's LAME tag as audio (one other decoders skip), so the grid of such a file is moved a
   frame later to match.
+- The phrases were scored against rekordbox's for 728 tracks of electronic music with the
+  `phrases_vs_rekordbox` example, on the code as of commit 9d960ba59d74f83bdc0cd05185248970d3e9333b.
+  Later changes to where the music ends and how silence is phrased may move these figures a little.
+  On rekordbox's grid, 53% of the phrases it starts (other than the first) start within a bar of one
+  of rekordbox's, and 67% of rekordbox's within a bar of one of these (a phrase every 8 bars gets
+  44% and 49%); told rekordbox's mood, 53% of bars get rekordbox's name for them (65% in high-mood
+  tracks), 62% counting any verse as any other. The mood is rekordbox's for 66% of tracks, little
+  better than calling them all high (62%). On the grid `analyze` works out, the phrases start within
+  a bar of rekordbox's 49% and 62% of the time. The models naming phrases and picking moods were
+  fitted to that same library: fitted to half of it, they scored about the same on the other half
+  (LOC-1495). The `phrase_stats` example counts what rekordbox's phrases look like in a folder of
+  analysis files (moods, kinds, lengths in bars, how many start on a bar), without the audio.
 - Tracks are resampled to 44.1 kHz mono for the analyzer and held in memory whole (about 10 MB a
   minute) while it runs; loudness is measured on every channel at the file's own rate.
 - Clipping is counted as runs of three or more samples in a row at full scale (32767/32768 or
