@@ -34,6 +34,11 @@ pre-commit:
             glob: '*.{ts,js,json,css}'
             run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
             stage_fixed: true
+          - name: format ui
+            root: packages/ui/
+            glob: '*.{ts,js,json,css}'
+            run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+            stage_fixed: true
           - name: format lexicons
             glob: 'lexicons/computer/**/*.json'
             run: pnpm exec oxfmt {staged_files}
@@ -98,6 +103,10 @@ pre-commit:
             root: packages/atstore/
             glob: '*.{ts,js}'
             run: pnpm exec oxlint --type-aware --deny-warnings {staged_files}
+          - name: lint ui
+            root: packages/ui/
+            glob: '*.{ts,js,svelte}'
+            run: pnpm exec oxlint --type-aware --deny-warnings {staged_files}
           # rustfmt.toml's settings, on the staged files of both Cargo workspaces (the root's and fuzz/'s).
           - name: rustfmt
             glob: '*.rs'
@@ -158,6 +167,7 @@ pre-push:
         - '.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/web-bug.yml}'
         - 'docs/link-matrix/**'
         - 'packages/tokens/**'
+        - 'packages/ui/**'
         - 'lexicons/**'
         - 'flags/**'
         - 'crates/loclib-model/src/identity/cases.json'
@@ -167,7 +177,9 @@ pre-push:
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
       run: cd apps/web/ && pnpm check && pnpm test
     - name: patch coverage web
-      glob: 'apps/web/**'
+      glob:
+        - 'apps/web/**'
+        - 'packages/ui/**'
       run: node tools/coverage/cli.ts changed web
     - name: typecheck localtoolbox
       glob: &localtoolbox
@@ -197,6 +209,13 @@ pre-push:
         - 'apps/localtoolbox/src/manifest.json'
         - *shared
       run: cd packages/atstore/ && pnpm check
+    # Its tests are the website's (typecheck and unit tests web).
+    - name: typecheck ui
+      glob:
+        - 'packages/ui/**'
+        - 'packages/tokens/**'
+        - *shared
+      run: cd packages/ui/ && pnpm check
     # Nothing else here compiles what's behind cfg(windows); CI runs the same command (locallibrary-ci.yml's clippy-windows). Skipped
     # without the target and a MinGW compiler, which the crates that build C need: `rustup target add
     # x86_64-pc-windows-gnu`, `brew install mingw-w64`.

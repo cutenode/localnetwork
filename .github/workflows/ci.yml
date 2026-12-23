@@ -338,7 +338,7 @@ jobs:
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
             # The web app, and what it reads from outside apps/web but the docs below: the shared
-            # tokens, and the budget check runs tools/budgets.
+            # tokens and design system, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
               - 'tools/{ci-filters,outcome}.ts'
@@ -351,6 +351,7 @@ jobs:
               # The scripts that pull HappyView's and the stories' images pull with it.
               - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -420,6 +421,7 @@ jobs:
               - 'apps/web/**'
               - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -454,6 +456,7 @@ jobs:
               - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -500,6 +503,7 @@ jobs:
               - 'apps/web/lighthouse/**'
               - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'

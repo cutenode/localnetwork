@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
-	import Mark from '#lib/ui/Mark.svelte';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Mark from '@localnetwork/ui/Mark.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 	import { addFace, paletteTokens, cornerAndTitleTokens, styleOf } from '#lib/theme/faces.ts';
 	import { SITE_PALETTES, type Look, type Scheme } from '#lib/theme/theme.ts';
 

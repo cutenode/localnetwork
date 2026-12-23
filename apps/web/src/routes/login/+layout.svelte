@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { madeUpBands } from '#lib/mix/wave.ts';
-	import Mark from '#lib/ui/Mark.svelte';
+	import Mark from '@localnetwork/ui/Mark.svelte';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import type { LayoutProps } from './$types';
 

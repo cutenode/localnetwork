@@ -3,7 +3,7 @@
 	import Handle from '#lib/components/Handle.svelte';
 	import { type EpkDashboard, type EpkWaiting, kitLinks } from '#lib/epk.ts';
 	import { accountLabel, formatDate, withDetail } from '#lib/format.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import EpkKitList from './EpkKitList.svelte';
 
 	/**

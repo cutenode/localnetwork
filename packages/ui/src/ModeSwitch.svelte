@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Contrast, Leaf, Moon, Sun } from '@lucide/svelte';
-	import { COLOR_SCHEMES, type ColorScheme } from '#lib/color-scheme.ts';
+	import { COLOR_SCHEMES, type ColorScheme } from './color-scheme.ts';
 
 	/**
 	 * The header's color mode switch: every mode as an icon in a pill (half a circle for "match system", a moon, a

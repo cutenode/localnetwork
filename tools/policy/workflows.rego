@@ -377,6 +377,8 @@ readers := {
 	"apps/web/": {"web", "web_docs"},
 	"apps/localtoolbox/": {"localtoolbox"},
 	"packages/atstore/": {"atstore"},
+	# The design system, which the website's tests and stories check.
+	"packages/ui/": {"web"},
 	"tools/": {"repo_checks", "repo_checks_md"},
 }
 

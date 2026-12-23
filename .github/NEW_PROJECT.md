@@ -133,7 +133,7 @@ A Rust library other DJ tools can use is a `loclib-<thing>` crate in `crates/`. 
 - a `LICENSE`;
 - a line in the layout in `apps/locallibrary/docs/how-it-works.md`, and one in [Crates for other DJ tools](../apps/locallibrary/README.md#crates-for-other-dj-tools).
 
-Shared TypeScript code goes in `packages/`. `packages/tokens` is plain JSON and CSS that apps import by relative path, so it isn't a workspace package. A package with code of its own has a `package.json`, which makes it part of the workspace like an app, and `pnpm policy` holds it to the same git hooks and to a `ci.yml` filter of its own (`packages/atstore` is one).
+Shared TypeScript code goes in `packages/`. `packages/tokens` is plain JSON and CSS that apps import by relative path, so it isn't a workspace package. A package with code of its own has a `package.json`, which makes it part of the workspace like an app, and `pnpm policy` holds it to the same git hooks and to a `ci.yml` filter (`packages/atstore` has its own; `packages/ui`, whose tests are the website's, is in the website's).
 
 ## What checks a new project
 
@@ -386,6 +386,8 @@ Tokens, in `packages/tokens/`:
 
 - `colors.json` holds the colors that mean the same thing wherever DJ data is drawn. Use it instead of new colors for the same things.
 - `theme.css` is the Local Network design system the website and localtoolbox share (tokens, type scale, shared classes). A new web UI imports it after `@import 'tailwindcss'`, along with the two `@fontsource-variable` fonts it names.
+
+The components the website is built from, its fonts and its mode switch are `packages/ui` (`@localnetwork/ui`), on top of those tokens. A new site imports `@localnetwork/ui/theme.css` after `@import 'tailwindcss'`, and its components by file, like `@localnetwork/ui/Button.svelte`.
 
 Tool pages ([Tools' pages and hosts](../apps/web/README.md#tools-pages-and-hosts)):
 

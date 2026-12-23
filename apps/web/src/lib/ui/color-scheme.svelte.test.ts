@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, drawnLight, sweepIn } from './color-scheme.ts';
+import {
+	applyColorScheme,
+	COLOR_SCHEME_COOKIE,
+	COLOR_SCHEMES,
+	drawnLight,
+	sweepIn
+} from '@localnetwork/ui/color-scheme.ts';
 
 const cookie = () => document.cookie.split('; ').find((pair) => pair.startsWith(`${COLOR_SCHEME_COOKIE}=`));
 

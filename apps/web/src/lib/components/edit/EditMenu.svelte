@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowUpRight, Eye, Inbox, Pencil, ShieldCheck, Undo2 } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 	import type { EditMenuLinks, EditMenuRows, EditRole, PageStatus } from './types.ts';
 
 	/**

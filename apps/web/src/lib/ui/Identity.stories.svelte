@@ -1,8 +1,8 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { light } from '#lib/testing/light.ts';
-	import DateBlock from './DateBlock.svelte';
-	import Monogram from './Monogram.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Monogram and date', component: Monogram, tags: ['autodocs'] });
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CircleAlert } from '@lucide/svelte';
 	import type { NightRow } from '#lib/home.ts';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
 
 	/**
 	 * Nights in date order, each led by its date, dashed while it's not settled, and flagged when inquiries clash on it.
