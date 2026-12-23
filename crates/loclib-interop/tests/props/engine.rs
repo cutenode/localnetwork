@@ -93,9 +93,9 @@ fn prop_library_reads_back(tc: TestCase) {
 
 fn reads_back(lib: &Library, root: &Path, style: PathStyle) {
     let src = Source { library: lib, root: root.to_path_buf(), analysis: None };
-    let before = chrono::Utc::now().timestamp();
+    let before = loclib_model::timestamp::now().timestamp();
     let export = engine::build(&src, Path::new("/out"), style, &Ctx::silent()).unwrap();
-    let after = chrono::Utc::now().timestamp();
+    let after = loclib_model::timestamp::now().timestamp();
     let (_dir, db) = open(&export);
     let check: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
     assert_eq!(check, "ok");

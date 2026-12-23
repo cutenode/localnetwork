@@ -49,7 +49,8 @@ pub struct MixExport {
     pub format: &'static str,
     pub version: u32,
     pub generator: Generator,
-    /// RFC 3339.
+    /// When it was analysed: written as a timestamp (loclib_model::timestamp).
+    #[schemars(with = "loclib_model::timestamp::Timestamp")]
     pub analysed_at: String,
     pub mix: ExportMix,
     /// Playback speeds searched, as a fraction either way (0.16 is ±16%).
@@ -283,7 +284,7 @@ pub fn build(report: &MixReport, drive: Option<Drive<'_>>, prefs: &ProfilePrefs)
         format: FORMAT,
         version: VERSION,
         generator: Generator { name: "locallibrary", version: env!("CARGO_PKG_VERSION") },
-        analysed_at: report.analysed_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        analysed_at: loclib_model::timestamp::format(report.analysed_at),
         mix: ExportMix {
             title: non_empty(&report.mix.title).unwrap_or_else(|| "Untitled mix".into()),
             artist: report.mix.artist.as_deref().and_then(non_empty),

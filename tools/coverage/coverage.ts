@@ -8,6 +8,8 @@
 //                                                       just under its numbers, keeps the rest, and
 //                                                       prints each floor it raised
 //   node tools/coverage/cli.ts patch <lcov.info> ...    the lines the branch changes, against patch.json
+//   node tools/coverage/cli.ts changed <project> ...    runs the tests the branch's changes reach, under
+//                                                       coverage, and checks `patch` on what they cover
 //   node tools/coverage/cli.ts totals <coverage.json>   the workspace's totals against the thresholds in
 //                                                       .cargo/config.toml, failing on a miss
 //

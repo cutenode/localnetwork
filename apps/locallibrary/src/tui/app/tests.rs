@@ -1504,6 +1504,37 @@ fn ejecting_lets_go_of_the_drive() {
     drop(dir);
 }
 
+/// Ejecting the drive a track plays from waits for the track's file, read ahead on a thread of
+/// its own, to close: stopped, the track goes only as the output plays on, a moment later.
+#[test]
+fn ejecting_waits_for_the_tracks_file_to_close() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (_dir, mut app, mut out) = playing_wavs(&[8000]);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    assert!(audio::open_under(&root));
+    let open_at_eject = Arc::new(Mutex::new(None));
+    let (seen, r) = (open_at_eject.clone(), root.clone());
+    let drives = vec![locallibrary::op::Touched::path(&root, false, Vec::new())];
+    let applying: Box<dyn Fn() + Send + Sync> = Box::new(move || *seen.lock().unwrap() = Some(audio::open_under(&r)));
+    let plan = Plan { operation: "eject", drives, applying: Some(applying), ..Default::default() };
+    app.plan(root, move |_| Ok(Box::new(plan)));
+    settle(&mut app);
+    let playing = Arc::new(AtomicBool::new(true));
+    let output = playing.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        while output.load(Ordering::SeqCst) {
+            out.by_ref().take(80).for_each(drop);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    press(&mut app, "y");
+    wait(&mut app, |a| a.job.is_none());
+    playing.store(false, Ordering::SeqCst);
+    assert_eq!(*open_at_eject.lock().unwrap(), Some(false), "closed when the eject went on");
+}
+
 /// The queue played on to a track on another drive (LOC-995, as the queue property found it): letting go of
 /// the export's drive leaves that track playing, and going to it leaves the library's search alone, since
 /// only the drive open in the library has a list to show it in.
@@ -2929,7 +2960,7 @@ fn the_queue_starts_on_what_is_up_next() {
 fn the_snapshot_selected_is_one_there_is() {
     use locallibrary::hash::Hash;
     use locallibrary::vault::{ExportRecord, SnapshotInfo};
-    let at = chrono::Utc::now();
+    let at = loclib_model::timestamp::now();
     let snapshot = |i: usize| SnapshotInfo {
         id: Hash::of(&[i as u8]),
         short_id: format!("snap{i:02}"),
@@ -3821,6 +3852,32 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     app.deck_layout = true;
     let s = crate::tui::ui::screen(&mut app, 160, 45);
     assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
+}
+
+/// On a drive, a track the export saved no artwork for shows none, though its file holds a cover:
+/// players read only the drive's artwork files, and `art missing` lists it. One it saved artwork
+/// for shows that.
+#[test]
+fn on_a_drive_a_track_without_saved_artwork_shows_none_whatever_its_file_holds() {
+    let (dir, root) = demo_drive();
+    let vault_root = dir.path().join("vault");
+    let device = Device::open_export(&root).unwrap();
+    let mut added = device.library().unwrap().tracks[0].clone();
+    added.file_path = "/Contents/added.wav".into();
+    added.artwork_path = None;
+    let audio = device.path(&paths::key(&added.file_path));
+    std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
+    embed_cover(&audio, [200, 40, 90]);
+    let colour = |t: &Track| track_info(&root, t, None, None, &vault_root).art.map(|a| a.image().get_pixel(0, 0).0);
+    assert_eq!(colour(&added), None, "the file's cover isn't the drive's");
+
+    let mut saved = added.clone();
+    saved.artwork_path = Some("/PIONEER/Artwork/00001/saved.png".into());
+    let image = device.path(&paths::key(saved.artwork_path.as_ref().unwrap()));
+    std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+    std::fs::write(&image, png([20, 40, 220])).unwrap();
+    let shown = colour(&saved).expect("the drive's artwork");
+    assert!(shown[2] > 150 && shown[0] < 100, "{shown:?}");
 }
 
 /// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one

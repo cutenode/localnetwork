@@ -10,7 +10,7 @@ use crate::session::{session_json, sign_in_as};
 use indexmap::IndexMap;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SubsecRound, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
 use jacquard_oauth::session::ClientSessionData;
@@ -39,7 +39,7 @@ fn info(did: &str, handle: Option<String>, scopes: Vec<String>, sign_in_again_by
         pds: "https://pds.example".into(),
         auth_server: "https://pds.example".into(),
         scopes,
-        signed_in_at: Utc::now(),
+        signed_in_at: loclib_model::timestamp::now(),
         sign_in_again_by,
         access_expires_at: None,
         client: Client::Loopback,
@@ -101,7 +101,7 @@ fn prop_missing_scope_agrees_with_what_was_granted(tc: TestCase) {
         let update = allows.iter().any(|g| matches!(g, Some((c, _, true)) if covers(*c)));
         allows.iter().any(Option::is_none) || (is_nsid && create && update)
     });
-    let account = info("did:plc:abc", None, scopes, Utc::now());
+    let account = info("did:plc:abc", None, scopes, loclib_model::timestamp::now());
     let expected = (!may_write).then(|| format!("repo:{collection}?action=create&action=update"));
     assert_eq!(atmosphere::missing_scope(&account, collection), expected, "{:?}", account.scopes);
 }
@@ -121,7 +121,7 @@ fn prop_the_publish_scopes_cover_exactly_locallibrarys_records(tc: TestCase) {
     want.extend(["atproto".into(), FLAGS_SCOPE.into(), UPLOAD_SCOPE.into()]);
     assert_eq!(given, want);
     let order = tc.draw(gs::permutations(given));
-    let account = info("did:plc:abc", None, order, Utc::now());
+    let account = info("did:plc:abc", None, order, loclib_model::timestamp::now());
     for c in [SETTINGS, PROFILE, SET, RECORDING, KEYBINDS] {
         assert_eq!(atmosphere::missing_scope(&account, c), None, "{c}");
         assert!(atmosphere::may_delete(&account, c), "{c}");
@@ -145,7 +145,8 @@ fn prop_days_left_and_expiry_agree_with_the_due_date(tc: TestCase) {
     // Checked a moment after it's due: far enough from a day's boundary not to cross it.
     tc.assume((offset.rem_euclid(day)) > 5 && offset.rem_euclid(day) < day - 5);
     let handle = tc.draw(gs::optional(gs::text().min_size(1).max_size(12)));
-    let account = info("did:plc:abc", handle.clone(), vec![], Utc::now() + chrono::Duration::seconds(offset));
+    let account =
+        info("did:plc:abc", handle.clone(), vec![], loclib_model::timestamp::now() + chrono::Duration::seconds(offset));
     assert_eq!(account.days_left(), offset / day, "{offset}");
     assert_eq!(account.expired(), offset < 0);
     assert_eq!(account.due_soon(), offset <= locallibrary::plugin::WARN_DAYS * day, "{offset}");
@@ -424,10 +425,12 @@ fn prop_a_split_session_keeps_its_secrets_apart_and_joins_back(tc: TestCase) {
     assert!(err.contains("can't be used") && !err.contains("secret-key"), "{err}");
 }
 
+/// An instant to the millisecond, as the clock reads them and files keep them.
 #[hegel::test_helper]
 fn date(tc: &TestCase) -> DateTime<Utc> {
     let last = DateTime::from_timestamp(5_000_000_000, 999_999_999).unwrap();
     tc.draw(gs::default::<DateTime<Utc>>().min_value(DateTime::UNIX_EPOCH.naive_utc()).max_value(last.naive_utc()))
+        .trunc_subsecs(3)
 }
 
 #[hegel::test_helper]

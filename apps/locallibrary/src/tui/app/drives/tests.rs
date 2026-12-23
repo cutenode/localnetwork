@@ -378,6 +378,35 @@ fn a_track_from_the_collection_plays_with_its_cues_from_master_db() {
     assert_eq!(app.position(), Duration::from_millis(500), "auto cue: the memory cue");
 }
 
+/// A track rekordbox's collection saved no cover for (added, not yet analysed) shows the one in its
+/// file, as rekordbox does; one it saved a cover for shows that, whatever the file holds.
+#[test]
+fn a_track_the_collection_saved_no_cover_for_shows_its_files() {
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let here = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
+    let mut added = here.clone();
+    added.file_path = here.file_path.replace("Here.mp3", "Added.wav");
+    let audio = dir.path().join("Music/Added.wav");
+    std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
+    let colour = |t: &locallibrary::Track| {
+        track_info(&collection_root(), t, None, None, &app.vault_root).art.map(|a| a.image().get_pixel(0, 0).0)
+    };
+    assert_eq!((added.artwork_path.as_deref(), colour(&added)), (None, None), "nothing saved or embedded");
+
+    embed_cover(&audio, [200, 40, 90]);
+    let shown = colour(&added).expect("the file's cover");
+    assert!(shown[0] > 150 && shown[1] < 100, "{shown:?}");
+
+    let mut saved = added.clone();
+    saved.artwork_path = Some(here.file_path.replace("Here.mp3", "saved.png"));
+    std::fs::write(dir.path().join("Music/saved.png"), png([20, 40, 220])).unwrap();
+    let shown = colour(&saved).expect("rekordbox's cover");
+    assert!(shown[2] > 150 && shown[0] < 100, "the saved one first: {shown:?}");
+}
+
 #[test]
 fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     use locallibrary::collection_write::{CollectionWrite, Staged};
@@ -420,7 +449,7 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     };
     let key = locallibrary::collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None));
     let db_at = locallibrary::collection_write::canonical(&db);
-    let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db_at, key, edit }];
+    let staged = vec![Staged { id: "s1".into(), at: loclib_model::timestamp::now(), db: db_at, key, edit }];
     std::fs::create_dir_all(vault.root().join("collection")).unwrap();
     std::fs::write(vault.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
     let before = std::fs::read(&db).unwrap();

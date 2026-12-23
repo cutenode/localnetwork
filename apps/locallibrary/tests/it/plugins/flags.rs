@@ -2,7 +2,7 @@
 //! command line meets them: checked when a command first reaches a plugin, and only shown, from
 //! what the flags cache last knew, by `plugin list`.
 
-use chrono::{TimeDelta, Utc};
+use chrono::TimeDelta;
 
 use super::*;
 use crate::mock_oauth::{Reply, Server};
@@ -20,7 +20,7 @@ fn cached(env: &Env, age: TimeDelta, on: &[&str]) {
         .iter()
         .map(|key| json!({ "key": key, "enabled": true, "signedOut": true, "everyone": true, "percentage": 0, "targeted": false }))
         .collect();
-    let cache = json!({ "did": null, "fetched_at": Utc::now() - age, "last_attempt_at": null, "flags": flags });
+    let cache = json!({ "did": null, "fetched_at": loclib_model::timestamp::now() - age, "last_attempt_at": null, "flags": flags });
     std::fs::write(env.vault.join("flags.json"), cache.to_string()).unwrap();
 }
 

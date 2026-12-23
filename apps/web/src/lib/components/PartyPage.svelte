@@ -2,6 +2,7 @@
 	import type { ComponentProps } from 'svelte';
 	import { ExternalLink, MapPin } from '@lucide/svelte';
 	import { roleLabel } from '#lib/capabilities.ts';
+	import RowCover from '#lib/cover/RowCover.svelte';
 	import type { EventSummary } from '#lib/events.ts';
 	import { accountLabel, asShowDate, nightLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import type { PageMeta } from '#lib/meta.ts';
@@ -67,7 +68,8 @@
 	<ul class="flex flex-col gap-2.5">
 		{#each shown as item (item.href)}
 			{@const isCancelled = item.status === EVENT_STATUS.cancelled}
-			<li class="card flex items-start gap-4 p-4">
+			<li class="card flex items-start gap-3 p-4 sm:gap-4">
+				<RowCover record={item.rkey} />
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 						<a class={['entity-link text-emphasis break-words', isCancelled && 'text-muted line-through']} href={item.href}>{item.name}</a>

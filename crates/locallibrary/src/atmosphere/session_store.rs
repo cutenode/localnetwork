@@ -344,7 +344,7 @@ impl LocalStore {
                 a
             }
             None => {
-                let now = Utc::now();
+                let now = loclib_model::timestamp::now();
                 StoredAccount {
                     info: AccountInfo {
                         did: did.clone(),

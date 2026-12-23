@@ -42,7 +42,7 @@ impl Plugin {
     /// Refused while the plugin is left out, saying why: as [`flags::check`] answers with `vault`'s
     /// cache (without one, every flag is off), kept until that answer is due again.
     pub(crate) fn held_back(&self, vault: Option<&Vault>) -> Result<()> {
-        self.held_back_at(vault, Utc::now())
+        self.held_back_at(vault, loclib_model::timestamp::now())
     }
 
     fn held_back_at(&self, vault: Option<&Vault>, now: DateTime<Utc>) -> Result<()> {

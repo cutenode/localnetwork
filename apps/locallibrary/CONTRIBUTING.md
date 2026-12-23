@@ -419,6 +419,12 @@ next weekly run, whose summary and issue warn of a drop. A drop only warns, but 
 floor fails the run, once there are weekly numbers to compare with. The HTML reports
 are in the `fuzz-coverage-html` artifact (weekly) and `fuzz-coverage-report` (pull requests).
 
+A replay runs a target's corpus as several processes at once, so what a target covers can't depend
+on what the other processes are doing or what's in the temporary folder. `masterdb` and
+`onelibrary` make decrypted copies' folders, so each process runs its one sweep of abandoned
+folders at start, over a temporary folder of its own (`fuzz/src/lib.rs`, where code more than one
+target needs goes).
+
 The SQLite seeds are made from files in the repository, with the `sqlite3` CLI (OneLibrary's
 plain one with SQLCipher's 80 reserved bytes a page, as `exportLibrary.db` has):
 
@@ -473,11 +479,13 @@ A new story is an entry in `stories()` there and a `<Story>` in `apps/web/src/li
 `pnpm lint` checks for.
 
 Their screenshots are drawn in the pinned Chromium that `apps/web/.storybook/screens-browser.ts`
-runs with Playwright's `launch-server` in Docker. Its flags are `SCREENS_BROWSER_ARGS` there, which
-the server reads from its own config, since a server drops the launch options a client sends. After
-changing one, check from a story's test that it took: the user agent says which
-browser drew the story, and what the flag changes says whether Chromium got it
-(`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for SwiftShader).
+runs with Playwright's `run-server` in Docker on an x64 machine or in CI. Its flags are
+`SCREENS_BROWSER_ARGS` there, which the test run sends with each launch and the server takes,
+since it runs with `--unsafe`. After changing one, check from a story's test that it took: the
+user agent says which browser drew the story, and what the flag changes says whether Chromium got
+it (`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for
+SwiftShader). On any other machine, such as an Apple silicon Mac, the stories run in its own
+Chromium and their screenshots aren't compared (see apps/web's README).
 
 ## Changing what the vault keeps
 
@@ -572,8 +580,10 @@ Homebrew formula, creates the GitHub Release with all of them and pushes the for
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,
 `.github/build-setup.yml`, `.github/actions/install-dist`, `.github/actions/unsigned-windows`
 or the workflow itself, `locallibrary-ci.yml`'s lint job runs `dist plan`, which checks the
-configuration, then plans again with Windows signing taken out, as a build without the Azure
-secrets does.
+configuration, then plans again with Windows signing taken out, as every build does. Its signing
+job signs an archive dist fakes with a stand-in signer, as a release signs Windows, when a pull
+request or a merge queue group changes `dist-workspace.toml`, `.github/actions/install-dist`,
+`tools/dist-repack` or either workflow.
 `locallibrary-release.yml` is dist 0.33.0's generated workflow with hand-written additions listed
 at its top, so `dist-workspace.toml` sets `allow-dirty = ["ci"]`. After changing the dist
 configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`, with
@@ -611,9 +621,13 @@ name.
   - `APPLE_API_ISSUER`: the issuer ID shown above the keys list.
 - Windows signing, through Azure Artifact Signing: the account, endpoint and certificate profile
   named under `[dist.azure-windows-sign]` in `dist-workspace.toml`, with a Public Trust profile.
-  dist signs `locallibrary.exe` as it builds it, in the `build-windows-artifacts` job, and the
-  PowerShell installer in the `sign-artifacts` job. Those two jobs sign in to Azure through
-  GitHub's OIDC token, and no other job gets one, so these name an identity and aren't passwords:
+  `build-local-artifacts` builds Windows unsigned. The `sign-windows-artifacts` job then signs the
+  bare `locallibrary.exe`, `repack-windows-artifacts` puts it back in its archive and writes the
+  archive's checksums again (`tools/dist-repack`), and the `sign-artifacts` job signs the
+  PowerShell installer. Only the two signing jobs sign in to Azure through GitHub's OIDC token,
+  and they run none of the repository's code and build nothing, so no dependency's build script
+  runs beside the token (`tools/policy/oidc.rego`).
+  These name an identity and aren't passwords:
   - `AZURE_CLIENT_ID`: the app registration whose federated credential trusts the `release`
     environment, with the Artifact Signing Certificate Profile Signer role on the account;
   - `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`: where the account is.

@@ -5,8 +5,7 @@
 	import { formatDistance } from '#lib/geo.ts';
 	import { EVENT_STATUS, isCancelled, showHours, venueDay } from '#lib/shows.ts';
 	import type { ShowView } from '#lib/types.ts';
-	import Cover from '#lib/cover/Cover.svelte';
-	import { defaultCover } from '#lib/cover/render.ts';
+	import RowCover from '#lib/cover/RowCover.svelte';
 	import { asShowDate, nightFormat, nightLabel } from '#lib/format.ts';
 	import { webHref } from '#lib/web-url.ts';
 
@@ -55,9 +54,6 @@
 
 	const startOf = (item: Listing) => ('kind' in item ? item : item.event).startsAt;
 
-	/** Its generated cover, seeded from its record key, so it's the same one its page opens on. */
-	const coverOf = (item: Listing) => defaultCover(item.uri.split('/').pop() ?? item.uri);
-
 	/**
 	 * The shows under their nights, in order of night. Soonest first sorts by instant and starts carry their venue's
 	 * offset, so one night's shows needn't sit together; grouping by night gathers them. Nearest first there are none.
@@ -92,7 +88,7 @@
 	{@const { record, href, by, venue: place, city, confirmed, edit } = rowOf(item)}
 	{@const cancelled = isCancelled(record)}
 	<li class="flex items-start gap-3 sm:gap-4">
-		<div class="w-18 shrink-0 sm:w-24"><Cover cover={coverOf(item)} kind="thumbnail" class="rounded-sm" /></div>
+		<RowCover record={item.uri} />
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
 			<p class="flex flex-wrap items-center gap-x-2 gap-y-1">
 				{#if href}<a class={['text-emphasis font-bold break-words hover:underline', cancelled && 'text-muted line-through']} {href}>{record.name}</a>{:else}<span class={['text-emphasis font-bold break-words', cancelled && 'text-muted line-through']}>{record.name}</span>{/if}

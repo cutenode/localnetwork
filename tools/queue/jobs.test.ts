@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { type Entry, ciFilters, selecting } from '../ci-filters.ts';
 import { WEB, checkout, loaded, pageFiles, reaching, resolver } from '../imports/imports.ts';
+import { type Step as RunStep, load, runSteps } from '../policy/run-steps.ts';
 import { reads } from '../reads/reads.ts';
 import { LEAVES } from './passes.ts';
 import type { Narrowed } from './wiring.ts';
@@ -590,6 +591,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			modified('.github/actions/apt-packages/action.yml'),
 			[...RUST, 'mix_report', 'workflow_lint', POLICY]
 		],
+		['how a release signs Windows', modified('tools/dist-repack/settings.ts'), ['locallibrary_signing', POLICY]],
 		[
 			'the Rust that ships',
 			modified('crates/locallibrary/src/lib.rs'),
@@ -649,6 +651,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		]);
 	});
 
+	// A dry run of the signing only a release does for real (LOC-1323).
+	it('signs a stand-in Windows archive in a group that changed how a release signs it', () => {
+		expect(runs(modified('tools/dist-repack/repack.ts'), 'merge_group')).toEqual(['locallibrary_signing', POLICY]);
+	});
+
 	// A pull request that only changes how the release budgets are wired up skips them (LOC-1456).
 	it("measures a group whose release budgets' packages changed", () => {
 		expect(runs(modified('.github/actions/apt-packages/action.yml'), 'merge_group')).toEqual([
@@ -682,6 +689,9 @@ type Node = {
 const workflow = (path: string) => parse(readFileSync(path, 'utf8')) as { jobs: Record<string, Node> };
 
 const { jobs: ciJobs } = workflow('.github/workflows/ci.yml');
+
+// CI passed, whose steps the simulation runs.
+const { passed } = load<{ jobs: { passed: { needs: string[]; steps: RunStep[] } } }>('.github/workflows/ci.yml').jobs;
 
 // The status functions. Every job a job needs passed or was skipped here, so only success() and
 // always() hold.
@@ -835,10 +845,24 @@ function simulate(event: Event, files: [string, string][], found: string[] = [],
 		needs.set(call, { result: ran.some((name) => name.startsWith(`${call}/`)) ? 'success' : 'skipped' });
 	}
 
-	const failed = holds(ciJobs.passed?.if, {
-		github,
-		needs: { ...Object.fromEntries(needs), changes: { outputs, result: 'success' } }
-	});
+	// CI passed's steps, as the runner runs them, given the results of the jobs it needs.
+	const needed = Object.fromEntries(passed.needs.map((name) => [name, needs.get(name)]));
+	let failed = false;
+
+	try {
+		runSteps(
+			passed.steps,
+			{ PATH: process.env.PATH },
+			{
+				'toJSON(needs)': JSON.stringify({ ...needed, changes: { outputs, result: 'success' } }),
+				'toJSON(needs.changes.outputs)': JSON.stringify(outputs),
+				'needs.changes.outputs.draft': outputs.draft,
+				'github.event_name': event
+			}
+		);
+	} catch {
+		failed = true;
+	}
 
 	return { lookups, lookedUp: lookups.map(({ name }) => name).toSorted(), ran, saved: saved.toSorted(), failed };
 }
@@ -865,6 +889,7 @@ const NEVER = new Set([
 	'locallibrary_budgets',
 	'locallibrary_coverage',
 	'locallibrary_release',
+	'locallibrary_signing',
 	'locallibrary_deny',
 	'locallibrary_semver',
 	'locallibrary_fuzz',

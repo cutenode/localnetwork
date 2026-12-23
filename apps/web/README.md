@@ -68,12 +68,12 @@ All three need hpy. CI runs them in the `happyview` job of `web-ci.yml`, and `ha
 
 ## Screenshots
 
-Each story is compared with its saved screenshots, one per width, in `__screenshots__/` beside it. They're drawn in a Chromium from Playwright's Docker image, so the pixels match on every machine and in CI. Without Docker the stories' other tests still run and nothing is compared.
+Each story is compared with its saved screenshots, one per width, in `__screenshots__/` beside it. They're drawn in a Chromium from Playwright's Docker image, so the pixels match on every x64 machine and in CI. Without Docker, or on a machine that isn't x64 such as an Apple silicon Mac, the stories' other tests still run in the machine's own Chromium and nothing is compared. There CI's run is the screenshot check.
 
 After a change that's meant to look different, save them again one of two ways:
 
 ```bash
-pnpm test:storybook --update   # with Docker. Run it twice: the second pass redraws any the first caught mid-paint
+pnpm test:storybook --update   # with Docker on an x64 machine. Run it twice: the second pass redraws any the first caught mid-paint
 
 gh workflow run web-screenshots.yml --ref <branch>   # or draw them in CI,
 pnpm screenshots:pull <run id>                       # then put them in place and commit them (--no-commit to leave them)

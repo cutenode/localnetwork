@@ -8,3 +8,9 @@ disallowed-types = [
     { path = "jacquard_api::com_atproto::sync::get_record::GetRecord", reason = "read records through HappyView (atmosphere::directory)" },
     { path = "jacquard_api::com_atproto::sync::get_repo::GetRepo", reason = "read records through HappyView (atmosphere::directory)" },
 ]
+disallowed-methods = [
+    # Instants are written to the millisecond (loclib_model::timestamp), and the clock is read the
+    # same way, so one reads back from a file as the value it was. A plugin keeps none of those, so
+    # it reads its own clock with an `expect`.
+    { path = "chrono::Utc::now", reason = "read the clock to the millisecond", replacement = "loclib_model::timestamp::now" },
+]

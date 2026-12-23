@@ -3453,6 +3453,7 @@ pub mod journal {
     #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
     #[serde(deny_unknown_fields)]
     pub struct JournalEntry {
+        #[serde(with = "loclib_model::timestamp::Timestamp")]
         pub at: DateTime<Utc>,
         pub edits: Vec<Edit>,
         /// What the edits did, as described when they were applied.
@@ -3536,7 +3537,12 @@ pub mod journal {
     pub(crate) fn append(device: &Device, edits: &[Edit], changes: &[String], undo_copy: Option<&str>) -> Result<()> {
         let mut entries = list(device)?;
         let undo_copy = undo_copy.map(str::to_string);
-        entries.push(JournalEntry { at: Utc::now(), edits: edits.to_vec(), changes: changes.to_vec(), undo_copy });
+        entries.push(JournalEntry {
+            at: loclib_model::timestamp::now(),
+            edits: edits.to_vec(),
+            changes: changes.to_vec(),
+            undo_copy,
+        });
         write(device, &entries)
     }
 

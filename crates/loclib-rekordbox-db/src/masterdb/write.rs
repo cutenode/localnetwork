@@ -47,8 +47,8 @@
 //! new files renamed in once `master.db` has been swapped in (see the `share` module).
 //!
 //! Undo moves forward: each edit answers what it replaced ([`CuesBefore`], [`TrackBefore`]), which
-//! a later write puts back as a new change, with new stamps. Restoring a backup whole would take
-//! `localUpdateCount` back, so it's only for a damaged file.
+//! a later write puts back as a new change, with new stamps. Restoring a backup whole ([`restore()`])
+//! takes `localUpdateCount` back, so it's only for a write that went wrong.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -65,12 +65,14 @@ use crate::onelibrary::cipher::{self, Codec};
 use crate::{Error, Refusal, Result};
 
 mod cues;
+mod restore;
 mod share;
 #[cfg(any(test, feature = "test-util"))]
 pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
+pub use restore::{Restored, kept_files, restore};
 pub use share::{AnalysisStamp, FileBefore, analysis_stamps_at};
 pub use sync::{sync_on, sync_on_at};
 
@@ -312,6 +314,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     }
     new.keep();
     sync_dir(master);
+    sync::own_write(master, &before);
     share::swap_in(replaced, &pending, &backup, &share_backup, count)?;
     if closed(target).and_then(|()| alone(master)).is_err() {
         return Err(Error::OpenedDuringSwap(backup));
@@ -515,7 +518,7 @@ fn backup(master: &Path, folder: &Path, before: &Fingerprint) -> Result<PathBuf>
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
     dir.create(folder).at(folder)?;
-    let name = format!("master.{}.db", chrono::Utc::now().format("%Y-%m-%dT%H%M%S%.3fZ"));
+    let name = format!("master.{}.db", loclib_model::timestamp::now().format("%Y-%m-%dT%H%M%S%.3fZ"));
     backup_as(master, &folder.join(name), before)
 }
 
@@ -803,7 +806,7 @@ impl<'c> Edit<'c> {
         // rekordbox keeps the count at least at every stamp; should a script have stamped past it,
         // the next stamp is past those too.
         let next = was.max(Stamp::highest(conn).map_err(sql)?) + 1;
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f +00:00").to_string();
+        let now = loclib_model::timestamp::now().format("%Y-%m-%d %H:%M:%S%.3f +00:00").to_string();
         Ok(Edit {
             conn,
             path,

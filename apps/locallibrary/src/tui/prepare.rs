@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{List, ListItem, ListState};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::app::App;
@@ -20,6 +20,7 @@ use super::keymap::{self, Act, Scope};
 use super::theme::{self, bold, dim, faint, fg, text};
 use super::ui::{block, clip, fit, pane_title, wrap_text};
 
+pub mod done;
 pub mod run;
 mod state;
 
@@ -308,8 +309,27 @@ fn rows<'s>(
         .collect()
 }
 
+/// The Done line (see [`done`]) wrapped to a pane `width` columns wide inside, lined up with the
+/// steps' text.
+fn done_lines(app: &App, width: u16) -> Vec<String> {
+    let room = usize::from(width).saturating_sub(icons::SELECTED.get().width());
+    app.done.as_ref().map(|d| wrap_text(&d.said, room)).unwrap_or_default()
+}
+
+/// The lines the steps have in a pane `height` lines high inside: all of them, less the Done
+/// line's and one above it.
+fn room(height: u16, done: &[String]) -> usize {
+    let below = if done.is_empty() { 0 } else { done.len() + 1 };
+    usize::from(height).saturating_sub(below)
+}
+
 /// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
 pub fn row_at(app: &App, line: usize) -> Option<usize> {
+    // Not the Done line, nor what it hides.
+    let done = done_lines(app, app.areas.prepare.width.saturating_sub(2));
+    if !done.is_empty() && line >= room(app.areas.prepare.height.saturating_sub(2), &done) {
+        return None;
+    }
     let keys = keys();
     // Only the rows' heights count here, which clipping leaves as they are.
     let rows = rows(app, &app.prepare_states.spans, &mut Vec::new(), &keys, app.areas.prepare.width);
@@ -341,19 +361,30 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         // The jobs that need the Library's search or list are in the commands.
         .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
     let inner = frame.inner(area);
-    turn_page(&mut app.prepare, &heights, usize::from(inner.height), states.cursor);
+    let done = done_lines(app, inner.width);
+    let steps = Rect { height: room(inner.height, &done) as u16, ..inner };
+    turn_page(&mut app.prepare, &heights, usize::from(steps.height), states.cursor);
     let list = List::new(items)
-        .block(frame)
         .highlight_style(theme::selected())
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
-    f.render_stateful_widget(list, area, &mut app.prepare);
+    f.render_widget(frame, area);
+    f.render_stateful_widget(list, steps, &mut app.prepare);
     app.prepare_states = states;
+    if !done.is_empty() {
+        // Under the steps shown, a line between.
+        let shown = heights.iter().skip(app.prepare.offset()).sum::<usize>();
+        let y = steps.y + shown.min(usize::from(steps.height)) as u16 + 1;
+        let indent = pad(icons::SELECTED.get().width());
+        let lines: Vec<Line> =
+            done.into_iter().map(|l| Line::from(vec![Span::raw(indent), Span::styled(l, text())])).collect();
+        f.render_widget(Paragraph::new(lines), Rect { y, height: inner.bottom().saturating_sub(y), ..inner });
+    }
     // The list has scrolled the step selected into view: its first line is where the cursor goes.
     let selected = app.prepare.selected().filter(|&i| i >= app.prepare.offset() && i < heights.len());
     app.areas.focus = selected.and_then(|i| {
         let above: usize = heights[app.prepare.offset()..i].iter().sum();
-        let y = inner.y.saturating_add(u16::try_from(above).ok()?);
-        (y < inner.bottom()).then_some(Position { x: inner.x, y })
+        let y = steps.y.saturating_add(u16::try_from(above).ok()?);
+        (y < steps.bottom()).then_some(Position { x: steps.x, y })
     });
     app.prepare_states.cursor = app.areas.focus.map(|at| usize::from(at.y - inner.y));
 }

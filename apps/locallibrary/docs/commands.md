@@ -143,7 +143,7 @@ its drives.
 | `locallibrary diff <a> <b> [--playlist P]` | Playlist entries added, removed and moved between exports (an export's newest drive plugged in, else its latest snapshot), drives or `snapshot:<id>`s |
 | `locallibrary diff <a> <b> --summary` | Which drive is newer, the evidence, and the differences (in both databases) |
 | `locallibrary collection [info\|tracks\|playlists\|diff [<export>]]` | rekordbox's own collection on this computer (`master.db`), and what a drive lacks against it, see [rekordbox's collection](other-software.md#rekordboxs-collection) |
-| `locallibrary cues set collection --track ID ...` / `collection staged\|apply\|drop ID\|undo\|repair [--dry-run]` | Edit the collection's cues, written once rekordbox and its agent have quit over a backup; list what waits, write it, drop one, take the latest back, rewrite its cue lists from the rows, see [Editing its cues](other-software.md#editing-its-cues) |
+| `locallibrary cues set collection --track ID ...` / `collection staged\|apply\|drop ID\|undo\|repair\|restore [ID] [--dry-run]` | Edit the collection's cues, written once rekordbox and its agent have quit over a backup; list what waits, write it, drop one, take the latest back, rewrite its cue lists from the rows, put a write's backups back whole, see [Editing its cues](other-software.md#editing-its-cues) |
 | `locallibrary collection export <drive or folder> [--playlist P]...` | Write the collection to a drive or folder as rekordbox's Export does, Cloud Export Sync tracks included, see [Exporting it without rekordbox](other-software.md#exporting-it-without-rekordbox) |
 | `locallibrary collection export <drive or folder> --from PLUGIN:SOURCE --folder FOLDER...` | Build it from a plugin's library source instead, copying only audio files in the folders you give it, see [Library sources](plugins.md#library-sources) |
 | `locallibrary library export [<export>] -o FILE` / `playlist export [<export>] PLAYLIST -o FILE` | The whole library, or a playlist or folder of it, as M3U8, CSV or text (`--split`: a file per playlist) |
@@ -290,6 +290,10 @@ status 2, for an command line that doesn't say enough, such as which drive or tr
 be read, such as an filter, an sort order or an `--dev-plugin`; `invalid` for one asking for something
 that can't be done) and the sidecar's `reason`, `fields` and `actions` (see [Building an GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
+
+Every instant is RFC 3339 in UTC to the millisecond (`2026-12-16T12:34:56.789Z`), in the sidecar's
+answers too. A file's modification time (`mtime`, `mtime_before`) is the exception: whole unix
+seconds. Dates (`date`, `release_date`) are `YYYY-MM-DD`.
 
 `sync` and `export push` accept `--dry-run`, `--verify` (compare audio by content hash rather than
 size + modification time), `--keep-extra` (don't delete audio and other files the source lacks;

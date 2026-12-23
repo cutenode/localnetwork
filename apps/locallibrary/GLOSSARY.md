@@ -279,6 +279,10 @@ _Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
 A CDJ or controller the drive will be played on, remembered for its library. A check tests the drive against them, and without any it only warns.
 _Avoid_: deck (that's the player's own), hardware
 
+**Done line**:
+What a run of Tonight's steps that went to its end did, under Prepare's steps until one of its drives is plugged in again or written to, or the next run begins. It starts **Ready** only when the check used player models for every drive and the sync wasn't blocked, else **Done**. **Identical** means the sync ran or the drives matched already, and **checked for** names the player models the check used.
+_Avoid_: ready (for a run with no player models), synced (for drives that already matched), summary
+
 ## The player
 
 **Source**:

@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use locallibrary::api::{JobPlan, JobReport, StepKind};
+use locallibrary::api::{JobPlan, JobReport, SYNC_BLOCKED, SYNC_MATCHED, StepKind};
 use locallibrary::op::{AnyPlanned, Planned};
 use locallibrary::{Error, Vault};
 use ratatui::text::Span;
@@ -16,7 +16,7 @@ use super::super::icons;
 use super::super::keymap::Act;
 use super::super::theme::{self, faint, text};
 use super::super::ui::spinner;
-use super::{STEPS, state};
+use super::{STEPS, done, state};
 
 /// Where a step of the job stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,11 +33,24 @@ pub enum Stage {
     Stopped,
 }
 
-/// A run of tonight's steps: the job running them, each step's stage, and the drives it checks.
+/// What the plan said of a sync that doesn't run: the drives match already, or none is newer
+/// than all the others.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Synced {
+    #[default]
+    Other,
+    Matched,
+    Blocked,
+}
+
+/// A run of tonight's steps: the job running them, each step's stage, the drives it checks, and
+/// what the plan said of a sync that doesn't run.
+#[derive(Default)]
 pub struct SetRun {
     pub job: u64,
     pub steps: Vec<(StepKind, Stage)>,
     pub drives: Vec<PathBuf>,
+    pub synced: Synced,
 }
 
 impl SetRun {
@@ -50,7 +63,14 @@ impl SetRun {
             _ => Stage::NotRun,
         };
         let steps = p.plan.steps.iter().map(|s| (s.step, stage(s.runs, s.reason.as_deref()))).collect();
-        Some(SetRun { job, steps, drives: p.plan.targets.iter().map(|t| t.root.clone()).collect() })
+        let sync = p.plan.steps.iter().find(|s| s.step == StepKind::Sync).and_then(|s| s.reason.as_deref());
+        let synced = match sync {
+            Some(SYNC_MATCHED) => Synced::Matched,
+            Some(SYNC_BLOCKED) => Synced::Blocked,
+            _ => Synced::Other,
+        };
+        let drives = p.plan.targets.iter().map(|t| t.root.clone()).collect();
+        Some(SetRun { job, steps, drives, synced })
     }
 
     /// Whether it ejects the drives once the rest is done.
@@ -62,7 +82,7 @@ impl SetRun {
         self.steps.iter().find(|(_, s)| *s == Stage::Running).map(|(k, _)| *k)
     }
 
-    fn stage(&self, kind: StepKind) -> Option<Stage> {
+    pub(super) fn stage(&self, kind: StepKind) -> Option<Stage> {
         self.steps.iter().find(|(k, _)| *k == kind).map(|(_, s)| *s)
     }
 
@@ -194,6 +214,8 @@ impl App {
         j.committed = step == StepKind::Eject.id();
         let Some(run) = self.set_run.as_mut().filter(|r| r.job == job) else { return };
         run.begin(step);
+        // The last run's Done line says what's true no longer.
+        self.done = None;
         if !j.cancel.is_cancelled() {
             j.detail = StepKind::parse(step).map_or_else(|_| step.to_string(), |k| k.title().to_lowercase());
         }
@@ -219,6 +241,7 @@ impl App {
         let halted = run.finish(report);
         let drives = run.drives.clone();
         self.prepare_states.forget();
+        self.done = None;
         if let Some(check) = &report.check {
             let players = check.players.iter().all(|p| !p.models.is_empty());
             let (problems, warnings) = (check.problems, check.warnings);
@@ -229,20 +252,19 @@ impl App {
                 warnings,
                 players,
                 changed: false,
-                at: chrono::Utc::now(),
+                at: loclib_model::timestamp::now(),
             });
         }
         self.refresh_drives();
         self.refresh_status();
         self.history = None;
+        // A run that went to its end says what it did, and Prepare keeps saying it.
         let Some(step) = halted else {
-            let ejected = report.steps.iter().filter(|s| s.step == StepKind::Eject).flat_map(|s| &s.done);
-            let ejected: Vec<&str> = ejected.map(String::as_str).collect();
-            let said = match ejected.is_empty() {
-                true => "ready for the set".to_string(),
-                false => format!("ready for the set: {}", ejected.join("; ")),
-            };
-            return self.toast(said, Level::Info);
+            let run = self.set_run.as_ref().expect("the run that ended");
+            let done = done::of(self, run, report, loclib_model::timestamp::now());
+            self.toast(done.said.clone(), Level::Info);
+            self.done = Some(done);
+            return;
         };
         self.select_step(step);
         match (&report.stopped, &report.check) {

@@ -504,7 +504,7 @@ fn each_destination_keeps_one_link_beside_the_ones_added() {
     assert_eq!(s.links.len(), 3);
     #[cfg(feature = "account")]
     {
-        let record = crate::publish::set_record(&s, &Default::default(), None, chrono::Utc::now());
+        let record = crate::publish::set_record(&s, &Default::default(), None, loclib_model::timestamp::now());
         assert_eq!(record["links"].as_array().unwrap().len(), 3, "{record}");
     }
 }

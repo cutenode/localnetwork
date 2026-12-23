@@ -119,13 +119,20 @@ pre-commit:
 # Each job runs only when the push changes the files it checks: its app's paths in ci.yml's changes
 # job, the shared ones included (the lockfile, `.node-version`, the lint and format configs), less
 # the files only CI reads: the workflows, the actions, the budgets and what they import, and
-# tools/coverage/patch.json (lefthook's `*` matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
+# tools/coverage/patch.json, which changes only what the patch coverage jobs count (lefthook's `*`
+# matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
 # its filter's paths. The jobs cd into their folder instead of setting `root`, which would hide those
 # shared files from the glob. atstore's tests run in CI only: its disk-image tests failed pushes and
 # hung them for hours.
 #
 # The jobs run one at a time. Side by side, the web and localtoolbox suites starve each other's
 # browser tests of CPU on a busy machine until they time out, and the push fails.
+#
+# Each patch coverage job holds the lines the push changes to tools/coverage/patch.json, as CI does,
+# running only the tests that import a changed file (tools/coverage/changed.ts), so it runs on its
+# project's own files. Rust's needs a coverage build of the changed crates and every crate that
+# depends on them, so it runs only with PATCH_COVERAGE_RUST=1 set. atstore has none, as its tests
+# run in CI only.
 #
 # The web and localtoolbox jobs take minutes, and git opens the SSH connection to GitHub before the
 # hook starts, so GitHub can drop it as idle: the push then fails with exit 141 or "Connection
@@ -160,6 +167,9 @@ pre-push:
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
       run: cd apps/web/ && pnpm check && pnpm test
+    - name: patch coverage web
+      glob: 'apps/web/**'
+      run: node tools/coverage/cli.ts changed web
     - name: typecheck localtoolbox
       glob: &localtoolbox
         - 'apps/localtoolbox/**'
@@ -173,6 +183,12 @@ pre-push:
     - name: tests localtoolbox
       glob: *localtoolbox
       run: cd apps/localtoolbox/ && pnpm test
+    - name: patch coverage localtoolbox
+      glob: 'apps/localtoolbox/**'
+      run: node tools/coverage/cli.ts changed localtoolbox
+    - name: patch coverage tools
+      glob: 'tools/**.ts'
+      run: node tools/coverage/cli.ts changed tools
     - name: typecheck atstore
       glob:
         - 'packages/atstore/**'
@@ -194,6 +210,11 @@ pre-push:
       skip:
         - run: '! (command -v x86_64-w64-mingw32-gcc && rustup target list --installed | grep -q x86_64-pc-windows-gnu) > /dev/null'
       run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
+    - name: patch coverage Rust
+      glob: '*.rs'
+      skip:
+        - run: '[ "$PATCH_COVERAGE_RUST" != 1 ]'
+      run: node tools/coverage/cli.ts changed rust
 
 # Conventional Commits (commitlint.config.js), as CI checks each pull request's commits.
 commit-msg:

@@ -29,11 +29,14 @@
       "description": "The earliest snapshot holding it: it was recorded before then."
     },
     "recorded_after": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "It was recorded after this: when the snapshot before `first_seen` of the same drive was\ntaken (which didn't hold it). `None` when that drive wasn't pulled before."
     },
     "snapshots": {

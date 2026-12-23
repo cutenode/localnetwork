@@ -9,7 +9,6 @@ use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::Hash;
@@ -57,7 +56,7 @@ fn snapshot(vault: &Vault, library: Uuid, files: &[(String, Vec<u8>)]) -> Snapsh
         id: Hash::of(b"ignored"),
         export_id: library,
         parents: Vec::new(),
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(format!("{library}{files:?}").as_bytes()),

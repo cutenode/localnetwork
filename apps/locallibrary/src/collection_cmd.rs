@@ -11,7 +11,7 @@ use console::style;
 use locallibrary::api;
 use locallibrary::collection_export::CollectionExportOptions;
 use locallibrary::collection_export::CollectionExportPlan;
-use locallibrary::collection_write::{CollectionUndoReport, CollectionWrite};
+use locallibrary::collection_write::{CollectionRestoreReport, CollectionUndoReport, CollectionWrite};
 use locallibrary::command_line::locallibrary;
 use locallibrary::op::{Operation, Planned};
 use locallibrary::plugin::SourceExport;
@@ -26,8 +26,8 @@ use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, wa
 #[command(
     after_help = "Reads rekordbox 6/7's master.db (~/Library/Pioneer/rekordbox on macOS, %APPDATA%\\Pioneer\\rekordbox \
 on Windows) from a decrypted copy in a temporary folder: reading changes and locks nothing of rekordbox's, and rekordbox \
-can stay open. Cue edits (`locallibrary cues set collection ...`), repair, apply and undo write it only once rekordbox \
-and its agent have quit, over a backup kept in the vault, and never while Cloud Library Sync is on. LOCALLIBRARY_MASTERDB \
+can stay open. Cue edits (`locallibrary cues set collection ...`), repair, apply, undo and restore write it only once \
+rekordbox and its agent have quit, over a backup kept in the vault, and never while Cloud Library Sync is on. LOCALLIBRARY_MASTERDB \
 names another master.db and LOCALLIBRARY_MASTERDB_KEY another key. A debug build reads only the master.db --db or \
 LOCALLIBRARY_MASTERDB names."
 )]
@@ -127,6 +127,15 @@ the folders you give it with --folder are copied, and cues and beat grids it bri
     /// Take back the latest cue edit made here: one waiting is dropped, one written is put back as a
     /// new change
     Undo {
+        /// Show the plan without changing anything
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Put the collection back as it was before a write made here, from that write's backups (a write
+    /// that went wrong): rekordbox's changes since go too
+    Restore {
+        /// The backup, by its id or a unique prefix of it [default: the latest]
+        id: Option<String>,
         /// Show the plan without changing anything
         #[arg(long)]
         dry_run: bool,
@@ -252,6 +261,17 @@ pub fn run(args: CollectionArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx
             }
             return apply(&plan, Some(&s), &out, ctx, undone);
         }
+        CollectionCommand::Restore { id, dry_run } => {
+            let s = crate::open_vault(vault)?;
+            let plan = api::collection_restore_plan(&s, &req, id.as_deref())?;
+            if !out.json {
+                output::summary(&plan.summary, &plan.warnings);
+            }
+            if let Some(o) = out.decide_on(&plan, dry_run, "Put it back?")? {
+                return Ok(out.not_applied(&plan, o));
+            }
+            return apply(&plan, Some(&s), &out, ctx, restored);
+        }
         CollectionCommand::Staged => {
             let s = crate::open_vault(vault)?;
             let waiting = api::collection_staged(&s, &req)?;
@@ -321,6 +341,12 @@ fn undone(r: &CollectionUndoReport) {
         true => ok("dropped it: it was never written"),
         false => written(&r.write),
     }
+}
+
+/// What putting a backup of the collection back came to.
+fn restored(r: &CollectionRestoreReport) {
+    ok(format!("put back rekordbox's collection, and {} analysis file(s)", r.files.len()));
+    output::hint(format!("{} takes this back", locallibrary(&["collection", "restore", &r.redo])));
 }
 
 /// What a write of the collection came to.

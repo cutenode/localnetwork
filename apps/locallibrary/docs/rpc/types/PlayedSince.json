@@ -8,8 +8,7 @@
       "type": "string"
     },
     "created": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "new_histories": {
       "type": "array",

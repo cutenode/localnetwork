@@ -44,11 +44,14 @@
       ]
     },
     "mtime": {
-      "type": [
-        "integer",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixSeconds"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "int64",
       "description": "The modification time the good copy had (restored on repair, so syncs and caches see the\nfile they knew)."
     },
     "error": {

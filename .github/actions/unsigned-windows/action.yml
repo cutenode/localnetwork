@@ -1,8 +1,9 @@
 name: Leave Windows unsigned
 description: >-
   Deletes the [dist.azure-windows-sign] table from dist-workspace.toml for the rest of the job, so
-  `dist build` on Windows builds without signing. dist signs whenever that table is there and fails
-  without an Azure sign-in, which only a release with the AZURE_* secrets has.
+  `dist build` on Windows builds without signing. dist signs whenever that table is there, which
+  needs an Azure sign-in, and so the OIDC token, while every dependency's build script runs: the
+  release signs after the build instead, in a job that builds nothing (LOC-1323).
 
 runs:
   using: composite

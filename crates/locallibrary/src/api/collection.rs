@@ -457,6 +457,17 @@ pub fn collection_grid_plan(
     )
 }
 
+/// Plan putting the collection back as one of its backups holds it, the latest unless `id` (or a
+/// unique prefix of it) names one (see [`collection_write::restore_plan`]).
+pub fn collection_restore_plan(
+    vault: &Vault,
+    req: &CollectionRef,
+    id: Option<&str>,
+) -> Result<Planned<collection_write::CollectionRestorePlan>> {
+    let (db, key) = collection_target(req)?;
+    collection_write::restore_plan(vault, &db, &key, id)
+}
+
 /// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
 pub fn collection_staged(vault: &Vault, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
     let (db, _) = collection_target(req)?;

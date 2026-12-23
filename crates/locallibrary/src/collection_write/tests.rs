@@ -1270,7 +1270,12 @@ fn finishing_a_write_twice_remembers_it_once() {
     let lib = Lib::new(&writable());
     let db = canonical(&lib.db);
     let one = Written::new("w1", &db, "an edit".into(), Vec::new(), Vec::new());
-    let writing = || Writing { at: Utc::now(), db: db.clone(), written: vec![one.clone()], ..Default::default() };
+    let writing = || Writing {
+        at: loclib_model::timestamp::now(),
+        db: db.clone(),
+        written: vec![one.clone()],
+        ..Default::default()
+    };
     finish(&lib.vault, writing(), PathBuf::from("b"), (1, 2)).unwrap();
     finish(&lib.vault, writing(), PathBuf::from("b"), (1, 2)).unwrap();
     assert_eq!(written(&lib.vault, &db).unwrap().len(), 1);
@@ -1716,4 +1721,5 @@ fn a_collection_edit_record_with_a_key_it_doesnt_have_is_refused() {
 }
 
 mod props;
+mod restore;
 mod values;

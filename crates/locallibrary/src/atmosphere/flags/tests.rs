@@ -99,7 +99,7 @@ fn shown(report: &FlagReport) -> bool {
 fn a_fresh_answer_asks_nobody() {
     let w = world();
     w.sign_in(&with_scope());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates { targeted: true, ..NOTHING_ON };
     save(w.root(), &cached(Some(DID), FRESH - TimeDelta::seconds(1), gates, now));
     assert!(check_at(w.root(), FLAG, now));
@@ -113,7 +113,7 @@ fn a_due_answer_is_asked_for_as_the_account() {
     let w = world();
     w.sign_in(&with_scope());
     w.pds.set_flags(&[(FLAG, false, 0), ("notInThisVersion", true, 100)], &[FLAG]);
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     assert!(check_at(w.root(), FLAG, now));
     assert_eq!(w.asked(), [false, true]);
     let kept = Cache::load(w.root());
@@ -138,7 +138,7 @@ fn a_flag_turned_off_is_off_for_the_account_it_targets() {
     w.sign_in(&with_scope());
     let off = |targeted| json!({ "flags": [{ "key": FLAG, "enabled": false, "everyone": true, "percentage": 100, "targeted": targeted }] });
     w.pds.set_flags_answers(Some((200, off(false))), Some((200, off(true))));
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     assert!(!check_at(w.root(), FLAG, now));
     assert_eq!(w.asked(), [false, true]);
     let gates = Gates { enabled: false, signed_out: false, everyone: true, percentage: 100, targeted: true };
@@ -158,7 +158,7 @@ fn prop_a_check_now_reads_a_fresh_answer(tc: TestCase) {
         percentage: tc.draw(gs::sampled_from(vec![0u32, 100])),
         targeted: tc.draw(gs::booleans()),
     };
-    save(w.root(), &cached(None, TimeDelta::zero(), gates, Utc::now()));
+    save(w.root(), &cached(None, TimeDelta::zero(), gates, loclib_model::timestamp::now()));
     let expected = gates.enabled && gates.signed_out && (gates.everyone || gates.percentage == 100);
     assert_eq!(crate::flags::check(w.root(), FLAG), expected);
     let report = crate::flags::all(w.root(), false);
@@ -170,7 +170,7 @@ fn prop_a_check_now_reads_a_fresh_answer(tc: TestCase) {
 #[test]
 fn a_website_thats_down_leaves_the_last_answer_and_waits() {
     let w = world();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     save(w.root(), &cached(None, TimeDelta::hours(2), Gates { everyone: true, signed_out: true, ..NOTHING_ON }, now));
     w.pds.set_flags_answers(Some((503, json!({ "error": "Down" }))), None);
     assert!(check_at(w.root(), FLAG, now));
@@ -195,7 +195,7 @@ fn a_website_thats_down_leaves_the_last_answer_and_waits() {
 #[test]
 fn an_answer_over_two_weeks_old_is_off() {
     let w = world();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates { everyone: true, signed_out: true, ..NOTHING_ON };
     let mut cache = cached(None, LAST_KNOWN_GOOD, gates, now);
     cache.last_attempt_at = Some(now);
@@ -215,7 +215,7 @@ fn an_answer_over_two_weeks_old_is_off() {
 fn targeting_goes_with_the_account_it_was_said_of() {
     let w = world();
     w.sign_in(&with_scope());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let targeted = Gates { targeted: true, ..NOTHING_ON };
     save(w.root(), &cached(Some(OTHER), TimeDelta::zero(), targeted, now));
     assert!(!check_at(w.root(), FLAG, now));
@@ -228,7 +228,7 @@ fn targeting_goes_with_the_account_it_was_said_of() {
 #[test]
 fn signed_out_only_the_public_answer_counts() {
     let w = world();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     w.pds.set_flags(&[(FLAG, false, 50)], &[FLAG]);
     assert!(!check_at(w.root(), FLAG, now));
     assert_eq!(w.asked(), [false]);
@@ -246,7 +246,7 @@ fn signed_out_only_the_public_answer_counts() {
 fn without_the_scope_only_the_public_gates_count() {
     let w = world();
     w.sign_in("atproto");
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     w.pds.set_flags(&[(FLAG, false, 0)], &[FLAG]);
     assert!(!check_at(w.root(), FLAG, now), "targeting it isn't seen");
     assert_eq!(w.asked(), [false]);
@@ -263,7 +263,7 @@ fn without_the_scope_only_the_public_gates_count() {
 #[test]
 fn a_new_sign_in_asks_again_for_what_a_public_answer_left_out() {
     let w = world();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     w.pds.set_flags(&[(FLAG, false, 0)], &[FLAG]);
     assert!(!check_at(w.root(), FLAG, now), "signed out");
     assert_eq!(w.asked(), [false]);
@@ -288,7 +288,7 @@ fn a_token_that_keeps_being_refused_is_tried_every_15_minutes() {
     w.sign_in(&with_scope());
     w.pds.set_flags(&[(FLAG, false, 0)], &[FLAG]);
     w.pds.set_flags_answers(None, Some((401, json!({ "error": "AuthenticationRequired" }))));
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     assert!(!check_at(w.root(), FLAG, now));
     assert_eq!(w.asked().len(), 2);
     assert!(!check_at(w.root(), FLAG, now + RETRY_AFTER_FAILURE - TimeDelta::seconds(1)));
@@ -302,7 +302,7 @@ fn a_token_that_keeps_being_refused_is_tried_every_15_minutes() {
 fn without_the_scope_a_fresh_answer_asks_nobody() {
     let w = world();
     w.sign_in("atproto");
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     save(w.root(), &cached(None, FRESH - TimeDelta::seconds(1), NOTHING_ON, now));
     assert!(!check_at(w.root(), FLAG, now));
     assert!(w.pds.requests().is_empty());
@@ -314,7 +314,7 @@ fn without_the_scope_a_fresh_answer_asks_nobody() {
 fn a_refused_token_leaves_the_public_answer() {
     let w = world();
     w.sign_in(&with_scope());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     save(w.root(), &cached(Some(DID), TimeDelta::hours(2), Gates { targeted: true, ..NOTHING_ON }, now));
     w.pds.set_flags(&[(FLAG, false, 0)], &[FLAG]);
     let refusal = json!({ "error": "AuthenticationRequired" });
@@ -343,7 +343,7 @@ fn a_bad_answer_keeps_the_last_one() {
     ];
     for answer in answers {
         let w = world();
-        let now = Utc::now();
+        let now = loclib_model::timestamp::now();
         let last = cached(None, TimeDelta::hours(2), Gates { percentage: 100, ..NOTHING_ON }, now);
         save(w.root(), &last);
         w.pds.set_flags_answers(Some((200, answer.clone())), None);
@@ -360,7 +360,7 @@ fn a_damaged_cache_is_replaced() {
     let file = w.root().join(CACHE_FILE);
     std::fs::write(&file, "{ not json").unwrap();
     w.pds.set_flags(&[(FLAG, true, 0)], &[]);
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     assert!(check_at(w.root(), FLAG, now));
     assert_eq!(Cache::load(w.root()).fetched_at, Some(now));
 
@@ -376,7 +376,7 @@ fn a_damaged_cache_is_replaced() {
 fn a_taken_lock_keeps_what_was_said_of_the_account() {
     let w = world();
     w.sign_in(&with_scope());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     w.pds.set_flags(&[(FLAG, false, 0)], &[]);
     let lock = session_store::lock(w.root()).unwrap();
 
@@ -399,7 +399,7 @@ fn a_taken_lock_keeps_what_was_said_of_the_account() {
 fn a_failure_after_the_public_answer_keeps_what_was_said_of_the_account() {
     let w = world();
     w.sign_in(&with_scope());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let last = cached(Some(DID), TimeDelta::hours(2), Gates { targeted: true, ..NOTHING_ON }, now);
     w.pds.set_flags(&[(FLAG, false, 0)], &[]);
 
@@ -428,7 +428,7 @@ fn a_failure_after_the_public_answer_keeps_what_was_said_of_the_account() {
 fn a_session_that_has_ended_falls_back_to_the_public_answer() {
     let w = world();
     sign_in_ended(w.root(), &w.pds.url);
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     save(w.root(), &cached(Some(DID), TimeDelta::hours(2), Gates { targeted: true, ..NOTHING_ON }, now));
     w.pds.set_flags(&[(FLAG, true, 0)], &[]);
     assert!(check_at(w.root(), FLAG, now));
@@ -441,7 +441,7 @@ fn a_session_that_has_ended_falls_back_to_the_public_answer() {
 #[test]
 fn a_refresh_ignores_the_back_off() {
     let w = world();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     save(w.root(), &cached(None, TimeDelta::zero(), NOTHING_ON, now));
     w.pds.set_flags(&[(FLAG, true, 0)], &[]);
     assert!(!shown(&all_at(w.root(), false, now)));
@@ -456,7 +456,10 @@ fn a_refresh_ignores_the_back_off() {
 fn signing_out_forgets_the_answer() {
     let w = world();
     w.sign_in(&with_scope());
-    save(w.root(), &cached(Some(DID), TimeDelta::zero(), Gates { targeted: true, ..NOTHING_ON }, Utc::now()));
+    save(
+        w.root(),
+        &cached(Some(DID), TimeDelta::zero(), Gates { targeted: true, ..NOTHING_ON }, loclib_model::timestamp::now()),
+    );
     assert!(w.root().join(CACHE_FILE).exists());
     logout(w.root()).unwrap();
     assert!(!w.root().join(CACHE_FILE).exists());
@@ -519,7 +522,7 @@ fn prop_a_check_ends_as_the_cache_and_the_servers_say(tc: TestCase) {
 
     let dir = new_vault();
     let root = dir.path();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     match session {
         Session::SignedOut => {}
         Session::WithoutScope => save_session(root, DID, &pds.url, "atproto"),

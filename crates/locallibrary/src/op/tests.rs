@@ -29,7 +29,7 @@ fn an_estimate_is_said_and_a_big_write_learns_from_it() {
         create_us: 0,
         mkdir_us: 0,
         holds_for: None,
-        measured_at: Utc::now(),
+        measured_at: loclib_model::timestamp::now(),
         measured_by: MeasuredBy::Test,
         link_bps: None,
         logged_bytes: None,
@@ -62,7 +62,7 @@ fn applying_keeps_what_a_test_left_and_dropping_doesnt() {
     use loclib_drive_speed::{self as drive_speed, DriveNow};
     let plan_on = |root: &Path| {
         let d = Device::open(root).unwrap();
-        let now = DriveNow { at: Utc::now(), logged_bytes: None, capacity: None, link_bps: None };
+        let now = DriveNow { at: loclib_model::timestamp::now(), logged_bytes: None, capacity: None, link_bps: None };
         let estimate = drive_speed::estimate(&d, work(64 << 20, 300, 3), &now, true, &Ctx::silent()).unwrap();
         let plan = Plan { tracks: 3, warnings: Vec::new() };
         Planned::new("test", plan, ()).estimated(estimate).touches(Touched::drive(&d, true, Vec::new()))
@@ -394,7 +394,7 @@ fn prop_a_plan_reads_as_its_own_fields_beside_the_details(tc: hegel::TestCase) {
     assert_eq!((any.operation(), any.summary(), any.warnings()), ("test", &summary[..], &once[..]));
     assert_eq!((any.destructive(), any.is_noop(), any.drives().len()), (destructive, noop, 0));
     assert_eq!(json["plan_id"], any.id());
-    assert!(any.planned_at() <= Utc::now());
+    assert!(any.planned_at() <= loclib_model::timestamp::now());
     assert_eq!(any.to_json(), json);
     assert_eq!(any.apply_json(None, &Ctx::silent()).unwrap(), numbers.len());
 }

@@ -5,8 +5,7 @@
       "$ref": "#/$defs/LineageOp"
     },
     "started": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "description": {
       "type": "string"

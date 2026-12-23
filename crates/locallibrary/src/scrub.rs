@@ -104,6 +104,7 @@ pub struct FileProblem {
     /// The modification time the good copy had (restored on repair, so syncs and caches see the
     /// file they knew).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, with = "loclib_model::timestamp::OptionalUnixSeconds")]
     pub mtime: Option<i64>,
     /// Why it couldn't be read.
     #[serde(skip_serializing_if = "Option::is_none")]

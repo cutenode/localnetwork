@@ -55,11 +55,15 @@
       "description": "Fraction of the mix identified."
     },
     "analysed_at": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time"
+      "default": null
     },
     "report": {
       "type": [
@@ -83,8 +87,7 @@
       "description": "The portable export (`<id>.mix.json`), for Local Network."
     },
     "modified": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "#/$defs/Timestamp",
       "description": "When one of its files last changed."
     }
   },

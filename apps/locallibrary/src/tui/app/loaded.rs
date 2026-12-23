@@ -20,7 +20,7 @@ use crate::tui::browse::{self, Category, Group, Node, NodeId, Problems, SavedNod
 use crate::tui::deck::BandMode;
 use crate::tui::keys::{Camelot, Relation};
 
-use super::DriveWaves;
+use super::{DriveWaves, collection_root};
 
 /// Numbers each library load, so results worked out in the background for one (a file check,
 /// a track's matches) aren't applied to another.
@@ -472,9 +472,14 @@ pub(super) fn track_info(
             locallibrary::sound::heard_key(&roles::by_role(vault, &[Role::Key], device, &[track]).remove(&track.id)?)
         })
         .flatten();
-    let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
+    let saved = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| Art::decode(&b));
+    // A track rekordbox's collection hasn't saved a cover for yet (added, not yet analysed): its
+    // file's own, as rekordbox shows it. Not on a drive: players read only its artwork files, so a
+    // track there without one shows none (`art missing` lists it).
+    let embedded = audio.as_ref().filter(|_| root == collection_root());
+    let art = saved.or_else(|| Art::decode(&artwork::read_embedded(embedded?).ok()??));
     let playlists = library.as_deref().map(|lib| playlists_of(lib, track)).unwrap_or_default();
     let matches = library.map(|lib| Matches::find(lib, root.to_path_buf(), track, 40));
     let kinds = device.as_ref().map(|d| anlz::load_waves(d, track)).unwrap_or_default();
