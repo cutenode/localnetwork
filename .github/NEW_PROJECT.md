@@ -44,7 +44,7 @@ How to add a tool, a locallibrary plugin or a shared library: what to create, wh
    - its paths in the `changes` job's filter, with an output for them;
    - a job that calls `<tool>-ci.yml` when the output is true;
    - that job in `passed`'s `needs` (the gate reads the output of the same name, with `_` for `-`, to fail a skipped call that had work);
-   - its folder and filter in `readers` in `tools/policy/workflows.rego`, so the policy checks that the filter has what its code reads from other folders.
+   - its folder and filter in `readers` in `tools/policy/reads.rego`, so the policy checks that the filter has what its code reads from other folders.
 7. If its CI has a coverage report job that comments on the pull request, name it in `reports` in `tools/policy/workflows.rego`.
 8. If it runs as a service:
    - give it a `Dockerfile` that builds from the repository root, and re-include its files in `.dockerignore`, which allows only what the website needs;
