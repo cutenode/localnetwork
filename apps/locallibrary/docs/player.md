@@ -77,8 +77,9 @@ needs.
   this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers (a track
   rekordbox hasn't saved a cover for yet shows the one in its file, as rekordbox does, and the
   player saves that cover into the collection: see **Cover art** below). It takes cue
-  edits only (the hot cue pads, or `cues ... collection`): they're written to `master.db` once
-  rekordbox and its agent have both quit, over a backup kept in the vault. Made while either runs, they wait in the vault and show on the deck at
+  edits (the hot cue pads, or `cues ... collection`), and saves the covers described below: cue
+  edits are written to `master.db` once rekordbox and its agent have both quit, over a backup
+  kept in the vault. Made while either runs, they wait in the vault and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
   them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
   them once that's confirmed. A track
@@ -299,10 +300,14 @@ needs.
   the record even when its file holds a cover. On rekordbox's collection, a track with no saved
   cover shows its file's, and the player saves it into the collection the way rekordbox does on
   analyzing the track (its artwork files in rekordbox's `share` folder, and the track's
-  `ImagePath`), so rekordbox and your next export show it too. It's one write of `master.db` under
-  the same rules as a cue edit's (a backup in the vault first; refused while rekordbox or its agent
-  runs, and tried again next time the player starts). `u` doesn't take it back; `collection
-  restore` does. A track with a saved cover is never touched.
+  `ImagePath`), so your next export shows it, and rekordbox should too (not yet seen with
+  rekordbox itself). It's one write of `master.db` under the same rules as a key's: a backup in
+  the vault first, and refused while rekordbox or its agent runs or Cloud Library Sync is on. It's
+  tried again the next time the player starts. `u` doesn't take it back. To take one back, turn it
+  off first (`vault collection-covers off`), then `collection restore` the backup from before it.
+  That also takes back whatever rekordbox changed since, and the cover's files stay in the `share`
+  folder with nothing naming them. The restore's plan doesn't list the covers it takes back. A
+  track with a saved cover is never touched.
   "don't save files' covers in rekordbox's collection" in the palette (or `vault collection-covers
   off`) turns it off. A cover fills its space: a big one
   is shrunk smoothly, and a small one grown in whole pixels, so it stays sharp. There's no art

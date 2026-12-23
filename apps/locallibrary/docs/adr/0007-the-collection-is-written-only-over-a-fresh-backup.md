@@ -5,8 +5,9 @@ it, so edits made in the player or from the command line can land in rekordbox i
 than only on a drive exported from it. These rules hold for every write:
 
 - **Only while rekordbox and its agent are both closed.** While rekordbox or `rekordboxAgent`
-  runs, the collection stays read-only, as it is now: edits made meanwhile are staged in the
+  runs, the collection stays read-only, as it is now: cue edits made meanwhile are staged in the
   vault and shown on top of the collection as read, and applied together once both have quit.
+  Keys, BPMs and covers aren't staged: they're refused, and asked for again.
   The agent counts as open: it holds the database open and writes `agentRegistry` (sign-in
   refreshes, notification fetches), and it has outlived rekordbox by days. If its WAL were applied
   to the file we swap in, that file would be damaged.
@@ -63,7 +64,9 @@ laid out as rekordbox 7 lays it out, and where rekordbox is loose, a write is st
   `artwork_s.jpg` (80 px) in the `share` folder's `PIONEER/Artwork/<UUID[..3]>/<UUID[3..]>`. It
   sets and stamps `ImagePath`, and inserts the `contentFile` row rekordbox keeps for `artwork.jpg`
   alone (`ID` the track's UUID, `_` and the path with `/` as `%2F`). The files are removed if the
-  write fails before the swap. A track with an `ImagePath` is left alone.
+  write fails before the swap, and kept after it: `collection restore` puts back `master.db`
+  without the `ImagePath` and row, and leaves the files with nothing naming them. A track with an
+  `ImagePath` is left alone.
 
 ## Why
 
