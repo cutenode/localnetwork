@@ -143,5 +143,5 @@ pub fn waveform_from_bands(tag: &[u8; 4], bands: &Bands) -> Result<Option<Vec<u8
 pub(super) fn three_band(columns: &[u8], tag: &[u8; 4]) -> Bands {
     let shift = if tag == b"PWV6" { PWV6_SHIFT } else { PWV7_SHIFT };
     let up = |v: u8| (u32::from(v) << shift).min(255) as u8;
-    Bands(columns.chunks_exact(3).map(|c| [up(c[2]), up(c[0]), up(c[1])]).collect())
+    Bands(columns.as_chunks().0.iter().map(|&[mid, high, low]| [up(low), up(mid), up(high)]).collect())
 }

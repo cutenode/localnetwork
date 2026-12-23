@@ -291,13 +291,10 @@ impl Reader {
 
     fn text(&self, raw: &[u8]) -> String {
         match self.char_size {
-            4 => raw
-                .chunks_exact(4)
-                .filter_map(|c| char::from_u32(u32::from_le_bytes([c[0], c[1], c[2], c[3]])))
-                .collect(),
-            2 => String::from_utf16_lossy(
-                &raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>(),
-            ),
+            4 => raw.as_chunks().0.iter().filter_map(|&c| char::from_u32(u32::from_le_bytes(c))).collect(),
+            2 => {
+                String::from_utf16_lossy(&raw.as_chunks().0.iter().map(|&c| u16::from_le_bytes(c)).collect::<Vec<_>>())
+            }
             _ => String::from_utf8_lossy(raw).into_owned(),
         }
     }
@@ -472,12 +469,9 @@ impl Project {
                 .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
                 .map_err(|e| Error::parse(&self.path, format!("sample block {id}: {e}")))?;
             Ok(match format {
-                INT16 => bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32_768.0).collect(),
-                INT24 => bytes
-                    .chunks_exact(4)
-                    .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32 / 8_388_608.0)
-                    .collect(),
-                FLOAT => bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect(),
+                INT16 => bytes.as_chunks().0.iter().map(|&b| i16::from_le_bytes(b) as f32 / 32_768.0).collect(),
+                INT24 => bytes.as_chunks().0.iter().map(|&b| i32::from_le_bytes(b) as f32 / 8_388_608.0).collect(),
+                FLOAT => bytes.as_chunks().0.iter().map(|&b| f32::from_le_bytes(b)).collect(),
                 other => return Err(Error::parse(&self.path, format!("unknown sample format {other:#x}"))),
             })
         };

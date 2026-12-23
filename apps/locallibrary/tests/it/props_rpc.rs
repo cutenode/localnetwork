@@ -149,7 +149,7 @@ pub(crate) fn run_batch(fx: &Env, lines: &[Vec<u8>]) -> (Vec<Value>, bool) {
     let mut child =
         fx.command().arg("rpc").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
     let mut stdin = child.stdin.take().unwrap();
-    let input: Vec<u8> = lines.iter().flat_map(|l| l.iter().copied().chain([b'\n'])).collect();
+    let input: Vec<u8> = lines.iter().flat_map(|l| l.iter().copied().chain(*b"\n")).collect();
     // Written on its own thread: the answers can fill the pipe before every request is in.
     let writer = std::thread::spawn(move || stdin.write_all(&input));
     let out: Vec<Value> = BufReader::new(child.stdout.take().unwrap())
