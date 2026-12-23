@@ -2,7 +2,7 @@
 
 The design system every localnetwork site is built on: the theme, the fonts, the light and dark mode switch, the mark and the components (buttons, cards, fields, tags, the site header, the sidebar layout and the rest). The tokens themselves stay in [`packages/tokens`](../tokens/), which locallibrary and localtoolbox read too, and `src/theme.css` builds on them.
 
-A site imports the theme once in its stylesheet, after Tailwind:
+A site adds the package from its own folder (`pnpm add @localnetwork/ui@workspace:*`), then imports the theme once in its stylesheet, after Tailwind:
 
 ```css
 @import 'tailwindcss';

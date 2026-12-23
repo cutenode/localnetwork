@@ -387,7 +387,7 @@ Tokens, in `packages/tokens/`:
 - `colors.json` holds the colors that mean the same thing wherever DJ data is drawn. Use it instead of new colors for the same things.
 - `theme.css` is the Local Network design system the website and localtoolbox share (tokens, type scale, shared classes). A new web UI imports it after `@import 'tailwindcss'`, along with the two `@fontsource-variable` fonts it names.
 
-The components the website is built from, its fonts and its mode switch are `packages/ui` (`@localnetwork/ui`), on top of those tokens. A new site imports `@localnetwork/ui/theme.css` after `@import 'tailwindcss'`, and its components by file, like `@localnetwork/ui/Button.svelte`.
+The components the website is built from, its fonts and its mode switch are `packages/ui` (`@localnetwork/ui`), on top of those tokens. A new site adds it with `pnpm add @localnetwork/ui@workspace:*`, imports `@localnetwork/ui/theme.css` after `@import 'tailwindcss'`, and its components by file, like `@localnetwork/ui/Button.svelte`.
 
 Tool pages ([Tools' pages and hosts](../apps/web/README.md#tools-pages-and-hosts)):
 
