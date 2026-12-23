@@ -195,7 +195,7 @@ The repository root is two workspaces at once:
 
 The commands are in the root [README](../README.md#working-on-it), and the tools each check needs are in CONTRIBUTING's [Setup](CONTRIBUTING.md#setup). For a new project:
 
-- `pnpm dev` runs every app's `dev` script at once. The website's starts a local network in Docker ([Getting started](../apps/web/README.md#getting-started)), and the extension's is a watch build into `apps/localtoolbox/dist/`.
+- `pnpm dev` runs every app's `dev` script at once. The website's starts a local network in Docker ([Run it locally](../apps/web/README.md#run-it-locally)), and the extension's is a watch build into `apps/localtoolbox/dist/`.
 - `pnpm verify` runs every app's `verify` script, along with the root's own checks.
 - With fnm's shell hook, `--version-file-strategy=recursive` finds the root's `.node-version` from every folder. Without it, fnm reads only the current folder, where an app's `engines.node` stands in.
 
