@@ -239,9 +239,11 @@
 	{@render page(data(fan, followState(13), true, true))}
 </Story>
 
+<!-- desktop-only: one row of genres is a laptop's; the phone story after it checks the two rows a phone gets. -->
 <Story
 	name="Long name, tagline and genres"
 	asChild
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		// The name keeps to one line beside the picture, and the genres to one row, then a chip for the rest.

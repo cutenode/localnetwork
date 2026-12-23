@@ -32,7 +32,10 @@
 	}}
 />
 
-<Story name="Every tab on a phone" globals={phone} />
+<!-- On a phone the tabs run out to the screen's edges, past the page's gutter, so these draw inside that gutter. -->
+<Story name="Every tab on a phone" globals={phone} asChild>
+	<div class="container-page"><ProfileTabs profile={neon} sets={undefined} {dj} requested={null} /></div>
+</Story>
 
 <Story
 	name="Linked to Sets"
@@ -45,7 +48,9 @@
 
 <Story name="Linked to Sets, light" args={{ requested: 'sets' }} globals={desktop} beforeEach={light} />
 
-<Story name="Linked to Sets on a phone" args={{ requested: 'sets' }} globals={phone} />
+<Story name="Linked to Sets on a phone" globals={phone} asChild>
+	<div class="container-page"><ProfileTabs profile={neon} sets={undefined} {dj} requested="sets" /></div>
+</Story>
 
 <!-- One section shows under its heading, with no tabs to choose between. -->
 <Story
