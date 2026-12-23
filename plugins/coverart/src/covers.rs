@@ -3,13 +3,12 @@
 //! show, in the request's scratch folder for the host to read. The `cover` analyzer's is the
 //! Cover Art Archive's own, which the host makes the size it keeps.
 
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageError, ImageReader};
-use loclib_plugin::{COVER_MIN_SIDE, Fetch, Host, IMAGE_MAX_DECODED, IMAGE_MAX_SIDE, RpcError};
+use image::{DynamicImage, ImageError};
+use loclib_plugin::{COVER_MIN_SIDE, Fetch, Host, RpcError, decode_image};
 
 /// Where the Cover Art Archive is.
 const COVER_ART_ARCHIVE: &str = "https://coverartarchive.org";
@@ -98,15 +97,9 @@ fn download(host: &Host, scratch: &Path, id: &str) -> Result<Result<(PathBuf, Dy
 }
 
 /// `bytes` as an image locallibrary takes as artwork, or why they aren't one: decoded as the host
-/// decodes a plugin's image, within [`IMAGE_MAX_SIDE`] and [`IMAGE_MAX_DECODED`], and at least
-/// [`COVER_MIN_SIDE`] a side.
+/// decodes a plugin's image ([`decode_image`]), and at least [`COVER_MIN_SIDE`] a side.
 pub(crate) fn usable(bytes: &[u8]) -> Result<DynamicImage, NoCover> {
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height) = (Some(IMAGE_MAX_SIDE), Some(IMAGE_MAX_SIDE));
-    limits.max_alloc = Some(IMAGE_MAX_DECODED);
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().expect("reading memory doesn't fail");
-    reader.limits(limits);
-    let image = reader.decode().map_err(|e| match e {
+    let image = decode_image(bytes).map_err(|e| match e {
         ImageError::Limits(e) => NoCover::Unfit(format!("its cover is too large to read: {e}")),
         e => NoCover::NotAnImage(e.to_string()),
     })?;

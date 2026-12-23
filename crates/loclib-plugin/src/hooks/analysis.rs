@@ -41,6 +41,20 @@ pub const IMAGE_MAX_DECODED: u64 = 256 << 20;
 /// The smallest cover, in pixels a side, the host takes, as with any artwork.
 pub const COVER_MIN_SIDE: u32 = 16;
 
+/// `bytes` decoded as the host decodes a plugin's image: refused without being decoded
+/// ([`image::ImageError::Limits`]) when wider or taller than [`IMAGE_MAX_SIDE`], or needing more
+/// than [`IMAGE_MAX_DECODED`].
+#[cfg(feature = "image")]
+#[cfg_attr(docsrs, doc(cfg(feature = "image")))]
+pub fn decode_image(bytes: &[u8]) -> image::ImageResult<image::DynamicImage> {
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(IMAGE_MAX_SIDE), Some(IMAGE_MAX_SIDE));
+    limits.max_alloc = Some(IMAGE_MAX_DECODED);
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+    reader.limits(limits);
+    reader.decode()
+}
+
 /// A `cover` field's value: a file in the request's scratch folder holding an image (a JPEG or a
 /// PNG, say: one the host can read, within [`IMAGE_MAX_SIDE`], [`IMAGE_MAX_DECODED`] and
 /// [`COVER_MIN_SIDE`]), which the host makes a square JPEG of.

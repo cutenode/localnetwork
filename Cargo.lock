@@ -4665,6 +4665,7 @@ dependencies = [
  "codspeed-criterion-compat",
  "hegeltest",
  "httpdate",
+ "image",
  "indexmap",
  "jacquard-common",
  "jsonschema",

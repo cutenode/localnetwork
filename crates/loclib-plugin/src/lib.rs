@@ -36,6 +36,8 @@ pub use hooks::accounts::{
     ACCOUNT_PLACEHOLDER, AccountNeed, EnsureAccount, Ensured, OptionalScopes, TokenPlace, account_placeholder,
     names_a_user, not_plain_https,
 };
+#[cfg(feature = "image")]
+pub use hooks::analysis::decode_image;
 pub use hooks::analysis::{COVER_MIN_SIDE, CoverBlob, IMAGE_MAX_DECODED, IMAGE_MAX_SIDE, Output, WaveformBlob};
 pub use hooks::analyzers::{
     Analysis, AnalyzeTrack, Analyzer, FieldDisplay, FieldFormat, FieldType, FieldValue, Role, Track,

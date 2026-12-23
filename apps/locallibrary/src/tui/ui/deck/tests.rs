@@ -971,12 +971,13 @@ fn an_analyzers_cover_is_marked() {
     let own = drawn(&mut app, 160, 45);
     app.now.as_mut().unwrap().filled.cover = true;
     let heard = drawn(&mut app, 160, 45);
+    let d = dim();
     theme::set_test_tier(None);
     let cells = (0..45).flat_map(|y| (0..160).map(move |x| (x, y)));
     // Time passes between the frames, so only a new `~` is looked for.
     let marked: Vec<(u16, u16)> = cells.filter(|&at| heard[at].symbol() == "~" && own[at].symbol() != "~").collect();
     let [at] = marked[..] else { panic!("one mark: {marked:?}") };
-    let (cell, d) = (&heard[at], dim());
+    let cell = &heard[at];
     assert!(d.fg.is_none_or(|c| c == cell.fg) && cell.modifier.contains(d.add_modifier), "{cell:?}");
     let mode = app.band_mode();
     let now = app.now.as_mut().unwrap();

@@ -16,7 +16,7 @@ image.workspace = true
 indexmap.workspace = true
 lofty.workspace = true
 loclib-model.workspace = true
-loclib-plugin.workspace = true
+loclib-plugin = { workspace = true, features = ["image"] }
 loclib-progress.workspace = true
 serde.workspace = true
 serde_json.workspace = true

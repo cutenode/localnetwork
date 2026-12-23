@@ -479,7 +479,8 @@ fill_beat?}]}`) or a waveform (`waveform`: `{blob, columns_per_sec}`, the file h
 a column, its lows, mids and highs, 0-255, `Bands` packed, no more than a day of audio) or a
 cover (`cover`: `{blob}`, the file holding an image the host reads, a JPEG or a PNG say, 16 to
 8192 pixels a side and needing no more than 256 MiB decoded (`COVER_MIN_SIDE`, `IMAGE_MAX_SIDE`,
-`IMAGE_MAX_DECODED`), which it keeps as a square JPEG), one of each at most, or `null`.
+`IMAGE_MAX_DECODED`; with the `image` feature, `decode_image` decodes as the host does), which it
+keeps as a square JPEG), one of each at most, or `null`.
 `FieldValue::beats`, `FieldValue::phrases`, `FieldValue::waveform` and `FieldValue::cover` make
 them and `Output` reads them. Every plugin the SDK serves has the feature, and a host without it refuses a manifest
 declaring such a field. They're not columns: the host keeps them apart, draws them where a drive

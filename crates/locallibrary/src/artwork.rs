@@ -872,16 +872,9 @@ pub fn to_png(bytes: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// `bytes` decoded, refused without being decoded when wider or taller than 8192 pixels, or
-/// needing more than 256 MiB: what plugins are told ([`loclib_plugin::IMAGE_MAX_SIDE`]).
+/// needing more than 256 MiB: as plugins decode them ([`loclib_plugin::decode_image`]).
 fn decode_limited(bytes: &[u8]) -> Result<DynamicImage> {
-    use loclib_plugin::{IMAGE_MAX_DECODED, IMAGE_MAX_SIDE};
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height) = (Some(IMAGE_MAX_SIDE), Some(IMAGE_MAX_SIDE));
-    limits.max_alloc = Some(IMAGE_MAX_DECODED);
-    let mut reader =
-        image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| Error::Image(e.to_string()))?;
-    reader.limits(limits);
-    reader.decode().map_err(|e| Error::Image(e.to_string()))
+    loclib_plugin::decode_image(bytes).map_err(|e| Error::Image(e.to_string()))
 }
 
 /// The largest an analyzer's cover is kept, in pixels a side: rekordbox's collection keeps a
