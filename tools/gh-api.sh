@@ -10,13 +10,18 @@ reply=$(mktemp)
 error=$(mktemp)
 trap 'rm -f "$reply" "$error"' EXIT
 
-if gh api "$@" > "$reply" 2> "$error" && jq empty "$reply" 2> /dev/null; then
-  cat "$reply"
-  exit
+if gh api "$@" > "$reply" 2> "$error"; then
+  if jq empty "$reply" 2> /dev/null; then
+    cat "$reply"
+    exit
+  fi
+  problem="answered, but the reply isn't JSON"
+else
+  problem="failed: $(cat "$error")"
 fi
 
 {
-  if [ -s "$error" ]; then echo "gh api $* failed: $(cat "$error")"; else echo "gh api $* answered, but the reply isn't JSON"; fi
+  echo "gh api $* $problem"
   echo "GitHub's reply:"
   head -c 2000 "$reply"
   echo
