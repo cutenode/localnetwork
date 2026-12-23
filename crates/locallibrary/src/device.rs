@@ -44,6 +44,7 @@ pub struct DeviceState {
     pub format: u32,
     pub id: Uuid,
     pub name: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     /// Vault library this drive is linked to, if any.
     #[serde(default)]
@@ -81,6 +82,7 @@ pub struct StateAlias {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LineageEntry {
     pub fingerprint: Hash,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     pub op: LineageOp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,6 +127,7 @@ pub enum LineageOp {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PendingOp {
     pub op: LineageOp,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub started: DateTime<Utc>,
     pub description: String,
     /// The undo copy it made before changing anything: putting it back takes it back.
@@ -178,7 +181,7 @@ impl DeviceState {
             format: STATE_FORMAT,
             id: Uuid::new_v4(),
             name: name.into(),
-            created: Utc::now(),
+            created: loclib_model::timestamp::now(),
             export_id: None,
             lineage: Vec::new(),
             pending: None,
@@ -255,6 +258,7 @@ pub struct DeviceInfo {
     /// read).
     pub has_library_plus: bool,
     pub pdb: Option<PdbHeader>,
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub exported_at: Option<DateTime<Utc>>,
     pub summary: Option<LibrarySummary>,
     pub settings_files: Vec<String>,
@@ -729,7 +733,7 @@ impl Device {
         self.reload_state()?;
         let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
         let (started, player) = match self.state.as_ref().and_then(|s| s.pending.as_ref()) {
-            None => (Utc::now(), None),
+            None => (loclib_model::timestamp::now(), None),
             Some(p) if copies(op) || op == LineageOp::Restore || (p.undo_copy.is_none() && !copies(p.op)) => {
                 let kept = (p.started, p.player.clone());
                 crate::tidy::remove_leftovers(self)?;

@@ -1793,7 +1793,7 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
                     export: Some(name.into()),
                     mounted: None,
                     last_mount: dir.path().join("gone"),
-                    last_seen: chrono::Utc::now(),
+                    last_seen: loclib_model::timestamp::now(),
                     capacity: None,
                     standing: tc.draw(gs::sampled_from(vec![Standing::UpToDate, Standing::Unsaved, Standing::Unknown])),
                     log: DriveLog::default(),

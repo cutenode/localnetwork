@@ -118,6 +118,7 @@ struct Status {
     /// The kinds kept on this computer only.
     off: BTreeSet<Kind>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     synced_at: Option<DateTime<Utc>>,
 }
 

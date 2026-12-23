@@ -69,6 +69,8 @@ export type RsvpState = { going: number; interested: number; answer: RsvpAnswer 
 
 /** One of a party's events as its page lists it. Its people also see its drafts, private ones and ones never confirmed, marked. */
 export type EventSummary = Pick<EventRecord, 'name' | 'startsAt' | 'status'> & {
+	/** Its record key, which its generated cover is seeded from. */
+	rkey: string;
 	href: string;
 	venue: string | null;
 	draft: boolean;

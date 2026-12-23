@@ -12,7 +12,7 @@
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Datelike, SecondsFormat, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -478,7 +478,7 @@ pub enum Count {
 #[serde(rename_all = "camelCase")]
 pub struct ProfileDocument {
     pub version: u32,
-    #[serde(serialize_with = "serialize_timestamp")]
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub generated_at: DateTime<Utc>,
     pub precision: Precision,
     /// `plays`, `history` or `library` (see [`Basis`]).
@@ -685,12 +685,4 @@ pub fn camel(key: &str) -> String {
 mod tests;
 
 /// A time as records carry it: UTC, to the millisecond.
-pub fn timestamp(t: DateTime<Utc>) -> String {
-    t.to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-/// [`timestamp`] for serde: chrono's own format drops trailing zeros, so its length follows the
-/// clock (3, 6 or 9 digits of a second).
-fn serialize_timestamp<S: serde::Serializer>(t: &DateTime<Utc>, s: S) -> Result<S::Ok, S::Error> {
-    s.serialize_str(&timestamp(*t))
-}
+pub use loclib_model::timestamp::format as timestamp;

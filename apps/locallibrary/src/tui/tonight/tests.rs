@@ -44,7 +44,7 @@ fn plugged(others: &[Other]) -> (App, TempDir, Vec<PathBuf>) {
             false => dir.path().join(o.name),
         };
         std::fs::create_dir_all(&r).unwrap();
-        let retired = o.retired.then(chrono::Utc::now);
+        let retired = o.retired.then(loclib_model::timestamp::now);
         let log = Some(DriveLog { retired, ..Default::default() });
         // Where the drive list has it (a folder with no export reads as its real path).
         let drive = info(&r, o.name);

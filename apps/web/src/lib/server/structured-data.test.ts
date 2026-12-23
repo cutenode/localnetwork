@@ -6,6 +6,7 @@ import type { ProfileView } from '#lib/types.ts';
 import { artistMeta, pageMeta, profileMeta, setMeta } from './meta';
 import {
 	mixRecording,
+	musicEvent,
 	musicBrainzArtist,
 	type PerformerPage,
 	performerProfile,
@@ -15,6 +16,7 @@ import {
 	setPlaylist
 } from './structured-data';
 import { ADDRESS } from '#lib/places.ts';
+import { EVENT_STATUS } from '#lib/shows.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -351,6 +353,86 @@ describe('artists', () => {
 			name: 'Mira Okonkwo',
 			url: `https://localnetwork.test${path}`,
 			sameAs: ['https://musicbrainz.org/artist/7d0b9c12-5e64-4f3a-8b21-c4e9a6f05d72']
+		});
+	});
+});
+
+describe('events', () => {
+	const winter = at('/party/3lzparty/3mwinter/winter-opening');
+
+	const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };
+
+	const tresor = {
+		skey: '3tresor',
+		name: 'Tresor',
+		address: { street: 'Köpenicker Str. 70', locality: 'Berlin', region: 'BE', postalCode: '10179', country: 'DE' }
+	};
+
+	it('makes a listed event a music event at its venue, by its party, with its lineup and tickets', () => {
+		const event = {
+			name: 'Winter Opening',
+			description: 'Doors at eleven.',
+			startsAt: '2026-12-05T23:00:00+01:00',
+			endsAt: '2026-12-06T06:00:00+01:00',
+			tickets: 'https://tickets.example/winter',
+			status: EVENT_STATUS.cancelled,
+			lineup: [
+				{ name: 'dj.test', href: '/@dj.test', value: 'dj.test' },
+				{ name: 'Kiln', href: null, value: '/act/3kiln/kiln' },
+				{ name: 'Someone no longer here', href: null, value: '' }
+			]
+		};
+
+		expect(jsonLdFor(winter, musicEvent({ event, venue: tresor, party }))).toEqual({
+			'@context': 'https://schema.org',
+			'@type': 'MusicEvent',
+			name: 'Winter Opening',
+			url: 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening',
+			description: 'Doors at eleven.',
+			startDate: '2026-12-05T23:00:00+01:00',
+			endDate: '2026-12-06T06:00:00+01:00',
+			eventStatus: 'https://schema.org/EventCancelled',
+			eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+			location: {
+				'@type': 'Place',
+				name: 'Tresor',
+				url: 'https://localnetwork.test/venue/3tresor/tresor',
+				address: {
+					'@type': 'PostalAddress',
+					streetAddress: 'Köpenicker Str. 70',
+					addressLocality: 'Berlin',
+					addressRegion: 'BE',
+					postalCode: '10179',
+					addressCountry: 'DE'
+				}
+			},
+			organizer: {
+				'@type': 'Organization',
+				name: 'Night Shift',
+				url: 'https://localnetwork.test/party/3lzparty/night-shift'
+			},
+			performer: [
+				{ '@type': 'MusicGroup', name: 'dj.test', url: 'https://localnetwork.test/@dj.test' },
+				{ '@type': 'MusicGroup', name: 'Kiln' }
+			],
+			offers: { '@type': 'Offer', url: 'https://tickets.example/winter' }
+		});
+	});
+
+	it('leaves out what an event lacks, a status the site never writes, and a ticket link that is not a web page', () => {
+		const event = { name: 'Winter Opening', tickets: 'javascript:alert(1)', status: 'elsewhere#postponed', lineup: [] };
+
+		expect(jsonLdFor(winter, musicEvent({ event, venue: null, party }))).toEqual({
+			'@context': 'https://schema.org',
+			'@type': 'MusicEvent',
+			name: 'Winter Opening',
+			url: 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening',
+			eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+			organizer: {
+				'@type': 'Organization',
+				name: 'Night Shift',
+				url: 'https://localnetwork.test/party/3lzparty/night-shift'
+			}
 		});
 	});
 });

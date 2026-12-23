@@ -1234,7 +1234,7 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
         }
         3 => {
             let rows = named("snap");
-            let at = chrono::Utc::now();
+            let at = loclib_model::timestamp::now();
             let snapshot = |short_id: &String| SnapshotInfo {
                 id: Hash::of(short_id.as_bytes()),
                 short_id: short_id.clone(),

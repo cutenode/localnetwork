@@ -12,11 +12,14 @@
       "$ref": "#/$defs/Freshness"
     },
     "fetched_at": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "When the website last answered, however long ago."
     },
     "needs_sign_in": {

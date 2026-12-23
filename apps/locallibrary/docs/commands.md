@@ -292,6 +292,10 @@ be read, such as an filter, an sort order or an `--dev-plugin`; `invalid` for on
 that can't be done) and the sidecar's `reason`, `fields` and `actions` (see [Building an GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
 
+Every instant is RFC 3339 in UTC to the millisecond (`2026-12-16T12:34:56.789Z`), in the sidecar's
+answers too. A file's modification time (`mtime`, `mtime_before`) is the exception: whole unix
+seconds. Dates (`date`, `release_date`) are `YYYY-MM-DD`.
+
 `sync` and `export push` accept `--dry-run`, `--verify` (compare audio by content hash rather than
 size + modification time), `--keep-extra` (don't delete audio and other files the source lacks;
 database files it lacks still go, and the drive still compares as holding the source's export),

@@ -137,7 +137,7 @@ pub fn link(did: &str, rkey: &str) -> String {
 pub fn post(root: &Path, account: &AccountInfo, space: &Space, title: &str, body: &str) -> Result<Posted> {
     check(title, body)?;
     let cid = space_cid(space)?;
-    let record = record(space, &cid, title, body, Utc::now());
+    let record = record(space, &cid, title, body, loclib_model::timestamp::now());
     let Written { uri, cid } = repo::create_record(root, &account.did, lexicon::DISCUSSION, &record)?;
     let rkey = uri.rsplit('/').next().unwrap_or_default();
     Ok(Posted { url: link(&account.did, rkey), uri, cid })

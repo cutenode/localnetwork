@@ -71,6 +71,7 @@ struct Tracks {
 /// Uploads `form` (whose files come to `bytes`) as the track `title`: the track SoundCloud made
 /// of it.
 pub(crate) fn upload(host: &Host, title: &str, form: Vec<FormPart>, bytes: u64) -> Result<Uploaded, RpcError> {
+    #[expect(clippy::disallowed_methods, reason = "a timer: clippy.toml's rule is for locallibrary's own files")]
     let began = Utc::now();
     let upload = Fetch { method: "POST".into(), multipart: form, ..request(TRACKS) };
     let ctx = host.ctx();

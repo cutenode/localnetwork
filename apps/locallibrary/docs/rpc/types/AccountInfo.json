@@ -27,20 +27,22 @@
       "description": "What was given."
     },
     "signed_in_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "sign_in_again_by": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "#/$defs/Timestamp",
       "description": "The latest a session can last on Bluesky's servers; sign in again before then."
     },
     "access_expires_at": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time"
+      "default": null
     },
     "client": {
       "$ref": "#/$defs/Client"

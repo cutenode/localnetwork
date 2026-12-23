@@ -128,7 +128,7 @@ impl Mock {
         }
         self.edit("accounts.json", |book| {
             let kept = book["accounts"].as_array_mut().unwrap().iter_mut().find(|k| k["subject"] == subject);
-            kept.unwrap()["expires_at"] = json!(chrono::Utc::now());
+            kept.unwrap()["expires_at"] = json!(loclib_model::timestamp::now());
         });
         self.edit("secrets/accounts.json", |secrets| {
             let key = format!("account:{WITH}:{subject}");
@@ -713,7 +713,7 @@ fn prop_an_account_without_a_refresh_token_isnt_refreshed(tc: TestCase) {
     let answer = m.fetch_as("GET", "/r/x", "{account:mock}", query);
     assert_eq!(answer["result"]["status"], 401, "{answer}");
     assert_eq!(m.server.got().len(), sent + 1, "sent again");
-    m.edit("accounts.json", |book| book["accounts"][0]["expires_at"] = json!(chrono::Utc::now()));
+    m.edit("accounts.json", |book| book["accounts"][0]["expires_at"] = json!(loclib_model::timestamp::now()));
     assert_eq!(m.token("a").unwrap_err().to_string(), "the Mock account a is signed out: sign in again");
     assert_eq!(m.listed().len(), 1, "forgotten");
 }

@@ -40,7 +40,9 @@ pub struct Recording {
     /// before the header was finalised).
     pub duration_secs: Option<f64>,
     /// When the file was last written: the end of the recording.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub modified: DateTime<Utc>,
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub started: Option<DateTime<Utc>>,
 }
 

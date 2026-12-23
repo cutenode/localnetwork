@@ -163,6 +163,7 @@ impl Basis {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ProfileReport {
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub generated: DateTime<Utc>,
     pub options: ProfileOptions,
     pub basis: Basis,
@@ -642,7 +643,7 @@ fn rec_key(t: &Track) -> String {
 
 fn release_year(t: &Track) -> Option<i32> {
     let y = if t.year > 0 { i32::from(t.year) } else { t.release_date.get(..4)?.parse().ok()? };
-    (1900..=Utc::now().year() + 1).contains(&y).then_some(y)
+    (1900..=loclib_model::timestamp::now().year() + 1).contains(&y).then_some(y)
 }
 
 impl<'a> Builder<'a> {
@@ -981,7 +982,7 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
     }
 
     let style = style(sources);
-    let generated = Utc::now();
+    let generated = loclib_model::timestamp::now();
     let mut report = compute(&b, counted, too_short, generated);
     report.cached = cached;
     report.style = style;

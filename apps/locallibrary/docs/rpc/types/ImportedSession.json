@@ -18,8 +18,7 @@
       "description": "The file it was imported from."
     },
     "imported_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "plays": {
       "type": "array",

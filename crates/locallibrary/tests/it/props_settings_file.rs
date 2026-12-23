@@ -658,7 +658,7 @@ fn settings_export_carries_the_keybinds() {
             ("keybinds.from".into(), Action::Add),
         ]
     );
-    let before = chrono::Utc::now();
+    let before = loclib_model::timestamp::now();
     import(&into, &file, false);
     let kept = keybinds::load(into.root()).unwrap();
     assert_eq!(kept.keys["playback.next"], ["n", "m"], "the one here stays whole");

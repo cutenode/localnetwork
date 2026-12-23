@@ -10,8 +10,7 @@
       "minimum": 0
     },
     "mtime": {
-      "type": "integer",
-      "format": "int64"
+      "$ref": "#/$defs/UnixSeconds"
     },
     "class": {
       "$ref": "#/$defs/FileClass"

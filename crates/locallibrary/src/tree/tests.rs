@@ -115,7 +115,7 @@ fn scan_skips_links_and_stops_at_an_unreadable_folder() {
 /// [`racy`]: HashIndex::racy
 #[test]
 fn entries_recorded_as_the_file_was_written_are_racy() {
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     let entry = |mtime: i64| FileEntry {
         path: "Contents/a.mp3".into(),
         size: 5,
@@ -142,7 +142,7 @@ fn prop_the_hash_cache_is_written_only_when_its_answers_change(tc: hegel::TestCa
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("index.json");
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     // Hashed now, files modified this long before are settled (see `fsutil::settled`); ones
     // modified this long after (negative) aren't, however long the test takes.
     let ages = [-1000, -5000, 1000, 5000];

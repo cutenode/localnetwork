@@ -14,7 +14,6 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
@@ -105,7 +104,12 @@ pub fn settings_publish_plan(vault_root: &Path) -> Result<PlannedPublish> {
                 "Import a drive's settings",
             )));
     }
-    let plan = publish::plan(vault_root, lexicon::SETTINGS, "self", publish::settings_record(&base, Utc::now()))?;
+    let plan = publish::plan(
+        vault_root,
+        lexicon::SETTINGS,
+        "self",
+        publish::settings_record(&base, loclib_model::timestamp::now()),
+    )?;
     Ok(planned("settings.publish", "your My Settings", vault_root, plan).touches(Touched::path(
         vault_root,
         false,
@@ -274,7 +278,7 @@ pub fn set_publish_plan(vault_root: &Path, req: &SetPublishRequest) -> Result<Pl
     // How tracks came in is in the recording's report: without it (gone from the vault), it's left out.
     let report =
         set.recording.as_ref().and_then(|r| r.report.as_deref()).and_then(|id| report::load(vault_root, id).ok());
-    let record = publish::set_record(set, &unnamed.positions, report.as_ref(), Utc::now());
+    let record = publish::set_record(set, &unnamed.positions, report.as_ref(), loclib_model::timestamp::now());
     if record.get("location").is_none() && set.city.as_deref().is_some_and(|c| !c.trim().is_empty()) {
         notes.push("the city is left out: it goes out with a country (`sets edit --country`)".into());
     }

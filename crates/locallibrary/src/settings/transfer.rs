@@ -14,7 +14,6 @@
 
 use std::path::Path;
 
-use chrono::Utc;
 use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -275,7 +274,8 @@ impl Target {
             Target::Plugin(id) => plugin::keep_portable(vault, id, &typed(value)?),
             Target::Keybinds => {
                 // Importing them is changing them here.
-                let keybinds = Keybinds { updated_at: Some(timestamp(Utc::now())), ..typed(value)? };
+                let keybinds =
+                    Keybinds { updated_at: Some(timestamp(loclib_model::timestamp::now())), ..typed(value)? };
                 keybinds::save(vault.root(), &keybinds)
             }
         }

@@ -73,7 +73,7 @@ pub fn library() -> Library {
 
 /// A set played on `date` (`2026-10-03`), made now.
 pub fn set(id: &str, date: &str, title: Option<&str>, venue: Option<&str>, tracks: Vec<SetEntry>) -> Set {
-    let at = chrono::Utc::now();
+    let at = loclib_model::timestamp::now();
     Set {
         id: id.into(),
         title: title.map(String::from),
@@ -684,7 +684,7 @@ impl locallibrary::op::AnyPlanned for Plan {
         &self.drives
     }
     fn planned_at(&self) -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc::now()
+        loclib_model::timestamp::now()
     }
     fn to_json(&self) -> serde_json::Value {
         serde_json::json!({})

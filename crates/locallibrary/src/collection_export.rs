@@ -112,6 +112,7 @@ pub struct CollectionExportRecord {
     pub source: Option<String>,
     /// The playlists chosen; empty for the whole collection.
     pub playlists: Vec<String>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     /// The key each image got, by its path in rekordbox's `share` folder (lower-cased), so an
     /// image keeps its key from one export to the next.
@@ -856,7 +857,7 @@ impl Layout {
         let same = fsutil::read(&there).is_ok_and(|b| b == bytes);
         let at = match std::fs::metadata(&there) {
             Ok(m) if same => mtime(&m),
-            _ => Utc::now().timestamp(),
+            _ => loclib_model::timestamp::now().timestamp(),
         };
         Ok(Source { force: !same, ..Source::file(file, bytes.len() as u64, at) })
     }
@@ -977,7 +978,7 @@ pub fn apply(
     target.finish(
         scanned.fingerprint.map(|fp| LineageEntry {
             fingerprint: fp,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::Export,
             snapshot: None,
             source: None,
@@ -989,7 +990,7 @@ pub fn apply(
         collection: plan.collection.clone(),
         source: plan.source.clone(),
         playlists: plan.playlists.clone(),
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         artwork: plan.artwork.clone(),
         smart: plan.smart.iter().map(|s| s.path.clone()).collect(),
         queue: plan.queue.clone(),

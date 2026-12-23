@@ -454,7 +454,7 @@ impl<P, R> Planned<P, R> {
             drives: Vec::new(),
             clones: Vec::new(),
             estimate: None,
-            planned_at: Utc::now(),
+            planned_at: loclib_model::timestamp::now(),
             request,
             overwrite_archive: archive_writes_allowed(),
             never_archive: false,
@@ -730,6 +730,7 @@ pub struct PlanFields<'a> {
     /// How long writing it to its drive will take, for a write big enough to matter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimate: Option<&'a WriteEstimate>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub planned_at: DateTime<Utc>,
 }
 

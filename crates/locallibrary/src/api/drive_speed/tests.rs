@@ -158,7 +158,7 @@ fn a_drive_that_cant_be_measured_fails_with_its_own_error() {
     let dir = tempfile::tempdir().unwrap();
     let device = Device::open(dir.path()).unwrap();
     std::fs::write(dir.path().join(paths::STATE_DIR), b"a file, not a folder").unwrap();
-    let facts = DriveNow { at: Utc::now(), logged_bytes: None, capacity: None, link_bps: None };
+    let facts = DriveNow { at: loclib_model::timestamp::now(), logged_bytes: None, capacity: None, link_bps: None };
     let err = Error::from(drive_speed::measure(&device, 64 << 20, &facts, &Ctx::silent()).unwrap_err());
     assert!(matches!(&err, Error::Io { path, .. } if path.ends_with(paths::STATE_DIR)), "{err:?}");
 }
@@ -201,7 +201,7 @@ fn prop_a_drive_that_cant_be_tested_is_named_in_the_warning(tc: TestCase) {
     std::fs::write(&state, b"a file, not a folder").unwrap();
     let warnings = Warnings::default();
     let ctx = Ctx::new(&warnings, Default::default());
-    let facts = DriveNow { at: Utc::now(), logged_bytes: None, capacity: None, link_bps: None };
+    let facts = DriveNow { at: loclib_model::timestamp::now(), logged_bytes: None, capacity: None, link_bps: None };
     let made = drive_speed::estimate(&device, work(GB, 300, 3), &facts, true, &ctx).unwrap().unwrap();
     assert_eq!(made.speed, None);
     let said = warnings.0.lock().unwrap().clone();
