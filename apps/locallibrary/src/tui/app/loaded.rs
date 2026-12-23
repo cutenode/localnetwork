@@ -463,7 +463,7 @@ pub(super) fn track_info(
     let vault = Vault::open(vault_root).ok().filter(|_| !analyzers.is_empty());
     // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
     let mut analyzed_cover = None;
-    let filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
+    let mut filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
         let chosen = roles::parts_chosen(Some(vault));
         let mut shown = OverlayStore::in_vault(vault).first(audio, &analyzers, &chosen, true);
         analyzed_cover = shown.overlay.cover.take();
@@ -480,13 +480,15 @@ pub(super) fn track_info(
         .and_then(|b| Art::decode(&b));
     // A track rekordbox's collection hasn't saved a cover for yet (added, not yet analysed): its
     // file's own, as rekordbox shows it, else the one an analyzer worked out, as analysing it in
-    // rekordbox would give it one. Not on a drive: players read only its artwork files, so a track
-    // there without one shows none (`art missing` lists it).
+    // rekordbox would give it one, marked as an analyzer's: the collection hasn't got it. Not on a
+    // drive: players read only its artwork files, so a track there without one shows none (`art
+    // missing` lists it).
     let in_collection = root == collection_root();
     let embedded = audio.as_ref().filter(|_| in_collection);
-    let art = saved
-        .or_else(|| Art::decode(&artwork::read_embedded(embedded?).ok()??))
-        .or_else(|| Art::decode(&analyzed_cover.filter(|_| in_collection)?));
+    let own = saved.or_else(|| Art::decode(&artwork::read_embedded(embedded?).ok()??));
+    let analyzed = own.is_none().then(|| Art::decode(&analyzed_cover.filter(|_| in_collection)?)).flatten();
+    filled.cover = analyzed.is_some();
+    let art = own.or(analyzed);
     let playlists = library.as_deref().map(|lib| playlists_of(lib, track)).unwrap_or_default();
     let matches = library.map(|lib| Matches::find(lib, root.to_path_buf(), track, 40));
     let kinds = device.as_ref().map(|d| anlz::load_waves(d, track)).unwrap_or_default();

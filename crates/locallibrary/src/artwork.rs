@@ -872,10 +872,12 @@ pub fn to_png(bytes: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// `bytes` decoded, refused without being decoded when wider or taller than 8192 pixels, or
-/// needing more than 256 MiB.
+/// needing more than 256 MiB: what plugins are told ([`loclib_plugin::IMAGE_MAX_SIDE`]).
 fn decode_limited(bytes: &[u8]) -> Result<DynamicImage> {
+    use loclib_plugin::{IMAGE_MAX_DECODED, IMAGE_MAX_SIDE};
     let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height, limits.max_alloc) = (Some(8192), Some(8192), Some(256 << 20));
+    (limits.max_image_width, limits.max_image_height) = (Some(IMAGE_MAX_SIDE), Some(IMAGE_MAX_SIDE));
+    limits.max_alloc = Some(IMAGE_MAX_DECODED);
     let mut reader =
         image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| Error::Image(e.to_string()))?;
     reader.limits(limits);
@@ -892,7 +894,7 @@ pub const COVER_SIZE: u32 = 800;
 pub fn cover_jpeg(bytes: &[u8]) -> Result<Vec<u8>> {
     let image = decode_limited(bytes)?;
     let side = image.width().min(image.height());
-    if side < 16 {
+    if side < loclib_plugin::COVER_MIN_SIDE {
         return Err(Error::Image("image is too small to use as artwork".into()));
     }
     Artwork { image }.jpeg(side.min(COVER_SIZE))

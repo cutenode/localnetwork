@@ -629,7 +629,7 @@ from a single of that name, never from an album it's the title track of. One rel
 by an ISRC scores 0.95, by name 0.9, and one of several 0.5, for you to choose.
 
 Its `cover` analyzer works out a track's cover: the audio file's own (its front cover, else its
-first picture, when that's an image of at least 16 pixels a side), else the Cover Art Archive's
+first picture, when that's an image of 16 to 8192 pixels a side), else the Cover Art Archive's
 front cover of the release group MusicBrainz has the track on, looked up as `coverart.covers` looks
 an album up and taken only when it finds one release group alone. It reads a track's tags from the
 library its request names, a drive's or rekordbox's collection's, and from the file itself when it

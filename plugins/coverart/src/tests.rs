@@ -2044,8 +2044,8 @@ fn a_track_on_no_drive_is_looked_up_by_its_file_s_tags() {
     assert!(session.stop().is_empty(), "it reads no library");
 }
 
-/// Nothing found, several release groups (which is the album isn't sure), an album with no
-/// cover, and a file with no tags at all: worked out, with no cover.
+/// Nothing found, an album with no cover, and a file with no tags at all: worked out, with no
+/// cover.
 #[test]
 fn a_cover_not_surely_found_is_none() {
     let none = || (None, FieldValue::Null, FieldValue::Null);
@@ -2069,6 +2069,35 @@ fn a_cover_not_surely_found_is_none() {
     session.stop();
 }
 
+/// An album MusicBrainz has two release groups of that name for (an album and a single) gets no
+/// cover, neither being surely it. A track without an album, looked up by its title, gets the
+/// single's: an album of that name is its title track's record, not its own.
+#[test]
+fn several_release_groups_give_no_cover_and_a_title_a_single_s() {
+    let single = "f0000000-0000-4000-8000-000000000001";
+    let session = start(move |req: &Req| match req.query.starts_with(r#"release:"Bicep""#) {
+        true => {
+            let mut found: Value = serde_json::from_str(RELEASES).unwrap();
+            found["releases"][1]["release-group"] = json!({ "id": single, "title": "Bicep", "primary-type": "Single" });
+            ok(found.to_string())
+        }
+        false => services_as_they_are(req),
+    });
+    let dir = TempDir::new().unwrap();
+    let album = mp3_file(dir.path(), &FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() }, None);
+    let a = session.cover(1, &album, json!({})).unwrap();
+    assert_eq!(cover_seen(&session, a), (None, FieldValue::Null, FieldValue::Null), "not sure");
+    assert!(session.covers().is_empty());
+
+    let titled = mp3_file(dir.path(), &FileTags { artist: "Bicep", title: "Bicep", ..FileTags::default() }, None);
+    let a = session.cover(1, &titled, json!({})).unwrap();
+    let (cover, source, group) = cover_seen(&session, a);
+    assert!(cover.is_some());
+    assert_eq!((source, group), (text(SOURCE), text(single)));
+    assert_eq!(session.covers(), [format!("/release-group/{single}/front-500")]);
+    session.stop();
+}
+
 /// MusicBrainz refusing the search, or out of reach, fails the track (to be asked again), rather
 /// than keeping no cover for it.
 #[test]
@@ -2083,14 +2112,17 @@ fn a_search_refused_fails_the_track() {
     }
 }
 
-/// The Cover Art Archive out of reach, or answering anything but a cover or 404, fails the track
-/// too, leaving nothing in the scratch folder: no cover is kept, so the next run asks again.
+/// The Cover Art Archive out of reach, or answering anything but a cover or 404 (a 200 with what
+/// isn't an image, say), fails the track too, leaving nothing in the scratch folder: no cover is kept, so the next run asks again.
 #[test]
 fn the_cover_art_archive_out_of_reach_fails_the_track() {
     let dir = TempDir::new().unwrap();
     let audio = mp3_file(dir.path(), &FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() }, None);
-    let replies = [(|| status(500)) as fn() -> Reply, || status(502), || status(429), || fails("external")];
-    for (reply, said) in replies.into_iter().zip(["answered 500", "answered 502", "answered 429", "no answer"]) {
+    let not_an_image = || ok(b"<html>no</html>".to_vec());
+    let replies =
+        [(|| status(500)) as fn() -> Reply, || status(502), || status(429), || fails("external"), not_an_image];
+    let said = ["answered 500", "answered 502", "answered 429", "no answer", "answer isn't an image"];
+    for (reply, said) in replies.into_iter().zip(said) {
         let session = start(move |req: &Req| match req.path.starts_with(COVERS) {
             true => reply(),
             false => services_as_they_are(req),
@@ -2104,13 +2136,13 @@ fn the_cover_art_archive_out_of_reach_fails_the_track() {
     }
 }
 
-/// A file whose own picture locallibrary wouldn't take (too small, or not an image) gets the Cover
-/// Art Archive's cover instead.
+/// A file whose own picture locallibrary wouldn't take (too small, too large for the host to read,
+/// or not an image) gets the Cover Art Archive's cover instead.
 #[test]
 fn a_file_s_own_picture_that_isnt_a_cover_gives_way_to_the_archive_s() {
     let dir = TempDir::new().unwrap();
     let tags = FileTags { artist: "Bicep", album: "Bicep", ..FileTags::default() };
-    for picture in [jpeg(15, 300, false), b"not an image".to_vec()] {
+    for picture in [jpeg(15, 300, false), jpeg(8200, 16, false), b"not an image".to_vec()] {
         let audio = mp3_file(dir.path(), &tags, Some(&picture));
         let session = start(services_as_they_are);
         let a = session.cover(1, &audio, json!({})).unwrap();

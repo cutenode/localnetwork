@@ -32,8 +32,18 @@ pub struct WaveformBlob {
     pub columns_per_sec: f64,
 }
 
+/// The widest and tallest image, in pixels, the host reads from a plugin (a cover, a view's
+/// image): a larger one is refused without being decoded.
+pub const IMAGE_MAX_SIDE: u32 = 8192;
+/// The most memory, in bytes, the host lets a plugin's image take decoded: one needing more is
+/// refused.
+pub const IMAGE_MAX_DECODED: u64 = 256 << 20;
+/// The smallest cover, in pixels a side, the host takes, as with any artwork.
+pub const COVER_MIN_SIDE: u32 = 16;
+
 /// A `cover` field's value: a file in the request's scratch folder holding an image (a JPEG or a
-/// PNG, say: one the host can read), which the host makes a square JPEG of.
+/// PNG, say: one the host can read, within [`IMAGE_MAX_SIDE`], [`IMAGE_MAX_DECODED`] and
+/// [`COVER_MIN_SIDE`]), which the host makes a square JPEG of.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 // A waveform's blob isn't one.
 #[serde(deny_unknown_fields)]

@@ -505,8 +505,12 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         wave_in.then_some((300, Some(150.0)))
     );
     let waves = overlay.waveform.is_some();
-    let put_in =
-        Filled { grid: grid_in, preview: waves && drive.preview.is_none(), detail: waves && drive.detail.is_none() };
+    let put_in = Filled {
+        grid: grid_in,
+        preview: waves && drive.preview.is_none(),
+        detail: waves && drive.detail.is_none(),
+        cover: false,
+    };
     assert_eq!(said, put_in, "it says what it put in");
 }
 

@@ -152,7 +152,8 @@ pub struct Shown {
     pub cover_from: Option<Analyzer>,
 }
 
-/// What [`Shown::fill`] put in of the grid and waveforms, for the player to mark as an analyzer's.
+/// What an analyzer put in, for the player to mark as an analyzer's: the grid and waveforms
+/// [`Shown::fill`] put in, and the cover the player shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Filled {
     pub grid: bool,
@@ -160,6 +161,8 @@ pub struct Filled {
     pub preview: bool,
     /// The zoomed view's.
     pub detail: bool,
+    /// The cover: never [`Shown::fill`]'s, as the player picks what it shows.
+    pub cover: bool,
 }
 
 impl Shown {
@@ -182,6 +185,6 @@ impl Shown {
         if detail {
             a.detail = Some(bands.waveform(Some(DETAIL_RATE)));
         }
-        Filled { grid, preview, detail }
+        Filled { grid, preview, detail, cover: false }
     }
 }

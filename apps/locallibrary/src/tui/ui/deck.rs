@@ -172,6 +172,10 @@ fn draw_head(f: &mut Frame, app: &mut App, area: Rect) {
     .areas(area);
     if art_w > 0 {
         draw_art(f, app, Rect { width: art_w, ..art });
+        // An analyzer's cover, which the collection hasn't got: a `~` at its foot, to its right.
+        if app.now.as_ref().is_some_and(|n| n.drawn_filled(app.band_mode()).cover) {
+            mark(f.buffer_mut(), Rect { x: art.x + art_w + 1, ..art }, art.bottom() - 1);
+        }
     }
     if tall {
         // Playing or not and what's next sit under the track's names, level with the art's foot.

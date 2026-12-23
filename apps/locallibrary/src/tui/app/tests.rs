@@ -3854,12 +3854,18 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
 }
 
-/// On a drive, a track the export saved no artwork for shows none, though its file holds a cover:
-/// players read only the drive's artwork files, and `art missing` lists it. One it saved artwork
-/// for shows that.
+/// On a drive, a track the export saved no artwork for shows none, though its file holds a cover
+/// and an analyzer worked one out for it: players read only the drive's artwork files, and `art
+/// missing` lists it. One it saved artwork for shows that.
 #[test]
 fn on_a_drive_a_track_without_saved_artwork_shows_none_whatever_its_file_holds() {
+    use locallibrary::fields::{Analyzer, Overlay, OverlayStore};
     let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), |m| {
+        let heard =
+            serde_json::json!({ "name": "heard", "title": "Heard", "version": "1", "fields": { "art": "cover" } });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
     let vault_root = dir.path().join("vault");
     let device = Device::open_export(&root).unwrap();
     let mut added = device.library().unwrap().tracks[0].clone();
@@ -3868,8 +3874,16 @@ fn on_a_drive_a_track_without_saved_artwork_shows_none_whatever_its_file_holds()
     let audio = device.path(&paths::key(&added.file_path));
     std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
     embed_cover(&audio, [200, 40, 90]);
+    let vault = Vault::open_or_init(&vault_root).unwrap();
+    let heard = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let mut green = Vec::new();
+    let image = image::RgbImage::from_pixel(64, 64, image::Rgb([30, 200, 60]));
+    image.write_to(&mut std::io::Cursor::new(&mut green), image::ImageFormat::Png).unwrap();
+    let cover = locallibrary::artwork::cover_jpeg(&green).unwrap();
+    OverlayStore::in_vault(&vault).put(&audio, &heard, &Overlay { cover: Some(cover), ..Overlay::default() }).unwrap();
+    let info = track_info(&root, &added, None, None, &vault_root);
+    assert!(info.art.is_none() && !info.filled.cover, "neither the file's cover nor the analyzer's is the drive's");
     let colour = |t: &Track| track_info(&root, t, None, None, &vault_root).art.map(|a| a.image().get_pixel(0, 0).0);
-    assert_eq!(colour(&added), None, "the file's cover isn't the drive's");
 
     let mut saved = added.clone();
     saved.artwork_path = Some("/PIONEER/Artwork/00001/saved.png".into());

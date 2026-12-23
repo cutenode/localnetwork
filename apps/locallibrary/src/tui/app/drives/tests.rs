@@ -408,8 +408,8 @@ fn a_track_the_collection_saved_no_cover_for_shows_its_files() {
 }
 
 /// A collection track with neither a saved cover nor one in its file shows the one an analyzer
-/// worked out for its audio file, as analysing it in rekordbox would give it one; the file's own
-/// comes first.
+/// worked out for its audio file, as analysing it in rekordbox would give it one, marked as an
+/// analyzer's; the file's own comes first.
 #[test]
 fn a_track_the_collection_saved_no_cover_for_shows_an_analyzers_after_its_files() {
     use locallibrary::fields::{Analyzer, Overlay, OverlayStore};
@@ -441,12 +441,15 @@ fn a_track_the_collection_saved_no_cover_for_shows_an_analyzers_after_its_files(
     OverlayStore::in_vault(&vault).put(&audio, &heard, &overlay).unwrap();
     let shown = colour(&added).expect("the analyzer's cover");
     assert!(shown[1] > 150 && shown[0] < 100, "{shown:?}");
+    let marked = |t: &locallibrary::Track| track_info(&collection_root(), t, None, None, &app.vault_root).filled.cover;
+    assert!(marked(&added), "marked as an analyzer's");
 
     embed_cover(&audio, [200, 40, 90]);
     // Rewriting the file's tags changed it: the analyzer's cover was kept for it as it was.
     OverlayStore::in_vault(&vault).put(&audio, &heard, &overlay).unwrap();
     let shown = colour(&added).expect("the file's cover");
     assert!(shown[0] > 150 && shown[1] < 100, "the file's first: {shown:?}");
+    assert!(!marked(&added), "the file's isn't marked");
 }
 
 #[test]
