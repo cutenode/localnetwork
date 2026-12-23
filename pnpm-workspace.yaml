@@ -114,6 +114,12 @@ overrides:
   # GHSA-8cpq-38p9-67gx. Its dist bundles its own copy of kysely, so the installed one only gives
   # its .d.ts files types. Drop this once a release takes kysely >=0.28.14.
   '@did-plc/server>kysely': ^0.28.14
+  # domutils before 4.1.0 has GHSA-42h4-gpjh-8xhf and GHSA-pvqx-4ghw-x6gp, with no fixed 2.x or
+  # 3.x. It comes only through htmlparser2 6 (^2), under html-to-text 7.1.1, which
+  # nodemailer-html-to-text 3.2.0 (@atproto/pds's mailer, the latest release) pins. Even html-to-text
+  # 10's htmlparser2 takes ^3. htmlparser2 only loads domutils to re-export it, and html-to-text
+  # never calls it. Drop this once that chain reaches domutils >=4.1.0.
+  'htmlparser2>domutils': ^4.1.0
 patchedDependencies:
   # SvelteKit's client imports the root error page before it hydrates, but the server doesn't
   # preload it, so every page fetched it a round trip late (sveltejs/kit#17415). That round trip put
