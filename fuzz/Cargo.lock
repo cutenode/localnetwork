@@ -3008,6 +3008,7 @@ name = "loclib-plugin"
 version = "0.1.0"
 dependencies = [
  "httpdate",
+ "image",
  "indexmap",
  "jsonschema",
  "loclib-model",
