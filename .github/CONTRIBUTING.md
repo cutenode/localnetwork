@@ -177,7 +177,7 @@ node tools/readmes/cli.ts drift origin/main body.md
 
 ### Git hooks
 
-The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). The pre-push hook checks the patch coverage of the TypeScript projects a push changes. The Rust workspace's needs a coverage build, so it runs only with `PATCH_COVERAGE_RUST=1` set (`PATCH_COVERAGE_RUST=1 git push`); `pnpm verify:changed` always runs it. Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
+The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). The pre-push hook checks the patch coverage of the TypeScript projects a push changes. A push that changes only docs no test reads, such as the website's README and `apps/web/docs/` (but not its tool list, `docs/features/tools/tools.md`), skips the website's unit tests and patch coverage, as CI does. The Rust workspace's needs a coverage build, so it runs only with `PATCH_COVERAGE_RUST=1` set (`PATCH_COVERAGE_RUST=1 git push`); `pnpm verify:changed` always runs it. Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
 
 ```bash
 LEFTHOOK_EXCLUDE='tests localtoolbox' git push    # several jobs: 'tests localtoolbox,typecheck localtoolbox'
