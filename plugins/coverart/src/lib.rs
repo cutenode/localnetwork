@@ -12,8 +12,8 @@
 //! nothing downloaded is kept, as it's cheap to fetch again. Once a drive is plugged in or its
 //! databases change, it suggests fetching covers for its tracks without artwork (see
 //! [`EventNotify::new_tracks`] for when). Its `cover` analyzer works out a track's cover as
-//! analysing it in rekordbox does: the audio file's own, else the Cover Art Archive's (see
-//! `analyzer`).
+//! analysing it in rekordbox does: the Cover Art Archive's, for a track whose audio file has
+//! none of its own (see `analyzer`).
 
 mod analyzer;
 mod covers;

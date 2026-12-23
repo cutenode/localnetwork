@@ -63,7 +63,7 @@ The built-in plugins that read and change exports, what each adds, and the serve
 flowchart LR
     sound["sound"] --> soundadds["Analyzer tempo-key-loudness: tempo, key,<br/>loudness, beat grid, waveform<br/>events: suggests analysing new tracks"]
     musicbrainz["musicbrainz"] --> mbadds["Analyzer ids<br/>musicbrainz.org"]
-    coverart["coverart"] --> coveradds["Analyzer cover: the file's own,<br/>else the Cover Art Archive's<br/>Providers covers, tags<br/>events: suggests fetching covers<br/>musicbrainz.org, coverartarchive.org,<br/>archive.org, *.archive.org"]
+    coverart["coverart"] --> coveradds["Analyzer cover: the Cover Art<br/>Archive's, where the file has none<br/>Providers covers, tags<br/>events: suggests fetching covers<br/>musicbrainz.org, coverartarchive.org,<br/>archive.org, *.archive.org"]
     discogs["discogs"] --> discogsadds["Providers covers, tags<br/>discogs account: a personal access token<br/>api.discogs.com, i.discogs.com"]
     demos["demos"] --> demoadds["Check tracks, operation clean"]
     tracklist["tracklist"] --> trackadds["Operation import: playlist import<br/>Importer and source for rekordbox XML"]

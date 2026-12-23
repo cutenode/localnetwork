@@ -1,9 +1,9 @@
-//! The `cover` analyzer: a track's cover, as analysing it in rekordbox gives it one. The audio
-//! file's own (its front cover, else its first picture) when it has one, else the Cover Art
-//! Archive's front cover of the release group MusicBrainz has the track on, looked up as the
-//! `covers` provider looks an album up (see [`crate::musicbrainz`]), and taken only when one
-//! release group alone is found. The image goes to the host as a file in the request's scratch
-//! folder, which it makes the square JPEG it keeps.
+//! The `cover` analyzer: a track's cover, as analysing it in rekordbox gives it one. When the audio
+//! file has its own (its front cover, else its first picture), it says so and gives no image: the
+//! host shows the file's own. Else the Cover Art Archive's front cover of the release group
+//! MusicBrainz has the track on, looked up as the `covers` provider looks an album up (see
+//! [`crate::musicbrainz`]), and taken only when one release group alone is found. The image goes
+//! to the host as a file in the request's scratch folder, which it makes the square JPEG it keeps.
 //!
 //! The track's tags are the library's when the request names one (a drive's, or rekordbox's
 //! collection's) and the track has an id there, else the audio file's own.
@@ -22,21 +22,18 @@ use crate::{albums, covers};
 /// Where a cover is from, as the `source` field says.
 pub(crate) const EMBEDDED: &str = "embedded";
 
-/// The file the embedded cover goes in, in the scratch folder.
-const EMBEDDED_FILE: &str = "embedded-cover";
-
 /// `cover`: the track's cover and where it's from, and the release group it's the cover of when
-/// it's from the Cover Art Archive; each null when it has none. Fails when MusicBrainz or the Cover
-/// Art Archive can't be asked (to be asked again another time), or the hook is cancelled.
+/// it's from the Cover Art Archive; each null when it has none. A file's own cover is only named
+/// (`source` [`EMBEDDED`]), as a copy would never be shown: the file's own comes first. Fails
+/// when MusicBrainz or the Cover Art Archive can't be asked (to be asked again another time), or
+/// the hook is cancelled.
 pub(crate) fn analyze_track(req: AnalyzeTrack, host: &Host) -> Result<Analysis, RpcError> {
     let scratch = req.context.scratch.as_deref().ok_or_else(|| {
         RpcError::invalid_params("the host gives the plugin no scratch folder for the cover (the blobs feature)")
     })?;
     let audio = &req.track.audio_path;
-    if let Some(picture) = embedded(audio) {
-        std::fs::write(scratch.join(EMBEDDED_FILE), picture)
-            .map_err(|e| RpcError::failed("io", format!("{EMBEDDED_FILE}: {e}")))?;
-        return Ok(found(EMBEDDED_FILE.into(), EMBEDDED, None));
+    if has_own_cover(audio) {
+        return Ok(found(None, EMBEDDED, None));
     }
     let tags = match req.context.drive.as_deref() {
         Some(drive) if req.track.id != 0 => library_tags(host, drive, req.track.id)?,
@@ -44,7 +41,7 @@ pub(crate) fn analyze_track(req: AnalyzeTrack, host: &Host) -> Result<Analysis, 
     };
     let Some(group) = release_group(host, tags)? else { return Ok(none()) };
     match covers::front_as_it_is(host, scratch, &group)? {
-        Ok(file) => Ok(found(file, crate::SOURCE, Some(group))),
+        Ok(file) => Ok(found(Some(file), crate::SOURCE, Some(group))),
         Err(why) => {
             eprintln!("coverart: cover for {}: {why}", req.track.file_path);
             Ok(none())
@@ -52,10 +49,10 @@ pub(crate) fn analyze_track(req: AnalyzeTrack, host: &Host) -> Result<Analysis, 
     }
 }
 
-/// The cover in `file`, as the scratch folder has it, from `source`.
-fn found(file: String, source: &str, group: Option<String>) -> Analysis {
+/// The cover from `source`: in `file`, as the scratch folder has it, or none for the file's own.
+fn found(file: Option<String>, source: &str, group: Option<String>) -> Analysis {
     let fields = [
-        ("cover", FieldValue::cover(file)),
+        ("cover", file.map_or(FieldValue::Null, FieldValue::cover)),
         ("source", FieldValue::String(source.into())),
         ("release_group", group.map_or(FieldValue::Null, FieldValue::String)),
     ];
@@ -68,13 +65,13 @@ fn none() -> Analysis {
     Analysis { fields: fields.into_iter().collect() }
 }
 
-/// The audio file's front cover, else its first picture; none for a file without one, one whose
-/// tags can't be read, or one whose picture isn't an image locallibrary takes as artwork.
-pub(crate) fn embedded(audio: &Path) -> Option<Vec<u8>> {
-    let tagged = lofty::read_from_path(audio).ok()?;
+/// Whether the audio file's front cover, else its first picture, is an image locallibrary takes as
+/// artwork: not for a file without one, or one whose tags can't be read.
+fn has_own_cover(audio: &Path) -> bool {
+    let Ok(tagged) = lofty::read_from_path(audio) else { return false };
     let pictures: Vec<_> = tagged.tags().iter().flat_map(|t| t.pictures()).collect();
     let chosen = pictures.iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| pictures.first());
-    chosen.map(|p| p.data().to_vec()).filter(|data| covers::usable(data).is_ok())
+    chosen.is_some_and(|p| covers::usable(p.data()).is_ok())
 }
 
 /// Track `id`'s tags, as the library on `drive` has them.

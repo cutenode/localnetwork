@@ -136,8 +136,9 @@ pub(super) fn draw_deck(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(rows.readout),
     ])
     .areas(area);
-    // A column left of both waveforms, so they line up, where either has an analyzer's `~` beside it.
-    let marked = app.now.as_ref().is_some_and(|n| n.drawn_filled(mode) != Filled::default());
+    // A column left of both waveforms, so they line up, where either has an analyzer's `~` beside it
+    // (the cover's `~` is beside the art).
+    let marked = app.now.as_ref().is_some_and(|n| Filled { cover: false, ..n.drawn_filled(mode) } != Filled::default());
     let [zoom, overview] = [zoom, overview].map(|r| after_mark(r, marked));
     app.areas.deck_head = head;
     draw_head(f, app, head);

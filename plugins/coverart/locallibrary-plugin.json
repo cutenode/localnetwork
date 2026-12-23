@@ -42,7 +42,7 @@
 		"analyzers": [
 			{
 				"name": "cover",
-				"title": "Cover, the file's own or the Cover Art Archive's",
+				"title": "Cover from the Cover Art Archive",
 				"version": "1",
 				"fields": {
 					"cover": "cover",

@@ -1986,7 +1986,8 @@ fn the_manifest_has_the_cover_analyzer() {
     );
 }
 
-/// A file with a cover of its own gives it, as it is, asking nothing online, whatever its tags.
+/// A file with a cover of its own is only said to have one, with no image (the host shows the
+/// file's own, so a copy would never be), asking nothing online, whatever its tags.
 #[test]
 fn a_file_s_own_cover_comes_first() {
     let dir = TempDir::new().unwrap();
@@ -1996,7 +1997,8 @@ fn a_file_s_own_cover_comes_first() {
     let session = start(services_as_they_are);
     for context in [json!({ "drive": "USB" }), json!({})] {
         let a = session.cover(1, &audio, context).unwrap();
-        assert_eq!(cover_seen(&session, a), (Some(picture.clone()), text(analyzer::EMBEDDED), FieldValue::Null));
+        assert_eq!(cover_seen(&session, a), (None, text(analyzer::EMBEDDED), FieldValue::Null));
+        assert!(std::fs::read_dir(session.scratch()).unwrap().next().is_none(), "nothing kept for the host");
     }
     assert!(session.got().is_empty(), "{:?}", session.got());
     assert!(session.stop().is_empty(), "it reads no library");
@@ -2191,7 +2193,7 @@ fn a_cover_needs_a_scratch_folder_and_a_track_the_library_has() {
 
 /// For any track, with or without a picture of its own (a cover or too small to be one), on a drive
 /// or none, of an album MusicBrainz knows or not, and whether the Archive has its cover, has none or
-/// is out of reach: a file's own cover comes as it is, else the Archive's for the one release group
+/// is out of reach: a file's own cover is named, else the Archive's for the one release group
 /// its album fits, else none; the Archive out of reach for that group fails the track.
 #[hegel::test(test_cases = 20)]
 fn prop_any_track_gets_its_own_cover_else_its_albums_else_none(tc: TestCase) {
@@ -2224,7 +2226,7 @@ fn prop_any_track_gets_its_own_cover_else_its_albums_else_none(tc: TestCase) {
     }
     let (cover, source, group) = cover_seen(&session, answer.unwrap());
     if embedded {
-        assert_eq!((cover, source, group), (picture, text(analyzer::EMBEDDED), FieldValue::Null));
+        assert_eq!((cover, source, group), (None, text(analyzer::EMBEDDED), FieldValue::Null));
         assert!(session.got().is_empty(), "{:?}", session.got());
     } else if album == "Bicep" && archive == 200 {
         assert!(cover.is_some());

@@ -961,7 +961,8 @@ fn prop_what_an_analyzer_put_in_is_marked(tc: hegel::TestCase) {
 }
 
 /// An analyzer's cover, which the collection hasn't got, has a dim `~` at its foot, to its right,
-/// as the analyzer's keys, grids and waveforms do. With no art there's none.
+/// as the analyzer's keys, grids and waveforms do. The waveforms don't move for it, and with
+/// no art there's none.
 #[test]
 fn an_analyzers_cover_is_marked() {
     theme::set_test_tier(Some(Tier::Truecolor));
@@ -969,8 +970,10 @@ fn an_analyzers_cover_is_marked() {
     app.deck_layout = true;
     assert!(app.shows_art());
     let own = drawn(&mut app, 160, 45);
+    let waves = (app.areas.zoom, app.areas.overview);
     app.now.as_mut().unwrap().filled.cover = true;
     let heard = drawn(&mut app, 160, 45);
+    assert_eq!((app.areas.zoom, app.areas.overview), waves, "the waveforms keep their columns");
     let d = dim();
     theme::set_test_tier(None);
     let cells = (0..45).flat_map(|y| (0..160).map(move |x| (x, y)));
