@@ -502,6 +502,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1159.0
         version: 3.1159.0
+      '@fontsource-variable/archivo':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@fontsource/anton':
         specifier: ^5.3.1
         version: 5.3.1
@@ -514,6 +517,9 @@ importers:
       '@fontsource/climate-crisis':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/dela-gothic-one':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@fontsource/gasoek-one':
         specifier: ^5.3.1
         version: 5.3.1
