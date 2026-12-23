@@ -144,13 +144,13 @@
 		<div class="absolute inset-0" style:background={FADE}></div>
 	</div>
 	<div class="container-page relative -mt-21 grid gap-y-3 pb-3 sm:-mt-30 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-16" {@attach fitHeader}>
-		<div class={['grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-5 lg:col-span-2 lg:col-start-1 lg:row-start-1', layout === 'beside' ? 'grid-rows-[auto_1fr_auto_auto]' : 'grid-rows-[1fr_auto_auto_auto]']}>
+		<div class={['grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 sm:gap-x-5 lg:col-span-2 lg:col-start-1 lg:row-start-1', layout === 'beside' ? 'grid-rows-[auto_auto_1fr_auto]' : 'grid-rows-[1fr_auto_auto_auto]']}>
 			<div class={['col-start-1 row-start-1', layout === 'beside' ? 'row-span-4 self-start' : layout === 'split' ? 'row-span-3 self-end' : 'row-span-2 self-end']}>
 				<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" transition={morph?.photo} />
 			</div>
-			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-1 pt-2' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
-			{#if performer?.tagline}<p data-tagline class={['text-small leading-tight text-fg-soft sm:text-intro lg:me-88', layout === 'below' ? 'col-span-2 col-start-1 row-start-3 mt-3' : 'col-start-2 row-start-3 mt-1', layout === 'split' && 'line-clamp-2']}>{performer.tagline}</p>{/if}
-			<p class={['row-start-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted sm:gap-x-5 sm:text-body lg:me-88', layout === 'beside' ? 'col-start-2 pb-1' : 'col-span-2 col-start-1', layout === 'split' && 'mt-3', layout === 'below' && 'mt-1.5']}>
+			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-1 -mt-[0.13em]' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
+			{#if performer?.tagline}<p data-tagline class={['text-small leading-tight text-fg-soft sm:text-body lg:me-88', layout === 'below' ? 'col-span-2 col-start-1 row-start-3 mt-3' : layout === 'beside' ? 'col-start-2 row-start-2 mt-1' : 'col-start-2 row-start-3 mt-1', layout === 'split' && 'line-clamp-2']}>{performer.tagline}</p>{/if}
+			<p class={['row-start-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted sm:gap-x-4 sm:text-body lg:me-88', layout === 'beside' ? 'col-start-2 pb-1' : 'col-span-2 col-start-1', layout === 'split' && 'mt-3', layout === 'below' && 'mt-1.5']}>
 				{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}
 				<span class="break-all">{accountLabel(data.account)}</span>
 				{#if place}<span class="inline-flex items-center gap-1.5"><MapPin class="size-4" />{place}</span>{/if}
