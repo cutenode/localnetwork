@@ -629,14 +629,16 @@ from a single of that name, never from an album it's the title track of. One rel
 by an ISRC scores 0.95, by name 0.9, and one of several 0.5, for you to choose.
 
 Its `cover` analyzer works out a track's cover: the audio file's own (its front cover, else its
-first picture), else the Cover Art Archive's front cover of the release group MusicBrainz has the
-track on, looked up as `coverart.covers` looks an album up and taken only when it finds one
-release group alone. It reads a track's tags from the drive's library, and on rekordbox's
-collection (or an audio file on no drive) from the file itself. Its `source` field says where the
-cover is from (`embedded`, `Cover Art Archive`) and `release_group` which one it is. As it goes
-online, `analyze` runs it only when it's named (`--plugin coverart`). MusicBrainz refusing a
-search fails the track, to be asked again on the next run. The musicbrainz plugin's release ID
-isn't reused: an analyzer is handed only the track, not another analyzer's values.
+first picture, when that's an image of at least 16 pixels a side), else the Cover Art Archive's
+front cover of the release group MusicBrainz has the track on, looked up as `coverart.covers` looks
+an album up and taken only when it finds one release group alone. It reads a track's tags from the
+library its request names, a drive's or rekordbox's collection's, and from the file itself when it
+names none. Its `source` field says where the cover is from (`embedded`, `Cover Art Archive`) and
+`release_group` which one it is. As it goes online, `analyze` runs it only when it's named
+(`--plugin coverart`). MusicBrainz refusing a search, or the Cover Art Archive out of reach or
+answering anything but a cover or 404, fails the track, to be asked again on the next run. The
+musicbrainz plugin's release ID isn't reused: an analyzer is handed only the track, not another
+analyzer's values.
 
 The discogs plugin has one of each too, and searches Discogs once for each album: by its name,
 artist and record label when one of its tracks has a label (read from the library), then by its

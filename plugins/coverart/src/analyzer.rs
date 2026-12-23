@@ -5,8 +5,8 @@
 //! release group alone is found. The image goes to the host as a file in the request's scratch
 //! folder, which it makes the square JPEG it keeps.
 //!
-//! The track's tags are the library's when the request names a drive, else the audio file's own:
-//! rekordbox's collection, and an audio file on no drive, have no library to read here.
+//! The track's tags are the library's when the request names one (a drive's, or rekordbox's
+//! collection's) and the track has an id there, else the audio file's own.
 
 use std::path::Path;
 
@@ -68,13 +68,13 @@ fn none() -> Analysis {
     Analysis { fields: fields.into_iter().collect() }
 }
 
-/// The audio file's front cover, else its first picture; none for a file without one, or one whose
-/// tags can't be read.
+/// The audio file's front cover, else its first picture; none for a file without one, one whose
+/// tags can't be read, or one whose picture isn't an image locallibrary takes as artwork.
 pub(crate) fn embedded(audio: &Path) -> Option<Vec<u8>> {
     let tagged = lofty::read_from_path(audio).ok()?;
     let pictures: Vec<_> = tagged.tags().iter().flat_map(|t| t.pictures()).collect();
     let chosen = pictures.iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| pictures.first());
-    chosen.map(|p| p.data().to_vec()).filter(|data| !data.is_empty())
+    chosen.map(|p| p.data().to_vec()).filter(|data| covers::usable(data).is_ok())
 }
 
 /// Track `id`'s tags, as the library on `drive` has them.

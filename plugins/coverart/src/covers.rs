@@ -23,11 +23,14 @@ const QUALITY: u8 = 90;
 const SMALLEST: u32 = 16;
 
 /// Release group `id`'s front cover as a JPEG of [`SIZE`] in `scratch` (its name there), or what
-/// the warning says instead. Fails when the hook is cancelled, or the JPEG can't be written.
+/// the warning says instead, the Cover Art Archive out of reach included. Fails when the hook is
+/// cancelled, or the JPEG can't be written.
 pub(crate) fn front(host: &Host, scratch: &Path, id: &str) -> Result<Result<String, String>, RpcError> {
-    let (download, image) = match download(host, scratch, id)? {
-        Ok(got) => got,
-        Err(why) => return Ok(Err(why)),
+    let (download, image) = match download(host, scratch, id) {
+        Ok(Ok(got)) => got,
+        Ok(Err(why)) => return Ok(Err(why)),
+        Err(e) if e.kind() == Some("cancelled") => return Err(e),
+        Err(e) => return Ok(Err(format!("its cover didn't download: {}", e.message))),
     };
     // Gone once read: the scratch folder only has so much room, which the covers take up.
     let _ = std::fs::remove_file(&download);
@@ -40,35 +43,40 @@ pub(crate) fn front(host: &Host, scratch: &Path, id: &str) -> Result<Result<Stri
 }
 
 /// Release group `id`'s front cover as the Cover Art Archive has it, [`THUMBNAIL`] sized, kept in
-/// `scratch` (its name there) for the host to read as it is, or why there's none. Fails as
-/// [`front`] does.
+/// `scratch` (its name there) for the host to read as it is, or why there's none. Fails when the
+/// hook is cancelled, or the Cover Art Archive is out of reach.
 pub(crate) fn front_as_it_is(host: &Host, scratch: &Path, id: &str) -> Result<Result<String, String>, RpcError> {
     Ok(download(host, scratch, id)?.map(|(file, _)| file.file_name().unwrap_or_default().to_string_lossy().into()))
 }
 
 /// Release group `id`'s front cover downloaded into `scratch`: the file, and the image it holds;
-/// or why there's none (the file gone). Fails when the hook is cancelled.
+/// or why there's none (the file gone). Fails when the hook is cancelled, or the Cover Art Archive
+/// is out of reach: the host gets no answer, or it answers neither a cover nor 404.
 fn download(host: &Host, scratch: &Path, id: &str) -> Result<Result<(PathBuf, DynamicImage), String>, RpcError> {
     let url = format!("{COVER_ART_ARCHIVE}/release-group/{id}/{THUMBNAIL}");
     let download = scratch.join(format!("{THUMBNAIL}-{id}"));
-    let fetched = match host.fetch(&Fetch { into_blob: Some(download.clone()), ..Fetch::get(url) }) {
-        Err(e) if e.kind() == Some("cancelled") => return Err(e),
-        Err(e) => return Ok(Err(format!("its cover didn't download: {}", e.message))),
-        Ok(fetched) => fetched,
-    };
+    let fetched = host.fetch(&Fetch { into_blob: Some(download.clone()), ..Fetch::get(url) })?;
     let body = std::fs::read(&download).unwrap_or_default();
     eprintln!("coverart: Cover Art Archive {id}: {}, {} bytes", fetched.status, body.len());
     let image = match fetched.status {
-        200 => image::load_from_memory(&body).map_err(|e| format!("its cover isn't an image: {e}")),
+        200 => usable(&body),
         404 => Err("the Cover Art Archive has no front cover for it".into()),
-        status => Err(format!("its cover didn't download: the Cover Art Archive answered {status}")),
+        status => {
+            let _ = std::fs::remove_file(&download);
+            return Err(RpcError::failed("external", format!("the Cover Art Archive answered {status}")));
+        }
     };
-    let image = image.and_then(|image| match image.width() < SMALLEST || image.height() < SMALLEST {
-        true => Err(format!("its cover is too small ({} x {} px)", image.width(), image.height())),
-        false => Ok(image),
-    });
     if image.is_err() {
         let _ = std::fs::remove_file(&download);
     }
     Ok(image.map(|image| (download, image)))
+}
+
+/// `bytes` as an image locallibrary takes as artwork, or why they aren't one.
+pub(crate) fn usable(bytes: &[u8]) -> Result<DynamicImage, String> {
+    let image = image::load_from_memory(bytes).map_err(|e| format!("its cover isn't an image: {e}"))?;
+    match image.width() < SMALLEST || image.height() < SMALLEST {
+        true => Err(format!("its cover is too small ({} x {} px)", image.width(), image.height())),
+        false => Ok(image),
+    }
 }
