@@ -71,7 +71,8 @@ Widening an allowance or dropping a metric takes a trailer naming it too (`+0` w
 
 A Budget raise row in the table at the end of the pull request's body (`| Budget raise | <metric>
 +<amount>: <why> |`, [CONTRIBUTING](../.github/CONTRIBUTING.md#issues-and-planning)) counts the same
-as a trailer: the budget jobs and the merge queue read the body from the API when they run. So after
+as a trailer. The merge queue reads each body from the API. A pull request's budget jobs read it from
+the run's event on the first attempt and from the API on a re-run (`tools/pull-request.sh`). So after
 a budget-only failure, add a row with what the failure names and use "Re-run failed jobs", which
 reruns only the budget jobs, with no push. A trailer keeps the raise in the history, and a row keeps
 it only in the pull request.

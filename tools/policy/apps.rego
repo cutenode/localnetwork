@@ -245,6 +245,9 @@ ci_only("tools/{ci-filters,outcome}.ts")
 
 ci_only("tools/pr-meta/{pr-meta,commands,cli}.ts")
 
+# The helpers CI's steps call GitHub's API through.
+ci_only("tools/{gh-api,pull-request}.sh")
+
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 
 # A job with no glob runs on every push.
