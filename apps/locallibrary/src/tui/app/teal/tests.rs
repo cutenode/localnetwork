@@ -110,7 +110,7 @@ fn a_listen_long_enough_is_one_play_on_teal() {
     assert_eq!(asked(&pds), Vec::<String>::new(), "auditioning");
 
     play_for(&mut app, &mut out, 0.8);
-    wait(&mut app, |a| logged(a, "played on teal.fm").is_some());
+    wait(&mut app, |a| logged(a, "wrote a teal.fm play").is_some());
     play_for(&mut app, &mut out, 2.0);
     settle(&mut app);
     let keys = asked(&pds);
@@ -120,7 +120,10 @@ fn a_listen_long_enough_is_one_play_on_teal() {
     let played: chrono::DateTime<chrono::Utc> = record["playedTime"].as_str().unwrap().parse().unwrap();
     assert!(played <= before, "when it started: {played} {before}");
     assert_eq!(keys[0], teal::play_key(played));
-    assert_eq!(logged(&app, "played on teal.fm"), Some(("played on teal.fm: Bicep - Glue".into(), Level::Info)));
+    assert_eq!(
+        logged(&app, "wrote a teal.fm play"),
+        Some(("wrote a teal.fm play of Bicep - Glue".into(), Level::Info))
+    );
 }
 
 /// With plays off, a listen however long writes nothing.
@@ -171,7 +174,9 @@ fn playing_on_is_still_one_play() {
     settle(&mut next);
     assert_eq!(asked(&pds), [key.clone(), key.clone()], "the same play");
     assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid, "as it was");
-    assert!(logged(&next, "played on teal.fm").is_none() && logged(&next, "couldn't play").is_none());
+    assert!(
+        logged(&next, "wrote a teal.fm play").is_none() && logged(&next, "couldn't write the teal.fm play").is_none()
+    );
 }
 
 /// A play the server refuses is said in the messages, and the track plays on.
@@ -181,9 +186,9 @@ fn a_play_the_server_refuses_leaves_playback_be() {
     pds.set_writes(Writes::RefuseRecord);
     let (_dir, mut app, mut out) = listening(&pds, true);
     play_for(&mut app, &mut out, 10.4);
-    wait(&mut app, |a| logged(a, "couldn't play").is_some());
-    let (said, level) = logged(&app, "couldn't play").unwrap();
-    assert!(said.starts_with("couldn't play Bicep - Glue on teal.fm: "), "{said}");
+    wait(&mut app, |a| logged(a, "couldn't write the teal.fm play").is_some());
+    let (said, level) = logged(&app, "couldn't write the teal.fm play").unwrap();
+    assert!(said.starts_with("couldn't write the teal.fm play of Bicep - Glue: "), "{said}");
     assert_eq!(level, Level::Error);
     assert!(app.toast.is_none(), "{:?}", app.toast);
     let at = app.position();

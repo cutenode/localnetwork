@@ -12,7 +12,7 @@ use super::*;
 
 impl App {
     /// The play of the track playing, heard for `before` until this tick: once that's long
-    /// enough for teal.fm, write it there. That happens once a play, and a play carried on (see
+    /// enough for teal.fm, write it there. That happens once per play, and a play carried on (see
     /// `same_play`) keeps the key it's written under.
     pub(super) fn teal_listened(&self, before: Duration) {
         let Some(now) = &self.now else { return };
@@ -35,9 +35,9 @@ impl App {
     /// What became of the teal.fm play of `name`.
     pub(super) fn teal_written(&mut self, name: String, written: Result<bool, String>) {
         match written {
-            Ok(true) => self.remember(format!("played on teal.fm: {name}"), Level::Info),
+            Ok(true) => self.remember(format!("wrote a teal.fm play of {name}"), Level::Info),
             Ok(false) => {}
-            Err(e) => self.remember(format!("couldn't play {name} on teal.fm: {e}"), Level::Error),
+            Err(e) => self.remember(format!("couldn't write the teal.fm play of {name}: {e}"), Level::Error),
         }
     }
 }
