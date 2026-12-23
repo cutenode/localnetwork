@@ -136,7 +136,13 @@ const alive = (pid: number) => {
 	}
 };
 
-export default async function setup(project: TestProject) {
+/** What the setup reads of the project it runs for (a TestProject): its name, and the run's projects' names and global
+ *  setups. */
+type StoryProject = Pick<TestProject, 'name'> & {
+	vitest: { projects: readonly { name: string; config: { globalSetup: readonly string[] } }[] };
+};
+
+export default async function setup(project: StoryProject) {
 	if (process.env.SCREENS_BROWSER) return;
 
 	if (!PINNED) {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emulated } from './screens-browser.ts';
 
 describe('emulated', () => {
@@ -8,5 +9,41 @@ describe('emulated', () => {
 
 	it.each(['arm64', 'arm', 'ia32', 'riscv64'])('emulates it on %s', (arch) => {
 		expect(emulated(arch)).toBe(true);
+	});
+});
+
+describe('on an arm64 machine', () => {
+	const { arch } = process;
+
+	afterEach(() => {
+		Object.defineProperty(process, 'arch', { value: arch });
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+		vi.resetModules();
+	});
+
+	// Without the pinned browser, `.storybook/screens.setup.ts` takes no screenshot, so a story whose reference
+	// differs, or that has none yet, can't fail there.
+	it('starts no browser, compares nothing and says why, even with Docker running', async () => {
+		Object.defineProperty(process, 'arch', { value: 'arm64' });
+		vi.stubEnv('SCREENS_BROWSER', undefined);
+		vi.resetModules();
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		const { default: setup, PINNED } = await import('./screens-browser.ts');
+		const here = fileURLToPath(new URL('screens-browser.ts', import.meta.url));
+
+		expect(PINNED).toBe(false);
+		await expect(
+			setup({
+				name: 'storybook',
+				vitest: { projects: [{ name: 'storybook (chromium)', config: { globalSetup: [here] } }] }
+			})
+		).resolves.toBeUndefined();
+		expect(warn.mock.calls).toEqual([
+			[
+				"Stories: Docker would emulate their linux/amd64 browser on this arm64 machine, so their play tests run here and their screenshots aren't compared"
+			]
+		]);
 	});
 });
