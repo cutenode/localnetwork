@@ -38,7 +38,9 @@ describe('verifyCrate', () => {
 		expect(ok).toBe(true);
 		expect(lines).toContain('verify:rust --package: every step passed');
 		expect(lines).toContain('The full `pnpm verify:rust` also runs:');
-		expect(lines).toContain('  cargo clippy --workspace --all-targets --locked -- -D warnings');
+		expect(lines).toContain(
+			'  node tools/clippy/cli.ts cargo clippy --workspace --all-targets --locked -- -D warnings'
+		);
 		expect(lines).not.toContain('  cargo shear');
 	});
 
