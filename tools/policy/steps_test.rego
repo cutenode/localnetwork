@@ -40,7 +40,7 @@ test_repository_scripts_need_checkout if {
 	checkout_msg in steps.deny with input as workflow([{"run": "x=$(tools/gh-api.sh repos/o/r | jq .a)"}])
 }
 
-jq_msg(path) := sprintf("%s: `gh api --jq` fails without GitHub's status when a reply isn't JSON; pipe tools/gh-api.sh into jq instead", [path])
+jq_msg(path) := sprintf("%s: `gh api --jq` (or `-q`, `--template`) fails without GitHub's status when a reply isn't JSON; pipe tools/gh-api.sh's output into jq instead", [path])
 
 test_gh_api_filters if {
 	every run in [

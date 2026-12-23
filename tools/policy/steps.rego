@@ -49,11 +49,11 @@ deny contains msg if {
 	some s in lib.steps
 	some command in regex.find_n(`gh api[^\n|;]*`, script(s.step), -1)
 	regex.match(`\s(--jq|-q|--template|-t)(\s|=|$)`, command)
-	msg := sprintf("%s: `gh api --jq` fails without GitHub's status when a reply isn't JSON; pipe tools/gh-api.sh into jq instead", [s.path])
+	msg := sprintf("%s: `gh api --jq` (or `-q`, `--template`) fails without GitHub's status when a reply isn't JSON; pipe tools/gh-api.sh's output into jq instead", [s.path])
 }
 
 # The pull_request event has the pull request's draft flag, labels and body, so a step that has the
-# event reads them with tools/pull-request.sh, which asks the API only on a re-run (LOC-1637).
+# event reads them with tools/pull-request.sh, which asks the API only on a re-run or when the event says draft (LOC-1637).
 deny contains msg if {
 	some s in lib.steps
 	contains(json.marshal(s.step), "github.event.pull_request")

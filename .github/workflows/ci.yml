@@ -766,10 +766,11 @@ jobs:
             done < <(git diff -z --name-only --diff-filter=M "$BASE" HEAD -- 'flags/catalog/*.json')
           fi
           echo "fields=$fields" >> "$GITHUB_OUTPUT"
-      # Whether the pull request is a draft, and has the `all-os` or `queue-checks` label. From the
-      # event, but on a re-run, which gets the same event, or for an event that says draft, from the
-      # API (tools/pull-request.sh): #211 was marked ready a second after a push, GitHub started a run
-      # for the push and none for ready_for_review, and the push's event still said draft.
+      # Whether the pull request is a draft, and has the `all-os` or `queue-checks` label, through
+      # tools/pull-request.sh. It reads them from the event, and from the API on a re-run (which gets
+      # the same event) or when the event says draft: #211 was marked ready a second after a push,
+      # GitHub started a run for the push and none for ready_for_review, and the push's event still
+      # said draft.
       - if: github.event_name == 'pull_request'
         id: pr
         env:

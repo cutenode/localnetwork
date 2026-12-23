@@ -50,6 +50,6 @@ describe('tools/gh-api.sh', () => {
 
 		expect(status).toBe(1);
 		expect(stdout).toBe('');
-		expect(stderr).toContain("GitHub's reply:\nServer Error");
+		expect(stderr).toBe("gh api repos/o/r/pulls/7 answered, but the reply isn't JSON\nGitHub's reply:\nServer Error\n");
 	});
 });
