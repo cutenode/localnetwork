@@ -547,7 +547,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		['a page', modified('apps/web/src/routes/+page.svelte'), [...WEB_CODE, POLICY]],
 		[
 			'a component a page loads, beside one none does',
-			modified('apps/web/src/lib/ui/SiteHeader.svelte', 'apps/web/src/lib/tui/Terminal.svelte'),
+			modified('packages/ui/src/SiteHeader.svelte', 'apps/web/src/lib/tui/Terminal.svelte'),
 			[...WEB_CODE, POLICY]
 		],
 		[
