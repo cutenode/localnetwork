@@ -8,8 +8,7 @@
       "type": "string"
     },
     "created": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "export": {
       "type": "string"

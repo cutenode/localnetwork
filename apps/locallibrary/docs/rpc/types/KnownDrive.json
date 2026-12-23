@@ -35,8 +35,7 @@
       "type": "string"
     },
     "last_seen": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "capacity": {
       "type": [

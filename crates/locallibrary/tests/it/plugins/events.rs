@@ -110,7 +110,8 @@ fn events_are_what_the_host_says_happens() {
     }
     let waiting = WatchAction::Waiting { drive: drive.clone(), reason: "locked".into() };
     assert_eq!(names(Notice::Watched(waiting)), []);
-    let started = JobEvent::Started { id: json!(1), method: "drives.list".into(), started: chrono::Utc::now() };
+    let started =
+        JobEvent::Started { id: json!(1), method: "drives.list".into(), started: loclib_model::timestamp::now() };
     assert_eq!(names(Notice::Job(started)), []);
 }
 
@@ -828,7 +829,8 @@ fn prop_events_are_what_the_sidecar_says_about_drives_and_jobs(tc: hegel::TestCa
     let named = Some(id.map_or(name, |id| id.to_string()));
     let changed = WatchEvent::Changed { drive: drive.clone(), changed: Vec::new() };
     let finished = JobEvent::Finished { id: json!(1), method: "sync.apply".into(), ok: true, kind: None };
-    let started = JobEvent::Started { id: json!(1), method: "drives.list".into(), started: chrono::Utc::now() };
+    let started =
+        JobEvent::Started { id: json!(1), method: "drives.list".into(), started: loclib_model::timestamp::now() };
     let said = [
         (Notice::Watch(WatchEvent::Attached(drive.clone())), vec![(EventName::DriveMounted, named.clone())]),
         (Notice::Watch(WatchEvent::Detached(drive.clone())), vec![(EventName::DriveUnmounted, named.clone())]),

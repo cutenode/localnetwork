@@ -151,7 +151,7 @@ fn a_sign_in_trades_the_code_the_browser_comes_back_with_once() {
     let done = m.f.plugins.finish_account_sign_in(&start.id, Duration::from_secs(10), &Ctx::silent()).unwrap();
     assert!(browser.join().unwrap().contains("a@mock.example is signed in."));
     assert_eq!((done.account.signed_in, done.account.refreshes), (true, true));
-    assert!(done.account.expires.is_some_and(|at| at > chrono::Utc::now() + chrono::Duration::minutes(59)));
+    assert!(done.account.expires.is_some_and(|at| at > loclib_model::timestamp::now() + chrono::Duration::minutes(59)));
     let traded = form(&m.server.got()[0]);
     assert!(has(&traded, "grant_type", "authorization_code") && has(&traded, "code", "c0de"), "the code is traded");
     assert_eq!(traded["redirect_uri"], back(&start));

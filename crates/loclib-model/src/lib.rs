@@ -15,6 +15,7 @@ pub mod reflink;
 #[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 pub mod theme;
+pub mod timestamp;
 pub mod tokens;
 
 pub use model::{Library, Playlist, Track, TrackColor};

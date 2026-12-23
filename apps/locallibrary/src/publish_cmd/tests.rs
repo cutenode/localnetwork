@@ -277,7 +277,7 @@ fn publishing_signs_in_again_to_publish() {
 /// new session: here it then isn't confirmed, so nothing goes out.
 #[test]
 fn publishing_in_a_sessions_last_days_offers_to_sign_in_again() {
-    let soon = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+    let soon = (loclib_model::timestamp::now() + chrono::Duration::days(1)).to_rfc3339();
     let (pds, dir) = signed_in_vault(&PUBLISHING, json!({ "sign_in_again_by": soon }), allows);
     let code = settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
     assert_eq!(code, Outcome::NotConfirmed.exit(), "no terminal to confirm the publish on");

@@ -3,8 +3,7 @@
   "additionalProperties": false,
   "properties": {
     "at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "edits": {
       "type": "array",

@@ -180,7 +180,7 @@ fn prop_the_player_warns_of_an_account_signing_itself_out_soon(tc: TestCase) {
     plugins_once();
     let refreshes = tc.draw(gs::booleans());
     let hours = tc.draw(gs::optional(gs::integers::<i64>().min_value(1).max_value(24 * 30)));
-    let at = hours.map(|h| chrono::Utc::now() + chrono::Duration::hours(h));
+    let at = hours.map(|h| loclib_model::timestamp::now() + chrono::Duration::hours(h));
     let lasting = if refreshes { "refresh_expires_at" } else { "expires_at" };
     kept(&app, &["a"]);
     let file = app.vault_root.join("accounts.json");

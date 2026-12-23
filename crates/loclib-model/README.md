@@ -32,6 +32,9 @@ reads and writes these from rekordbox USB exports, so the fields follow what rek
 - `theme`: `Theme`, every colour DJ data and a player's chrome are drawn in, the shared ones
   (`tokens`, from the repository's packages/tokens) by default, and the names a theme sets them
   by (`theme::TOKENS`: `cues.hot`, `ui.accent`, `waveform.spectrum`...).
+- `timestamp`: how locallibrary writes an instant, RFC 3339 in UTC to the millisecond
+  (`#[serde(with = "Timestamp")]`, which sets the field's schema too), and `UnixSeconds`, the
+  one exception, a file's modification time.
 - `labelled_tuple!`: a struct that serialises as a JSON array but names its elements in its
   schema.
 

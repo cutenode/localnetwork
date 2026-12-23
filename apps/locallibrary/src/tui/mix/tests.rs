@@ -87,7 +87,7 @@ fn report() -> MixReport {
         coverage: 0.96,
         waveform: MixWaveform { columns_per_sec: 4.0, peak: wave(3), low: wave(7), mid: wave(5), high: wave(3) },
         tempo_range: 0.16,
-        analysed_at: chrono::Utc::now(),
+        analysed_at: loclib_model::timestamp::now(),
         elapsed_secs: 3.0,
     }
 }

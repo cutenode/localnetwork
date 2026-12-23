@@ -195,7 +195,7 @@ fn times_print_in_the_local_time_zone() {
     use chrono::Timelike;
     // A zone whose date isn't UTC's for at least the next hour: 12 hours behind before 11:00 UTC,
     // 14 ahead (no daylight saving in either) after.
-    let now = chrono::Utc::now();
+    let now = loclib_model::timestamp::now();
     let (tz, hours) = if now.hour() < 11 { ("Etc/GMT+12", -12) } else { ("Pacific/Kiritimati", 14) };
     let today = (now + chrono::Duration::hours(hours)).format("%Y-%m-%d").to_string();
     let env = Env::new();

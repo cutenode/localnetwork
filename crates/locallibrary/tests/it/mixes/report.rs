@@ -96,7 +96,7 @@ fn mix(library: &Library, recording: PathBuf) -> MixReport {
         coverage: 0.9,
         waveform: Default::default(),
         tempo_range: 0.16,
-        analysed_at: chrono::Utc::now(),
+        analysed_at: loclib_model::timestamp::now(),
         elapsed_secs: 1.0,
     }
 }

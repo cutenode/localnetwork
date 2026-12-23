@@ -55,7 +55,7 @@ fn prop_every_history_list_is_one_session_naming_its_drives(tc: TestCase) {
         let s = gathered.sessions.iter().find(|s| s.id == *id).unwrap();
         assert_eq!(&s.drives, on, "{}", s.name);
         assert_eq!(s.window.after, None, "{}", s.name);
-        assert!(s.window.before.is_some_and(|b| b <= chrono::Utc::now()), "{:?}", s.window);
+        assert!(s.window.before.is_some_and(|b| b <= loclib_model::timestamp::now()), "{:?}", s.window);
     }
     let warned: Vec<&str> = gathered.warnings.iter().map(|w| w.split(": ").next().unwrap()).collect();
     assert_eq!(warned, broken, "{:?}", gathered.warnings);

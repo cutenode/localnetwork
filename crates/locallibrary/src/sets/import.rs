@@ -41,7 +41,7 @@ pub(crate) fn beat_link_trigger(file: &Path, name: Option<&str>, library: Option
         name: name.map(str::trim).filter(|n| !n.is_empty()).map_or(stem, String::from),
         tool: BEAT_LINK_TRIGGER.into(),
         file: file.to_path_buf(),
-        imported_at: Utc::now(),
+        imported_at: loclib_model::timestamp::now(),
         plays,
     })
 }

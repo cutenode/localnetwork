@@ -888,8 +888,8 @@ fn account_with(scopes: Vec<String>) -> AccountInfo {
         pds: "https://127.0.0.1:9".into(),
         auth_server: "https://127.0.0.1:9".into(),
         scopes,
-        signed_in_at: Utc::now(),
-        sign_in_again_by: Utc::now() + chrono::Duration::days(14),
+        signed_in_at: loclib_model::timestamp::now(),
+        sign_in_again_by: loclib_model::timestamp::now() + chrono::Duration::days(14),
         access_expires_at: None,
         client: Client::Loopback,
         storage: Storage::File,
@@ -1029,7 +1029,7 @@ impl Model {
         }
         let plan = plan.unwrap();
         let base: IndexMap<String, String> = self.base.clone().into_iter().collect();
-        let want = timeless(publish::settings_record(&base, Utc::now()));
+        let want = timeless(publish::settings_record(&base, loclib_model::timestamp::now()));
         let changed = self.server.as_ref().is_none_or(|s| timeless(s.clone()) != want);
         assert_eq!(timeless(plan.record.clone()), want);
         assert_eq!(plan.current.as_ref().map(|c| &c.value), self.server.as_ref());
@@ -1219,7 +1219,7 @@ fn prop_importing_my_settings_adds_to_the_base_or_replaces_it(tc: TestCase) {
         assert_eq!(api::settings_import_published_plan(&root, &req).unwrap_err().code(), "not_found");
         return;
     }
-    let mut record = publish::settings_record(&published.clone().into_iter().collect(), Utc::now());
+    let mut record = publish::settings_record(&published.clone().into_iter().collect(), loclib_model::timestamp::now());
     for i in 0..unknown {
         record["mixer"][format!("newSetting{i}")] = "on".into();
     }
@@ -1310,7 +1310,10 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
     }
     let hidden: BTreeSet<usize> = asked.iter().chain(&profile).copied().collect();
     assert_set_record(&plan.record, &s, &names, &hidden);
-    assert_eq!(timeless(plan.record.clone()), timeless(publish::set_record(&s, &hidden, None, Utc::now())));
+    assert_eq!(
+        timeless(plan.record.clone()),
+        timeless(publish::set_record(&s, &hidden, None, loclib_model::timestamp::now()))
+    );
     let mut notes: Vec<String> = [
         unnamed_note(&marked, "marked unnamed (`sets edit --named`)"),
         unnamed_note(&asked, "hidden as asked"),
@@ -1480,8 +1483,8 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
         id: "3m2abcdefgh22".into(),
         date: NaiveDate::from_ymd_opt(2026, 10, 3).unwrap(),
         tracks: tracks.clone(),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Default::default()
     };
     SetBook { sets: vec![set], ..Default::default() }.save(&vault).unwrap();
@@ -1635,8 +1638,8 @@ fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
         id: "3m2abcdefgh22".into(),
         date: NaiveDate::from_ymd_opt(2026, 10, 3).unwrap(),
         tracks: tracks.clone(),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Default::default()
     };
     SetBook { sets: vec![set], ..Default::default() }.save(&vault).unwrap();

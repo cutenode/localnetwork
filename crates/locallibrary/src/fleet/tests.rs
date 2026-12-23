@@ -6,7 +6,7 @@ fn snap(fp: u8, id: &str) -> SnapshotInfo {
         short_id: id.into(),
         export_id: Uuid::nil(),
         parents: vec![],
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(&[fp]),
@@ -31,7 +31,7 @@ fn a_state_the_latest_went_through_unsaved_is_behind_the_snapshots_since() {
     let history = vec![snap(3, "c"), snap(2, "b"), snap(1, "a")];
     let entry = |fp: u8| LineageEntry {
         fingerprint: Hash::of(&[fp]),
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Pull,
         snapshot: None,
         source: None,
