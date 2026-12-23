@@ -3,6 +3,11 @@ package reads_test
 import data.fixtures
 import data.reads
 
+# The repository's reads, of a file and of a folder, are in their readers' filters.
+test_fixture_passes if {
+	count(reads.deny) == 0 with input as fixtures.repo
+}
+
 with_reads(list) := fixtures.with_file("/scratch/reads.json", {"reads": list})
 
 test_read_outside_the_filter if {
