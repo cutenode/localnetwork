@@ -1,8 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Menu, X } from '@lucide/svelte';
+	import { ChevronDown, Menu, X } from '@lucide/svelte';
+	import { Dropdown } from './dropdown.svelte.ts';
 	import Mark from './Mark.svelte';
 	import Monogram from './Monogram.svelte';
+	import type { MarkBars, Site } from './site.ts';
 
 	/**
 	 * `shortcut` is the key that opens it (announced, not drawn); `badge` a count waiting there; `also`
@@ -27,8 +29,13 @@
 	 * width. On a phone it doesn't fit beside the logo, so it moves to the foot of the menu, in a row
 	 * that shows `modesLabel`. Screen readers skip that label and read the switch's own name. The
 	 * phone menu puts the handle on the Account row rather than a row of its own.
+	 * `name` and `bars` are the site's own name and mark. Given `sites`, a switcher beside the logo lists every site in
+	 * localnetwork, and the phone menu ends with them.
 	 */
 	let {
+		name = 'Local Network',
+		bars,
+		sites,
 		links,
 		actions,
 		account,
@@ -36,15 +43,24 @@
 		modes,
 		modesLabel,
 		open = $bindable(false)
-	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; modesLabel?: string; open?: boolean } = $props();
+	}: {
+		name?: string;
+		bars?: MarkBars;
+		sites?: Site[];
+		links: Link[];
+		actions: Link[];
+		account?: Account;
+		current?: string;
+		modes?: Snippet;
+		modesLabel?: string;
+		open?: boolean;
+	} = $props();
 
 	const id = $props.id();
 
-	let accountOpen = $state(false);
+	const accountMenu = new Dropdown();
 
-	let accountMenu = $state<HTMLElement>();
-
-	let accountButton = $state<HTMLButtonElement>();
+	const siteMenu = new Dropdown();
 
 	let menuButton = $state<HTMLButtonElement>();
 
@@ -54,27 +70,16 @@
 
 	/** Escape closes whichever menu is open and puts focus back on its button. */
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape') return;
+		if (event.key !== 'Escape' || accountMenu.escape() || siteMenu.escape() || !open) return;
 
-		if (accountOpen) {
-			accountOpen = false;
-			accountButton?.focus();
-		} else if (open) {
-			open = false;
-			menuButton?.focus();
-		}
+		open = false;
+		menuButton?.focus();
 	}
 
-	/** A click or tap anywhere outside the account menu closes it. */
+	/** A click or tap outside a dropdown closes it. */
 	function onpointerdown(event: PointerEvent) {
-		if (accountOpen && !(event.target instanceof Node && accountMenu?.contains(event.target))) accountOpen = false;
-	}
-
-	/** Tabbing out of the account menu closes it. */
-	function onfocusout(event: FocusEvent) {
-		const next = event.relatedTarget;
-
-		if (next instanceof Node && !accountMenu?.contains(next)) accountOpen = false;
+		accountMenu.outside(event);
+		siteMenu.outside(event);
 	}
 </script>
 
@@ -88,11 +93,21 @@
 	<span aria-hidden="true" class="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-warning ring-2 ring-bg"></span>
 {/snippet}
 
+<!-- Every site in localnetwork, with its own mark, in the switcher and at the end of the phone menu. -->
+{#snippet siteItems(all: Site[], itemClass: string)}
+	{#each all as site (site.url)}
+		<a href={site.url} aria-current={site.name === name ? 'true' : undefined} onclick={() => (siteMenu.open = false)} class={itemClass}>
+			<Mark bars={site.bars} class="h-4" />
+			<span class="flex min-w-0 flex-col">{site.name}<span class="truncate text-small font-normal text-muted">{site.blurb}</span></span>
+		</a>
+	{/each}
+{/snippet}
+
 <!-- The account's own items, in the menu on a wide screen and at the end of the phone menu. -->
 <!-- On a phone the handle rides on the first item, Account (see nav.ts), rather than taking a row. -->
 {#snippet accountItems(signedIn: Account, itemClass: string, withHandle = false)}
 	{#each signedIn.links as link, index (link.href)}
-		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountOpen = false)} class={itemClass}>
+		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountMenu.open = false)} class={itemClass}>
 			{link.label} {@render badge(link.badge)}
 			{#if withHandle && index === 0}<span class="ml-auto min-w-0 truncate pl-4 text-small font-normal text-muted">{signedIn.handle}</span>{/if}
 		</a>
@@ -107,9 +122,22 @@
 <header class="@container sticky top-0 z-35 border-b border-line bg-bg print:hidden" style:view-transition-name="site-header" style:view-transition-class="still">
 	<div class="flex min-h-16 items-center gap-x-8 px-4 @min-[40rem]:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-nav leading-none whitespace-nowrap text-fg no-underline">
-			<Mark />
-			<span class="@max-[20rem]:sr-only">Local Network</span>
+			<Mark {bars} />
+			<span class="@max-[20rem]:sr-only">{name}</span>
 		</a>
+		{#if sites}
+			<div bind:this={siteMenu.root} onfocusout={siteMenu.focusout} class="relative -ms-7 @max-[64rem]:hidden">
+				<button bind:this={siteMenu.button} type="button" aria-expanded={siteMenu.open} aria-controls="{id}-sites" onclick={() => (siteMenu.open = !siteMenu.open)} class="btn-icon text-muted hover:text-fg">
+					<span class="sr-only">Sites in localnetwork</span>
+					<ChevronDown size={16} />
+				</button>
+				{#if siteMenu.open}
+					<nav id="{id}-sites" aria-label="Sites in localnetwork" class="absolute top-full start-0 z-30 mt-1.5 flex w-72 flex-col gap-0.5 rounded-md border border-line-strong bg-raised p-1.5">
+						{@render siteItems(sites, 'flex min-h-12 items-center gap-3 rounded-md px-3 py-1.5 text-small font-medium text-fg no-underline transition-colors hover:bg-well aria-[current=true]:bg-well')}
+					</nav>
+				{/if}
+			</div>
+		{/if}
 		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text color, which reads at
 		4.5:1 where the lab's dimmed white didn't. -->
 		<nav aria-label="Main" class="hidden flex-auto gap-x-5 @min-[64rem]:flex">
@@ -121,13 +149,13 @@
 				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['@max-[64rem]:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
 			{/each}
 			{#if account}
-				<div bind:this={accountMenu} {onfocusout} class="relative -mr-1.5 @max-[64rem]:hidden">
+				<div bind:this={accountMenu.root} onfocusout={accountMenu.focusout} class="relative -mr-1.5 @max-[64rem]:hidden">
 					<button
-						bind:this={accountButton}
+						bind:this={accountMenu.button}
 						type="button"
-						aria-expanded={accountOpen}
+						aria-expanded={accountMenu.open}
 						aria-controls="{id}-account"
-						onclick={() => (accountOpen = !accountOpen)}
+						onclick={() => (accountMenu.open = !accountMenu.open)}
 						class="btn-icon relative"
 					>
 						<!-- Named in words, since the monogram's letters alone don't say what it opens. -->
@@ -135,7 +163,7 @@
 						<Monogram name={account.name} size="sm" />
 						{#if account.alert}{@render dot()}{/if}
 					</button>
-					{#if accountOpen}
+					{#if accountMenu.open}
 						<div id="{id}-account" class="absolute top-full right-0 z-30 mt-1.5 flex w-60 flex-col gap-0.5 rounded-md border border-line-strong bg-raised p-1.5">
 							<p class="truncate border-b border-line px-3 pt-1.5 pb-2.5 mb-1 text-small font-medium text-fg">{account.handle}</p>
 							{@render accountItems(account, 'flex min-h-10 items-center gap-2.5 rounded-md px-3 text-small text-muted no-underline transition-colors hover:bg-well hover:text-fg aria-[current=page]:text-fg')}
@@ -169,6 +197,11 @@
 			{#if account}
 				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
 					{@render accountItems(account, rowClass, true)}
+				</div>
+			{/if}
+			{#if sites}
+				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
+					{@render siteItems(sites, `${rowClass} py-1.5`)}
 				</div>
 			{/if}
 			{#if modes}
