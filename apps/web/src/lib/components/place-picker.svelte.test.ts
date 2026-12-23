@@ -97,7 +97,7 @@ describe('PlacePicker', () => {
 			label: 'Based in'
 		});
 
-		await page.getByRole('button', { name: 'Remove based in' }).click();
+		await page.getByRole('button', { name: 'Remove Leipzig' }).click();
 
 		await expect.element(page.getByRole('combobox', { name: 'Based in' })).toBeVisible();
 		expect(place()).toEqual(['', '', '', '', '']);

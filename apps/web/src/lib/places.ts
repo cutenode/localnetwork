@@ -42,8 +42,8 @@ function countryName(code: string): string {
 const NAMED_WITH_REGION = new Set(['US', 'CA', 'AU']);
 
 /**
- * The region, when it says something on a place's line: in a country that names cities with it, and not repeating the
- * city, as "Shanghai Municipality" and "State of Berlin" do.
+ * The region, when it says something on a place's line: only in a country that names cities with it, and not when it
+ * repeats the city, as "New York" does for New York City.
  */
 function regionOnLine(city: string, region = '', country: string): string {
 	if (!NAMED_WITH_REGION.has(country.toUpperCase())) return '';

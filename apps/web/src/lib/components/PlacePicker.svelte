@@ -133,7 +133,7 @@
 				<div class="flex items-center gap-2" role="group" aria-labelledby="place-label">
 					<MapPin aria-hidden="true" class="size-4 shrink-0 text-fg-subtle" />
 					<span class="min-w-0 flex-1 text-fg">{placeLine({ city, region, country })}</span>
-					{#if !required}<button type="button" class="btn-icon shrink-0" aria-label="Remove {label.toLowerCase()}" onclick={clear}><Trash2 class="size-4" /></button>{/if}
+					{#if !required}<button type="button" class="btn-icon shrink-0" aria-label="Remove {city}" onclick={clear}><Trash2 class="size-4" /></button>{/if}
 				</div>
 			</div>
 			{#if !located}<p class="hint">{missing}</p>{/if}

@@ -39,7 +39,7 @@
 		if (geocoder) rows = rows.filter((city) => city.city || city.country).map((city) => ({ ...city, typed: false }));
 	});
 
-	// Without scripts nothing adds a row, so there's always an empty one to fill.
+	// Without scripts nothing adds a row, so with no saved cities there's one empty row to fill.
 	const blank = $derived(!scripted && rows.length === 0);
 
 	/** Edit mode counts changes from the form's `input`, which adding a row from here doesn't raise. */
