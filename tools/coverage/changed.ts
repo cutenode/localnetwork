@@ -4,7 +4,7 @@
 //   node tools/coverage/cli.ts changed <project> [--base <ref>]
 //
 // A TypeScript project runs the script CI measures its coverage with, under Vitest's --changed: only
-// the tests that import a file changed since --base (origin/main by default) run, and the report
+// the tests that import a file the branch changed since it left --base (origin/main by default) run, and the report
 // holds the changed files alone. The thresholds are off, since they hold the whole suite's total,
 // which CI checks. `rust` runs the workspace's tests under cargo-llvm-cov, with its own build.
 import { spawnSync } from 'node:child_process';
@@ -74,10 +74,15 @@ export function changed(args: string[], projects: Partial<Record<string, Project
 
 	if (project === undefined || extra.length > 0) return { lines: [USAGE], ok: false };
 
+	// Vitest's --changed diffs the working tree against its ref, so given a main that has moved on it would also run
+	// the tests for all that main changed since. The branch's own changes are the ones since it left main. Without a
+	// merge base, the ref goes as given and the run and patch.ts say what's wrong with it.
+	const merge = spawnSync('git', ['merge-base', base, 'HEAD'], { encoding: 'utf8' });
+	const since = merge.status === 0 ? merge.stdout.trim() : base;
 	const out = mkdtempSync(join(tmpdir(), 'changed-coverage-'));
 
 	try {
-		for (const [command, ...rest] of project.commands(base, out)) {
+		for (const [command, ...rest] of project.commands(since, out)) {
 			console.log(`\n> ${[command, ...rest].join(' ')}`);
 
 			const { status } = spawnSync(command, rest, { stdio: 'inherit' });

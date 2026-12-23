@@ -47,8 +47,22 @@ describe('changed', () => {
 
 		expect(outcome.ok).toBe(false);
 		expect(outcome.lines).toContain('- app/src/a&#46;ts (0.0%): Missing lines 2');
-		expect(readFileSync('base', 'utf8')).toBe('main\n');
+		expect(readFileSync('base', 'utf8')).toBe(git('rev-parse', 'main').toString());
 		expect(existsSync(readFileSync('out', 'utf8').trim())).toBe(false);
+	});
+
+	it('runs the tests for what the branch changed since it left a main that has moved on, not for what main changed', () => {
+		const left = git('rev-parse', 'main').toString();
+		git('switch', '-q', '-c', 'branch');
+		git('switch', '-q', 'main');
+		writeFileSync('app/src/main.ts', 'm\n');
+		git('add', 'app/src/main.ts');
+		git('commit', '-q', '-m', 'main moves on');
+		git('switch', '-q', 'branch');
+
+		changed(['fake', '--base', 'main'], project('SF:src/a.ts\\nDA:2,1\\nend_of_record\\n'));
+
+		expect(readFileSync('base', 'utf8')).toBe(left);
 	});
 
 	it('passes when the tests reach every changed line', () => {
