@@ -136,13 +136,13 @@ deny contains msg if {
 
 # A draft's run skips the work, and skipped jobs pass the passed check, so a draft marked ready
 # that got no run after it could merge untested, as #211 did. Its push's event still said draft
-# (and a re-run gets the same event), so the changes job reads the draft state from the API, and
-# the passed job fails on the draft output.
+# (and a re-run gets the same event), so the changes job reads it with tools/pull-request.sh, which
+# asks the API for a draft event or a re-run, and the passed job fails on the draft output.
 deny contains msg if {
 	some path, wf in gated
 	some name, value in object.get(wf.jobs.changes, "outputs", {})
 	contains(value, "github.event.pull_request.draft")
-	msg := sprintf("%s: the changes job's %q output reads draft from the event, which can be stale; read it from the API (see locallibrary-ci.yml)", [path, name])
+	msg := sprintf("%s: the changes job's %q output reads draft from the event, which can be stale; read it with tools/pull-request.sh (see ci.yml's pr step)", [path, name])
 }
 
 deny contains msg if {

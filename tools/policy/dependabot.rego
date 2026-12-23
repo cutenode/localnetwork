@@ -1,5 +1,7 @@
 # Dependabot updates every lockfile and rust-toolchain.toml: the folder of each one the repository
-# tracks is in an entry for its ecosystem in .github/dependabot.yml.
+# tracks is in an entry for its ecosystem in .github/dependabot.yml. Each entry's
+# versioning-strategy is one its ecosystem takes: SchemaStore's schema allows every value for every
+# ecosystem, and GitHub only reports a wrong one once it's on main.
 package dependabot
 
 import data.lib
@@ -24,6 +26,17 @@ deny contains msg if {
 	dir := folder(path, name)
 	not updated(ecosystem, dir)
 	msg := sprintf(".github/dependabot.yml: add %s to the %s entry's directories, so Dependabot updates %s", [dir, ecosystem, path])
+}
+
+# The values GitHub's check names when it rejects another one.
+strategies := {"cargo": {"auto", "lockfile-only"}}
+
+deny contains msg if {
+	some update in lib.file(".github/dependabot.yml").updates
+	allowed := strategies[update["package-ecosystem"]]
+	strategy := update["versioning-strategy"]
+	not strategy in allowed
+	msg := sprintf(".github/dependabot.yml: the %s entry's versioning-strategy is %s, which Dependabot rejects; use one of %v", [update["package-ecosystem"], strategy, sort(allowed)])
 }
 
 updated(ecosystem, dir) if {

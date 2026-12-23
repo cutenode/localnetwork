@@ -204,7 +204,7 @@ fn assert_rekordcrate_agrees(root: &Path, lib: &Library) {
     let raw = |row: &dyn Fn(&mut Cursor<Vec<u8>>)| -> Vec<u32> {
         let mut c = Cursor::new(Vec::new());
         row(&mut c);
-        c.into_inner().chunks_exact(4).take(5).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect()
+        c.into_inner().as_chunks().0.iter().take(5).map(|&b| u32::from_le_bytes(b)).collect()
     };
     let mut tree = IndexMap::new();
     for r in rows(PageType::PlaylistTree) {

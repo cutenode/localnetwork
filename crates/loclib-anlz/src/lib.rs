@@ -77,8 +77,7 @@ pub fn has_section(bytes: &[u8], tag: &[u8; 4]) -> Result<bool> {
 }
 
 fn utf16be(bytes: &[u8]) -> String {
-    let units: Vec<u16> =
-        bytes.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let units: Vec<u16> = bytes.as_chunks().0.iter().map(|&c| u16::from_be_bytes(c)).take_while(|&u| u != 0).collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -324,7 +323,9 @@ fn rgb_preview(bytes: &[u8], secs: &[SectionRef]) -> Option<Waveform> {
     // Bytes 3-5 are the red/green/blue (low/mid/high) amplitudes, up to 127. The back layer
     // is as tall as the loudest band; the front one is the high band.
     let columns = body
-        .chunks_exact(6)
+        .as_chunks::<6>()
+        .0
+        .iter()
         .map(|e| {
             let rgb = [e[3], e[4], e[5]];
             let back = e[3].max(e[4]).max(e[5]);
@@ -354,9 +355,11 @@ fn rgb_detail(bytes: &[u8], secs: &[SectionRef]) -> Option<Waveform> {
     let s = find(secs, b"PWV5")?;
     // u16: red 3 bits, green 3 bits, blue 3 bits, height 5 bits, 2 unused.
     let columns = entries(bytes, s, 2, Some(16))?
-        .chunks_exact(2)
-        .map(|e| {
-            let v = u16::from_be_bytes([e[0], e[1]]);
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&e| {
+            let v = u16::from_be_bytes(e);
             let rgb = [(v >> 13) & 7, (v >> 10) & 7, (v >> 7) & 7].map(|c| (c * 36) as u8);
             let height = ((v >> 2) & 0x1f) as f32 / 31.0;
             WaveColumn { back: WaveLayer { height, color: normalized(rgb, 255) }, front: WaveLayer::default() }

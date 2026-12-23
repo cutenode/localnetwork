@@ -26,8 +26,9 @@ const NEVER_CACHED = [
 	// Fuzzing explores new inputs on each run too.
 	/\bcargo (\+\S+ )?fuzz|\bpnpm (-C \S+ )?fuzz\b/,
 	// What it checks against isn't in the tree: the base, the pull request, the published lexicons,
-	// the registry's advisories and releases.
-	/HEAD\^|origin\/|merge-base|\bgh |lexicons:goat breaking|^pnpm (audit|dedupe) /,
+	// the registry's advisories and releases. tools/clippy, which verify:rust's clippy
+	// steps and the Windows clippy hook job run, compares with origin/main.
+	/HEAD\^|origin\/|merge-base|\btools\/clippy\/|"clippy for Windows"|\bgh |lexicons:goat breaking|^pnpm (audit|dedupe) /,
 	// It installs what later steps read into this worktree, which another worktree's pass can't stand for.
 	/^npm ci /,
 	// A verify script, whose own steps keep their passes.

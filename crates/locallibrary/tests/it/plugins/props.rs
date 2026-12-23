@@ -1386,6 +1386,7 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
         options: Value::Null,
         folders: Vec::new(),
         drive: "USB".into(),
+        analyze: false,
         export: Default::default(),
     };
     let file = f._dir.path().join("in.txt");

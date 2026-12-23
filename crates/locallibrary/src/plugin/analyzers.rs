@@ -55,6 +55,9 @@ enum On<'a> {
     Drive(&'a str),
     /// rekordbox's collection on this computer.
     Collection(&'a CollectionRef),
+    /// Audio files on this computer, on no drive (a library source's, before a drive is built
+    /// from it): each a track whose id is its place in the list, from 1.
+    Files(&'a [PathBuf]),
 }
 
 /// What [`Plugins::measure`] hands an analyzer.
@@ -132,6 +135,22 @@ impl Plugins {
         self.analyzing(plugin, analyzer, On::Collection(collection), tracks, true, vault, ctx)
     }
 
+    /// [`Plugins::analyze`] on audio files on this computer that are on no drive (a library
+    /// source's, as a drive is built from it): those it worked out fields for already, as each
+    /// file is now, are left as they are. The plugin is given no drive, and its reads of a library
+    /// are refused meanwhile ([`Audio::Files`]). Read what it kept with [`FieldStore`] and
+    /// [`OverlayStore`] by each file's path.
+    pub fn analyze_files(
+        &self,
+        plugin: &str,
+        analyzer: &str,
+        files: &[PathBuf],
+        vault: &Vault,
+        ctx: &Ctx<'_>,
+    ) -> Result<Analyzed> {
+        self.analyzing(plugin, analyzer, On::Files(files), None, false, vault, ctx)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn analyzing(
         &self,
@@ -147,7 +166,7 @@ impl Plugins {
         let declared = slot.declared("analyzer", analyzer, &slot.manifest.contributes.analyzers, |a| &a.name)?;
         let drive = match on {
             On::Drive(drive) => Some(drive.to_string()),
-            On::Collection(_) => None,
+            On::Collection(_) | On::Files(_) => None,
         };
         let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
         let (device, library, _loose) = match on {
@@ -161,6 +180,19 @@ impl Plugins {
                 let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
                 (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(true)))
             }
+            // Full paths too, read the same way.
+            On::Files(files) => {
+                let track = |(i, f): (usize, &PathBuf)| crate::model::Track {
+                    id: i as u32 + 1,
+                    file_path: f.to_string_lossy().into_owned(),
+                    ..crate::model::Track::default()
+                };
+                let library = crate::model::Library {
+                    tracks: files.iter().enumerate().map(track).collect(),
+                    ..crate::model::Library::default()
+                };
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(false)))
+            }
         };
         let selected = match tracks {
             Some(ids) => super::tracks_named(&library, ids)?,
@@ -173,7 +205,7 @@ impl Plugins {
         for t in selected {
             match on_drive(&device, t) {
                 None => {
-                    let place = if matches!(on, On::Collection(_)) { "this computer" } else { "the drive" };
+                    let place = if matches!(on, On::Drive(_)) { "the drive" } else { "this computer" };
                     ctx.warn(format!("{}: its audio file isn't on {place}", t.file_path));
                     done.failed += 1;
                 }

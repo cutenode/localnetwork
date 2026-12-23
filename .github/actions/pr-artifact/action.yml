@@ -30,7 +30,7 @@ runs:
         SHA: ${{ inputs.sha }}
       run: |
         for pull in $PULLS; do
-          if ! head=$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha); then
+          if ! head=$(tools/gh-api.sh "repos/$GH_REPO/pulls/$pull" | jq -r .head.sha); then
             echo "::warning::Couldn't read #$pull's head, so its pages aren't published"
             continue
           fi

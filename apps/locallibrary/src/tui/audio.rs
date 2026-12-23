@@ -812,12 +812,11 @@ impl Audio {
         const CHUNK: usize = RATE as usize / 100;
         let (audio, mut out) = Audio::offline(RATE);
         std::thread::spawn(move || {
-            let start = std::time::Instant::now();
-            for n in 1u32.. {
+            let mut next = std::time::Instant::now();
+            loop {
                 out.by_ref().take(CHUNK).for_each(drop);
-                std::thread::sleep(
-                    (start + Duration::from_millis(10) * n).saturating_duration_since(std::time::Instant::now()),
-                );
+                next += Duration::from_millis(10);
+                std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()));
             }
         });
         audio

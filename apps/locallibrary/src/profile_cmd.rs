@@ -251,9 +251,9 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                     let mut text = serde_json::to_string_pretty(&doc)?;
                     text.push('\n');
                     locallibrary::fsutil::write_output(&path, text.as_bytes(), replace)?;
-                    out.done(&serde_json::json!({ "output": path, "document": doc }), |_| {
+                    return Ok(out.done(&serde_json::json!({ "output": path, "document": doc }), |_| {
                         ok(format!("wrote {}", path.display()));
-                    });
+                    }));
                 }
                 None => out.emit(&doc, |d| println!("{}", serde_json::to_string_pretty(d).expect("serialisable"))),
             }
@@ -291,36 +291,48 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             });
         }
         ProfileCommand::Include { sections } => {
-            update(vault_path, PrefsUpdate { include: sections, ..Default::default() }, out, "sections updated")?
+            return update(
+                vault_path,
+                PrefsUpdate { include: sections, ..Default::default() },
+                out,
+                "sections updated",
+            );
         }
         ProfileCommand::Exclude { sections } => {
-            update(vault_path, PrefsUpdate { exclude: sections, ..Default::default() }, out, "sections updated")?
+            return update(
+                vault_path,
+                PrefsUpdate { exclude: sections, ..Default::default() },
+                out,
+                "sections updated",
+            );
         }
-        ProfileCommand::DefaultSections => update(
-            vault_path,
-            PrefsUpdate { default_sections: true, ..Default::default() },
-            out,
-            "back to the default sections",
-        )?,
+        ProfileCommand::DefaultSections => {
+            return update(
+                vault_path,
+                PrefsUpdate { default_sections: true, ..Default::default() },
+                out,
+                "back to the default sections",
+            );
+        }
         ProfileCommand::Pin { query, exact, source } => {
             let name = if exact { query } else { find_played(vault_path, &source, &query, ctx)? };
             let msg = format!("pinned {name}");
-            update(vault_path, PrefsUpdate { pin: vec![name], ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { pin: vec![name], ..Default::default() }, out, &msg);
         }
         ProfileCommand::Unpin { query } => {
             let pinned = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?.pinned;
             let name = find_entry(&pinned, &query, "pinned")?;
             let msg = format!("unpinned {name}");
-            update(vault_path, PrefsUpdate { unpin: vec![name], ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { unpin: vec![name], ..Default::default() }, out, &msg);
         }
         ProfileCommand::Hide { query, artist: true, .. } => {
             let msg = format!("{query} won't be named");
-            update(vault_path, PrefsUpdate { hide_artist: vec![query], ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { hide_artist: vec![query], ..Default::default() }, out, &msg);
         }
         ProfileCommand::Hide { query, exact, source, .. } => {
             let name = if exact { query } else { find_played(vault_path, &source, &query, ctx)? };
             let msg = format!("{name} won't be named (it still counts in the numbers)");
-            update(vault_path, PrefsUpdate { hide: vec![name], ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { hide: vec![name], ..Default::default() }, out, &msg);
         }
         ProfileCommand::Unhide { query, artist } => {
             let prefs = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?;
@@ -332,15 +344,15 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             } else {
                 PrefsUpdate { unhide: vec![find_entry(&prefs.hidden, &query, "hidden")?], ..Default::default() }
             };
-            update(vault_path, u, out, "updated")?;
+            return update(vault_path, u, out, "updated");
         }
         ProfileCommand::Alias { from, to: Some(to) } => {
             let msg = format!("{from:?} shows as {to:?}");
-            update(vault_path, PrefsUpdate { alias: [(from, to)].into(), ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { alias: [(from, to)].into(), ..Default::default() }, out, &msg);
         }
         ProfileCommand::Alias { from, to: None } => {
             let msg = format!("forgot the alias for {from:?}");
-            update(vault_path, PrefsUpdate { unalias: vec![from], ..Default::default() }, out, &msg)?;
+            return update(vault_path, PrefsUpdate { unalias: vec![from], ..Default::default() }, out, &msg);
         }
         ProfileCommand::Collab { credit, how } => {
             let (u, msg) = match how {
@@ -357,7 +369,7 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                     (PrefsUpdate { unsplit: vec![credit], ..Default::default() }, msg)
                 }
             };
-            update(vault_path, u, out, &msg)?;
+            return update(vault_path, u, out, &msg);
         }
         ProfileCommand::Headline { text } => {
             let msg = if text.as_deref().is_some_and(|t| !t.trim().is_empty()) {
@@ -365,19 +377,21 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             } else {
                 "back to the generated headline"
             };
-            update(
+            return update(
                 vault_path,
                 PrefsUpdate { headline: Some(text.unwrap_or_default()), ..Default::default() },
                 out,
                 msg,
-            )?;
+            );
         }
-        ProfileCommand::Precision { precision } => update(
-            vault_path,
-            PrefsUpdate { precision: Some(precision.into()), ..Default::default() },
-            out,
-            "precision set",
-        )?,
+        ProfileCommand::Precision { precision } => {
+            return update(
+                vault_path,
+                PrefsUpdate { precision: Some(precision.into()), ..Default::default() },
+                out,
+                "precision set",
+            );
+        }
         ProfileCommand::Prefs => {
             let prefs = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?;
             out.emit(&prefs, render_prefs);
@@ -388,24 +402,23 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             {
                 return Ok(out.not_applied(&serde_json::Value::Null, o));
             }
-            update(vault_path, PrefsUpdate { reset: true, ..Default::default() }, out, "profile choices reset")?;
+            return update(vault_path, PrefsUpdate { reset: true, ..Default::default() }, out, "profile choices reset");
         }
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn update(vault_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str) -> Result<()> {
+fn update(vault_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str) -> Result<ExitCode> {
     let vault = open_vault(vault_path)?;
     let sections_changed = u.reset || u.default_sections || !u.include.is_empty() || !u.exclude.is_empty();
     let prefs = api::profile_prefs_update(&vault, &u)?;
-    out.done(&prefs, |p| {
+    Ok(out.done(&prefs, |p| {
         ok(done);
         if sections_changed {
             let names: Vec<&str> = p.published().into_iter().map(Section::name).collect();
             say!("  {}", dim(format!("the document includes: {}", names.join(", "))));
         }
-    });
-    Ok(())
+    }))
 }
 
 /// The "Artist - Title" of the one played track `query` names.

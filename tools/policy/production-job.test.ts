@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,13 +18,13 @@ const job = load<{ jobs: { production: Job } }>('.github/workflows/ci.yml').jobs
 
 const SHA = '1918b3ee9e0c0ffee0c0ffee0c0ffee0c0ffee00';
 
-// gh prints the compare's status from COMPARE, for the endpoint the step should ask; git records its
+// gh prints the compare with its status from COMPARE, for the endpoint the step should ask; git records its
 // arguments in CALLS.
 const bin = standIns({
 	gh: [
 		'#!/usr/bin/env node',
 		`if (process.argv[3] !== "repos/cutenode/localnetwork/compare/production...${SHA}") process.exit(1);`,
-		'process.stdout.write(process.env.COMPARE + "\\n");',
+		'process.stdout.write(JSON.stringify({ status: process.env.COMPARE }));',
 		''
 	].join('\n'),
 	git: [
@@ -132,6 +132,7 @@ describe("ci.yml's production job, with real git", () => {
 	const scratch = mkdtempSync(join(tmpdir(), 'production-job-'));
 	const remote = join(scratch, 'remote.git');
 	const clone = join(scratch, 'clone');
+	const start = process.cwd();
 
 	const git = (cwd: string, ...args: string[]) =>
 		execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
@@ -139,7 +140,7 @@ describe("ci.yml's production job, with real git", () => {
 			encoding: 'utf8'
 		}).trim();
 
-	const ahead = standIns({ gh: '#!/usr/bin/env node\nprocess.stdout.write("ahead\\n");\n' });
+	const ahead = standIns({ gh: '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ status: "ahead" }));\n' });
 
 	afterAll(() => {
 		ahead.remove();
@@ -151,6 +152,7 @@ describe("ci.yml's production job, with real git", () => {
 		const work = join(scratch, 'work');
 
 		mkdirSync(join(work, '.railway'), { recursive: true });
+		cpSync(join(import.meta.dirname, '../gh-api.sh'), join(work, 'tools/gh-api.sh'));
 		git(work, 'init', '--quiet', '--initial-branch', 'main');
 
 		for (const n of ['1', '2', '3']) {
@@ -181,14 +183,29 @@ describe("ci.yml's production job, with real git", () => {
 			'origin',
 			`+${sha}:refs/remotes/origin/main`
 		);
-		git(clone, 'sparse-checkout', 'set', String(job.steps[0].with?.['sparse-checkout']));
+		const { 'sparse-checkout': sparse, 'sparse-checkout-cone-mode': cone } = job.steps[0].with ?? {};
+
+		git(
+			clone,
+			'sparse-checkout',
+			'set',
+			...(String(cone) === 'false' ? ['--no-cone'] : []),
+			...String(sparse).trim().split('\n')
+		);
 		git(clone, 'checkout', '--quiet', '--force', '-B', 'main', 'refs/remotes/origin/main');
 
-		runSteps(
-			job.steps,
-			{ ...process.env, ...ahead.env, GIT_DIR: join(clone, '.git') },
-			{ 'github.token': 'token', 'github.repository': 'cutenode/localnetwork', 'github.sha': sha }
-		);
+		// From the checkout, so the step finds only the scripts the sparse checkout has.
+		process.chdir(clone);
+
+		try {
+			runSteps(
+				job.steps,
+				{ ...process.env, ...ahead.env, GIT_DIR: join(clone, '.git') },
+				{ 'github.token': 'token', 'github.repository': 'cutenode/localnetwork', 'github.sha': sha }
+			);
+		} finally {
+			process.chdir(start);
+		}
 
 		expect(git(remote, 'rev-parse', 'production')).toBe(sha);
 	});

@@ -18,4 +18,8 @@ LLVM_PROFILE_FILE=/dev/null LOCALLIBRARY_BUDGETS_OUT=$measured cargo nextest run
   -E 'binary(counters) | binary(export_counters) | test(/tui::frames::tests::/)'
 # So a pure CPU slowdown shows on the pull request and doesn't wait for the weekly release-profile
 # run. Unoptimised and built for coverage, these only compare one build's frame with another's.
-"$(dirname "$0")/frame-instructions.sh" "$extract"/target/debug/deps/unit-* 200 tui-debug-instructions "$measured"
+# Cargo 1.100 keeps each build unit in a folder of its own (build/<package>/<hash>/out), and the
+# cargo before it put test binaries in deps. A base from before the move is built with that one.
+shopt -s nullglob
+unit=("$extract"/target/debug/build/locallibrary/*/out/unit-* "$extract"/target/debug/deps/unit-*)
+"$(dirname "$0")/frame-instructions.sh" "${unit[0]}" 200 tui-debug-instructions "$measured"

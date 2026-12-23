@@ -22,7 +22,7 @@ beforeEach(() => {
 		`#!/usr/bin/env bash
 echo "$*" >> "${scratch}/calls"
 if [ "$2" = --method ]; then [ -z "$FAIL" ]; exit; fi
-for head in $HEADS; do [ "repos/o/r/pulls/\${head%%=*}" = "$2" ] && echo "\${head#*=}" && exit 0; done
+for head in $HEADS; do [ "repos/o/r/pulls/\${head%%=*}" = "$2" ] && echo "{\\"head\\": {\\"sha\\": \\"\${head#*=}\\"}}" && exit 0; done
 exit 1
 `
 	);
