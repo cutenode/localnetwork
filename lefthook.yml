@@ -156,10 +156,10 @@ pre-push:
     - name: regenerated files are committed
       run: node tools/regen/cli.ts pre-push
       use_stdin: true
-    # One after the other: `svelte-kit sync` and Vite's SvelteKit plugin both rewrite .svelte-kit/types, and svelte-check
-    # reading a half-written copy reports that `./$types` is missing.
-    - name: typecheck and unit tests web
-      glob:
+    # The typecheck, then the tests, never side by side: `svelte-kit sync` and Vite's SvelteKit plugin both rewrite
+    # .svelte-kit/types, and svelte-check reading a half-written copy reports that `./$types` is missing.
+    - name: typecheck web
+      glob: &web
         - 'apps/web/**'
         - 'apps/locallibrary/{README,CHANGELOG}.md'
         - 'apps/localtoolbox/README.md'
@@ -176,11 +176,20 @@ pre-push:
         - 'tools/docker/pull.ts'
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
-      run: cd apps/web/ && pnpm check && pnpm test
+      run: cd apps/web/ && pnpm check
+    # Skipped, as CI's coverage shards and docs job are, when the branch changes nothing ci.yml's web_integration or
+    # web_docs filter selects: only docs no test reads, such as the website's README.
+    - name: unit tests web
+      glob: *web
+      skip:
+        - run: node tools/verify/cli.ts unchanged web_integration web_docs
+      run: cd apps/web/ && pnpm test
     - name: patch coverage web
       glob:
         - 'apps/web/**'
         - 'packages/ui/**'
+      skip:
+        - run: node tools/verify/cli.ts unchanged web_integration
       run: node tools/coverage/cli.ts changed web
     - name: typecheck localtoolbox
       glob: &localtoolbox
@@ -217,7 +226,8 @@ pre-push:
         - 'packages/tokens/**'
         - *shared
       run: cd packages/ui/ && pnpm check
-    # Nothing else here compiles what's behind cfg(windows); CI runs the same command (locallibrary-ci.yml's clippy-windows). Skipped
+    # Nothing else here compiles what's behind cfg(windows). CI runs the command as it is (locallibrary-ci.yml's clippy-windows);
+    # here tools/clippy holds it to the lines the branch changes from origin/main, so a warning main already has prints as a note. Skipped
     # without the target and a MinGW compiler, which the crates that build C need: `rustup target add
     # x86_64-pc-windows-gnu`, `brew install mingw-w64`.
     - name: clippy for Windows
@@ -228,7 +238,7 @@ pre-push:
         - '.cargo/**'
       skip:
         - run: '! (command -v x86_64-w64-mingw32-gcc && rustup target list --installed | grep -q x86_64-pc-windows-gnu) > /dev/null'
-      run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
+      run: node tools/clippy/cli.ts cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
     - name: patch coverage Rust
       glob: '*.rs'
       skip:

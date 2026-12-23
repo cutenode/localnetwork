@@ -1,8 +1,11 @@
 // `node tools/verify/cli.ts <script> [--package <crate>] [--body <file>] [--all]`, which the root's
 // verify scripts are: run.ts, changed.ts and crate.ts say what they do. --all runs the steps that
 // passed earlier on the same inputs too, in the verify scripts a step runs as well.
+//
+// `node tools/verify/cli.ts unchanged <filter>...` passes when none of ci.yml's paths filters it names
+// selects a changed file, for lefthook.yml's `skip`.
 import { parseArgs } from 'node:util';
-import { changedFiles, verifyChanged } from './changed.ts';
+import { changedFiles, unchanged, verifyChanged } from './changed.ts';
 import { verifyCrate } from './crate.ts';
 import { type Outcome, report } from '../outcome.ts';
 import { verify } from './run.ts';
@@ -20,9 +23,14 @@ const result = (): Outcome => {
 	}
 
 	const {
-		positionals: [script = ''],
+		positionals: [script = '', ...filters],
 		values
 	} = parsed;
+
+	if (script === 'unchanged')
+		return filters.length === 0
+			? { lines: ['usage: cli.ts unchanged <filter>...'], ok: false }
+			: unchanged(changedFiles(process.cwd()), filters);
 
 	// Through the environment, so the verify scripts its steps run see it too.
 	if (values.all === true) process.env.VERIFY_ALL = '1';
