@@ -9,7 +9,7 @@ import { CRATE } from './tools.ts';
 /** The steps that check `crate` alone. */
 export const crateSteps = (crate: string): string[] => [
 	`cargo fmt -p ${crate} --check`,
-	`cargo clippy -p ${crate} --all-targets --locked -- -D warnings`,
+	`node tools/clippy/cli.ts cargo clippy -p ${crate} --all-targets --locked -- -D warnings`,
 	`cargo nextest run -p ${crate} --locked`,
 	'cargo shear',
 	'pnpm policy'

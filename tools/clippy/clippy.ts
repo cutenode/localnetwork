@@ -107,13 +107,13 @@ export function clippy(command: string[], changes: Changes, cargo: Cargo): Outco
 	const ok = status === 0 && failures.length === 0;
 
 	const why =
-		status === 0 ? `${failures.length} warnings on lines the branch changes` : `cargo clippy exited ${status}`;
+		status === 0 ? `warnings on lines the branch changes: ${failures.length}` : `cargo clippy exited ${status}`;
 
 	return {
 		lines: [
 			...failures,
 			...notes,
-			...(notes.length > 0 ? [`clippy: ${notes.length} warnings elsewhere, which CI's clippy still fails on`] : []),
+			...(notes.length > 0 ? [`clippy: warnings elsewhere, which CI's clippy still fails on: ${notes.length}`] : []),
 			ok ? 'clippy: no warnings on lines the branch changes' : `clippy: ${why}`
 		],
 		ok

@@ -39,7 +39,7 @@ describe('clippy', () => {
 		expect(clippy(COMMAND, changing({ [OK]: [1, 6] }), cargo(fixture('warnings.jsonl')))).toEqual({
 			lines: [
 				NOTE,
-				"clippy: 1 warnings elsewhere, which CI's clippy still fails on",
+				"clippy: warnings elsewhere, which CI's clippy still fails on: 1",
 				'clippy: no warnings on lines the branch changes'
 			],
 			ok: true
@@ -52,7 +52,7 @@ describe('clippy', () => {
 		expect(ok).toBe(false);
 		expect(lines).toHaveLength(2);
 		expect(lines[0]).toMatch(/^warning: unneeded `return` statement\n --> crates\/ok\/src\/lib\.rs:5:5\n/);
-		expect(lines[1]).toBe('clippy: 1 warnings on lines the branch changes');
+		expect(lines[1]).toBe('clippy: warnings on lines the branch changes: 1');
 	});
 
 	it("counts every line of a file the diff doesn't have yet, as a new file git doesn't track", () => {
