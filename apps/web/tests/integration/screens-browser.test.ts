@@ -2,8 +2,13 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { PINNED } from '../../.storybook/screens-browser.ts';
 
 const SETUP = fileURLToPath(new URL('../../.storybook/screens-browser.ts', import.meta.url));
+
+// The setup starts a browser only where it pins one itself: an x64 machine with Docker and no SCREENS_BROWSER
+// given (LOC-1719). Elsewhere these run in CI.
+const starts = PINNED && !process.env.SCREENS_BROWSER;
 
 /** The containers `pid` started. */
 const containers = (pid: number) =>
@@ -53,7 +58,7 @@ const run = async () => {
 	return child;
 };
 
-it('stops the browser at the end of the run', async () => {
+it.runIf(starts)('stops the browser at the end of the run', async () => {
 	const child = await run();
 	const pid = child.pid ?? 0;
 
@@ -66,7 +71,7 @@ it('stops the browser at the end of the run', async () => {
 });
 
 // A run killed before its teardown left the browser running for an hour (LOC-1706).
-it('stops the browser when the run is killed', async () => {
+it.runIf(starts)('stops the browser when the run is killed', async () => {
 	const child = await run();
 	const pid = child.pid ?? 0;
 
