@@ -1,3 +1,6 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Context, type Step, load, runSteps, standIns } from './run-steps.ts';
@@ -13,15 +16,16 @@ const RUN_ID = '50941334574';
 
 const HEAD_SHA = '4272687a43c6780666a7d4a60a07904bc315eff4';
 
-// gh records its arguments in CALLS. Asked for the workflow's runs on the commit, it says whether a
-// newer one exists (NEWER); asked to force-cancel, it fails, as a fork's token does, so the step
-// goes on without waiting for a cancel that never comes.
+// gh records its arguments in CALLS. Asked for the workflow's runs on the commit, it answers with this
+// run, and a newer one when NEWER is true; asked to force-cancel, it fails, as a fork's token does, so
+// the step goes on without waiting for a cancel that never comes.
 const bin = standIns({
 	gh: [
 		'#!/usr/bin/env node',
 		'const args = process.argv.slice(2);',
 		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
-		`if (args[1] === "repos/cutenode/localnetwork/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request") process.stdout.write(process.env.NEWER + "\\n");`,
+		`const runs = [{ id: ${RUN_ID} }, ...(process.env.NEWER === "true" ? [{ id: ${RUN_ID} + 1 }] : [])];`,
+		`if (/^repos\\/cutenode\\/localnetwork\\/actions\\/workflows\\/(ci|pr-issue)\\.yml\\/runs\\?head_sha=${HEAD_SHA}&event=pull_request$/.test(args[1])) process.stdout.write(JSON.stringify({ workflow_runs: runs }));`,
 		'else process.exit(1);',
 		''
 	].join('\n')
@@ -29,12 +33,26 @@ const bin = standIns({
 
 afterAll(bin.remove);
 
+const repo = resolve(import.meta.dirname, '../..');
+
 beforeEach(bin.reset);
 
 const FORCE_CANCEL = ['api', '-X', 'POST', `repos/cutenode/localnetwork/actions/runs/${RUN_ID}/force-cancel`];
 
-/** Whether `job`'s steps pass, as the runner runs them, with `needs` and the rest of `context`. */
+/**
+ * Whether `job`'s steps pass, as the runner runs them, with `needs` and the rest of `context`, from a
+ * folder with only what the job's checkout holds: its sparse paths, each a file or a folder whole.
+ */
 function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
+	const start = process.cwd();
+	const tree = mkdtempSync(join(tmpdir(), 'gate-checkout-'));
+
+	for (const path of String(job.steps[0].with?.['sparse-checkout']).trim().split('\n')) {
+		cpSync(join(repo, path), join(tree, path), { recursive: true });
+	}
+
+	process.chdir(tree);
+
 	try {
 		runSteps(
 			job.steps,
@@ -53,6 +71,9 @@ function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
 		return true;
 	} catch {
 		return false;
+	} finally {
+		process.chdir(start);
+		rmSync(tree, { recursive: true, force: true });
 	}
 }
 
@@ -174,5 +195,17 @@ describe("pr-issue.yml's PR issue passed", () => {
 		['cancelled', 'pull_request', 'User', false]
 	])('with the issue job %s on a %s by a %s, passes: %s', (result, event, user, passed) => {
 		expect(issue(result, event, user)).toBe(passed);
+	});
+
+	// LOC-1527, as in ci.yml's: a newer run on the same commit reports its own check.
+	it('cancels itself when a newer run on the same commit cancelled the issue job', () => {
+		const context = {
+			[expression]: evaluated('pull_request', 'User'),
+			'github.event_name': 'pull_request',
+			'github.workflow_ref': 'cutenode/localnetwork/.github/workflows/pr-issue.yml@refs/pull/1256/merge'
+		};
+
+		expect(passes(job, { issue: { result: 'cancelled' } }, context, true)).toBe(false);
+		expect(bin.calls()).toContainEqual(FORCE_CANCEL);
 	});
 });

@@ -140,7 +140,7 @@ test_draft_from_event if {
 		{"op": "add", "path": "/jobs/changes/outputs", "value": {"run": "${{ !github.event.pull_request.draft && steps.filter.outputs.run == 'true' }}"}},
 		draft_input,
 	])
-	".github/workflows/site-ci.yml: the changes job's \"run\" output reads draft from the event, which can be stale; read it from the API (see locallibrary-ci.yml)" in workflows.deny with input as with_ci(broken)
+	".github/workflows/site-ci.yml: the changes job's \"run\" output reads draft from the event, which can be stale; read it with tools/pull-request.sh (see ci.yml's pr step)" in workflows.deny with input as with_ci(broken)
 }
 
 test_draft_passes if {

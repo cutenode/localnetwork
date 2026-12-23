@@ -15,8 +15,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
       run: |
-        gh api --paginate "repos/$GH_REPO/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' |
-          jq -rs 'map(select(.key | test("^(v0-rust|pnpm-store|codeql-trap)-.*-[0-9a-f]{8,}$")))
+        tools/gh-api.sh --paginate "repos/$GH_REPO/actions/caches?ref=refs/heads/main&per_page=100" |
+          jq -rs 'map(.actions_caches[] | select(.key | test("^(v0-rust|pnpm-store|codeql-trap)-.*-[0-9a-f]{8,}$")))
             | group_by(.key | sub("-[0-9a-f]{8,}$"; "")) | map(sort_by(.created_at) | .[:-1][])
             | .[] | "\(.id) \(.size_in_bytes / 1048576 | floor) \(.key)"' |
           while read -r id mib key; do
