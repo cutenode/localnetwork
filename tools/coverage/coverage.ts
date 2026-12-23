@@ -18,7 +18,6 @@
 // crates/<name>, plugins/<name> or vendor/<name>. Floors are in tools/coverage/floors.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Outcome } from '../outcome.ts';
-import { changed } from './changed.ts';
 import { patch } from './patch.ts';
 
 export const METRICS = ['lines', 'functions', 'regions'] as const;
@@ -191,8 +190,6 @@ export function run(args: string[]): Outcome {
 	const [command, report, ...extra] = args;
 
 	if (command === 'patch') return patch(args.slice(1));
-
-	if (command === 'changed') return changed(args.slice(1));
 
 	const known = command === 'report' || command === 'ratchet' || command === 'totals';
 
