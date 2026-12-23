@@ -41,7 +41,7 @@ deny contains msg if {
 }
 
 # An entry that groups its minor and patch updates groups its majors too, or each major comes as a
-# pull request of its own (46 at once on 2026-12-23).
+# pull request of its own (39 on 2026-12-23).
 deny contains msg if {
 	some update in lib.file(".github/dependabot.yml").updates
 	some group in version_groups(update)
