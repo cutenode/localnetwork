@@ -88,7 +88,8 @@ fn refused_while_rekordbox_runs() {
     play_read(&mut app, COVERLESS);
     wait(&mut app, |a| !logged(a).is_empty());
     let said = logged(&app);
-    assert!(said.contains(": its file's cover wasn't saved in rekordbox's collection: rekordbox is open"), "{said}");
+    assert!(said.contains(": its file's cover wasn't saved in rekordbox's collection (rekordbox is open"), "{said}");
+    assert!(said.contains("). It's tried again the next time the player starts."), "{said}");
     assert_eq!(std::fs::read(&db).unwrap(), before);
     assert!(!dir.path().join("rekordbox/share/PIONEER/Artwork").exists());
 }
@@ -175,7 +176,7 @@ fn prop_a_played_track_gets_its_files_cover_once_unless_its_off(tc: hegel::TestC
     let said: Vec<&str> = app.log.iter().skip(logged_before).map(|l| l.0.as_str()).collect();
     let saved = played && !unreadable && on != Some(false);
     let wanted = if played && unreadable {
-        Some(": its file's cover wasn't saved in rekordbox's collection: ")
+        Some(": its file's cover wasn't saved in rekordbox's collection (")
     } else if saved {
         Some(": its file's cover saved in rekordbox's collection")
     } else {

@@ -1,5 +1,5 @@
 //! A track's cover saved into the collection as rekordbox saves one. What a decrypted copy of one
-//! library (rekordbox 7.2.14, 2,050 tracks, 1,894 with a cover) shows:
+//! collection (rekordbox 7.2.14, 2,050 tracks, 1,894 with a cover) shows:
 //!
 //! * `djmdContent.ImagePath` is `/PIONEER/Artwork/<UUID[..3]>/<UUID[3..]>/artwork.jpg` in the
 //!   `share` folder, from the track's `UUID`, whatever its `AnalysisDataPath` is.

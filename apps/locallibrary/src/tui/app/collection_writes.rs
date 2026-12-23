@@ -159,7 +159,7 @@ impl App {
             Ok(true) => self.remember(format!("{name}: its file's cover saved in rekordbox's collection"), Level::Info),
             Ok(false) => {}
             Err(e) => self.remember(
-                format!("{name}: its file's cover wasn't saved in rekordbox's collection: {e}"),
+                format!("{name}: its file's cover wasn't saved in rekordbox's collection ({e}). It's tried again the next time the player starts."),
                 Level::Error,
             ),
         }
