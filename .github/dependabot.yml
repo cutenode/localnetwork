@@ -14,13 +14,15 @@
 # too.
 #
 # Cargo (the workspace, and fuzz/ with a lockfile of its own) and npm (the pnpm workspace, and
-# apps/locallibrary/bombadil with an npm lockfile of its own): `increase` raises the requirement in
-# Cargo.toml (`=` pins included) and package.json to the new version along with the lockfile.
-# Dependabot doesn't compare a crate's rust-version with the workspace's, so a bump can need a
-# newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor release as major,
-# but npm counts it as minor, so those come in the npm group even though they can break.
-# tools/policy/dependabot.rego checks that every lockfile's folder and rust-toolchain.toml are
-# listed.
+# apps/locallibrary/bombadil with an npm lockfile of its own): npm's `increase` raises the
+# requirement in package.json to the new version along with the lockfile. Cargo only takes `auto`
+# or `lockfile-only`, and its `auto` raises a Cargo.toml requirement (`=` pins included) only when
+# it doesn't already allow the new version, so a major moves Cargo.toml and a patch or minor moves
+# only Cargo.lock. Dependabot doesn't compare a crate's rust-version with the workspace's, so a
+# bump can need a newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor
+# release as major, but npm counts it as minor, so those come in the npm group even though they
+# can break. tools/policy/dependabot.rego checks that every lockfile's folder and
+# rust-toolchain.toml are listed, and that each versioning-strategy is one its ecosystem takes.
 #
 # Docker: the tags and digests apps/web/Dockerfile pins its two images to, a pull request for each.
 # Node's tag names only its major version, which follows .node-version and is changed by hand.
@@ -57,7 +59,7 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 25
-    versioning-strategy: increase
+    versioning-strategy: auto
     groups:
       cargo-security:
         applies-to: security-updates
