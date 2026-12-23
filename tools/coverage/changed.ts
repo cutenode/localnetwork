@@ -20,8 +20,8 @@ import type { Outcome } from '../outcome.ts';
 import { branchLines, missingBase, patch, slashed } from './patch.ts';
 
 /**
- * How each project writes the lcov report to `out` for the branch's changed `files`, none when they
- * change nothing its tests measure, and the folder the report's paths start from.
+ * How each project writes the lcov report to `out` for the branch's changed `files` (no commands
+ * when they change nothing its tests measure), and the folder the report's paths start from.
  */
 type Project = { root: string; commands: (base: string, out: string, files: string[]) => [string, ...string[]][] };
 
