@@ -96,7 +96,7 @@ ratatui = { version = "0.30", optional = true }
 loclib-waveform = { workspace = true, optional = true, features = ["analyzer", "image"] }
 # Playback for the TUI: rekordbox drives carry MP3, AAC/ALAC (.m4a), FLAC, WAV and AIFF. The
 # output device comes with the `playback` feature.
-rodio = { version = "0.22", optional = true, default-features = false, features = [
+rodio = { version = "0.23", optional = true, default-features = false, features = [
     "symphonia-aac",
     "symphonia-aiff",
     "symphonia-alac",
