@@ -1,10 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROJECTS, cargoScope, changed } from './changed.ts';
-import { run } from './coverage.ts';
+
+const CLI = join(import.meta.dirname, 'cli.ts');
 
 describe('changed', () => {
 	const start = process.cwd();
@@ -109,7 +110,9 @@ describe('changed', () => {
 	});
 
 	it('is a command of cli.ts', () => {
-		expect(run(['changed'])).toEqual({ lines: [usage], ok: false });
+		const { status, stdout } = spawnSync('node', [CLI, 'changed'], { encoding: 'utf8' });
+
+		expect({ status, stdout }).toEqual({ status: 1, stdout: `${usage}\n` });
 	});
 });
 
@@ -170,4 +173,27 @@ describe('cargoScope', () => {
 	it('runs the whole workspace for a file in no crate', () => {
 		expect(cargoScope(['crates/other/src/lib.rs', 'fuzz/fuzz_targets/a.rs'], workspace)).toEqual(['--workspace']);
 	});
+});
+
+// CI runs totals, report and patch in jobs that install no node_modules.
+it("runs cli.ts's other commands without node_modules, as only changed needs them", () => {
+	const dir = mkdtempSync(join(tmpdir(), 'coverage-cli-'));
+	const tools = dirname(import.meta.dirname);
+	const files = ['outcome.ts', 'ci-filters.ts', 'coverage/cli.ts', 'coverage/coverage.ts', 'coverage/patch.ts', 'coverage/changed.ts'];
+
+	try {
+		writeFileSync(join(dir, 'package.json'), '{ "type": "module" }');
+
+		for (const file of files) cpSync(join(tools, file), join(dir, 'tools', file));
+
+		const { status, stdout, stderr } = spawnSync('node', ['tools/coverage/cli.ts', 'report'], { cwd: dir, encoding: 'utf8' });
+
+		expect({ status, stdout, stderr }).toEqual({
+			status: 1,
+			stdout: 'usage: cli.ts report|ratchet|totals <coverage.json>\n',
+			stderr: ''
+		});
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
 });
