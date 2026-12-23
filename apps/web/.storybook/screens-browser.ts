@@ -7,9 +7,11 @@ import type { TestProject } from 'vitest/node';
 
 /**
  * The browser the stories are drawn and screenshotted in: Playwright's own Linux image, the same
- * Chromium on every machine and in CI, so a story's pixels don't depend on the platform its tests ran
- * on. Started for a run (this module is the story projects' global setup) and stopped after; with
- * `SCREENS_BROWSER` set to a Playwright `run-server`'s address, that one is used and nothing is started.
+ * Chromium on every x64 machine and in CI, so a story's pixels don't depend on the platform its
+ * tests ran on. On an x64 machine with Docker it's started for a run (this module is the story
+ * projects' global setup) and stopped after. Anywhere else the stories run in the machine's own
+ * Chromium and nothing is compared (see PINNED). With `SCREENS_BROWSER` set to a Playwright
+ * `run-server`'s address, that one is used and nothing is started.
  */
 
 // A name and port of this checkout's own, so a run in another worktree neither takes this one's port nor removes
