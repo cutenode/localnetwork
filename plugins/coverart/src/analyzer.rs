@@ -5,8 +5,8 @@
 //! [`crate::musicbrainz`]), and taken only when one release group alone is found. The image goes
 //! to the host as a file in the request's scratch folder, which it makes the square JPEG it keeps.
 //!
-//! The track's tags are the library's when the request names one (a drive's, or rekordbox's
-//! collection's) and the track has an id there, else the audio file's own.
+//! The track's tags are the library's when the request names a drive and the track has an id
+//! there, else the audio file's own.
 
 use std::path::Path;
 
