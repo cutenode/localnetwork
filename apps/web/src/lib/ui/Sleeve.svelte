@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Cover from '#lib/cover/Cover.svelte';
-	import type { CoverSpec } from '#lib/cover/render.ts';
+	import { type CoverSpec, groundOf, INK } from '#lib/cover/render.ts';
 	import { SITE_NAME } from '#lib/meta.ts';
 	import { colors } from '#lib/mix/report.ts';
 	import { madeUpBands } from '#lib/mix/wave.ts';
@@ -23,6 +23,11 @@
 	}: { cover?: CoverSpec; headline: Snippet<[typing: boolean]>; children: Snippet } = $props();
 
 	const bands = madeUpBands(600);
+
+	// The cover's own ground, behind it while it lights up and under the type at its foot, so the type reads on any cover.
+	const ground = $derived(groundOf(cover));
+
+	const scrim = $derived(`linear-gradient(to top right, color-mix(in srgb, ${ground} 70%, transparent), transparent 50%)`);
 
 	// A cover is dark in every mode, so the mark on it keeps Dark's band colors, as the mix under it does.
 	const darkBands = `--color-band-low: ${colors.bands.low}; --color-band-mid: ${colors.bands.mid}; --color-band-high: ${colors.bands.high}`;
@@ -55,15 +60,15 @@
 	onfocusin={() => (typing = true)}
 	onfocusout={() => (typing = false)}
 >
-	<div aria-hidden="true" class={['art relative isolate flex flex-col justify-end gap-6 overflow-hidden bg-[#14061f] text-[#f5f7fb] max-lg:min-h-48 lg:min-h-[34rem]', sent && 'sent']}>
+	<div aria-hidden="true" class={['art relative isolate flex flex-col justify-end gap-6 overflow-hidden max-lg:min-h-48 lg:min-h-[34rem]', sent && 'sent']} style:color={INK} style:background-color={ground}>
 		<Cover {cover} class="absolute inset-0 -z-10 size-full" />
-		<div class="pointer-events-none absolute inset-0 -z-10 bg-linear-to-tr from-[#14061f]/70 via-transparent to-transparent"></div>
+		<div class="pointer-events-none absolute inset-0 -z-10" style:background={scrim}></div>
 		<div style={darkBands} class="mark pointer-events-none mb-auto flex items-center gap-2.5 px-5 pt-5 text-nav title-face sm:px-8 sm:pt-8 max-lg:hidden"><Mark class="h-5" />{SITE_NAME}</div>
 		<div class="pointer-events-none flex flex-col gap-5">
 			<p class="px-5 pt-5 text-title sm:px-8 sm:pt-8 lg:text-display">{@render headline(typing)}</p>
 			<div class="wave relative overflow-hidden">
 				<Waveform {bands} palette={colors.bands} class="h-10 lg:h-16" />
-				<span class="head absolute inset-0 border-l-2 border-[#f5f7fb] opacity-0"></span>
+				<span class="head absolute inset-0 border-l-2 border-current opacity-0"></span>
 			</div>
 		</div>
 	</div>
