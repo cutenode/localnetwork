@@ -146,10 +146,10 @@ pre-push:
     - name: regenerated files are committed
       run: node tools/regen/cli.ts pre-push
       use_stdin: true
-    # One after the other: `svelte-kit sync` and Vite's SvelteKit plugin both rewrite .svelte-kit/types, and svelte-check
-    # reading a half-written copy reports that `./$types` is missing.
-    - name: typecheck and unit tests web
-      glob:
+    # The typecheck, then the tests, never side by side: `svelte-kit sync` and Vite's SvelteKit plugin both rewrite
+    # .svelte-kit/types, and svelte-check reading a half-written copy reports that `./$types` is missing.
+    - name: typecheck web
+      glob: &web
         - 'apps/web/**'
         - 'apps/locallibrary/{README,CHANGELOG}.md'
         - 'apps/localtoolbox/README.md'
@@ -165,9 +165,18 @@ pre-push:
         - 'tools/docker/pull.ts'
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
-      run: cd apps/web/ && pnpm check && pnpm test
+      run: cd apps/web/ && pnpm check
+    # Skipped, as CI's coverage shards and docs job are, when the branch changes nothing ci.yml's web_integration or
+    # web_docs filter selects: only docs no test reads, such as the website's README.
+    - name: unit tests web
+      glob: *web
+      skip:
+        - run: node tools/verify/cli.ts unchanged web_integration web_docs
+      run: cd apps/web/ && pnpm test
     - name: patch coverage web
       glob: 'apps/web/**'
+      skip:
+        - run: node tools/verify/cli.ts unchanged web_integration
       run: node tools/coverage/cli.ts changed web
     - name: typecheck localtoolbox
       glob: &localtoolbox

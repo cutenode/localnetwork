@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { changedFiles, picks, verifyChanged } from './changed.ts';
+import { changedFiles, picks, unchanged, verifyChanged } from './changed.ts';
 import { copied, repo as checkout } from './fakes.ts';
 import { DRIFT, EVERY_CHANGE, steps } from './scripts.ts';
 
@@ -36,6 +36,11 @@ describe('picks', () => {
 				file: 'apps/web/src/lib/x.ts'
 			}))
 		]);
+	});
+
+	it("leaves web's patch coverage out for the website's own docs, which only its verify reads", () => {
+		expect(commands(['apps/web/README.md'])).toContain('pnpm -C apps/web verify');
+		expect(commands(['apps/web/README.md'])).not.toContain(patch('web'));
 	});
 
 	it("picks npm-advisories.yml's checks for a change to the lockfile", () => {
@@ -75,6 +80,39 @@ describe('picks', () => {
 			...[...root, patch('atstore'), patch('tools')].map((command) => ({ command, file: 'packages/atstore/src/x.ts' })),
 			...everyChange.map((command) => ({ command, file: 'docs/a.md' }))
 		]);
+	});
+});
+
+// lefthook.yml's pre-push skips web's tests with these, so a push of docs no test reads starts no vitest (LOC-1717).
+describe('unchanged', () => {
+	const webTests = ['web_integration', 'web_docs'];
+	const skips = (files: string[], filters = webTests) => unchanged({ files }, filters).ok;
+
+	it("skips web's tests and patch coverage for the website's own docs", () => {
+		expect(skips(['apps/web/README.md', 'apps/web/docs/edit-mode.md', 'apps/web/docs/diagrams/spaces.md'])).toBe(true);
+		expect(skips(['apps/web/README.md'], ['web_integration'])).toBe(true);
+		expect(unchanged({ files: ['apps/web/README.md'] }, webTests).lines).toEqual([
+			'Nothing web_integration or web_docs selects changed from origin/main'
+		]);
+	});
+
+	it('runs them for code, and says which file picked them', () => {
+		expect(skips(['apps/web/README.md', 'apps/web/src/lib/venues.ts'])).toBe(false);
+		expect(skips(['apps/web/src/lib/components/LocallibraryCard.svelte'])).toBe(false);
+		expect(unchanged({ files: ['apps/web/README.md', 'apps/web/src/lib/venues.ts'] }, webTests)).toEqual({
+			lines: ['web_integration or web_docs selects apps/web/src/lib/venues.ts'],
+			ok: false
+		});
+	});
+
+	it('runs them for the docs the tests read', () => {
+		// src/lib/tools/docs.test.ts checks it lists every tool.
+		expect(skips(['apps/web/docs/features/tools/tools.md'])).toBe(false);
+		expect(skips(['README.md', '.github/CONTRIBUTING.md'])).toBe(false);
+	});
+
+	it('runs them when it has nothing to compare with', () => {
+		expect(unchanged({ problem: 'no origin/main' }, webTests)).toEqual({ lines: ['no origin/main'], ok: false });
 	});
 });
 
