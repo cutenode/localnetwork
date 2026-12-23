@@ -53,6 +53,7 @@ fn prop_the_stores_records_match_the_model(tc: TestCase) {
                 class: FileClass::Audio,
                 hash: Some(object),
             }],
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         let saved = vault.save_snapshot(snap).unwrap();
         parents.insert(saved.id, parent);

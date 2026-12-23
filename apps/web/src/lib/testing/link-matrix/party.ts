@@ -20,6 +20,7 @@ export default {
 				party: { basics: { name: 'Night Shift' }, avatarUrl: null, point: null },
 				events: [
 					{
+						rkey: '3mwinter',
 						href: '/party/3lzparty/3mwinter/winter-opening',
 						name: 'Winter Opening',
 						startsAt: '2026-12-05T23:00:00+01:00',

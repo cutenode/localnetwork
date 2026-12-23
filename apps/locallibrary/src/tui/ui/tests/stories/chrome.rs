@@ -105,7 +105,7 @@ const AS_DRAWN: [State; 4] = [
     ("job-steps", |app| {
         (app.started, app.job) = (Instant::now(), Some(job(true, true)));
         let steps = vec![(StepKind::Sync, Stage::Running), (StepKind::Eject, Stage::Waiting)];
-        app.set_run = Some(SetRun { job: 99, steps, drives: Vec::new() });
+        app.set_run = Some(SetRun { job: 99, steps, ..Default::default() });
     }),
 ];
 

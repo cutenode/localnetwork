@@ -74,19 +74,28 @@ jobs:
           echo "::error::Link the issue in the description: Fixes LOC-123 or Part of LOC-123 for a Linear issue, Fixes #123 for a GitHub one. Or name the branch bnb/loc-123-..."
           exit 1
 
-  # The check the "Protect Main" ruleset requires. It runs, and fails, only when the issue job failed
-  # or was skipped for anything but a merge queue group or a bot; a skipped passed job counts as
-  # passing. When the whole run is cancelled, by a newer run for the same pull request (an edit a
-  # second after opening it, LOC-1527) or by hand, `!cancelled()` leaves this job cancelled rather
+  # The check the "Protect Main" ruleset requires. It fails when the issue job failed, was cancelled,
+  # or was skipped for anything but a merge queue group or a bot, and passes otherwise
+  # (.github/actions/gate, which says why it runs under `always()`). When a newer run for the same
+  # commit cancels this one (an edit a second after opening it, LOC-1527), it ends cancelled rather
   # than failed: no red check beside the newer run's, and still not a pass for the ruleset.
   passed:
     name: PR issue passed
-    if: >-
-      !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-      || (needs.issue.result == 'skipped' && github.event_name == 'pull_request'
-        && github.event.pull_request.user.type != 'Bot'))
+    if: always()
     needs: issue
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To end cancelled when a newer run on the same commit cancelled this one.
+      actions: write
     steps:
-      - run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/gate
+          persist-credentials: false
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}
+          work: >-
+            ${{ github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot' && '{"issue": "true"}' || '{}' }}

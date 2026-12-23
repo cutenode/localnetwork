@@ -3,11 +3,14 @@
   "additionalProperties": false,
   "properties": {
     "first_seen": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "date-time"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "bytes_written": {
       "type": "integer",
@@ -57,11 +60,14 @@
       "description": "Newest last, at most 50 (the oldest are dropped)."
     },
     "retired": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "No longer in use: hidden from listings, refused as a sync target."
     }
   },

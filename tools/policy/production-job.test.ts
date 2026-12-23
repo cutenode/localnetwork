@@ -46,10 +46,10 @@ const move = (compare: string) =>
 	);
 
 describe("ci.yml's production job", () => {
-	it('runs only on a push to main, once CI passed (skipped) and HappyView deployed', () => {
+	it('runs only on a push to main, once CI passed and HappyView deployed', () => {
 		expect(job.needs).toContain('passed');
 		expect(job.if).toBe(
-			"${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'skipped' }}"
+			"${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'success' }}"
 		);
 	});
 
@@ -73,20 +73,21 @@ describe("ci.yml's production job", () => {
 		cancelled: false,
 		'github.event_name': 'push',
 		'github.ref': 'refs/heads/main',
-		'needs.passed.result': 'skipped'
+		'needs.passed.result': 'success'
 	};
 
 	it('moves production after a push to main whose checks passed', () => {
 		expect(runs(PASSED)).toBe(true);
 	});
 
-	// A newer push cancels the run (LOC-1527), and "CI passed" can then end skipped or cancelled.
-	it.each(['skipped', 'cancelled'])('leaves production alone in a cancelled run ("CI passed" %s)', (result) => {
+	// A run cancelled by hand, whatever "CI passed" ended as.
+	it.each(['success', 'cancelled'])('leaves production alone in a cancelled run ("CI passed" %s)', (result) => {
 		expect(runs({ ...PASSED, cancelled: true, 'needs.passed.result': result })).toBe(false);
 	});
 
-	// "CI passed" runs, and fails, when a job failed, was cancelled, or was skipped with work to do.
-	it.each(['failure', 'cancelled'])('leaves production alone when "CI passed" ended %s', (result) => {
+	// "CI passed" fails when a job failed, was cancelled, or was skipped with work to do, and it's
+	// never skipped (LOC-1668), so a skipped one means it never got to run.
+	it.each(['failure', 'cancelled', 'skipped'])('leaves production alone when "CI passed" ended %s', (result) => {
 		expect(runs({ ...PASSED, 'needs.passed.result': result })).toBe(false);
 	});
 

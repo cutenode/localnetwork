@@ -42,6 +42,7 @@ pub mod lexicon;
 mod net;
 pub mod personal_space;
 pub mod publishing;
+pub mod release;
 pub mod repo;
 pub mod session_store;
 pub mod teal;
@@ -269,9 +270,12 @@ pub struct AccountInfo {
     pub auth_server: String,
     /// What was given.
     pub scopes: Vec<String>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub signed_in_at: DateTime<Utc>,
     /// The latest a session can last on Bluesky's servers; sign in again before then.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub sign_in_again_by: DateTime<Utc>,
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub access_expires_at: Option<DateTime<Utc>>,
     pub client: Client,
     pub storage: Storage,
@@ -285,12 +289,12 @@ impl AccountInfo {
 
     /// Whole days until [`AccountInfo::sign_in_again_by`] (negative once it's passed).
     pub fn days_left(&self) -> i64 {
-        (self.sign_in_again_by - Utc::now()).num_days()
+        (self.sign_in_again_by - loclib_model::timestamp::now()).num_days()
     }
 
     /// Whether the session has outlived what Bluesky's servers allow.
     pub fn expired(&self) -> bool {
-        Utc::now() >= self.sign_in_again_by
+        loclib_model::timestamp::now() >= self.sign_in_again_by
     }
 
     /// Whether signing in again is due within [`crate::plugin::WARN_DAYS`], or was: front ends

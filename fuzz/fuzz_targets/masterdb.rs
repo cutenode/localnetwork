@@ -1,6 +1,7 @@
 // paths: fuzz/fuzz_targets/masterdb.rs
 // paths: fuzz/seeds/masterdb/**
 // paths: fuzz/seeds/masterdb.sql
+// paths: fuzz/src/lib.rs
 // paths: crates/loclib-rekordbox-db/src/**
 // paths: crates/loclib-sqlcipher/src/**
 // paths: crates/loclib-model/src/{analysis,model,paths}.rs
@@ -17,6 +18,9 @@
 //! each input is written to a temporary file first. Only inputs starting with SQLite's magic are
 //! tried: `open` takes anything else for an encrypted file, and deriving its salt's keys costs
 //! 50 ms before the first page fails its HMAC.
+//!
+//! Each process sweeps abandoned scratch folders once, before its first input, over folders of its
+//! own (`localnetwork_fuzz::sweep_once`), so the sweep's coverage is the same on every run.
 
 #![no_main]
 
@@ -27,7 +31,8 @@ use locallibrary::tags::TagsByTrack;
 use loclib_rekordbox_db::masterdb;
 use loclib_rekordbox_db::onelibrary::cipher::SQLITE_MAGIC;
 
-fuzz_target!(|data: &[u8]| {
+// SAFETY: libFuzzer runs `init` before it starts any thread.
+fuzz_target!(init: unsafe { localnetwork_fuzz::sweep_once() }, |data: &[u8]| {
     if !data.starts_with(SQLITE_MAGIC) {
         return;
     }

@@ -30,18 +30,20 @@
 		role = 'owner',
 		editable = true,
 		signedOut = false,
+		unsupported = false,
 		shortcuts = false,
 		error,
 		editHref,
 		viewHref,
-		signInHref,
+		signInForm,
 		menuOpen = $bindable(false),
 		panel,
 		editButton = $bindable(),
 		onedit,
 		onprefetch,
 		ondiscard,
-		onvisitor
+		onvisitor,
+		onsignin
 	}: {
 		phase: EditPhase;
 		activity?: EditActivity;
@@ -54,12 +56,18 @@
 		/** Whether the viewer may edit the page's content (page.edit), not only reach its menu. */
 		editable?: boolean;
 		signedOut?: boolean;
+		/** The viewer's account server won't let Local Network write this page, so there's no Edit and no sign-in to offer. */
+		unsupported?: boolean;
 		/** The footer's keyboard shortcuts switch: E opens the editor only while it's on. */
 		shortcuts?: boolean;
 		error?: string;
 		editHref: string;
 		viewHref: string;
-		signInHref: string;
+		/**
+		 * The id of a form that posts the viewer's DID to sign-in, for a session whose grant ran out or lacks a permission.
+		 * The viewer is still signed in to the site, so a link to /login would only bring them straight back.
+		 */
+		signInForm: string;
 		menuOpen?: boolean;
 		panel?: Snippet;
 		editButton?: HTMLAnchorElement;
@@ -68,6 +76,8 @@
 		onprefetch?: () => void;
 		ondiscard?: () => void;
 		onvisitor?: (on: boolean) => void;
+		/** Signing in again is about to leave the page; the edits stay in this browser's draft. */
+		onsignin?: () => void;
 	} = $props();
 
 	const isDraft = $derived(status === 'draft');
@@ -91,7 +101,7 @@
 	const summary: Summary = $derived.by(() => {
 		if (activity === 'open-failed') return { title: "Couldn't open the editor", detail: 'Check your connection and try again', tone: 'critical' };
 
-		if (phase === 'view') return { title: name, detail: signedOut ? 'Your sign-in ran out' : statusLine[status] };
+		if (phase === 'view') return { title: name, detail: unsupported ? "Your server doesn't allow editing here yet" : signedOut ? 'Your sign-in ran out' : statusLine[status] };
 
 		if (activity === 'saving') return { title: isDraft ? 'Saving draft' : 'Saving', detail: 'Keep this page open for a moment' };
 
@@ -165,8 +175,10 @@
 				<div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
 					{#if phase === 'view'}
 						{@render menuToggle()}
-						{#if signedOut}
-							<a href={signInHref} class="btn-primary btn-sm">Sign in to edit</a>
+						{#if unsupported}
+							{@render visitorButton()}
+						{:else if signedOut}
+							<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm">Sign in to edit</button>
 						{:else if editable}
 							{@render visitorButton()}
 							<!-- Staff opening it is logged by the page's load, so hovering mustn't load it ahead. -->
@@ -190,7 +202,7 @@
 						<!-- A conflict holds the panel, and on a phone the row needs the room. -->
 						{#if activity !== 'conflict'}{@render menuToggle()}{@render visitorButton()}{/if}
 						{#if activity === 'reauth'}
-							<a href={signInHref} class="btn-primary btn-sm">Sign in again</a>
+							<button type="submit" form={signInForm} formnovalidate class="btn-primary btn-sm" onclick={onsignin}>Sign in again</button>
 						{:else}
 							<a href={viewHref} class={['btn-ghost btn-sm', isDraft && 'max-sm:hidden', isBusy && 'pointer-events-none opacity-50']} aria-disabled={isBusy || undefined} onclick={takeOver(ondiscard)}>{dirty === false ? 'Done' : 'Discard'}</a>
 							{#if isDraft}

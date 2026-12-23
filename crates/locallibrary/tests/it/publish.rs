@@ -14,7 +14,7 @@ use crate::session::{DID, session_json, sign_in_as};
 
 use std::path::Path;
 
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
 use locallibrary::Track;
 use locallibrary::api::{self, ImportPublishedSettings, ProfileRequest, SetPublishRequest, SetRef, SetSettings};
 use locallibrary::atmosphere;
@@ -248,7 +248,7 @@ const PLYR_TRACK_CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvs
 
 /// A set with every field, built from `sessions`, saved in the vault at `root`.
 fn save_set(root: &Path, id: &str, sessions: &[&str]) -> Set {
-    let at = Utc::now();
+    let at = loclib_model::timestamp::now();
     let entry = |text: &str, origin: EntryOrigin, start: u32| SetEntry {
         file: Some(format!("/Contents/{text}.mp3")),
         start_seconds: Some(start),
@@ -350,8 +350,8 @@ fn save_heard_set(root: &Path, id: &str, n: usize, len: usize) {
                 ..SetEntry::from_track(&p.track, EntryOrigin::Recording, None)
             })
             .collect(),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Default::default()
     };
     let mut book = SetBook::load(&vault).unwrap();
@@ -1026,7 +1026,7 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
     assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
     locallibrary::testing::flags_answered(&root, &[]);
-    let later = api::TealListen { started: Utc::now(), ..listen(300) };
+    let later = api::TealListen { started: loclib_model::timestamp::now(), ..listen(300) };
     let e = api::teal_listened(&root, &later).unwrap_err();
     assert_eq!(
         (e.reason(), &e.detail().fields["flag"]),
@@ -1035,7 +1035,10 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     assert!(pds.record(DID, teal::PLAY, &teal::play_key(later.started)).is_none());
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
-    assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
+    assert_eq!(
+        api::teal_listened(&root, &api::TealListen { started: loclib_model::timestamp::now(), ..listen(300) }).unwrap(),
+        None
+    );
 }
 
 /// While what the profile hides can't be read, no play is written: not with the vault damaged, a

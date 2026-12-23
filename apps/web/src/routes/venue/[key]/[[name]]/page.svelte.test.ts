@@ -21,6 +21,7 @@ const data = (overrides = {}) => ({
 	venue,
 	credits: [],
 	events: [],
+	unreadable: { names: [], others: 0 },
 	dashboard: [],
 	...overrides
 });
@@ -40,6 +41,16 @@ describe('venue page', () => {
 		expect(page.getByRole('region', { name: 'Dashboard' }).elements()).toHaveLength(0);
 		// Its fields came from a person, so no dataset is credited.
 		expect(page.getByText('Place data:').elements()).toHaveLength(0);
+	});
+
+	it("names the parties whose events can't be read right now, instead of saying nothing is on", async () => {
+		await render(Page, { data: data({ unreadable: { names: ['Night Shift'], others: 0 } }), params, form: null });
+
+		const events = page.getByRole('region', { name: 'Upcoming events' });
+		await expect
+			.element(events.getByText("Events from Night Shift can't be read right now. Try again in a few minutes."))
+			.toBeVisible();
+		expect(events.getByText('No upcoming events here yet.').elements()).toHaveLength(0);
 	});
 
 	it('shares the venue on Bluesky', async () => {
@@ -79,6 +90,13 @@ describe('venue page', () => {
 			.toMatchTextContent(/Waiting for the venue\s*Sat 5 Dec\s*23:00 to 06:00\s*·\s*Night Shift/);
 		await expect.element(row('New Year')).toMatchTextContent(/New Year\s*New date\s*Confirmed/);
 		await expect.element(row('Called Off')).toMatchTextContent(/Called Off\s*Cancelled\s*Sat 5 Dec/);
+		// Each row leads with its 1:1 cover.
+		expect(
+			page
+				.getByRole('listitem')
+				.elements()
+				.filter((item) => item.querySelector('canvas.aspect-square'))
+		).toHaveLength(3);
 		// Every event here is at this venue, so no row names it.
 		expect(page.getByRole('link', { name: 'Tresor' }).elements()).toHaveLength(0);
 	});

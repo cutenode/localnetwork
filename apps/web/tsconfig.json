@@ -13,6 +13,7 @@
 		"scripts",
 		"vite.config.ts",
 		"*.test.ts",
+		".storybook/*.test.ts",
 		"playwright.config.ts"
 	]
 }

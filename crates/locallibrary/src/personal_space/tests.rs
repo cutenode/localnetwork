@@ -47,7 +47,7 @@ fn flag(root: &std::path::Path, on: bool) {
 
 /// [`flag`], for `did`.
 fn flag_as(root: &std::path::Path, did: &str, on: bool) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates { enabled: true, signed_out: on, everyone: on, percentage: 0, targeted: false };
     let flags = vec![Flag { key: flags::keys::ATMOSPHERE_PERSONAL_SPACE.into(), gates }];
     let cache = Cache { did: Some(did.into()), fetched_at: Some(now), last_attempt_at: Some(now), flags };
@@ -59,7 +59,7 @@ fn new_set(vault: &Vault, notes: &str) -> String {
     let id = crate::sets::new_id(date).unwrap();
     let mut book = SetBook::load(vault).unwrap();
     let recording = Some(crate::sets::Recording { path: "/Users/dj/Music/set.wav".into(), report: None });
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let set = Set {
         id: id.clone(),
         date,
@@ -413,7 +413,7 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
         turn(vault, false, &[Kind::Sets, Kind::History, Kind::Playlists, Kind::Prep]).unwrap();
     }
     let (library, snapshot) = (Uuid::new_v4(), crate::hash::Hash::of(b"before NYE"));
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let named = |name: &str| crate::vault::ExportRecord {
         id: library,
         name: name.into(),
@@ -661,13 +661,14 @@ fn library_with_snapshot(vault: &Vault, pdb: &str, message: &str) -> (Uuid, crat
             id: crate::hash::Hash::of(b""),
             export_id: library,
             parents: vec![],
-            created: Utc::now(),
+            created: loclib_model::timestamp::now(),
             message: Some(message.into()),
             source: None,
             fingerprint: crate::hash::Hash::of(message.as_bytes()),
             summary: Default::default(),
             lineage: vec![],
             files: vec![entry],
+            min_reader: crate::vault::MANIFEST_READER,
         })
         .unwrap();
     vault.set_head(library, snapshot.id).unwrap();
@@ -1110,7 +1111,7 @@ fn imported(vault: &Vault) -> String {
 
 /// [`imported`], under `id`.
 fn import(vault: &Vault, id: &str) -> String {
-    let start = Utc::now() - chrono::TimeDelta::hours(3);
+    let start = loclib_model::timestamp::now() - chrono::TimeDelta::hours(3);
     let entry = |text: &str, isrc: &str| {
         let mut e = crate::sets::SetEntry::added(text);
         e.isrc = isrc.into();
@@ -1134,7 +1135,7 @@ fn import(vault: &Vault, id: &str) -> String {
         name: "Friday".into(),
         tool: "beat_link_trigger".into(),
         file: "/Users/dj/playlist.csv".into(),
-        imported_at: Utc::now(),
+        imported_at: loclib_model::timestamp::now(),
         plays,
     };
     let mut book = SetBook::load(vault).unwrap();
@@ -1535,7 +1536,7 @@ fn prop_what_a_newer_version_added_to_a_set_is_read_past_and_put_back(tc: TestCa
     let partners: Vec<&str> = tc.draw(gs::subsequences(vec!["Sam", "Robin", "Kai"]));
     let tracks: Vec<&str> = tc.draw(gs::subsequences(vec!["A - One", "B - Two", "C - Three"]));
     let date = NaiveDate::from_ymd_opt(2026, 10, 3).unwrap();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let set = Set {
         id: crate::sets::new_id(date).unwrap(),
         date,
@@ -1959,7 +1960,7 @@ fn prop_private_settings_follow_the_dj_and_this_computers_stay(tc: TestCase) {
             .unwrap();
     };
     let (sd, library) = (Uuid::new_v4(), Uuid::new_v4());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     // A snapshot of the library with no files, the same one wherever it's saved.
     let snapshot_of = |message: &str| crate::vault::Snapshot {
         id: crate::hash::Hash::of(b""),
@@ -1972,6 +1973,7 @@ fn prop_private_settings_follow_the_dj_and_this_computers_stay(tc: TestCase) {
         summary: Default::default(),
         lineage: Vec::new(),
         files: Vec::new(),
+        min_reader: crate::vault::MANIFEST_READER,
     };
     let home = crate::vault::ExportRecord { id: library, name: "Home".into(), head: None, created: now, updated: now };
     for vault in [&a, &b] {

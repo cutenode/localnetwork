@@ -1,0 +1,5 @@
+{
+  "type": "integer",
+  "format": "unix-seconds",
+  "description": "A file's modification time in whole seconds since 1970-01-01 UTC."
+}

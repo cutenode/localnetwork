@@ -86,7 +86,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
         problems: third_party_problems(&m),
         unknown: m.unknown().to_vec(),
     };
-    checked.problems.extend(plugins::unfit_beside_shipped(&m));
+    checked.problems.extend(plugins::unfit_beside_others(&m));
     if checked.problems.is_empty() && !m.is_account_plugin() {
         let launch = Launch {
             program: plugins::dev_program(&first.expect("a plugin that isn't an account plugin has one")),

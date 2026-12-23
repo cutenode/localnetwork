@@ -9,13 +9,13 @@ use crate::collection_analysis::CollectionAnalysis;
 
 /// [`analysed`]'s collection with its track's `.DAT` and `.EXT` in the share folder, beside a vault,
 /// as [`Lib`] has a collection; `sql` changes it first.
-struct Analysed {
-    lib: Lib,
-    share: PathBuf,
+pub(super) struct Analysed {
+    pub(super) lib: Lib,
+    pub(super) share: PathBuf,
 }
 
 impl Analysed {
-    fn new(sql: &str) -> Analysed {
+    pub(super) fn new(sql: &str) -> Analysed {
         let (dat, ext) = anlz::new_analysis_files("/Users/dj/Music/one.mp3").unwrap();
         let dat = anlz::write_beat_grid(&dat, &grid()).unwrap();
         let f = analysed(&[("DAT", dat.as_slice()), ("EXT", ext.as_slice())]);
@@ -28,11 +28,11 @@ impl Analysed {
         Analysed { lib, share }
     }
 
-    fn grid(&self) -> Vec<Beat> {
+    pub(super) fn grid(&self) -> Vec<Beat> {
         anlz::beat_grid(&std::fs::read(self.share.join("ANLZ0000.DAT")).unwrap()).unwrap()
     }
 
-    fn plan(&self, beats: Vec<Beat>) -> Planned<AnalysisPlan> {
+    pub(super) fn plan(&self, beats: Vec<Beat>) -> Planned<AnalysisPlan> {
         let edit = CollectionAnalysis {
             analysis: NewAnalysis { beats: Some(beats), ..Default::default() },
             ..Default::default()
@@ -212,7 +212,8 @@ fn a_file_that_cant_be_swapped_in_is_said_and_put_in_later() {
     mw::FAIL_RENAMES.set(false);
     let w = w.unwrap();
     assert_eq!(w.written, 1, "{w:?}");
-    assert!(w.warnings.iter().any(|h| h.contains("was written")), "{w:?}");
+    let said = w.warnings.iter().find(|h| h.contains("was written")).expect("the write said");
+    assert!(said.contains("locallibrary collection restore "), "names the command that takes it back: {said}");
     assert_eq!(a.grid(), grid(), "not in place yet");
     a.plan(anlz::shifted_grid(&nudged, 1)).apply(Some(&a.lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(a.grid(), anlz::shifted_grid(&nudged, 1));

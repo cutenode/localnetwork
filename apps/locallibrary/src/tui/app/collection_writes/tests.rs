@@ -26,7 +26,7 @@ fn waiting(app: &App, db: &Path, edits: Vec<CollectionCueEdit>) {
     let staged: Vec<Staged> = (edits.into_iter().enumerate())
         .map(|(i, edit)| Staged {
             id: format!("s{i}"),
-            at: chrono::Utc::now(),
+            at: loclib_model::timestamp::now(),
             db: collection_write::canonical(db),
             key: key(),
             edit,

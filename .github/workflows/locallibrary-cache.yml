@@ -92,6 +92,7 @@ jobs:
       budgets: false
       tests: false
       dist: false
+      signing: false
       windows: true
       macos: false
       semver: false

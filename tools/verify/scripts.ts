@@ -32,6 +32,12 @@ export const SCRIPTS = {
 	...Object.fromEntries(ROOT_STEPS.map((command) => [command, ['repo_checks']])),
 	// The workspace, the crates' READMEs (their doctests), the docs its tests read, and what dist plans from.
 	'pnpm verify:rust': ['locallibrary', 'locallibrary_readmes', 'locallibrary_md', 'locallibrary_dist'],
+	// Each project's patch coverage job: the lines the branch changes, held to tools/coverage/patch.json.
+	'node tools/coverage/cli.ts changed web --base origin/main': ['web'],
+	'node tools/coverage/cli.ts changed localtoolbox --base origin/main': ['localtoolbox'],
+	'node tools/coverage/cli.ts changed atstore --base origin/main': ['atstore'],
+	'node tools/coverage/cli.ts changed tools --base origin/main': ['repo_checks'],
+	'node tools/coverage/cli.ts changed rust --base origin/main': ['locallibrary'],
 	// Every change, which takes in repo_checks' files and repo_checks_md's.
 	'pnpm verify:repo': [EVERY_CHANGE],
 	// npm-advisories.yml, for a change to the lockfile or the advisories it ignores.

@@ -97,6 +97,7 @@ pub struct PackRecord {
     pub source_name: String,
     pub playlists: Vec<String>,
     pub history: bool,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     /// The source's export state when it was packed, so `check` can tell whether the pack is
     /// still up to date.
@@ -507,7 +508,7 @@ pub fn apply(
     target.finish(
         scanned.fingerprint.map(|fp| LineageEntry {
             fingerprint: fp,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::Pack,
             snapshot: None,
             source: source.id(),
@@ -520,7 +521,7 @@ pub fn apply(
         source_name: source.name(),
         playlists: plan.playlists.clone(),
         history: plan.history,
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         source_fingerprint,
         transcode: plan.transcode.clone(),
     };

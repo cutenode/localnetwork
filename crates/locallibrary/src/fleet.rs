@@ -122,6 +122,7 @@ fn plausible_serial(s: &str) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct DriveLog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub first_seen: Option<DateTime<Utc>>,
     /// Bytes written to it by sync, push and repair.
     #[serde(default)]
@@ -140,12 +141,14 @@ pub struct DriveLog {
     pub problems: Vec<Problem>,
     /// No longer in use: hidden from listings, refused as a sync target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub retired: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckEntry {
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     pub ok: bool,
     pub summary: String,
@@ -155,6 +158,7 @@ pub struct CheckEntry {
 #[schemars(rename = "FleetProblem")]
 #[serde(deny_unknown_fields)]
 pub struct Problem {
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     /// `damaged_files`, `unreadable_files`, `missing_files`, `repair_failed`, `fs_errors`.
     pub kind: String,
@@ -195,7 +199,7 @@ pub fn record_eject(vault: &Vault, id: Uuid) -> Result<()> {
 }
 
 pub fn record_check(vault: &Vault, id: Uuid, check: Check, ok: bool, summary: impl Into<String>) -> Result<()> {
-    let entry = CheckEntry { at: Utc::now(), ok, summary: summary.into() };
+    let entry = CheckEntry { at: loclib_model::timestamp::now(), ok, summary: summary.into() };
     update(vault, id, |r| match check {
         Check::Scrub => r.log.last_scrub = Some(entry),
         Check::FileSystem => r.log.last_fs_check = Some(entry),
@@ -204,7 +208,7 @@ pub fn record_check(vault: &Vault, id: Uuid, check: Check, ok: bool, summary: im
 }
 
 pub fn record_problem(vault: &Vault, id: Uuid, kind: &str, detail: impl Into<String>) -> Result<()> {
-    let p = Problem { at: Utc::now(), kind: kind.to_string(), detail: detail.into() };
+    let p = Problem { at: loclib_model::timestamp::now(), kind: kind.to_string(), detail: detail.into() };
     update(vault, id, |r| {
         r.log.problems.push(p);
         if r.log.problems.len() > MAX_PROBLEMS {
@@ -245,6 +249,7 @@ pub struct KnownDrive {
     /// Where it is mounted now, if it is.
     pub mounted: Option<PathBuf>,
     pub last_mount: PathBuf,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub last_seen: DateTime<Utc>,
     pub capacity: Option<u64>,
     pub standing: Standing,
@@ -483,7 +488,7 @@ pub fn set_role(vault: &Vault, id: Uuid, role: Option<Role>) -> Result<DriveReco
 pub fn retire(vault: &Vault, id: Uuid, undo: bool) -> Result<DriveRecord> {
     let mut out = None;
     update(vault, id, |r| {
-        r.log.retired = if undo { None } else { Some(Utc::now()) };
+        r.log.retired = if undo { None } else { Some(loclib_model::timestamp::now()) };
         out = Some(r.clone());
     })?;
     out.ok_or_else(|| Error::NotFound(format!("drive {id} in the registry")))
@@ -606,6 +611,7 @@ pub struct SnapshotMatch {
 pub struct RegisteredRef {
     pub id: Uuid,
     pub name: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub last_seen: DateTime<Utc>,
 }
 
@@ -736,7 +742,7 @@ pub fn adopt_as(
         let tracks = device.library().map(|l| l.tracks.len()).unwrap_or(0);
         lineage.push(LineageEntry {
             fingerprint: fp,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::Observed,
             snapshot: None,
             source: None,

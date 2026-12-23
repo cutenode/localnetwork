@@ -79,6 +79,7 @@ mod sets;
 mod settings_file;
 mod support;
 mod tags;
+mod timestamps;
 mod tracklist;
 mod tracklist_xml;
 
@@ -108,6 +109,9 @@ fn locallibrary(vault: &Path, volumes: &[&Path]) -> Command {
         // rekordbox's collection: none, so the player never opens the real one of the computer
         // the tests run on, unless a test gives its own.
         .env("LOCALLIBRARY_MASTERDB", vault.join("no-rekordbox").join("master.db"))
+        // Plugins installed: none, never those of the computer the tests run on.
+        .env("LOCALLIBRARY_INSTALLED_PLUGINS", vault.join("no-installed-plugins"))
+        .env_remove("LOCALLIBRARY_TEST_PLC")
         .env_remove("LOCALLIBRARY_OAUTH_CLIENT_ID")
         .env_remove("LOCALLIBRARY_SESSION_STORE")
         .env_remove("LOCALLIBRARY_TEST_PLUGINS")

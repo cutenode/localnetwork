@@ -106,10 +106,13 @@ fn publish_set(req: PublishSet, host: &Host) -> Result<Published, RpcError> {
     let blob = host.upload_blob(&UploadBlob { path: upload.path().to_path_buf(), mime: upload.mime.clone() })?;
     // Gone before the record's asked about: the host refuses a scratch folder holding too much.
     drop(upload);
+    // The record writes it to the millisecond (`record`), and a plugin keeps no instants of its own.
+    #[expect(clippy::disallowed_methods, reason = "clippy.toml's rule is for locallibrary's own files")]
+    let now = Utc::now();
     let written: StrongRef = host.put_record(&PutRecord {
         collection: RECORDING.into(),
         rkey: Some(req.set.id.clone()),
-        record: record(blob, &title, audio.duration_secs, Utc::now()),
+        record: record(blob, &title, audio.duration_secs, now),
         swap: replaced(&req),
     })?;
     Ok(Published { record: Some(written), warnings: notes, ..Published::default() })

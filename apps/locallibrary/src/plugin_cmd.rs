@@ -1,6 +1,7 @@
 //! `plugin`: the plugins locallibrary has, their settings and access to your accounts, which
 //! analyzer each field role is read from, which checks run and when a provider's candidate is chosen for the user,
-//! and whether a plugin it doesn't ship would run (`plugin try`);
+//! whether a plugin it doesn't ship would run (`plugin try`), and installing one from its release
+//! (`plugin install`, `plugin remove`);
 //! `analyze`, running their analyzers on a drive's tracks; `art fetch` and `track fetch`, what
 //! their providers find; `library import`, what their importers read; their panels under `track show`'s
 //! details; and the commands and operations they add to the command line (`locallibrary <plugin>
@@ -14,6 +15,8 @@ mod contributed;
 mod dev;
 mod fetch;
 mod import;
+#[cfg(feature = "account")]
+mod install;
 mod listing;
 mod panels;
 pub(crate) mod view;
@@ -148,6 +151,24 @@ enum PluginCommand {
         #[arg(long)]
         reset: bool,
     },
+    /// Install a plugin locallibrary doesn't ship from its release's link, once you agree to what
+    /// it asks for: nobody has reviewed it, and it runs as you
+    #[cfg(feature = "account")]
+    #[command(after_long_help = "Example:
+  locallibrary plugin install at://alice.example.com/software.release.version/my-plugin:1.0.0
+
+Publishing one: https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/plugins.md#installing-one")]
+    Install {
+        /// The release's link: at://ACCOUNT/software.release.version/KEY
+        link: String,
+    },
+    /// Remove a plugin you installed (its settings stay in the vault)
+    #[cfg(feature = "account")]
+    #[command(visible_alias = "uninstall")]
+    Remove {
+        /// The plugin's id
+        plugin: String,
+    },
     /// For plugin authors: whether a plugin locallibrary doesn't ship would run with --dev-plugin:
     /// its manifest by a third party's rules (every rule it breaks), and the program speaking the
     /// protocol and describing itself as its manifest does, given nothing to read, fetch or sign in
@@ -220,6 +241,10 @@ pub fn run(args: PluginArgs, vault_path: &Option<PathBuf>, out: Output) -> Resul
         PluginCommand::Providers { auto_pick, reset } => {
             return listing::providers(plugins, auto_pick, reset, vault_path, out);
         }
+        #[cfg(feature = "account")]
+        PluginCommand::Install { link } => return install::install(&link, out),
+        #[cfg(feature = "account")]
+        PluginCommand::Remove { plugin } => return install::remove(&plugin, out),
         PluginCommand::Try { manifest, program, args } => {
             return dev::check(&manifest, program.into_iter().chain(args).collect(), out);
         }

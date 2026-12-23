@@ -24,11 +24,14 @@
       "description": "What the service gave, as it names them."
     },
     "expires": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "When its access token expires, when the service said: it's refreshed before then when it\ncan be."
     },
     "refreshes": {
@@ -36,11 +39,14 @@
       "description": "It's refreshed without signing in again."
     },
     "signs_out": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "When it signs itself out, when it does: as its access token expires when it isn't\nrefreshed, else as its refresh token runs out, when the service said. Front ends warn\nwithin [`crate::plugin::WARN_DAYS`] of it."
     },
     "signed_in": {

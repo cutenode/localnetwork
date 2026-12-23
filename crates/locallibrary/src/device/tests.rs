@@ -17,7 +17,7 @@ fn mount_folders_are_not_volumes() {
 fn entry(fp: u8) -> LineageEntry {
     LineageEntry {
         fingerprint: Hash::of(&[fp]),
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Observed,
         snapshot: None,
         source: None,
@@ -57,7 +57,7 @@ fn parses_rekordbox_playlist_sync() {
 fn an_unfinished_run_says_what_it_was_and_what_to_do() {
     let pending = |op, description: &str, undo_copy: Option<&str>| PendingOp {
         op,
-        started: Utc::now(),
+        started: loclib_model::timestamp::now(),
         description: description.into(),
         undo_copy: undo_copy.map(String::from),
         player: None,
@@ -328,7 +328,7 @@ fn prop_a_formatted_drive_keeps_only_its_identity(tc: hegel::TestCase) {
     if pending {
         old.pending = Some(PendingOp {
             op: LineageOp::Sync,
-            started: Utc::now(),
+            started: loclib_model::timestamp::now(),
             description: "sync".into(),
             undo_copy: None,
             player: None,

@@ -462,7 +462,7 @@ pub(super) fn pull_next(vault: &Vault, lib: &ExportRecord, d: &Device, ctx: &Ctx
         (d.state().and_then(|s| s.head()))
             .filter(|h| Some(h.fingerprint) == here.fingerprint)
             .and_then(|h| h.snapshot)
-            .is_some_and(|s| vault.load_snapshot(&s).is_ok_and(|s| s.export_id == lib.id))
+            .is_some_and(|s| vault.load_info(&s).is_ok_and(|s| s.export_id == lib.id))
     };
     Ok(match relation {
         Relation::Identical => PullNext::Saved { beside: false },

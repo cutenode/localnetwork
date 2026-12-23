@@ -23,8 +23,8 @@
 //! Undo moves forward ([`undo_plan`]): it writes what an edit replaced as a new change with new
 //! stamps, so `localUpdateCount` only rises. A track whose rows changed since (every column
 //! compared) is left as it is, with a warning, and when that leaves nothing to put back nothing is
-//! written. An edit still waiting is just dropped. Restoring a backup whole is only for a damaged
-//! file (`locallibrary collection` doesn't offer it).
+//! written. An edit still waiting is just dropped. Restoring a backup whole ([`restore_plan`]) is for
+//! a write that went wrong: it takes back whatever rekordbox changed since too.
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +58,7 @@ const WRITTEN_KEPT: usize = 50;
 #[serde(deny_unknown_fields)]
 pub struct Staged {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     /// The `master.db` it's for (its canonical path).
     pub db: PathBuf,
@@ -72,6 +73,7 @@ pub struct Staged {
 #[serde(deny_unknown_fields)]
 pub struct Written {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     pub db: PathBuf,
     /// What it did, in a few words.
@@ -280,7 +282,13 @@ fn stage(vault: &Vault, db: &Path, key: &str, edit: CollectionCueEdit, ctx: &Ctx
     let _lock = lock(vault, ctx)?;
     let mut all = all_staged(vault)?;
     let id = uuid::Uuid::new_v4().to_string();
-    all.push(Staged { id: id.clone(), at: Utc::now(), db: db.to_path_buf(), key: key_id(key), edit });
+    all.push(Staged {
+        id: id.clone(),
+        at: loclib_model::timestamp::now(),
+        db: db.to_path_buf(),
+        key: key_id(key),
+        edit,
+    });
     save(&staged_path(vault), &all)?;
     Ok(id)
 }
@@ -600,6 +608,7 @@ fn write_waiting(vault: &Vault, db: &Path, key: &str, expect: Expect<'_>, ctx: &
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Writing {
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     at: DateTime<Utc>,
     db: PathBuf,
     /// The writes to remember, their backup and count given once known.
@@ -615,7 +624,7 @@ impl Writing {
     /// What's left to do once the write `e` of `db` has swapped, remembering `written`.
     fn new(e: &Edit<'_>, db: &Path, written: Vec<Written>) -> Writing {
         Writing {
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             db: db.to_path_buf(),
             written,
             done: Vec::new(),
@@ -629,7 +638,7 @@ impl Written {
     fn new(id: &str, db: &Path, what: String, before: Vec<CuesBefore>, after: Vec<CuesBefore>) -> Written {
         Written {
             id: id.to_string(),
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             db: db.to_path_buf(),
             what,
             backup: PathBuf::new(),
@@ -784,7 +793,7 @@ fn prune_backups(vault: &Vault, db: &Path) -> Result<()> {
         .filter(|n| n.starts_with("master.") && n.ends_with(".db"))
         .collect();
     names.sort();
-    let since = Utc::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
+    let since = loclib_model::timestamp::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
     let pinned =
         written(vault, db)?.into_iter().rev().find(|w| w.repair && !w.undone && w.at > since).map(|w| w.backup);
     let extra = names.len().saturating_sub(BACKUPS_KEPT);
@@ -1147,6 +1156,9 @@ impl Operation for CollectionFlushPlan {
 }
 
 mod analysis;
+mod restore;
+pub(crate) use restore::restore_command;
+pub use restore::{CollectionRestorePlan, CollectionRestoreReport, restore_plan};
 mod values;
 pub use analysis::{AnalysisPlan, AnalysisTrack, analysis_plan};
 pub use values::{ValuesPlan, ValuesTrack, values_plan};

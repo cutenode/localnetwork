@@ -17,16 +17,18 @@
 //! Each run starts the log with a banner (`rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)`) and then
 //! says its sync mode; the agent logs while it runs, and closes `master.db` after rekordbox has,
 //! as both quit. A log last written well before `master.db` is one the agent no longer writes (a
-//! version that logs elsewhere, or a library brought from another computer).
+//! version that logs elsewhere, or a library brought from another computer). A write here isn't
+//! rekordbox saving: while `master.db` is still what locallibrary's last write left, the time
+//! rekordbox last saved it counts instead ([`own_write`]).
 
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 use rustc_hash::FxHashSet;
 
-use super::tables_with;
+use super::{Fingerprint, tables_with};
 use crate::{Error, Result};
 
 /// How much of the end of the agent's log is read first (it grows to tens of MB).
@@ -75,8 +77,8 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
     let Some(log) = agent_log else {
         return Ok(Some(unsure("rekordbox's agent hasn't left a log on this computer")));
     };
-    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    if let (Some(logged), Some(written)) = (modified(log), modified(master))
+    let logged = std::fs::metadata(log).and_then(|m| m.modified()).ok();
+    if let (Some(logged), Some(written)) = (logged, rekordbox_saved(master))
         && logged + LOG_LAG < written
     {
         return Ok(Some(unsure("rekordbox's agent hasn't run since rekordbox last saved its collection")));
@@ -87,6 +89,91 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
         Ok(None) => Some(unsure("rekordbox's agent's log doesn't say which sync mode it's in")),
         Err(e) => Some(unsure(&format!("rekordbox's agent's log ({}) can't be read: {e}", log.display()))),
     })
+}
+
+/// When rekordbox last saved `master`: when it was last written, unless locallibrary's write was
+/// the last ([`own_write`]), when the time rekordbox last saved it before that counts. A write
+/// here doesn't change whether sync is on, so it doesn't make the agent's log old: setting a hot
+/// cue and then taking it back with `u` isn't refused for the first write.
+/// A WAL beside `master` holding anything is rekordbox saving too, though `master` itself hasn't
+/// changed yet: its time counts when it's later.
+fn rekordbox_saved(master: &Path) -> Option<SystemTime> {
+    let meta = std::fs::metadata(master).ok()?;
+    let written = meta.modified().ok()?;
+    // Size and time first, so a master.db rekordbox has saved since isn't read whole to hash.
+    let noted = |own: &OwnWrite| {
+        own.after.len == meta.len()
+            && own.after.modified == Some(written)
+            && Fingerprint::of(master).is_ok_and(|now| now == own.after)
+    };
+    let saved = match OwnWrite::read(master) {
+        Some(own) if noted(&own) => own.saved,
+        _ => written,
+    };
+    let wal = std::fs::metadata(format!("{}-wal", master.display()))
+        .ok()
+        .filter(|m| m.len() > 0)
+        .and_then(|m| m.modified().ok());
+    Some(wal.map_or(saved, |wal| wal.max(saved)))
+}
+
+/// What a write here left `master.db` as, and when rekordbox last saved it before, kept beside it
+/// (`master.db.locallibrary-wrote`). One that can't be read, or that `master.db` no longer
+/// matches (rekordbox saved since), says nothing: `master.db`'s own time counts.
+struct OwnWrite {
+    after: Fingerprint,
+    saved: SystemTime,
+}
+
+impl OwnWrite {
+    fn path(master: &Path) -> PathBuf {
+        super::beside(master, "locallibrary-wrote")
+    }
+
+    fn read(master: &Path) -> Option<OwnWrite> {
+        let text = std::fs::read_to_string(Self::path(master)).ok()?;
+        let mut words = text.split_whitespace();
+        let mut next = || words.next();
+        let len = next()?.parse().ok()?;
+        let modified = time(next()?.parse().ok()?)?;
+        let hash = blake3::Hash::from_hex(next()?).ok()?;
+        let saved = time(next()?.parse().ok()?)?;
+        Some(OwnWrite { after: Fingerprint { len, modified: Some(modified), hash }, saved })
+    }
+}
+
+/// Notes that a write here just made `master` (`before` it was what it was): from now until
+/// rekordbox saves it, it's as old, to [`rekordbox_saved`], as rekordbox last left it. Nothing
+/// noted (it can't be written, or times can't be told) only leaves the next write refused as
+/// before.
+pub(super) fn own_write(master: &Path, before: &Fingerprint) {
+    let path = OwnWrite::path(master);
+    let saved = match OwnWrite::read(master) {
+        Some(own) if own.after == *before => Some(own.saved),
+        _ => before.modified,
+    };
+    let noted = || {
+        let after = Fingerprint::of(master).ok()?;
+        let line = format!("{} {} {} {}\n", after.len, nanos(after.modified?)?, after.hash.to_hex(), nanos(saved?)?);
+        Some(line)
+    };
+    match noted() {
+        Some(line) => {
+            let _ = std::fs::write(&path, line);
+        }
+        None => {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+fn nanos(t: SystemTime) -> Option<u128> {
+    t.duration_since(UNIX_EPOCH).ok().map(|d| d.as_nanos())
+}
+
+fn time(nanos: u128) -> Option<SystemTime> {
+    let secs = u64::try_from(nanos / 1_000_000_000).ok()?;
+    UNIX_EPOCH.checked_add(Duration::new(secs, (nanos % 1_000_000_000) as u32))
 }
 
 /// A refusal where something says sync is on: `why`.

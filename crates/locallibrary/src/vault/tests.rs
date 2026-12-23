@@ -39,13 +39,14 @@ fn init_import_snapshot_history_gc() {
         id: Hash::of(b""),
         export_id: lib.id,
         parents,
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: Some(msg.into()),
         source: None,
         fingerprint: Hash::of(msg.as_bytes()),
         summary: LibrarySummary::default(),
         lineage: vec![],
         files: vec![entry.clone()],
+        min_reader: crate::vault::MANIFEST_READER,
     };
     let s1 = vault.save_snapshot(mk(vec![], "one")).unwrap();
     let s2 = vault.save_snapshot(mk(vec![s1.id], "two")).unwrap();
@@ -76,13 +77,14 @@ fn a_label_keeps_a_snapshot_of_no_library() {
         id: Hash::of(b""),
         export_id,
         parents: vec![],
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(fp),
         summary: LibrarySummary::default(),
         lineage: vec![],
         files: vec![entry.clone()],
+        min_reader: crate::vault::MANIFEST_READER,
     };
     // Beside the export's latest (it has none), as a drive back from a set is saved: it
     // stays, whatever the labels.
@@ -111,13 +113,14 @@ fn chain(vault: &Vault, lib: &ExportRecord, n: u8) -> Vec<Snapshot> {
                 id: Hash::of(b""),
                 export_id: lib.id,
                 parents: out.last().map(|s| s.id).into_iter().collect(),
-                created: Utc::now(),
+                created: loclib_model::timestamp::now(),
                 message: None,
                 source: None,
                 fingerprint: Hash::of(&[i]),
                 summary: LibrarySummary::default(),
                 lineage: vec![],
                 files: vec![entry],
+                min_reader: crate::vault::MANIFEST_READER,
             })
             .unwrap();
         vault.set_head(lib.id, s.id).unwrap();
@@ -311,13 +314,14 @@ fn a_vault_that_cant_be_written_says_so_of_the_vault() {
         id: Hash::of(b""),
         export_id: lib.id,
         parents: vec![],
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(b"one"),
         summary: LibrarySummary::default(),
         lineage: vec![],
         files: vec![entry],
+        min_reader: crate::vault::MANIFEST_READER,
     };
     assert_eq!(said(vault.save_snapshot(snapshot).unwrap_err()), denied);
     set_mode(&src, 0o000);
@@ -472,13 +476,14 @@ fn verify_finds_a_snapshot_that_changed() {
         id: Hash::of(b""),
         export_id: lib.id,
         parents: vec![],
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(fp),
         summary: Default::default(),
         lineage: vec![],
         files: vec![entry.clone()],
+        min_reader: crate::vault::MANIFEST_READER,
     };
     let edited = vault.save_snapshot(snapshot(b"one")).unwrap();
     let intact = vault.save_snapshot(snapshot(b"two")).unwrap();
@@ -491,4 +496,93 @@ fn verify_finds_a_snapshot_that_changed() {
     let found = vault.verify(&Ctx::silent()).unwrap().damaged_snapshots;
     assert_eq!(found, [edited.id]);
     assert!(!found.contains(&intact.id));
+}
+
+/// A snapshot made of fixed values, for tests that pin what its manifest and id look like.
+fn fixed_snapshot(vault: &Vault) -> Snapshot {
+    use chrono::TimeZone;
+    let h = vault.import_bytes(b"abc").unwrap();
+    Snapshot {
+        id: Hash::of(b""),
+        export_id: Uuid::from_u128(1),
+        parents: vec![],
+        created: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+        message: Some("first".into()),
+        source: None,
+        fingerprint: Hash::of(b"fingerprint"),
+        summary: LibrarySummary::default(),
+        lineage: vec![],
+        files: vec![FileEntry {
+            path: "Contents/a.mp3".into(),
+            size: 3,
+            mtime: 1_700_000_000,
+            class: FileClass::Audio,
+            hash: Some(h),
+        }],
+        min_reader: MANIFEST_READER,
+    }
+}
+
+/// A snapshot's id stays what it was: a change to what a manifest holds (a new `FileEntry` field
+/// written for every file, say) would give every snapshot saved before it another id, and
+/// `vault verify` would call them all damaged. See "Changing what the vault keeps" in
+/// apps/locallibrary/CONTRIBUTING.md.
+#[test]
+fn a_snapshot_keeps_its_id() {
+    let temporary = Vault::temporary().unwrap();
+    let saved = temporary.vault.save_snapshot(fixed_snapshot(&temporary.vault)).unwrap();
+    assert_eq!(saved.id.to_hex(), "6af65cca59d44080f47310b8efaea6a73b5729360e2f36f98b7dac71ba7638cb");
+}
+
+/// A manifest that needs a newer reader is refused with a message to update, whether it's read
+/// whole, for its details or fetched from another vault, and whether or not it has keys this
+/// version doesn't know. One this version reads that has such a key is refused naming it.
+#[test]
+fn a_manifest_for_a_newer_reader_is_refused() {
+    let temporary = Vault::temporary().unwrap();
+    let vault = &temporary.vault;
+    let saved = vault.save_snapshot(fixed_snapshot(vault)).unwrap();
+    let path = vault.snapshot_path(&saved.id);
+    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    manifest["min_reader"] = (MANIFEST_READER + 1).into();
+    for unknown in [false, true] {
+        if unknown {
+            manifest["tempo_map"] = serde_json::json!([]);
+        }
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        let fresh = Vault::open(vault.root()).unwrap();
+        let refused = [
+            fresh.load_snapshot(&saved.id).unwrap_err().to_string(),
+            fresh.load_info(&saved.id).unwrap_err().to_string(),
+            crate::catalog::checked(&saved.id, &bytes).unwrap_err(),
+        ];
+        for why in refused {
+            assert!(why.ends_with("newer than this version of locallibrary reads (1): update locallibrary"), "{why}");
+        }
+    }
+    manifest["min_reader"] = MANIFEST_READER.into();
+    fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    let why = Vault::open(vault.root()).unwrap().load_snapshot(&saved.id).unwrap_err().to_string();
+    assert!(why.contains("tempo_map"), "{why}");
+}
+
+/// A snapshot saved again over its manifest (the same content, so the same id, from another drive)
+/// reads with its new details, in the vault that saved it and in one that read the old ones first.
+/// What `snapshots.idx` kept of the old manifest isn't used.
+#[test]
+fn a_snapshot_saved_again_reads_its_new_details() {
+    let temporary = Vault::temporary().unwrap();
+    let vault = &temporary.vault;
+    let from = |drive: &str| Snapshot {
+        source: Some(SnapshotSource { drive_id: None, drive_name: drive.into() }),
+        ..fixed_snapshot(vault)
+    };
+    let id = vault.save_snapshot(from("A")).unwrap().id;
+    let elsewhere = Vault::open(vault.root()).unwrap();
+    assert_eq!(elsewhere.load_info(&id).unwrap().source.unwrap().drive_name, "A");
+    assert_eq!(vault.save_snapshot(from("B")).unwrap().id, id);
+    for v in [vault, &elsewhere, &Vault::open(vault.root()).unwrap()] {
+        assert_eq!(v.load_info(&id).unwrap().source.unwrap().drive_name, "B");
+    }
 }

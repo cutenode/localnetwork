@@ -8,7 +8,7 @@ use super::*;
 /// never when the service didn't say when it expires.
 #[hegel::test(test_cases = 100)]
 fn prop_a_token_is_refreshed_once_it_expires_within_a_minute(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let left = tc.draw(gs::optional(gs::integers::<i64>().min_value(-86_400).max_value(86_400)));
     let kept = Tokens {
         access_token: "a".into(),
@@ -28,7 +28,11 @@ fn prop_an_account_is_due_soon_within_warn_days(tc: TestCase) {
     let offset = tc.draw(gs::integers::<i64>().min_value(-40 * day).max_value(40 * day));
     // Checked a moment after: far enough from the boundary not to cross it.
     tc.assume((offset - WARN_DAYS * day).abs() > 5);
-    assert_eq!(due_soon(Utc::now() + chrono::Duration::seconds(offset)), offset <= WARN_DAYS * day, "{offset}");
+    assert_eq!(
+        due_soon(loclib_model::timestamp::now() + chrono::Duration::seconds(offset)),
+        offset <= WARN_DAYS * day,
+        "{offset}"
+    );
 }
 
 /// For any token endpoint answer, saying how long its tokens last or not, a refresh token or not,
@@ -48,7 +52,7 @@ fn prop_tokens_last_as_the_service_says(tc: TestCase) {
         "refresh_token_expires_in": refresh_lasts,
     });
     let answer: Answer = serde_json::from_value(answer).unwrap();
-    let before = Utc::now() + chrono::Duration::days(3);
+    let before = loclib_model::timestamp::now() + chrono::Duration::days(3);
     let had = tc.draw(gs::booleans()).then(|| Tokens {
         access_token: "at-1".into(),
         refresh_token: Some("rt-1".into()),
@@ -57,7 +61,7 @@ fn prop_tokens_last_as_the_service_says(tc: TestCase) {
         scopes: Vec::new(),
     });
     let kept_refresh = had.is_some();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let t = Tokens::from(&answer, had);
     // When `secs` from about now is.
     let about = |at: Option<DateTime<Utc>>, secs: Option<u64>| match (at, secs) {

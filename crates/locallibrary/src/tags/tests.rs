@@ -162,13 +162,14 @@ fn snapshot_of(vault: &Vault, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) ->
             id: crate::hash::Hash::of(b""),
             export_id: library,
             parents: vec![],
-            created: chrono::Utc::now(),
+            created: loclib_model::timestamp::now(),
             message: None,
             source: None,
             fingerprint: crate::hash::Hash::of(b""),
             summary: Default::default(),
             lineage: vec![],
             files,
+            min_reader: crate::vault::MANIFEST_READER,
         })
         .unwrap()
 }

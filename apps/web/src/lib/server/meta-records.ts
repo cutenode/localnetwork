@@ -1,6 +1,7 @@
 import { AtUri, isValidAtUri, isValidDid } from '@atproto/syntax';
+import { isListedRole } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProfileView } from '#lib/types.ts';
+import type { ProfileView, SpacePerson } from '#lib/types.ts';
 
 /**
  * The records behind a page, for its at-tags. Canonical is the record whose deletion takes the page down, alternate a
@@ -38,4 +39,27 @@ export const profileRecords = (profile: Pick<ProfileView, 'did'> | null): PageRe
 	canonical: profile ? byDid([`at://${profile.did}/${COLLECTION.profile}/self`]) : [],
 	alternate: [],
 	author: profile ? byDid([`at://${profile.did}`]) : []
+});
+
+/** How someone comes to be in a space of their own doing: starting it, taking an invite or a link, or asking to join. */
+const JOINED_THEMSELVES = new Set(['created', 'invite', 'link', 'request']);
+
+/**
+ * An event page's records. The calendar copy the root writes for a listed event (`copy`) is an alternate, never
+ * canonical, since making the event private deletes the copy while the page stays. The authors are the party's
+ * people who show to everyone and joined it themselves, never anyone staff added.
+ */
+export const eventRecords = (
+	copy: string | undefined,
+	people: Pick<SpacePerson, 'did' | 'role' | 'hidden' | 'via'>[]
+): PageRecords => ({
+	canonical: [],
+	alternate: byDid([copy]),
+	author: byDid(
+		people.flatMap((person) =>
+			isListedRole('party', person.role) && !person.hidden && JOINED_THEMSELVES.has(person.via)
+				? [`at://${person.did}`]
+				: []
+		)
+	)
 });

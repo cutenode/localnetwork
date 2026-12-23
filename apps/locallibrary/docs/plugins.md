@@ -9,10 +9,11 @@ library through locallibrary, within what its capabilities allow, and an operati
 locallibrary the edits it would make, which you're shown and asked about as any edit is, with an
 undo copy and a journal entry.
 
-There's no way to install a plugin yet: those built into locallibrary run, and one you're writing
-runs for as long as one command, the player or the sidecar does (see [Writing one](#writing-one)).
-Installing and updating plugins from a registry is planned (see
-[the decision](adr/0008-plugins-install-from-a-reviewed-registry.md)). The built-in ones are:
+Those built into locallibrary run, and so do plugins you install from a release's link (see
+[Installing one](#installing-one)); one you're writing runs for as long as one command, the player
+or the sidecar does (see [Writing one](#writing-one)). Installing and updating plugins from a
+reviewed registry is planned (see [the decision](adr/0008-plugins-install-from-a-reviewed-registry.md)).
+The built-in ones are:
 
 - **sound**: works out each track's tempo, key and loudness from its audio (`locallibrary
   analyze`, then `sound.bpm`, `sound.key`... on the track). It's what `doctor --analyze`, the
@@ -697,7 +698,8 @@ systemd user timer on Linux or Task Scheduler on Windows (as you, whether you're
 not and with no password kept, so a run opens no window); turning it off takes it off again. Each
 run is `locallibrary --vault VAULT ID COMMAND`, once, in the vault it was turned on in. What's
 registered is this computer's alone. Only a plugin locallibrary ships can turn one on: a
-scheduled run can't load one given with `--dev-plugin`, so turning on its schedule is refused. A
+scheduled run can't load one given with `--dev-plugin`, so turning on its schedule is refused, and
+for now so is turning on an installed plugin's. A
 manifest's `contributes.schedules` gives each a `name`, a `title`, the `command` (one about the
 collection alone, not planned first and requiring no params, since nobody is there to answer) and
 `every_hours`. The command decides whether there's anything to do: rekordbox-backup's runs every
@@ -789,6 +791,32 @@ unknown, outcome}`). A key in the manifest locallibrary doesn't know, such as a 
 `contributes.comands`, is a warning (`unknown`) rather than a problem: the plugin runs without it,
 since a newer locallibrary's keys may be among them. `plugin check` is the same command.
 
+### Installing one
+
+`locallibrary plugin install at://ACCOUNT/software.release.version/KEY` installs a plugin from its
+release's link. Nobody has reviewed a plugin installed this way, so it says that first, then shows
+what the plugin asks for, each with the manifest's `reason`, and installs it only once you agree
+(`--yes` agrees without asking). It's held to the rules a plugin given with `--dev-plugin` is, and
+one that breaks them, clashes with locallibrary's commands or another plugin, or has no program for
+this computer isn't installed. Installing a newer release asks again. `plugin list` marks each
+installed plugin with where it came from, and `plugin remove ID` takes it away. Its settings and
+access to your accounts stay in the vault under its id. Installed plugins are this computer's, kept
+outside the vault (`~/Library/Application Support/locallibrary-plugins` on macOS, or
+`LOCALLIBRARY_INSTALLED_PLUGINS`). One that stops being able to run, say after an update to
+locallibrary, is left out, and every command says why.
+
+A release is the `software.release` records in your account, read through Local Network's directory: a `software.release.version` (the
+link names it) whose `manifest` points at a `software.release.manifest` listing its artifacts:
+
+- one `computer.localnetwork.locallibrary.plugin`, whose `manifest` is your
+  `locallibrary-plugin.json` as an object, at the version the release says;
+- a `software.release.defs#blobArtifact` for each computer it runs on, its `target` an `os`
+  (`macos`, `linux`, `windows`) and `architectures` (`arm64`, `amd64`), its blob the program,
+  at most 16 MiB. An account plugin has none.
+
+locallibrary fetches the program for this computer from your account's data server and installs it
+only if its bytes are the ones the blob's CID names.
+
 ### Replacing a built-in plugin
 
 A plugin of your own can do what a built-in one does, under an id of its own, and runs beside it.
@@ -808,8 +836,7 @@ in place of the atmosphere plugin's, name yours instead. Your plugin needs:
 A `flag` is optional: name `atmosphereRecordingUploads` to wait on the same rollout. Its uploads
 and records wait on `atmospherePublishing` either way. Then publish with it:
 `locallibrary --dev-plugin my-recording.json:path/to/my-recording sets publish SET --to
-my-recording:recording`. Until plugins install, it runs only where it's given like that, or
-through `LOCALLIBRARY_DEV_PLUGINS`. Rebuild it for each new protocol
+my-recording:recording`, or [install it](#installing-one) from a release. Rebuild it for each new protocol
 minor (see [loclib-plugin](../../../crates/loclib-plugin)): the built-in plugins are rebuilt with
 locallibrary.
 

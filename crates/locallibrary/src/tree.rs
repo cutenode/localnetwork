@@ -28,6 +28,7 @@ pub struct FileEntry {
     pub path: String,
     pub size: u64,
     /// Unix seconds.
+    #[serde(with = "loclib_model::timestamp::UnixSeconds")]
     pub mtime: i64,
     pub class: FileClass,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -306,6 +307,7 @@ pub struct HashIndex {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 struct IndexEntry {
     size: u64,
+    #[serde(with = "loclib_model::timestamp::UnixSeconds")]
     mtime: i64,
     hash: Hash,
     /// When the hash was recorded (unix seconds).
@@ -379,7 +381,8 @@ impl HashIndex {
 
     fn put(&mut self, e: &FileEntry, baseline: bool) {
         let Some(hash) = e.hash else { return };
-        let fresh = IndexEntry { size: e.size, mtime: e.mtime, hash, at: chrono::Utc::now().timestamp(), baseline };
+        let fresh =
+            IndexEntry { size: e.size, mtime: e.mtime, hash, at: loclib_model::timestamp::now().timestamp(), baseline };
         let old = self.forgotten.remove(&e.path).or_else(|| self.entries.get(&e.path).copied());
         let entry = match old {
             // A read can't take back what a write said, and a write settles what a read found.

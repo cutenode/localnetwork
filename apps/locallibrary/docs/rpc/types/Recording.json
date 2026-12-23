@@ -29,16 +29,18 @@
       "description": "Length of the audio, from the WAV header (or the file size when recording was cut off\nbefore the header was finalised)."
     },
     "modified": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "#/$defs/Timestamp",
       "description": "When the file was last written: the end of the recording."
     },
     "started": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "date-time"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

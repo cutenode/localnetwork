@@ -33,7 +33,7 @@
 	const labels = { mixTitle: 'Title', mixUrl: 'Link', mixDuration: 'Length', mixYear: 'Year', mixSet: 'Set' };
 </script>
 
-<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} {name} status="listed" {labels} form={refusal} {enhance}>
+<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} unsupported={edit.unsupported} {name} status="listed" {labels} form={refusal} {enhance}>
 	{#snippet children(view)}
 		{#if view.editing && edit.editor}
 			{@const { values, sets } = edit.editor}

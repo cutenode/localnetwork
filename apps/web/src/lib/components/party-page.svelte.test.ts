@@ -81,6 +81,7 @@ describe('PartyPage', () => {
 	it('lists its upcoming events, its drafts, private ones and ones never confirmed only to its people, marked', async () => {
 		const events = [
 			{
+				rkey: '3mautumn',
 				href: '/party/3lzparty/3mautumn/autumn-closing',
 				name: 'Autumn Closing',
 				startsAt: '2026-11-07T23:00:00+01:00',
@@ -91,6 +92,7 @@ describe('PartyPage', () => {
 				neverConfirmed: true
 			},
 			{
+				rkey: '3mwinter',
 				href: '/party/3lzparty/3mwinter/winter-opening',
 				name: 'Winter Opening',
 				startsAt: '2026-12-05T23:00:00+01:00',
@@ -101,6 +103,7 @@ describe('PartyPage', () => {
 				neverConfirmed: false
 			},
 			{
+				rkey: '3mback',
 				href: '/party/3lzparty/3mback/back-room',
 				name: 'Back Room',
 				startsAt: '2026-12-12T23:00:00+01:00',
@@ -111,6 +114,7 @@ describe('PartyPage', () => {
 				neverConfirmed: false
 			},
 			{
+				rkey: '3mspring',
 				href: '/party/3lzparty/3mspring/spring',
 				name: 'Spring',
 				status: EVENT_STATUS.scheduled,
@@ -134,6 +138,8 @@ describe('PartyPage', () => {
 		await expect
 			.element(listed.filter({ hasText: 'Autumn Closing' }))
 			.toMatchTextContent(/Autumn Closing\s*Never confirmed/);
+		// Each row leads with its 1:1 cover.
+		expect(listed.elements().filter((row) => row.querySelector('canvas.aspect-square'))).toHaveLength(4);
 
 		await page.getByRole('button', { name: 'View as visitor' }).click();
 		expect(listed.elements()).toHaveLength(1);
@@ -142,6 +148,7 @@ describe('PartyPage', () => {
 	it('lists its events in edit mode with no slot for someone who may not add one, a venue before its date is set', async () => {
 		const events = [
 			{
+				rkey: '3mspring',
 				href: '/party/3lzparty/3mspring/spring',
 				name: 'Spring',
 				status: EVENT_STATUS.scheduled,

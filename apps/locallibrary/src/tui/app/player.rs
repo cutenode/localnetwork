@@ -737,7 +737,7 @@ impl App {
     /// Before ejecting the drive at `root`: stop playing from it (the track, and the next one
     /// opened ahead), or its open files keep it from being unmounted. Files opened for them and
     /// on their way here are closed now rather than at the next tick; the eject waits for one
-    /// being opened (see `opener_idle`).
+    /// being opened (see `opener_idle`), and for those read ahead to close (`audio::wait_closed`).
     pub(in crate::tui) fn let_go_of(&mut self, root: &Path) {
         let on = |p: &Path| p.starts_with(root);
         if self.now.as_ref().is_some_and(|n| on(&n.root)) || self.upcoming.as_ref().is_some_and(|u| on(&u.now.root)) {

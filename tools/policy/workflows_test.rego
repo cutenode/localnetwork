@@ -56,22 +56,23 @@ test_no_passed_job if {
 	".github/workflows/site-ci.yml: add a `passed` job that fails when any other job fails (see localtoolbox-ci.yml)" in workflows.deny with input as with_ci(broken)
 }
 
-if_msg := ".github/workflows/site-ci.yml: the passed job's `if` should be `!cancelled() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped, but not in a run a newer one cancelled"
+if_msg := ".github/workflows/site-ci.yml: the passed job's `if` should be `always()`; under any other it can end skipped, which the ruleset counts as passing"
 
 test_passed_without_if if {
 	broken := json.remove(ci, ["jobs/passed/if"])
 	if_msg in workflows.deny with input as with_ci(broken)
 }
 
-test_passed_always_runs if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "!cancelled()"}])
+# LOC-1668: a job GitHub cancelled when it got no runner made `cancelled()` true in a run nobody
+# cancelled, so the check was skipped and the group merged.
+test_passed_skipped_when_github_cancels_a_job if {
+	not_cancelled := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))"
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": not_cancelled}])
 	if_msg in workflows.deny with input as with_ci(broken)
 }
 
-# Under always() it ran in a run a newer one cancelled, and failed on the needs that run cancelled.
-test_passed_fails_superseded_runs if {
-	always_if := concat("", ["always() && (", substring(fixtures.passed_if, count("!cancelled() && ("), -1)])
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": always_if}])
+test_passed_skipped_when_nothing_failed if {
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "always() && contains(needs.*.result, 'failure')"}])
 	if_msg in workflows.deny with input as with_ci(broken)
 }
 
@@ -98,21 +99,31 @@ test_passed_misnamed if {
 	".github/workflows/site-ci.yml: name the passed job \"<workflow> passed\"; the ruleset requires it by name" in workflows.deny with input as with_ci(broken)
 }
 
-fails_msg := ".github/workflows/site-ci.yml: the passed job should exit 1 when a job it needs failed, was cancelled, or was skipped with work to do"
+gate_msg := ".github/workflows/site-ci.yml: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails when a job it needs failed or was cancelled"
 
-test_passed_ignores_cancelled_jobs if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "always() && (contains(needs.*.result, 'failure') || needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped'))"}])
-	fails_msg in workflows.deny with input as with_ci(broken)
+test_passed_never_fails if {
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/steps", "value": [{"run": "echo passed"}]}])
+	gate_msg in workflows.deny with input as with_ci(broken)
 }
 
-test_passed_ignores_skipped_jobs if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))"}])
-	fails_msg in workflows.deny with input as with_ci(broken)
+test_gate_without_needs if {
+	broken := json.remove(ci, ["jobs/passed/steps/1/with/needs"])
+	gate_msg in workflows.deny with input as with_ci(broken)
 }
 
-test_passed_never_exits if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/steps", "value": [{"run": "echo failed"}]}])
-	fails_msg in workflows.deny with input as with_ci(broken)
+test_gate_ignores_skipped_jobs if {
+	broken := json.remove(ci, ["jobs/passed/steps/1/with/work"])
+	".github/workflows/site-ci.yml: give the passed job's gate `work: ${{ toJSON(needs.changes.outputs) }}`, or a job skipped with work to do passes it" in workflows.deny with input as with_ci(broken)
+}
+
+test_job_named_after_its_output if {
+	named := json.patch(ci, [{"op": "add", "path": "/jobs/verify/if", "value": "needs.changes.outputs.verify == 'true'"}])
+	count(workflows.deny) == 0 with input as with_ci(named) with workflows.reports as reports
+}
+
+test_job_on_another_output if {
+	broken := json.patch(ci, [{"op": "add", "path": "/jobs/verify/if", "value": "needs.changes.outputs.run == 'true'"}])
+	".github/workflows/site-ci.yml: job \"verify\" runs on the changes output \"run\"; name it \"run\", which is the output the passed job's gate reads" in workflows.deny with input as with_ci(broken)
 }
 
 draft_outputs := {
@@ -120,16 +131,14 @@ draft_outputs := {
 	"draft": "${{ steps.pr.outputs.draft == 'true' && steps.filter.outputs.run == 'true' }}",
 }
 
-draft_step := {"if": "needs.changes.outputs.draft == 'true'", "run": "exit 1"}
+draft_input := {"op": "add", "path": "/jobs/passed/steps/1/with/draft", "value": "${{ needs.changes.outputs.draft }}"}
 
-draft_if := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')) || needs.changes.outputs.draft == 'true')"
-
-draft_msg := ".github/workflows/site-ci.yml: the passed job should exit 1 when the changes job's draft output is true, or a draft's skipped jobs pass it"
+draft_msg := ".github/workflows/site-ci.yml: give the passed job's gate `draft: ${{ needs.changes.outputs.draft }}`, or a draft's skipped jobs pass it"
 
 test_draft_from_event if {
 	broken := json.patch(ci, [
 		{"op": "add", "path": "/jobs/changes/outputs", "value": {"run": "${{ !github.event.pull_request.draft && steps.filter.outputs.run == 'true' }}"}},
-		{"op": "add", "path": "/jobs/passed/steps/-", "value": draft_step},
+		draft_input,
 	])
 	".github/workflows/site-ci.yml: the changes job's \"run\" output reads draft from the event, which can be stale; read it from the API (see locallibrary-ci.yml)" in workflows.deny with input as with_ci(broken)
 }
@@ -139,21 +148,8 @@ test_draft_passes if {
 	draft_msg in workflows.deny with input as with_ci(broken)
 }
 
-# The step never runs when the job's `if` leaves drafts out.
-test_draft_step_skipped_with_the_job if {
-	broken := json.patch(ci, [
-		{"op": "add", "path": "/jobs/changes/outputs", "value": draft_outputs},
-		{"op": "add", "path": "/jobs/passed/steps/-", "value": draft_step},
-	])
-	draft_msg in workflows.deny with input as with_ci(broken)
-}
-
 test_draft_fails_passed if {
-	drafts := json.patch(ci, [
-		{"op": "add", "path": "/jobs/changes/outputs", "value": draft_outputs},
-		{"op": "replace", "path": "/jobs/passed/if", "value": draft_if},
-		{"op": "add", "path": "/jobs/passed/steps/-", "value": draft_step},
-	])
+	drafts := json.patch(ci, [{"op": "add", "path": "/jobs/changes/outputs", "value": draft_outputs}, draft_input])
 	count(workflows.deny) == 0 with input as with_ci(drafts) with workflows.reports as reports
 }
 

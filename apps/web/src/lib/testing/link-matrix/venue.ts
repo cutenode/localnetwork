@@ -17,6 +17,7 @@ export default {
 				venue: { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, geo: null },
 				credits: [],
 				events: [listedEvent('3mwinter')],
+				unreadable: { names: [], others: 0 },
 				dashboard: []
 			},
 			form: null

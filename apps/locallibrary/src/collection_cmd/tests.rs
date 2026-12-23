@@ -26,3 +26,10 @@ fn what_a_write_came_to_is_said_however_it_came_out() {
     undone(&CollectionUndoReport { dropped: false, write: write(1) });
     undone(&CollectionUndoReport { dropped: true, write: CollectionWrite::default() });
 }
+
+/// What putting a backup of the collection back came to, which the CLI's own runs can't reach
+/// either: the files put back, and the command that takes it back.
+#[test]
+fn what_a_restore_came_to_is_said() {
+    restored(&CollectionRestoreReport { redo: "2026-12-16T133109.772Z".into(), files: vec![PathBuf::from("/a")] });
+}

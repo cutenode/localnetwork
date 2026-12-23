@@ -2,7 +2,8 @@
 //! network: it keeps records in memory, answers `com.atproto.repo.getRecord`, `putRecord`
 //! (`swapRecord: null` meaning there must be no record yet), `createRecord` (under a key of its
 //! own, numbered from 1), `deleteRecord` (a record that isn't there is deleted already, as the
-//! reference PDS answers) and `uploadBlob` (up to a limit, [`MockPds::set_blob_limit`]),
+//! reference PDS answers), `uploadBlob` (up to a limit, [`MockPds::set_blob_limit`]),
+//! `com.atproto.sync.getBlob`,
 //! `com.atproto.server.getSession`, `getServiceAuth` and token revocation the way a PDS does, and
 //! records every request it gets. It keeps spaces too, as the spaces alpha's PDS does: `com.atproto.space.getSpace`,
 //! `createSpace` (made by the account signed in), `listRecords` (a page at a time) and
@@ -250,6 +251,12 @@ impl MockPds {
     /// PDS refuses one over its `PDS_BLOB_UPLOAD_LIMIT`.
     pub fn set_blob_limit(&self, bytes: usize) {
         self.state.lock().unwrap().blob_limit = bytes;
+    }
+
+    /// Store `bytes` as the blob `cid`, as if another app had uploaded them: `getBlob` answers with
+    /// them.
+    pub fn put_blob(&self, cid: &str, bytes: Vec<u8>) {
+        self.state.lock().unwrap().blobs.insert(cid.into(), ("application/octet-stream".into(), bytes));
     }
 
     /// The file uploaded with this CID: its type, and its bytes.
@@ -575,9 +582,14 @@ fn cid(record: &Value) -> String {
 
 fn serve(mut conn: TcpStream, state: &Mutex<State>, base: &str) {
     let Some(req) = read_request(&mut conn) else { return };
-    let (status, headers, body) = answer(&req, state, base);
+    let (status, headers, body) = match blob_answer(&req, state) {
+        Some((status, bytes)) => (status, vec![], bytes),
+        None => {
+            let (status, headers, body) = answer(&req, state, base);
+            (status, headers, body.to_string().into_bytes())
+        }
+    };
     state.lock().unwrap().requests.push(req);
-    let body = body.to_string();
     let mut head = format!(
         "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
         body.len()
@@ -587,7 +599,19 @@ fn serve(mut conn: TcpStream, state: &Mutex<State>, base: &str) {
     }
     head.push_str("\r\n");
     let _ = conn.write_all(head.as_bytes());
-    let _ = conn.write_all(body.as_bytes());
+    let _ = conn.write_all(&body);
+}
+
+/// `com.atproto.sync.getBlob`: the bytes of a blob stored here, as they were stored.
+fn blob_answer(req: &Request, state: &Mutex<State>) -> Option<(u16, Vec<u8>)> {
+    if (req.method.as_str(), req.path.as_str()) != ("GET", "/xrpc/com.atproto.sync.getBlob") {
+        return None;
+    }
+    let cid = req.query.get("cid").cloned().unwrap_or_default();
+    Some(match state.lock().unwrap().blobs.get(&cid) {
+        Some((_, bytes)) => (200, bytes.clone()),
+        None => (400, json!({ "error": "BlobNotFound", "message": "Blob not found" }).to_string().into_bytes()),
+    })
 }
 
 fn read_request(conn: &mut TcpStream) -> Option<Request> {

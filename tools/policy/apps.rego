@@ -99,8 +99,9 @@ ci_only_steps := {
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes, so it runs on pull requests only",
 	"node tools/crates-io/cli.ts check": "it asks crates.io who owns each crate's name, so it needs the network",
 	"./.github/actions/passed": "it saves a pull request's pass for its next run, as verify keeps its own in verify/passed",
-	"./.github/actions/unsigned-windows": "it takes Windows signing out of dist-workspace.toml for a build without the AZURE_* secrets, which only CI has",
+	"./.github/actions/unsigned-windows": "it takes Windows signing out of dist-workspace.toml for the build, which only CI does",
 	"dist plan > /dev/null": "it plans what unsigned-windows left, which only CI changes",
+	"signing": "a dry run of the release's Windows signing over an archive dist fakes, which only a release does for real",
 }
 
 # How a laptop spells a step CI spells another way: the verify scripts, and the commands

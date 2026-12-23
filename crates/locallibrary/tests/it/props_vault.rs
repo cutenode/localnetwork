@@ -211,6 +211,7 @@ impl VaultMachine {
             summary: LibrarySummary::default(),
             lineage: Vec::new(),
             files,
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         draw_snapshot_extras(&tc, &mut snap);
         let storable = snap
@@ -446,6 +447,24 @@ impl VaultMachine {
         assert_eq!(self.vault.is_ancestor(&a, &b).unwrap(), found, "is {a:?} an ancestor of {b:?}");
     }
 
+    /// Something other than the vault deletes `snapshots.idx`, cuts its last line short, adds a
+    /// line that doesn't read, or writes it in another format.
+    #[rule]
+    fn damage_index(&mut self, tc: TestCase) {
+        let path = self.vault.root().join("snapshots.idx");
+        let Ok(mut bytes) = fs::read(&path) else { return };
+        match tc.draw(gs::integers::<u8>().max_value(3)) {
+            0 => bytes.clear(),
+            1 => {
+                let cut = tc.draw(gs::integers::<usize>().min_value(1).max_value(40));
+                bytes.truncate(bytes.len().saturating_sub(cut))
+            }
+            2 => bytes.extend_from_slice(b"[1,{\"not\":\"details\"}]\n"),
+            _ => bytes = b"{\"format\":0}\n".to_vec(),
+        }
+        fs::write(path, bytes).unwrap();
+    }
+
     /// The vault lists the exports, heads, snapshots and objects the model has.
     #[invariant]
     fn matches_the_model(&mut self, _: TestCase) {
@@ -457,6 +476,31 @@ impl VaultMachine {
         let ids: BTreeSet<Hash> = self.vault.snapshot_ids().unwrap().into_iter().collect();
         assert_eq!(ids, self.snapshots.keys().copied().collect(), "snapshots");
         assert_eq!(self.on_disk_now(), self.on_disk(), "objects");
+    }
+
+    /// A snapshot's details read the same as its whole manifest does, from this vault, from one
+    /// opened afresh (which reads `snapshots.idx`), and with `snapshots.idx` deleted; a garbled
+    /// manifest's don't read at all.
+    #[invariant]
+    fn details_match_the_manifest(&mut self, _: TestCase) {
+        let fresh = Vault::open(self.vault.root()).unwrap();
+        for (id, saved) in &self.snapshots {
+            let read = [&self.vault, &fresh].map(|v| v.load_info(id).map(|i| serde_json::to_value(i).unwrap()));
+            if self.damaged.contains(id) {
+                assert!(read.iter().all(Result::is_err), "details of a garbled manifest: {read:?}");
+                continue;
+            }
+            let want = serde_json::to_value(saved.info()).unwrap();
+            for got in read {
+                assert_eq!(got.unwrap(), want, "details of {id:?}");
+            }
+        }
+        fs::remove_file(self.vault.root().join("snapshots.idx")).ok();
+        let rebuilt = Vault::open(self.vault.root()).unwrap();
+        for (id, saved) in self.snapshots.iter().filter(|(id, _)| !self.damaged.contains(*id)) {
+            let got = serde_json::to_value(rebuilt.load_info(id).unwrap()).unwrap();
+            assert_eq!(got, serde_json::to_value(saved.info()).unwrap(), "details of {id:?} with the index deleted");
+        }
     }
 }
 
@@ -506,6 +550,7 @@ fn prop_snapshot_ids_cover_content_but_not_provenance(tc: TestCase) {
         summary: LibrarySummary::default(),
         lineage: vec![],
         files: vec![entry(h, 5)],
+        min_reader: locallibrary::vault::MANIFEST_READER,
     };
     let first = vault.save_snapshot(base.clone()).unwrap();
     let mut provenance = base.clone();
@@ -623,6 +668,7 @@ fn prop_verify_reports_exactly_the_damaged_objects(tc: TestCase) {
             summary: LibrarySummary::default(),
             lineage: vec![],
             files,
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         vault.save_snapshot(snap).unwrap();
     }
@@ -675,6 +721,7 @@ fn gc_removes_nothing_when_a_reachable_manifest_is_garbled() {
             summary: LibrarySummary::default(),
             lineage: vec![],
             files: vec![entry(h, 5)],
+            min_reader: locallibrary::vault::MANIFEST_READER,
         };
         let id = vault.save_snapshot(snap).unwrap().id;
         parents = vec![id];

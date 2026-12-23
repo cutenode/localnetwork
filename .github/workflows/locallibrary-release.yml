@@ -10,10 +10,11 @@
 #   unsigned where they're missing;
 # * macOS signing and notarization steps in build-local-artifacts that run only when the
 #   APPLE_* secrets exist (dist's own setup would fail without them);
-# * Windows signing (dist's Azure login, module install and sign-artifacts job) only when the
-#   AZURE_* secrets exist, and .github/actions/unsigned-windows otherwise;
-# * Windows built in build-windows-artifacts, out of build-local-artifacts' matrix, which `plan`
-#   splits: the build steps they share are YAML anchors;
+# * Windows built unsigned (.github/actions/unsigned-windows) with the other platforms, and then,
+#   only when the AZURE_* secrets exist, signed in jobs that run none of the repository's code
+#   (LOC-1323): the bare locallibrary.exe by sign-windows-artifacts, which
+#   repack-windows-artifacts puts back in its archive and rehashes (tools/dist-repack), and the
+#   PowerShell installer by sign-artifacts, in place of `dist sign`;
 # * the `release` environment on every job that reads a secret but GITHUB_TOKEN: it holds the
 #   signing and tap secrets, and deploys only from `locallibrary-v*` tags;
 # * checks that each macOS binary's signature verifies before it's notarized, and that Windows'
@@ -24,8 +25,9 @@
 # * the workflow's name says it's locallibrary's, beside the repo's other workflows;
 # * timeouts on every job, a read-only token everywhere but `host` (the one job that writes: it
 #   creates the GitHub Release), an OIDC token only for the jobs that sign in to Azure
-#   (build-windows-artifacts and sign-artifacts), the pinned Rust toolchain installed explicitly,
-#   and the tag passed to `gh` and `dist` through the environment;
+#   (sign-windows-artifacts and sign-artifacts), which run none of the repository's code, the
+#   pinned Rust toolchain installed explicitly, and the tag passed to `gh` and `dist` through the
+#   environment;
 # * bash as every step's shell (the workflow's `defaults`), Windows' included, where dist leaves
 #   the build step in PowerShell;
 # * dist installed by .github/actions/install-dist, which checks the archive's checksum, in place
@@ -67,9 +69,12 @@ jobs:
     environment: release
     outputs:
       val: ${{ steps.plan.outputs.manifest }}
-      local-matrix: ${{ steps.matrix.outputs.local }}
       windows-matrix: ${{ steps.matrix.outputs.windows }}
       windows-sign: ${{ steps.secrets.outputs.windows-sign }}
+      # dist-workspace.toml's [dist.azure-windows-sign], for the signing jobs (no checkout there).
+      signing-endpoint: ${{ steps.signing.outputs.endpoint }}
+      signing-account: ${{ steps.signing.outputs['account-name'] }}
+      signing-profile: ${{ steps.signing.outputs['certificate-profile-name'] }}
       tag: ${{ !github.event.pull_request && github.ref_name || '' }}
       tag-flag: ${{ !github.event.pull_request && format('--tag={0}', github.ref_name) || '' }}
       publishing: ${{ !github.event.pull_request }}
@@ -107,14 +112,19 @@ jobs:
           echo "dist ran successfully"
           cat plan-dist-manifest.json
           echo "manifest=$(jq -c "." plan-dist-manifest.json)" >> "$GITHUB_OUTPUT"
-      # Every leg of a matrix gets its job's permissions, so Windows, which signs in to Azure with
-      # the OIDC token, builds in a job of its own, and the other platforms' builds never get one.
-      - name: Split the build matrix
+      # The Windows legs of the build matrix, which sign-windows-artifacts signs once they're built.
+      - name: Find the Windows builds
         id: matrix
         run: |
-          split() { jq -c "{include: [.ci.github.artifacts_matrix.include[]? | select(any(.targets[]; contains(\"windows\")) == $1)]}" plan-dist-manifest.json; }
-          echo "local=$(split false)" >> "$GITHUB_OUTPUT"
-          echo "windows=$(split true)" >> "$GITHUB_OUTPUT"
+          echo "windows=$(jq -c '{include: [.ci.github.artifacts_matrix.include[]? | select(any(.targets[]; contains("windows")))]}' plan-dist-manifest.json)" >> "$GITHUB_OUTPUT"
+      # tools/dist-repack uses none of the root's packages.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Read the Windows signing settings
+        id: signing
+        run: node tools/dist-repack/cli.ts settings dist-workspace.toml >> "$GITHUB_OUTPUT"
       # dist releases every package with a binary that doesn't opt out, so a new one would
       # otherwise join locallibrary's releases (and its tag namespace) unnoticed.
       - name: Check only locallibrary is released
@@ -146,13 +156,14 @@ jobs:
           name: artifacts-plan-dist-manifest
           path: plan-dist-manifest.json
 
-  # Build and packages all the platform-specific things but Windows (build-windows-artifacts)
+  # Build and packages all the platform-specific things, Windows unsigned (sign-windows-artifacts
+  # signs it after)
   build-local-artifacts:
     name: build-local-artifacts (${{ join(matrix.targets, ', ') }})
     # Let the initial task tell us to not run (currently very blunt)
     needs:
       - plan
-    if: ${{ fromJson(needs.plan.outputs.local-matrix).include[0] != null && (needs.plan.outputs.publishing == 'true' || fromJson(needs.plan.outputs.val).ci.github.pr_run_mode == 'upload') }}
+    if: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix.include != null && (needs.plan.outputs.publishing == 'true' || fromJson(needs.plan.outputs.val).ci.github.pr_run_mode == 'upload') }}
     strategy:
       fail-fast: false
       # Target platforms/runners are computed by dist in create-release.
@@ -165,49 +176,41 @@ jobs:
       # Typically there will be:
       # - 1 "global" task that builds universal installers
       # - N "local" tasks that build each platform's binaries and platform-specific installers
-      matrix: ${{ fromJson(needs.plan.outputs.local-matrix) }}
+      matrix: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     # The APPLE_* secrets.
     environment: release
     permissions:
       "contents": "read"
-    env: &build-env
+    env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BUILD_MANIFEST_NAME: target/distrib/${{ join(matrix.targets, '-') }}-dist-manifest.json
-    # The steps marked with an anchor (&) are build-windows-artifacts' too, which names them (*).
     steps:
-      - &longpaths
-        name: enable windows longpaths
+      - name: enable windows longpaths
         run: |
           git config --global core.longpaths true
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: recursive
       # The toolchain rust-toolchain.toml pins; release binaries are built with it.
-      - &install-rust
-        name: Install Rust
+      - name: Install Rust
         run: rustup toolchain install
       # .github/build-setup.yml's step (github-build-setup in dist-workspace.toml): the
       # third-party notices the archives include.
-      - &notices
-        name: Write third-party notices
+      - name: Write third-party notices
         uses: ./.github/actions/notices
-      - &install-dist
-        name: Install dist
+      - name: Install dist
         uses: ./.github/actions/install-dist
       # Get the dist-manifest
-      - &fetch-local-artifacts
-        name: Fetch local artifacts
+      - name: Fetch local artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: artifacts-*
           path: target/distrib/
           merge-multiple: true
-      - &install-dependencies
-        name: Install dependencies
+      - name: Install dependencies
         run: | # zizmor: ignore[template-injection] from dist plan
           ${{ matrix.packages_install }}
       # dist signs each macOS binary before archiving it (macos-sign in dist-workspace.toml)
@@ -244,8 +247,14 @@ jobs:
             # The hardened runtime: notarization requires it.
             echo "CODESIGN_OPTIONS=runtime"
           } >> "$GITHUB_ENV"
-      - &build
-        name: Build artifacts
+      # dist would sign locallibrary.exe as it builds it (azure-windows-sign in
+      # dist-workspace.toml), which needs the Azure sign-in, so this job's OIDC token, while every
+      # dependency's build script runs. sign-windows-artifacts signs it after, in a job that builds
+      # nothing (LOC-1323).
+      - name: Leave Windows unsigned
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/unsigned-windows
+      - name: Build artifacts
         env:
           TAG_FLAG: ${{ needs.plan.outputs.tag-flag }}
           DIST_ARGS: ${{ matrix.dist_args }}
@@ -323,8 +332,7 @@ jobs:
             echo "::error::No locallibrary binary in the macOS archives"
             exit 1
           fi
-      - &post-build
-        id: cargo-dist
+      - id: cargo-dist
         name: Post-build
         # We force bash here just because github makes it really hard to get values up
         # to "real" actions without writing to env-vars, and writing to env-vars has
@@ -337,48 +345,54 @@ jobs:
           echo "EOF" >> "$GITHUB_OUTPUT"
 
           cp dist-manifest.json "$BUILD_MANIFEST_NAME"
-      - &upload-artifacts
-        name: "Upload artifacts"
+      - name: "Upload artifacts"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: artifacts-build-local-${{ join(matrix.targets, '_') }}
           path: |
             ${{ steps.cargo-dist.outputs.paths }}
             ${{ env.BUILD_MANIFEST_NAME }}
+      # The bare binary, for sign-windows-artifacts: not artifacts-*, which host releases.
+      - name: Upload the binary to sign
+        if: runner.os == 'Windows' && needs.plan.outputs.windows-sign == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ join(matrix.targets, '_') }}
+          path: target/distrib/locallibrary-*/locallibrary.exe
+          if-no-files-found: error
 
-  # build-local-artifacts for Windows, which dist signs as it builds it: the one build that gets the
-  # OIDC token Azure trusts. A matrix still, of dist's Windows targets, so the steps it shares with
-  # build-local-artifacts read the same `matrix` values.
-  build-windows-artifacts:
-    name: build-windows-artifacts (${{ join(matrix.targets, ', ') }})
+  # Signs the Windows binary build-local-artifacts built unsigned. This job and sign-artifacts are
+  # the only ones with the OIDC token Azure trusts, so they run none of the repository's code: no
+  # checkout, no Node, no build, only GitHub's artifact actions, the Azure sign-in and the pinned
+  # signing module (LOC-1323, held by tools/policy/oidc.rego). repack-windows-artifacts puts the
+  # binary back in its archive. A matrix of dist's Windows targets, so the names match
+  # build-local-artifacts' legs.
+  sign-windows-artifacts:
+    name: sign-windows-artifacts (${{ join(matrix.targets, ', ') }})
     needs:
       - plan
-    if: ${{ fromJson(needs.plan.outputs.windows-matrix).include[0] != null && (needs.plan.outputs.publishing == 'true' || fromJson(needs.plan.outputs.val).ci.github.pr_run_mode == 'upload') }}
+      - build-local-artifacts
+    if: ${{ needs.plan.outputs.windows-sign == 'true' && fromJson(needs.plan.outputs.windows-matrix).include[0] != null }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.windows-matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     # The AZURE_* secrets.
     environment: release
     permissions:
-      "contents": "read"
       # azure/login signs in to Azure with GitHub's OIDC token.
       "id-token": "write"
-    env: *build-env
+    env:
+      SIGN_DIR: windows
     steps:
-      - *longpaths
-      - *checkout
-      - *install-rust
-      - *notices
-      - *install-dist
-      - *fetch-local-artifacts
-      - *install-dependencies
-      # dist signs the Windows binary as it builds it (azure-windows-sign in
-      # dist-workspace.toml), through the ArtifactSigning module and the Azure sign-in.
+      - name: Fetch the binary to sign
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ join(matrix.targets, '_') }}
+          path: windows/
       - &azure-login
         name: Azure login
-        if: ${{ needs.plan.outputs.windows-sign == 'true' }}
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -386,43 +400,93 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - &install-signing-module
         name: Install Azure Artifact Signing module
-        if: ${{ needs.plan.outputs.windows-sign == 'true' }}
         shell: pwsh
-        # An install can report success and install nothing, so look for it before dist needs it.
+        # An install can report success and install nothing, so look for it before signing needs it.
         run: |
           Install-Module -Name ArtifactSigning -RequiredVersion 0.1.20 -Force -Repository PSGallery
           if (-not (Get-Module -ListAvailable -Name ArtifactSigning | Where-Object Version -eq '0.1.20')) { throw 'ArtifactSigning 0.1.20 is not installed' }
-      - name: Leave Windows unsigned
-        if: ${{ needs.plan.outputs.windows-sign != 'true' }}
-        uses: ./.github/actions/unsigned-windows
-      - *build
-      # What SmartScreen and Windows check first: a signature that's there, unaltered and chains to
-      # a trusted root. A reputation for the certificate builds up from downloads, so a release
+      # Every .exe and .ps1 in $SIGN_DIR, as dist signs them (its sign/azure.rs). Then what
+      # SmartScreen and Windows check first: a signature that's there, unaltered and chains to a
+      # trusted root. A reputation for the certificate builds up from downloads, so a release
       # candidate is also worth opening by hand on a Windows computer.
-      - name: Check the Windows signature
-        if: ${{ needs.plan.outputs.windows-sign == 'true' }}
+      - &sign
+        name: Sign
         shell: pwsh
+        env:
+          SIGNING_ENDPOINT: ${{ needs.plan.outputs.signing-endpoint }}
+          SIGNING_ACCOUNT: ${{ needs.plan.outputs.signing-account }}
+          SIGNING_PROFILE: ${{ needs.plan.outputs.signing-profile }}
         run: |
-          $archives = @(dist print-upload-files-from-manifest --manifest dist-manifest.json | Where-Object { $_ -like '*.zip' })
-          if (-not $archives) { throw 'No Windows archive in the build' }
-          $unpacked = Join-Path $env:RUNNER_TEMP signature
-          $archives | ForEach-Object { Expand-Archive $_ -DestinationPath $unpacked -Force }
-          $binaries = @(Get-ChildItem $unpacked -Recurse -Filter locallibrary.exe)
-          if (-not $binaries) { throw 'No locallibrary.exe in the Windows archive' }
-          foreach ($binary in $binaries) {
-            $signature = Get-AuthenticodeSignature $binary.FullName
-            if ($signature.Status -ne 'Valid') { throw "$($binary.Name): $($signature.Status), $($signature.StatusMessage)" }
-            Write-Host "$($binary.Name): signed by $($signature.SignerCertificate.Subject)"
+          $files = @(Get-ChildItem $env:SIGN_DIR -File | Where-Object Extension -in '.exe', '.ps1')
+          if (-not $files) { throw "Nothing to sign in $env:SIGN_DIR" }
+          foreach ($file in $files) {
+            Invoke-ArtifactSigning -Endpoint $env:SIGNING_ENDPOINT -CodeSigningAccountName $env:SIGNING_ACCOUNT `
+              -CertificateProfileName $env:SIGNING_PROFILE -Files $file.FullName -FileDigest SHA256 `
+              -TimestampRfc3161 'http://timestamp.acs.microsoft.com' -TimestampDigest SHA256
+            $signature = Get-AuthenticodeSignature $file.FullName
+            if ($signature.Status -ne 'Valid') { throw "$($file.Name): $($signature.Status), $($signature.StatusMessage)" }
+            Write-Host "$($file.Name): signed by $($signature.SignerCertificate.Subject)"
           }
-      - *post-build
-      - *upload-artifacts
+      - name: Upload the signed binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ join(matrix.targets, '_') }}
+          path: windows/
+
+  # Puts the signed binary back into its archive and writes the archive's checksums again
+  # (tools/dist-repack), with no OIDC token, before build-global-artifacts sums every archive. Then
+  # replaces build-local-artifacts' upload of it.
+  repack-windows-artifacts:
+    name: repack-windows-artifacts (${{ join(matrix.targets, ', ') }})
+    needs:
+      - plan
+      - sign-windows-artifacts
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.windows-matrix) }}
+    runs-on: "ubuntu-22.04"
+    timeout-minutes: 10
+    permissions:
+      "contents": "read"
+    env:
+      BUILD_MANIFEST_NAME: target/distrib/${{ join(matrix.targets, '-') }}-dist-manifest.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # tools/dist-repack uses none of the root's packages.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Fetch the unsigned artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: artifacts-build-local-${{ join(matrix.targets, '_') }}
+          path: target/distrib/
+      - name: Fetch the signed binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-${{ join(matrix.targets, '_') }}
+          path: signed/
+      - run: node tools/dist-repack/cli.ts repack "$BUILD_MANIFEST_NAME" signed
+      - name: Replace the Windows artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artifacts-build-local-${{ join(matrix.targets, '_') }}
+          path: target/distrib/
+          overwrite: true
 
   # Build and package all the platform-agnostic(ish) things
   build-global-artifacts:
     needs:
       - plan
       - build-local-artifacts
-      - build-windows-artifacts
+      - sign-windows-artifacts
+      - repack-windows-artifacts
+    # Over the signed Windows archive, or the unsigned one when signing skips itself (a prerelease
+    # without the AZURE_* secrets).
+    if: ${{ always() && needs.plan.result == 'success' && needs.build-local-artifacts.result == 'success' && (needs.sign-windows-artifacts.result == 'skipped' || needs.sign-windows-artifacts.result == 'success') && (needs.repack-windows-artifacts.result == 'skipped' || needs.repack-windows-artifacts.result == 'success') }}
     runs-on: "ubuntu-22.04"
     timeout-minutes: 15
     permissions:
@@ -472,7 +536,9 @@ jobs:
             ${{ steps.cargo-dist.outputs.paths }}
             ${{ env.BUILD_MANIFEST_NAME }}
 
-  # Sign the PowerShell installer, which build-global-artifacts makes on Linux, and replace it.
+  # Sign the PowerShell installer, which build-global-artifacts makes on Linux, and replace it. As
+  # sign-windows-artifacts, with nothing of the repository's: the installer has no checksum to write
+  # again.
   sign-artifacts:
     needs:
       - plan
@@ -483,59 +549,24 @@ jobs:
     # The AZURE_* secrets.
     environment: release
     permissions:
-      "contents": "read"
       "id-token": "write"
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      BUILD_MANIFEST_NAME: target/distrib/global-dist-manifest.json
+      SIGN_DIR: global
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - name: Install dist
-        uses: ./.github/actions/install-dist
       - name: Fetch artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: artifacts-build-global
-          path: target/distrib/
-          merge-multiple: true
-      # build-windows-artifacts' own (this job runs only when they would).
+          name: artifacts-build-global
+          path: global/
+      # sign-windows-artifacts' own (this job runs only when they would).
       - *azure-login
       - *install-signing-module
-      - name: Sign artifacts
-        shell: pwsh
-        env:
-          TAG_FLAG: ${{ needs.plan.outputs.tag-flag }}
-        run: |
-          dist sign $env:TAG_FLAG --output-format=json | Out-File -FilePath dist-manifest.json -Encoding utf8
-          Write-Host "artifacts signed successfully"
-      - name: Check the installer's signature
-        shell: pwsh
-        run: |
-          $installers = @(dist print-upload-files-from-manifest --manifest dist-manifest.json | Where-Object { $_ -like '*.ps1' })
-          if (-not $installers) { throw 'No PowerShell installer among the signed artifacts' }
-          foreach ($installer in $installers) {
-            $signature = Get-AuthenticodeSignature $installer
-            if ($signature.Status -ne 'Valid') { throw "${installer}: $($signature.Status), $($signature.StatusMessage)" }
-            Write-Host "${installer}: signed by $($signature.SignerCertificate.Subject)"
-          }
-      - id: cargo-dist
-        name: Post-signing
-        run: |
-          echo "paths<<EOF" >> "$GITHUB_OUTPUT"
-          dist print-upload-files-from-manifest --manifest dist-manifest.json >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
-
-          cp dist-manifest.json "$BUILD_MANIFEST_NAME"
+      - *sign
       - name: "Replace global artifacts"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: artifacts-build-global
-          path: |
-            ${{ steps.cargo-dist.outputs.paths }}
-            ${{ env.BUILD_MANIFEST_NAME }}
+          path: global/
           overwrite: true
 
   # Determines if we should publish/announce
@@ -543,12 +574,13 @@ jobs:
     needs:
       - plan
       - build-local-artifacts
-      - build-windows-artifacts
+      - sign-windows-artifacts
+      - repack-windows-artifacts
       - build-global-artifacts
       - sign-artifacts
-    # Only run if we're "publishing", and only if plan, local, Windows, global and signing didn't
+    # Only run if we're "publishing", and only if plan, local, global, signing and repacking didn't
     # fail (skipped is fine: signing skips itself for a prerelease without the AZURE_* secrets)
-    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.publishing == 'true' && (needs.build-global-artifacts.result == 'skipped' || needs.build-global-artifacts.result == 'success') && (needs.build-local-artifacts.result == 'skipped' || needs.build-local-artifacts.result == 'success') && (needs.build-windows-artifacts.result == 'skipped' || needs.build-windows-artifacts.result == 'success') && (needs.sign-artifacts.result == 'skipped' || needs.sign-artifacts.result == 'success') }}
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.publishing == 'true' && (needs.build-global-artifacts.result == 'skipped' || needs.build-global-artifacts.result == 'success') && (needs.build-local-artifacts.result == 'skipped' || needs.build-local-artifacts.result == 'success') && (needs.sign-windows-artifacts.result == 'skipped' || needs.sign-windows-artifacts.result == 'success') && (needs.repack-windows-artifacts.result == 'skipped' || needs.repack-windows-artifacts.result == 'success') && (needs.sign-artifacts.result == 'skipped' || needs.sign-artifacts.result == 'success') }}
     # `gh release create` below.
     permissions:
       "contents": "write"

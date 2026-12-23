@@ -24,11 +24,17 @@ const COMMITLINT = 'pnpm exec commitlint --from origin/main --to HEAD --verbose'
 
 const everyChange = ['pnpm verify:repo', DRIFT, COMMITLINT];
 
+// A project's patch coverage check.
+const patch = (project: string) => `node tools/coverage/cli.ts changed ${project} --base origin/main`;
+
 describe('picks', () => {
 	it("picks the website's checks for a change to it, the root's own, and the checks CI runs on every change", () => {
 		expect(picks(['apps/web/src/lib/x.ts'])).toEqual([
 			{ command: 'pnpm -C apps/web verify', file: 'apps/web/src/lib/x.ts' },
-			...[...root, ...everyChange].map((command) => ({ command, file: 'apps/web/src/lib/x.ts' }))
+			...[...root, patch('web'), patch('tools'), ...everyChange].map((command) => ({
+				command,
+				file: 'apps/web/src/lib/x.ts'
+			}))
 		]);
 	});
 
@@ -44,13 +50,19 @@ describe('picks', () => {
 	});
 
 	it('picks verify:rust for a change to a crate', () => {
-		expect(commands(['crates/loclib-model/src/lib.rs'])).toEqual([...root, 'pnpm verify:rust', ...everyChange]);
+		expect(commands(['crates/loclib-model/src/lib.rs'])).toEqual([
+			...root,
+			'pnpm verify:rust',
+			patch('tools'),
+			patch('rust'),
+			...everyChange
+		]);
 	});
 
 	it("picks verify:rust for the Markdown and config its jobs read: a crate's README, the docs its tests read, dist's config", () => {
 		expect(commands(['crates/loclib-model/README.md'])).toEqual(['pnpm verify:rust', ...everyChange]);
 		expect(commands(['apps/locallibrary/docs/plugins.md'])).toContain('pnpm verify:rust');
-		expect(commands(['dist-workspace.toml'])).toEqual([...root, 'pnpm verify:rust', ...everyChange]);
+		expect(commands(['dist-workspace.toml'])).toEqual([...root, 'pnpm verify:rust', patch('tools'), ...everyChange]);
 	});
 
 	it('picks only the checks of every change for Markdown no tool reads', () => {
@@ -60,7 +72,7 @@ describe('picks', () => {
 	it('names the first file that picked each script', () => {
 		expect(picks(['docs/a.md', 'packages/atstore/src/x.ts', 'packages/atstore/src/y.ts'])).toEqual([
 			{ command: 'pnpm -C packages/atstore verify', file: 'packages/atstore/src/x.ts' },
-			...root.map((command) => ({ command, file: 'packages/atstore/src/x.ts' })),
+			...[...root, patch('atstore'), patch('tools')].map((command) => ({ command, file: 'packages/atstore/src/x.ts' })),
 			...everyChange.map((command) => ({ command, file: 'docs/a.md' }))
 		]);
 	});

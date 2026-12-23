@@ -13,8 +13,8 @@
       "$ref": "#/$defs/Generator"
     },
     "analysedAt": {
-      "type": "string",
-      "description": "RFC 3339."
+      "$ref": "#/$defs/Timestamp",
+      "description": "When it was analysed: written as a timestamp (loclib_model::timestamp)."
     },
     "mix": {
       "$ref": "#/$defs/ExportedMix"

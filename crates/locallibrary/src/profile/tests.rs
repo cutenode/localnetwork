@@ -122,7 +122,7 @@ const STYLE_VALUES: [&str; 5] = ["on", "off", "16", "wide", "10"];
 
 fn scenario() -> impl hegel::PrintableGenerator<Scenario> {
     hegel::compose!(|tc| {
-        let years = vec![0u16, 1987, 1999, 2012, 2024, Utc::now().year() as u16, 2099];
+        let years = vec![0u16, 1987, 1999, 2012, 2024, loclib_model::timestamp::now().year() as u16, 2099];
         let track = hegel::compose!(|tc| {
             GenTrack {
                 artist: tc.draw(gs::sampled_from(ARTISTS.to_vec())),
@@ -379,7 +379,7 @@ fn check_ranked(what: &str, sec: &RankedSection, counts: &FxHashMap<String, usiz
 #[hegel::test(test_cases = 200)]
 fn prop_the_report_agrees_with_a_count_of_its_inputs(tc: TestCase) {
     let s = tc.draw(scenario());
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let (r, played) = report_of(&s, now);
     let g = &s.tracks;
     let none = IndexMap::new();
@@ -677,7 +677,7 @@ fn rounded_to(x: f64, units: f64) -> bool {
 #[hegel::test(test_cases = 200)]
 fn prop_the_document_publishes_what_the_preferences_allow(tc: TestCase) {
     let s = tc.draw(scenario());
-    let (mut r, _) = report_of(&s, Utc::now());
+    let (mut r, _) = report_of(&s, loclib_model::timestamp::now());
     // The scenario's sets and library are small: counts as large as a real collection's too, so
     // a count is rounded at every step.
     for n in [&mut r.sets.count, &mut r.library.tracks, &mut r.library.playlists] {
@@ -831,7 +831,7 @@ fn genres_artists_era_and_energy_count_each_collection_track_once() {
             missing_at: Vec::new(),
         });
     }
-    let r = compute(&b, Basis::Plays, 0, Utc::now());
+    let r = compute(&b, Basis::Plays, 0, loclib_model::timestamp::now());
     assert_eq!(r.basis, Basis::Plays);
 
     let shares = |s: &RankedSection| s.top.iter().map(|x| (x.name.clone(), x.count)).collect::<Vec<_>>();
@@ -871,7 +871,7 @@ fn a_collaboration_counts_for_each_act_credited_alone() {
     let shares = |r: &ProfileReport| -> Vec<(String, usize)> {
         r.artists.top.iter().map(|x| (x.name.clone(), x.count)).collect()
     };
-    let r = compute(&b, Basis::Plays, 0, Utc::now());
+    let r = compute(&b, Basis::Plays, 0, loclib_model::timestamp::now());
     assert_eq!(r.artists.known, 6);
     // Porter Robinson alone is enough to split "Porter Robinson & Status"; Chase & Status has neither.
     let want = [("Porter Robinson", 4), ("Ninajirachi", 3), ("Chase & Status", 1), ("Status", 1)];
@@ -885,7 +885,7 @@ fn a_collaboration_counts_for_each_act_credited_alone() {
     };
     let mut b = builder(&o);
     b.add_collection(&lib, Origin::Drive(0));
-    let r = compute(&b, Basis::Plays, 0, Utc::now());
+    let r = compute(&b, Basis::Plays, 0, loclib_model::timestamp::now());
     let want =
         [("Ninajirachi", 3), ("Porter Robinson", 3), ("Chase", 1), ("Porter Robinson & Status", 1), ("Status", 1)];
     assert_eq!(shares(&r), want.map(|(n, c)| (n.to_string(), c)));
@@ -977,7 +977,7 @@ fn prop_options_left_out_take_their_defaults(tc: TestCase) {
 #[hegel::test(test_cases = 300)]
 fn prop_each_trait_is_claimed_exactly_when_its_numbers_clear_the_bar(tc: TestCase) {
     let o = ProfileOptions { analysis: false, ..ProfileOptions::default() };
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let mut r = compute(&builder(&o), Basis::Plays, 0, now);
     let count = || gs::integers::<usize>().max_value(40);
     // The thresholds themselves come up as often as values between them.
@@ -1125,7 +1125,7 @@ fn prop_recordings_are_told_apart_by_their_tags_or_else_their_file(tc: TestCase)
 /// tracks made of what the entry kept, with no analysis to read.
 #[hegel::test(test_cases = 200)]
 fn prop_imported_logs_count_on_the_day_they_were_played(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let today = now.with_timezone(&Local).date_naive();
     let days = || gs::optional(gs::integers::<i64>().min_value(0).max_value(20));
     let ago = |d: i64| today - chrono::Duration::days(d);
