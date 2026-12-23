@@ -503,7 +503,7 @@ fn recording(title: &str, tracks: &[&Track]) -> MixReport {
         coverage: 0.9,
         waveform: Default::default(),
         tempo_range: 0.16,
-        analysed_at: Utc::now(),
+        analysed_at: loclib_model::timestamp::now(),
         elapsed_secs: 1.0,
     }
 }
@@ -515,8 +515,8 @@ fn set_from(session: &str) -> Set {
         id: locallibrary::sets::new_id(date).unwrap(),
         date,
         sessions: vec![session.to_string()],
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: loclib_model::timestamp::now(),
+        updated_at: loclib_model::timestamp::now(),
         ..Default::default()
     }
 }

@@ -18,7 +18,9 @@ use crate::{Error, Result};
 pub struct ExportListing {
     pub id: Uuid,
     pub name: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub updated: DateTime<Utc>,
     /// Its snapshots, back from the latest through first parents.
     pub snapshots: usize,

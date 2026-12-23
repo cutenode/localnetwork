@@ -108,12 +108,10 @@
       "description": "In play order."
     },
     "created_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "updated_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     }
   },
   "required": [

@@ -46,6 +46,7 @@ export async function upcomingEvents(
 
 		return [
 			{
+				rkey,
 				href: eventPagePath(party.skey, rkey, record.name),
 				name: record.name,
 				startsAt: record.startsAt,

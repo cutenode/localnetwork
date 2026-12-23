@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { render } from 'vitest-browser-svelte';
 import { loadFonts } from '#lib/testing/fonts.ts';
 import Cover from './Cover.svelte';
+import RowCover from './RowCover.svelte';
 import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
 
 beforeEach(loadFonts);
@@ -212,5 +213,25 @@ describe('Cover in motion', () => {
 		step(20);
 
 		expect(read(canvas)).toEqual(rest);
+	});
+});
+
+describe('RowCover', () => {
+	/** The 1:1 cover a row draws for `record`, as its pixels. */
+	const drawn = async (record: string) => {
+		const { container } = await render(RowCover, { record });
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+
+		expect(canvas).toHaveClass('aspect-square');
+
+		return read(canvas);
+	};
+
+	it('draws the cover its page opens on, from its record key or the key at the end of its at:// URI', async () => {
+		const fromUri = await drawn('at://did:plc:root/community.lexicon.calendar.event/3mwinter');
+
+		expect(fromUri).toEqual(await drawn('3mwinter'));
+		expect(fromUri).not.toEqual(await drawn('at://did:plc:root/community.lexicon.calendar.event/3mspring'));
 	});
 });

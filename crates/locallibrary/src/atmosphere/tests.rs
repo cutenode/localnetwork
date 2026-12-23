@@ -214,8 +214,8 @@ pub(crate) fn signed_in_with(scopes: &[&str]) -> AccountInfo {
         pds: "https://pds.example".into(),
         auth_server: "https://pds.example".into(),
         scopes: scopes.iter().map(|s| s.to_string()).collect(),
-        signed_in_at: Utc::now(),
-        sign_in_again_by: Utc::now() + chrono::Duration::days(SESSION_LIMIT_DAYS),
+        signed_in_at: loclib_model::timestamp::now(),
+        sign_in_again_by: loclib_model::timestamp::now() + chrono::Duration::days(SESSION_LIMIT_DAYS),
         access_expires_at: None,
         client: Client::Loopback,
         storage: Storage::File,
@@ -733,7 +733,7 @@ fn signing_out_where_revoking_answers_no_content_revokes() {
 fn sessions_last_until_they_have_to_be_renewed() {
     let mut info = signed_in_with(&["atproto"]);
     assert!(!info.expired() && info.name() == "@dj.example.com");
-    info.sign_in_again_by = Utc::now() - chrono::Duration::days(1);
+    info.sign_in_again_by = loclib_model::timestamp::now() - chrono::Duration::days(1);
     info.handle = None;
     assert!(info.expired() && info.days_left() < 0 && info.name() == "did:plc:abc");
     // Not a record type at all: nothing allows it.
@@ -1454,7 +1454,8 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
     locked(check(root, &Ctx::silent()).unwrap_err());
     locked(logout(root).unwrap_err());
     let collection = tc.draw(gs::sampled_from(vec![lexicon::SET, lexicon::SETTINGS]));
-    let record = crate::publish::settings_record(&[("sync".into(), "on".into())].into(), Utc::now());
+    let record =
+        crate::publish::settings_record(&[("sync".into(), "on".into())].into(), loclib_model::timestamp::now());
     if collection == lexicon::SETTINGS {
         locked(repo::put_record(root, "did:plc:abc", collection, "self", &record, None).unwrap_err());
     } else {

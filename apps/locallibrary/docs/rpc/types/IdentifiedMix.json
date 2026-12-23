@@ -59,8 +59,7 @@
       "format": "double"
     },
     "analysed_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "elapsed_secs": {
       "type": "number",

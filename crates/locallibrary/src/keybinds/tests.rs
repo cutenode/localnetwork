@@ -362,7 +362,7 @@ mod record {
     #[hegel::test(test_cases = 200)]
     fn prop_the_keybinds_record_fits_its_lexicon(tc: TestCase) {
         let binds = keybinds(&tc);
-        let now = chrono::Utc::now();
+        let now = loclib_model::timestamp::now();
         let record = binds.to_record(now);
         lexicon::validate(KEYBINDS, &record).unwrap();
         let (back, skipped) = Keybinds::from_record(&record).unwrap();
@@ -388,7 +388,7 @@ mod record {
         binds.keys.insert("playback.next".into(), vec!["]".into()]);
         binds.keys.insert("player.jobs".into(), vec![]);
         binds.keys.insert("deck.hot-cue".into(), ["&", "é", "\"", "'", "(", "-", "è", "_"].map(String::from).to_vec());
-        let record = binds.to_record(chrono::Utc::now());
+        let record = binds.to_record(loclib_model::timestamp::now());
         lexicon::validate(KEYBINDS, &record).unwrap();
         assert_eq!(record["$type"], KEYBINDS);
         assert_eq!(record["bindings"][0], json!({ "action": "deck.hot-cue", "keys": binds.keys["deck.hot-cue"] }));

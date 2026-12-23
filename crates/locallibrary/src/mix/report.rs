@@ -495,6 +495,7 @@ pub struct SavedReport {
     pub tracks: Option<usize>,
     /// Fraction of the mix identified.
     pub coverage: Option<f64>,
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub analysed_at: Option<DateTime<Utc>>,
     /// The report as data (`<id>.json`): `mix.reports.get` reads it.
     pub report: Option<PathBuf>,
@@ -503,6 +504,7 @@ pub struct SavedReport {
     /// The portable export (`<id>.mix.json`), for Local Network.
     pub export: Option<PathBuf>,
     /// When one of its files last changed.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub modified: DateTime<Utc>,
 }
 

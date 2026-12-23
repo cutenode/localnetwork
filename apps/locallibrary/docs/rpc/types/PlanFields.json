@@ -64,8 +64,7 @@
       "description": "How long writing it to its drive will take, for a write big enough to matter."
     },
     "planned_at": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     }
   },
   "required": [

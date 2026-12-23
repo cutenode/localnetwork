@@ -252,7 +252,7 @@ impl App {
                 warnings,
                 players,
                 changed: false,
-                at: chrono::Utc::now(),
+                at: loclib_model::timestamp::now(),
             });
         }
         self.refresh_drives();
@@ -261,7 +261,7 @@ impl App {
         // A run that went to its end says what it did, and Prepare keeps saying it.
         let Some(step) = halted else {
             let run = self.set_run.as_ref().expect("the run that ended");
-            let done = done::of(self, run, report, chrono::Utc::now());
+            let done = done::of(self, run, report, loclib_model::timestamp::now());
             self.toast(done.said.clone(), Level::Info);
             self.done = Some(done);
             return;

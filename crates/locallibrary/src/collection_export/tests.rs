@@ -828,10 +828,10 @@ fn an_export_cut_off_part_way_through_a_new_file_writes_it_again() {
     assert!(plan_made.copies.iter().any(|c| c.path == key));
 
     let source = pc.dir.path().join("Music/One More Time.mp3");
-    fsutil::set_mtime(&source, Utc::now().timestamp()).unwrap();
+    fsutil::set_mtime(&source, loclib_model::timestamp::now().timestamp()).unwrap();
     target.begin(LineageOp::Export, "export rekordbox's collection", None).unwrap();
     std::fs::write(target.path(key), b"one more ????").unwrap();
-    fsutil::set_mtime(&target.path(key), Utc::now().timestamp()).unwrap();
+    fsutil::set_mtime(&target.path(key), loclib_model::timestamp::now().timestamp()).unwrap();
     // Nothing says it's unsettled but the mark: a crash can lose the drive's hash cache too.
     std::fs::remove_file(target.state_dir().join("index.json")).unwrap();
 

@@ -2,8 +2,7 @@
   "type": "object",
   "properties": {
     "generated": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "options": {
       "$ref": "#/$defs/ProfileOptions"

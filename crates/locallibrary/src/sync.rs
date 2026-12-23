@@ -42,7 +42,6 @@ use std::collections::BTreeSet;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -121,6 +120,7 @@ pub enum CopyReason {
 pub struct PlannedCopy {
     pub path: String,
     pub size: u64,
+    #[serde(with = "loclib_model::timestamp::UnixSeconds")]
     pub mtime: i64,
     pub class: FileClass,
     pub reason: CopyReason,
@@ -967,7 +967,7 @@ fn sync_pair(
     // The source's current state becomes part of its own recorded history.
     source.state_mut()?.record(LineageEntry {
         fingerprint: src_fp,
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Observed,
         snapshot: None,
         source: None,
@@ -982,7 +982,7 @@ fn sync_pair(
         lineage: &source_lineage,
         entry: LineageEntry {
             fingerprint: src_fp,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::Sync,
             snapshot: None,
             source: source_id,
@@ -1078,7 +1078,7 @@ fn sync_many(
     let tracks = src_lib.as_ref().map(|l| l.tracks.len()).unwrap_or(0);
     source.state_mut()?.record(LineageEntry {
         fingerprint: src_fp,
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Observed,
         snapshot: None,
         source: None,
@@ -1124,7 +1124,7 @@ fn sync_many(
             lineage: &lineage,
             entry: LineageEntry {
                 fingerprint: src_fp,
-                at: Utc::now(),
+                at: loclib_model::timestamp::now(),
                 op: LineageOp::Sync,
                 snapshot: None,
                 source: source_id,
@@ -1371,7 +1371,7 @@ fn pull_into(
     let mut lineage = device.state().map(|s| s.lineage.clone()).unwrap_or_default();
     lineage.push(LineageEntry {
         fingerprint: fp,
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Pull,
         snapshot: None,
         source: device.id(),
@@ -1381,7 +1381,7 @@ fn pull_into(
         id: Hash::of(b""),
         export_id: lib.id,
         parents: beside.or(lib.head).into_iter().collect(),
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: opts.message.clone(),
         source: Some(SnapshotSource { drive_id: device.id(), drive_name: device.name() }),
         fingerprint: fp,
@@ -1417,7 +1417,14 @@ fn link_device(
 ) -> Result<()> {
     let state = device.state_mut()?;
     state.export_id = Some(lib.id);
-    state.record(LineageEntry { fingerprint: fp, at: Utc::now(), op, snapshot, source: None, tracks });
+    state.record(LineageEntry {
+        fingerprint: fp,
+        at: loclib_model::timestamp::now(),
+        op,
+        snapshot,
+        source: None,
+        tracks,
+    });
     if let Some(head) = state.lineage.last_mut()
         && head.fingerprint == fp
         && head.snapshot.is_none()
@@ -1452,7 +1459,7 @@ pub fn register_drive(vault: &Vault, device: &Device, fp: Option<Hash>) -> Resul
         rec.name = state.name.clone();
         rec.export_id = state.export_id;
         rec.last_mount = device.root().to_path_buf();
-        rec.last_seen = Utc::now();
+        rec.last_seen = loclib_model::timestamp::now();
         rec.last_fingerprint = fp.or_else(|| state.head().map(|h| h.fingerprint));
         rec.capacity = capacity.or(rec.capacity);
         if state.hardware.is_some() {
@@ -1607,7 +1614,7 @@ fn push_snapshot(
         lineage: &snapshot.lineage,
         entry: LineageEntry {
             fingerprint: snapshot.fingerprint,
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             op: LineageOp::Push,
             snapshot: Some(snapshot.id),
             source: None,

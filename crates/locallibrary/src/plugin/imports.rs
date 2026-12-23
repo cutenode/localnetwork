@@ -314,7 +314,7 @@ impl Slot {
                 })
                 .collect();
             plays.sort_by_key(|p| p.started);
-            let imported_at = Utc::now();
+            let imported_at = loclib_model::timestamp::now();
             sessions.push(ImportedSession { id, name, tool: tool.into(), file: file.into(), imported_at, plays });
         }
         Ok((sessions, warnings))

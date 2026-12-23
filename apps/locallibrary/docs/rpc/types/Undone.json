@@ -14,8 +14,7 @@
       "type": "string"
     },
     "created": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     },
     "reason": {
       "type": "string"

@@ -81,7 +81,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
         coverage: 0.9,
         waveform: Default::default(),
         tempo_range: 0.16,
-        analysed_at: Utc::now(),
+        analysed_at: loclib_model::timestamp::now(),
         elapsed_secs: 1.0,
     }
 }
@@ -403,7 +403,7 @@ fn prop_musicbrainz_ids_come_from_the_vault_without_the_drive(tc: TestCase) {
                 id: Hash::of(b""),
                 export_id: lib.id,
                 parents: vec![],
-                created: Utc::now(),
+                created: loclib_model::timestamp::now(),
                 message: None,
                 source: None,
                 fingerprint: Hash::of(name.as_bytes()),
@@ -485,7 +485,7 @@ fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
                 id: Hash::of(b""),
                 export_id: lib.id,
                 parents: vec![],
-                created: Utc::now(),
+                created: loclib_model::timestamp::now(),
                 message: None,
                 source: None,
                 fingerprint: Hash::of(name.as_bytes()),

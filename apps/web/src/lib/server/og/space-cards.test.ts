@@ -24,6 +24,7 @@ const listed = (
 
 /** An event on a party's page, as its people see the list: `flags` marks it a draft, private or never confirmed. */
 const summary = (name: string, startsAt: string | undefined, flags: Partial<EventSummary> = {}): EventSummary => ({
+	rkey: name,
 	href: `/party/3lfp/${name}`,
 	name,
 	startsAt,

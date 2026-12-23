@@ -518,7 +518,7 @@ fn backup(master: &Path, folder: &Path, before: &Fingerprint) -> Result<PathBuf>
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
     dir.create(folder).at(folder)?;
-    let name = format!("master.{}.db", chrono::Utc::now().format("%Y-%m-%dT%H%M%S%.3fZ"));
+    let name = format!("master.{}.db", loclib_model::timestamp::now().format("%Y-%m-%dT%H%M%S%.3fZ"));
     backup_as(master, &folder.join(name), before)
 }
 
@@ -806,7 +806,7 @@ impl<'c> Edit<'c> {
         // rekordbox keeps the count at least at every stamp; should a script have stamped past it,
         // the next stamp is past those too.
         let next = was.max(Stamp::highest(conn).map_err(sql)?) + 1;
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f +00:00").to_string();
+        let now = loclib_model::timestamp::now().format("%Y-%m-%d %H:%M:%S%.3f +00:00").to_string();
         Ok(Edit {
             conn,
             path,
