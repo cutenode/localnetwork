@@ -104,10 +104,13 @@ pub struct CopyRecord {
     pub vault: Uuid,
     pub from: PathBuf,
     /// When the latest copy started.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub started: DateTime<Utc>,
     /// When the latest copy finished; `None` while one runs, or after one was stopped.
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub finished: Option<DateTime<Utc>>,
     /// When a copy last finished with every snapshot: the copy holds the vault as it was then.
+    #[serde(default, with = "loclib_model::timestamp::OptionalTimestamp")]
     pub last_complete: Option<DateTime<Utc>>,
     pub snapshots: usize,
     pub objects: usize,
@@ -293,7 +296,7 @@ pub fn copy(vault: &Vault, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
         path: dest.clone(),
         vault: id,
         from: root.clone(),
-        started: Utc::now(),
+        started: loclib_model::timestamp::now(),
         finished: None,
         last_complete: marker(&dest)?.and_then(|m| m.last_complete),
         snapshots: 0,
@@ -391,7 +394,7 @@ pub fn copy(vault: &Vault, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
 
     report.snapshots = copy.snapshot_ids()?.len();
     report.complete = report.problems.is_empty();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     record.finished = Some(now);
     if report.complete {
         record.last_complete = Some(now);

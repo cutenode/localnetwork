@@ -176,9 +176,11 @@ pub struct SideSummary {
     pub tracks: usize,
     pub playlists: usize,
     pub sequence: Option<u32>,
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub exported_at: Option<DateTime<Utc>>,
     pub changed_since_last_sync: bool,
     pub interrupted_operation: bool,
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub last_synced: Option<DateTime<Utc>>,
 }
 

@@ -6,7 +6,6 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
 use loclib_plugin::a_or_an;
 use serde_json::{Map, json};
 
@@ -55,8 +54,9 @@ impl Plugin {
     fn unready(&self, vault: &Vault, bytes: u64) -> Result<Vec<Unready>> {
         let book = kept::read(vault)?;
         // None: later than anything expires.
-        let until =
-            chrono::Duration::from_std(LASTING + sending(bytes)).ok().and_then(|d| Utc::now().checked_add_signed(d));
+        let until = chrono::Duration::from_std(LASTING + sending(bytes))
+            .ok()
+            .and_then(|d| loclib_model::timestamp::now().checked_add_signed(d));
         let mut unready = Vec::new();
         for need in &self.manifest.accounts {
             let kind = &need.name;

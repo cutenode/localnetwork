@@ -1,7 +1,6 @@
 //! Fixtures and Hegel generators for tests, behind the `test-util` feature. Not part of the
 //! stable API: they change with the tests that use them.
 
-use chrono::Utc;
 use hegel::TestCase;
 use hegel::generators as gs;
 
@@ -14,7 +13,7 @@ pub fn speed(bytes_per_sec: u64, create_us: u64, mkdir_us: u64) -> DriveSpeed {
         create_us,
         mkdir_us,
         holds_for: None,
-        measured_at: Utc::now(),
+        measured_at: loclib_model::timestamp::now(),
         measured_by: MeasuredBy::Test,
         link_bps: None,
         logged_bytes: None,

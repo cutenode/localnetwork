@@ -2,19 +2,25 @@
   "type": "object",
   "properties": {
     "after": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "Recorded after this, when known."
     },
     "before": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
       "description": "Recorded before this, when known."
     },
     "exact": {

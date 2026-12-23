@@ -1,6 +1,7 @@
 // paths: fuzz/fuzz_targets/onelibrary.rs
 // paths: crates/locallibrary/tests/fixtures/onelibrary/**
 // paths: fuzz/seeds/onelibrary/**
+// paths: fuzz/src/lib.rs
 // paths: crates/loclib-rekordbox-db/src/**
 // paths: crates/loclib-sqlcipher/src/**
 // paths: crates/loclib-model/src/{analysis,model,paths}.rs
@@ -19,7 +20,9 @@
 //! pages too. Reading decrypts back to the same plain pages under any salt, and each page's IV is
 //! random anyway, so a crash doesn't depend on the salt.
 //! Reading takes a file on disk, as every `OneLibrary` is a working copy in a temporary folder,
-//! which keeps this target to hundreds of runs a second.
+//! which keeps this target to hundreds of runs a second. Each process sweeps abandoned working
+//! copies' folders once, before its first input, over folders of its own
+//! (`localnetwork_fuzz::sweep_once`), so the sweep's coverage is the same on every run.
 
 #![no_main]
 
@@ -33,7 +36,8 @@ use loclib_rekordbox_db::onelibrary::{self, OneLibrary, wal};
 /// salt (as a new file does), and reading them back finds its keys already derived.
 static CODEC: LazyLock<Codec> = LazyLock::new(|| cipher::random().expect("the OS gives randomness"));
 
-fuzz_target!(|data: &[u8]| {
+// SAFETY: libFuzzer runs `init` before it starts any thread.
+fuzz_target!(init: unsafe { localnetwork_fuzz::sweep_once() }, |data: &[u8]| {
     let _ = cipher::check_plain_header(data);
     if data.starts_with(SQLITE_MAGIC) {
         // Padded to whole pages, so a mutation that changes the length still reaches SQLite.

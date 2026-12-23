@@ -94,7 +94,7 @@ fn a_file_packed_as_it_was_written_is_copied_again_next_time() {
     let audio = paths::key(&src.library().unwrap().tracks[0].file_path);
     let file = paths::to_fs(&src_root, &audio);
     // Ahead of the clock, so the copy is made within its window however slow the machine is.
-    let written = chrono::Utc::now().timestamp() + 30;
+    let written = loclib_model::timestamp::now().timestamp() + 30;
     locallibrary::fsutil::set_mtime(&file, written).unwrap();
     let opts = PackOptions { playlists: vec!["aab".into()], ..Default::default() };
     pack::apply(&pack::plan(&src, &club, &opts, &Ctx::silent()).unwrap(), &src, &mut club, None, &Ctx::silent())

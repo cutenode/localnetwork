@@ -111,7 +111,7 @@ pub fn build(src: &Source<'_>, output: &Path, style: PathStyle, ctx: &Ctx<'_>) -
         }
     };
 
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     let mut engine_ids: FxHashMap<u32, i64> = FxHashMap::default();
     let mut by_file: FxHashMap<String, i64> = FxHashMap::default();
     ctx.phase_start(Phase::Scan, lib.tracks.len() as u64, 0);

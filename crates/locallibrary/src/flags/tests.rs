@@ -73,7 +73,7 @@ fn a_damaged_cache_is_no_cache() {
 /// A key the website didn't list, or this version doesn't know, is off whatever else is on.
 #[test]
 fn an_unknown_key_is_off() {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates { enabled: true, signed_out: true, everyone: true, percentage: 100, targeted: true };
     let cache = answered(Some("did:plc:abc"), TimeDelta::zero(), gates, now);
     assert!(cache.on(FLAG, Some("did:plc:abc"), now));
@@ -97,7 +97,7 @@ fn a_build_without_the_account_has_every_flag_off() {
     assert!(!dir.path().join(CACHE_FILE).exists());
 
     let gates = Gates { enabled: true, signed_out: true, everyone: true, percentage: 100, targeted: true };
-    let left = answered(None, TimeDelta::zero(), gates, Utc::now());
+    let left = answered(None, TimeDelta::zero(), gates, loclib_model::timestamp::now());
     crate::fsutil::write_json_atomic(&dir.path().join(CACHE_FILE), &left).unwrap();
     off(dir.path());
 }
@@ -128,7 +128,7 @@ fn prop_raising_a_percentage_only_adds_accounts(tc: TestCase) {
 /// website.
 #[hegel::test(test_cases = 100)]
 fn prop_signed_out_only_flags_on_for_them_and_every_account_are_on(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates {
         enabled: tc.draw(gs::booleans()),
         signed_out: tc.draw(gs::booleans()),
@@ -163,7 +163,7 @@ fn prop_signed_out_changes_nothing_for_an_account(tc: TestCase) {
 /// and turning it back on brings back exactly what it was.
 #[hegel::test(test_cases = 200)]
 fn prop_a_flag_turned_off_is_off_for_everyone(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let on = Gates {
         enabled: true,
         signed_out: tc.draw(gs::booleans()),
@@ -215,7 +215,7 @@ fn no_word_on_signed_out_is_off() {
 #[hegel::explicit_test_case(minutes = 20160i64, attempted = 0i64)]
 #[hegel::explicit_test_case(minutes = 20161i64, attempted = 0i64)]
 fn prop_an_answer_ages_as_the_design_says(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let minutes = tc.draw(gs::integers::<i64>().min_value(0).max_value(40_000));
     let attempted = tc.draw(gs::integers::<i64>().min_value(0).max_value(40));
     let gates = Gates { everyone: true, signed_out: true, ..NOTHING_ON };
@@ -235,7 +235,7 @@ fn prop_an_answer_ages_as_the_design_says(tc: TestCase) {
 /// `targeted` only counts for the account it was said of; the public gates don't care who asks.
 #[hegel::test(test_cases = 100)]
 fn prop_targeted_only_counts_for_who_it_was_said_of(tc: TestCase) {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let gates = Gates { targeted: true, ..NOTHING_ON };
     let said_of = tc.draw(gs::optional(gs::sampled_from(vec!["did:plc:abc", "did:plc:other"])));
     let asking = tc.draw(gs::optional(gs::sampled_from(vec!["did:plc:abc", "did:plc:other"])));

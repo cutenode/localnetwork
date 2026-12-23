@@ -275,7 +275,7 @@ pub(super) fn declined(plugins: &Plugins, d: &AccountSignedIn) {
 /// When an account that signs itself out at `at` does: on its day and in how many days, at its
 /// time when that's today, or that it has.
 pub fn signing_out(at: chrono::DateTime<chrono::Utc>) -> String {
-    let left = at - chrono::Utc::now();
+    let left = at - loclib_model::timestamp::now();
     match left.num_days() {
         _ if left <= chrono::Duration::zero() => format!("signed itself out at {}", local_time(at, "%Y-%m-%d %H:%M")),
         0 => format!("signs itself out at {} (today)", local_time(at, "%Y-%m-%d %H:%M")),

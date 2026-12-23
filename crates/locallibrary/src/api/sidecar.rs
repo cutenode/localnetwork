@@ -90,6 +90,7 @@ pub struct JobInfo {
     #[schemars(with = "Option<RequestId>")]
     pub id: Value,
     pub method: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub started: DateTime<Utc>,
     /// Waiting for a worker.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -317,6 +318,7 @@ pub enum JobEvent {
         #[schemars(with = "Option<RequestId>")]
         id: Value,
         method: String,
+        #[serde(with = "loclib_model::timestamp::Timestamp")]
         started: DateTime<Utc>,
     },
     #[serde(rename = "job.finished")]

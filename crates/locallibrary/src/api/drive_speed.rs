@@ -7,7 +7,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::Utc;
 use loclib_drive_speed::{self as drive_speed, Drive, DriveNow, DriveSpeed, Stale, Work, WriteEstimate};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -100,7 +99,12 @@ fn now(device: &Device, link_bps: Option<u64>) -> DriveNow {
         let drives = vault.drives().ok()?;
         drives.get(&id).map(|record| record.log.bytes_written)
     });
-    DriveNow { at: Utc::now(), logged_bytes: logged, capacity: fsutil::total_space(device.root()), link_bps }
+    DriveNow {
+        at: loclib_model::timestamp::now(),
+        logged_bytes: logged,
+        capacity: fsutil::total_space(device.root()),
+        link_bps,
+    }
 }
 
 fn report(device: &Device, speed: Option<DriveSpeed>, facts: &DriveNow) -> DriveSpeedReport {

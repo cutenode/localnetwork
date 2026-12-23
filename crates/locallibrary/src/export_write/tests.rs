@@ -705,7 +705,7 @@ fn prop_a_copy_made_moments_after_its_source_is_checked_by_content(tc: hegel::Te
     let (root, src) = (dir.path().join("drive"), dir.path().join("src"));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::create_dir_all(&src).unwrap();
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     let path = src.join("source");
     let analysis = tc.draw(gs::booleans());
     let told = !analysis && tc.draw(gs::booleans());

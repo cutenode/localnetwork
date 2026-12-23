@@ -9,8 +9,7 @@
       "$ref": "#/$defs/Hash"
     },
     "created": {
-      "type": "string",
-      "format": "date-time"
+      "$ref": "#/$defs/Timestamp"
     }
   },
   "required": [

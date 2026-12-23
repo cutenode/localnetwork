@@ -2960,7 +2960,7 @@ fn the_queue_starts_on_what_is_up_next() {
 fn the_snapshot_selected_is_one_there_is() {
     use locallibrary::hash::Hash;
     use locallibrary::vault::{ExportRecord, SnapshotInfo};
-    let at = chrono::Utc::now();
+    let at = loclib_model::timestamp::now();
     let snapshot = |i: usize| SnapshotInfo {
         id: Hash::of(&[i as u8]),
         short_id: format!("snap{i:02}"),

@@ -5,8 +5,6 @@
 
 use std::path::Path;
 
-use chrono::Utc;
-
 use crate::atmosphere::directory::{self, Fetched};
 use crate::atmosphere::repo::{self, Resolved};
 use crate::atmosphere::{self, lexicon};
@@ -47,7 +45,7 @@ pub enum AfterSignIn {
 /// down ([`keybinds::kept_off`]) aren't kept off any longer once this publishes them.
 pub fn keybinds_publish(vault_root: &Path) -> Result<Published> {
     publish::available(vault_root)?;
-    let record = keybinds::load(vault_root)?.to_record(Utc::now());
+    let record = keybinds::load(vault_root)?.to_record(loclib_model::timestamp::now());
     let plan = publish::plan(vault_root, lexicon::KEYBINDS, "self", record)?;
     let published = publish::apply(vault_root, &plan)?;
     keybinds::keep_off(vault_root, false)?;

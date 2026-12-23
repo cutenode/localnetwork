@@ -275,7 +275,7 @@ pub mod testing {
     pub fn flags_answered(root: &std::path::Path, on: &[&str]) {
         use crate::flags::{CACHE_FILE, Cache, Flag, Gates};
         let gates = Gates { enabled: true, signed_out: true, everyone: true, percentage: 0, targeted: false };
-        let now = chrono::Utc::now();
+        let now = loclib_model::timestamp::now();
         let flags = on.iter().map(|key| Flag { key: key.to_string(), gates }).collect();
         let cache = Cache { did: None, fetched_at: Some(now), last_attempt_at: Some(now), flags };
         crate::fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).expect("the vault folder takes the answer");

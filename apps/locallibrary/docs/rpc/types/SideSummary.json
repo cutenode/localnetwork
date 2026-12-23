@@ -47,11 +47,14 @@
       "minimum": 0
     },
     "exported_at": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "date-time"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "changed_since_last_sync": {
       "type": "boolean"
@@ -60,11 +63,14 @@
       "type": "boolean"
     },
     "last_synced": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "date-time"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

@@ -36,7 +36,7 @@ fn prop_what_a_cut_off_write_left_goes_and_nothing_else(tc: hegel::TestCase) {
     let files = states.iter().enumerate().map(|(i, _)| (key(i), 4, TIME));
     note(&d, files.chain([("Contents/old.mp3".to_string(), 4, TIME), ("../outside.mp3".to_string(), 4, TIME)]))
         .unwrap();
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     let mut left = Vec::new();
     for (i, state) in states.iter().enumerate() {
         match state {
@@ -91,7 +91,7 @@ fn a_finished_write_leaves_nothing_noted() {
 fn a_torn_file_with_its_sources_time_is_unfinished() {
     let dir = tempfile::tempdir().unwrap();
     let d = cut_off(dir.path());
-    let now = chrono::Utc::now().timestamp();
+    let now = loclib_model::timestamp::now().timestamp();
     note(&d, [("Contents/a.mp3".to_string(), 4, now)].into_iter()).unwrap();
     put(&d, "Contents/a.mp3", b"\0\0\0\0", now);
     assert_eq!(unfinished(&d), ["Contents/a.mp3"]);

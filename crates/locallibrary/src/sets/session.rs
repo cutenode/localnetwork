@@ -1,7 +1,6 @@
 //! Sessions: every history list on the mounted drives and in the vault, and imported logs, each
 //! once, with the window it was recorded in.
 
-use chrono::Utc;
 use rustc_hash::FxHashMap;
 
 use crate::device::Device;
@@ -38,7 +37,7 @@ pub fn gather_from(archive: Option<&HistoryArchive>, drives: &[DriveHistory], bo
     }
     out.warnings.extend(archive.iter().flat_map(|a| a.warnings.iter().cloned()));
     let archived = out.sessions.len();
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     for history in drives {
         out.warnings.extend(history.warnings.iter().map(|w| format!("{}: {w}", history.drive)));
         // No snapshot holds a list only on the drive, so it was recorded since the last one.

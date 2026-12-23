@@ -21,8 +21,7 @@
           "type": "string"
         },
         "started": {
-          "type": "string",
-          "format": "date-time"
+          "$ref": "#/$defs/Timestamp"
         }
       },
       "required": [

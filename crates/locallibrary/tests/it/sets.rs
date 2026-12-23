@@ -8,7 +8,7 @@ use crate::common::{self, path};
 
 use std::path::{Path, PathBuf};
 
-use chrono::{Local, NaiveDate, Utc};
+use chrono::{Local, NaiveDate};
 use locallibrary::api::{
     self, EditSet, Insert, Move, NewSet, SetExport, SetFields, SetFormat, SetPlaylist, SetRef, SetsQuery,
     TrackPlaysQuery,
@@ -88,7 +88,7 @@ pub(crate) fn report(plays: &[(&Track, f64, f64)], date: Option<&str>) -> MixRep
         coverage: 0.9,
         waveform: Default::default(),
         tempo_range: 0.16,
-        analysed_at: Utc::now(),
+        analysed_at: loclib_model::timestamp::now(),
         elapsed_secs: 1.0,
     }
 }
