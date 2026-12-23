@@ -167,6 +167,7 @@ pub fn embed_in_file(path: &Path, art: &Artwork) -> Result<()> {
 #[serde(deny_unknown_fields)]
 pub struct EmbedUndoCopy {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: chrono::DateTime<chrono::Utc>,
     /// The image that went in.
     pub image: PathBuf,
@@ -181,9 +182,11 @@ pub struct EmbeddedFile {
     /// Its copy as it was, in the undo copy's folder.
     pub saved: String,
     /// Its modification time before (put back with it).
+    #[serde(with = "loclib_model::timestamp::UnixSeconds")]
     pub mtime_before: i64,
     /// The file once the art went in: it's only put back while it's still that.
     pub size: u64,
+    #[serde(with = "loclib_model::timestamp::UnixSeconds")]
     pub mtime: i64,
     /// What it held once the art went in, by content: its size and mtime, taken moments after it
     /// was written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).
@@ -282,7 +285,7 @@ pub fn embed_with_undo_copy(
     image: &Path,
     ctx: &Ctx<'_>,
 ) -> Result<EmbedReport> {
-    let created = chrono::Utc::now();
+    let created = loclib_model::timestamp::now();
     let mut id = created.format("%Y%m%dT%H%M%S%.3fZ").to_string();
     let dir = loop {
         let d = embeds_dir(vault).join(&id);

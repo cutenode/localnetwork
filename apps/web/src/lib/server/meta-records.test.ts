@@ -1,6 +1,6 @@
 import { AtUri } from '@atproto/syntax';
 import { describe, expect, it } from 'vitest';
-import { type PageRecords, profileRecords, recordTags } from './meta-records';
+import { eventRecords, type PageRecords, profileRecords, recordTags } from './meta-records';
 
 const DJ = 'did:plc:dj';
 
@@ -24,6 +24,36 @@ describe('profileRecords', () => {
 
 	it('names nothing for an account without a profile record', () => {
 		expect(profileRecords(null)).toEqual({ canonical: [], alternate: [], author: [] });
+	});
+});
+
+describe('eventRecords', () => {
+	const COPY = 'at://did:plc:root/community.lexicon.calendar.event/3mwinter';
+
+	const person = (did: string, role: string, via: string, hidden = false) => ({ did, role, via, hidden });
+
+	it("makes the calendar copy an alternate, and the party's public people who joined themselves its authors", () => {
+		const records = eventRecords(COPY, [
+			person('did:plc:host', 'host', 'created'),
+			person('did:plc:invited', 'cohost', 'invite'),
+			person('did:plc:linked', 'cohost', 'link'),
+			person('did:plc:asked', 'cohost', 'request'),
+			person('did:plc:added', 'cohost', 'staff'),
+			person('did:plc:claimed', 'host', 'claim'),
+			person('did:plc:hidden', 'cohost', 'invite', true),
+			person('did:plc:door', 'door', 'invite')
+		]);
+
+		expect(records).toEqual({
+			canonical: [],
+			alternate: [COPY],
+			author: ['at://did:plc:host', 'at://did:plc:invited', 'at://did:plc:linked', 'at://did:plc:asked']
+		});
+		expectDidUris(records);
+	});
+
+	it('names no alternate for an event without a calendar copy', () => {
+		expect(eventRecords(undefined, [])).toEqual({ canonical: [], alternate: [], author: [] });
 	});
 });
 

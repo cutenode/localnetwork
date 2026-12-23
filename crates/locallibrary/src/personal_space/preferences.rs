@@ -204,7 +204,7 @@ fn keep_vault(vault: &Vault, values: &Value) -> Result<()> {
             continue;
         }
         let same = before.iter().find(|l| l.name == name && l.snapshot == snapshot);
-        let created = same.map_or_else(chrono::Utc::now, |l| l.created);
+        let created = same.map_or_else(loclib_model::timestamp::now, |l| l.created);
         kept.push(SnapshotLabel { name, snapshot, created });
     }
     vault.save_labels(&kept)?;

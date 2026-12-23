@@ -80,7 +80,7 @@ impl Drive for Folder {
 }
 
 fn now() -> DriveNow {
-    DriveNow { at: Utc::now(), logged_bytes: None, capacity: None, link_bps: None }
+    DriveNow { at: loclib_model::timestamp::now(), logged_bytes: None, capacity: None, link_bps: None }
 }
 
 /// Keeps a test's warnings.
@@ -161,9 +161,9 @@ fn a_port_near_the_rate_is_a_hint() {
 fn a_result_goes_stale_with_age_writes_and_ports() {
     let fresh = speed(100 * MB, 1_000, 1_000);
     assert_eq!(fresh.stale(&now()), None);
-    let old = DriveSpeed { measured_at: Utc::now() - TimeDelta::days(91), ..fresh.clone() };
+    let old = DriveSpeed { measured_at: loclib_model::timestamp::now() - TimeDelta::days(91), ..fresh.clone() };
     assert_eq!(old.stale(&now()), Some(Stale::Old { days: 91 }));
-    let keeps = DriveSpeed { measured_at: Utc::now() - TimeDelta::days(90), ..fresh.clone() };
+    let keeps = DriveSpeed { measured_at: loclib_model::timestamp::now() - TimeDelta::days(90), ..fresh.clone() };
     assert_eq!(keeps.stale(&now()), None);
 
     // The card that fell from 47 to 16 MB/s: 320 GB of rewrites on 128 GB.
@@ -367,7 +367,10 @@ fn without_leave_to_measure_nothing_is_written() {
     assert_eq!(made.speed, None);
     assert!(!dir.path().join(STATE_DIR).exists());
 
-    let old = DriveSpeed { measured_at: Utc::now() - TimeDelta::days(200), ..speed(100 * MB, 1_000, 1_000) };
+    let old = DriveSpeed {
+        measured_at: loclib_model::timestamp::now() - TimeDelta::days(200),
+        ..speed(100 * MB, 1_000, 1_000)
+    };
     keep(&device, &old);
     let made = estimate(&device, work(GB, 300, 3), &now(), false, &Ctx::silent()).unwrap().unwrap();
     assert_eq!(made.stale, Some(Stale::Old { days: 200 }));
@@ -381,7 +384,8 @@ fn a_drive_never_measured_or_gone_stale_is_measured() {
     assert!(made.speed.is_some() && made.seconds.is_some());
     assert_eq!(stored(&device), made.speed);
 
-    let old = DriveSpeed { measured_at: Utc::now() - TimeDelta::days(200), ..speed(1, 1_000, 1_000) };
+    let old =
+        DriveSpeed { measured_at: loclib_model::timestamp::now() - TimeDelta::days(200), ..speed(1, 1_000, 1_000) };
     keep(&device, &old);
     let made = estimate(&device, work(64 << 20, 300, 3), &now(), true, &Ctx::silent()).unwrap().unwrap();
     assert_eq!(made.stale, None);
@@ -682,7 +686,7 @@ fn prop_an_estimate_tests_only_when_it_must_and_may(tc: TestCase) {
         std::fs::write(state.join("state.json"), b"{}").unwrap();
     }
     let kept = DriveSpeed {
-        measured_at: Utc::now() - TimeDelta::days(if before == Before::Stale { 400 } else { 1 }),
+        measured_at: loclib_model::timestamp::now() - TimeDelta::days(if before == Before::Stale { 400 } else { 1 }),
         ..speed(100 * MB, 1_000, 1_000)
     };
     match before {
@@ -744,13 +748,13 @@ fn prop_staleness_is_ports_then_writes_then_age(tc: TestCase) {
     let days = tc.draw(gs::integers::<i64>().min_value(-30).max_value(400));
     let then_logged = tc.draw(gs::optional(gs::integers::<u64>().max_value(1 << 40)));
     let result = DriveSpeed {
-        measured_at: Utc::now() - TimeDelta::days(days),
+        measured_at: loclib_model::timestamp::now() - TimeDelta::days(days),
         link_bps: tc.draw(links()),
         logged_bytes: then_logged,
         ..speed(100 * MB, 1_000, 1_000)
     };
     let facts = DriveNow {
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         logged_bytes: tc.draw(gs::optional(gs::integers::<u64>().max_value(1 << 41))),
         capacity: tc.draw(gs::optional(gs::integers::<u64>().min_value(1).max_value(1 << 40))),
         link_bps: tc.draw(links()),

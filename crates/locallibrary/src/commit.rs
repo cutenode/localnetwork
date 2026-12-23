@@ -29,7 +29,6 @@ use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use tempfile::TempPath;
 use uuid::Uuid;
 
@@ -421,7 +420,7 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
     if opts.lineage {
         // Stamped now, after the undo copy: putting that back drops it (see `undo_copy::restore_with`).
         if let Some(held) = opts.held {
-            device.state_mut()?.record(LineageEntry { at: Utc::now(), ..held });
+            device.state_mut()?.record(LineageEntry { at: loclib_model::timestamp::now(), ..held });
         }
         let library = device.library()?;
         let scanned = device.scan_fingerprinted(Some(&library), ctx)?;
@@ -429,7 +428,7 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
         device.finish(
             scanned.fingerprint.map(|fp| LineageEntry {
                 fingerprint: fp,
-                at: Utc::now(),
+                at: loclib_model::timestamp::now(),
                 op: opts.op,
                 snapshot: None,
                 source: opts.source,

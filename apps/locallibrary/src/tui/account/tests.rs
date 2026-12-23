@@ -87,7 +87,7 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
     assert_eq!(t.action(), "sign in again as @dj.example.com");
 
     // Hours from its end, it ends today.
-    t.info = Some(signed_in(&(chrono::Utc::now() + chrono::Duration::hours(5)).to_rfc3339()));
+    t.info = Some(signed_in(&(loclib_model::timestamp::now() + chrono::Duration::hours(5)).to_rfc3339()));
     let bar = shown(&t, 200);
     assert!(bar.contains(" (today)  ") && bar.ends_with(" sign in again"), "{bar}");
 
@@ -332,7 +332,8 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     use hegel::generators as gs;
     let (mut app, _dir) = blank(View::Profile);
     let days = tc.draw(gs::sampled_from(&[-400i64, -1, 1, 3, 200][..]));
-    let until = (chrono::Utc::now() + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
+    let until =
+        (loclib_model::timestamp::now() + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
     let mut info = signed_in(&until);
     let loopback = tc.draw(gs::booleans());
     if loopback {
@@ -525,7 +526,7 @@ fn a_copied_link_says_so() {
 /// the account signed in, as it was.
 #[test]
 fn the_key_signs_an_ending_or_ended_session_in_again() {
-    let one_day_left = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    let one_day_left = (loclib_model::timestamp::now() + chrono::Duration::hours(30)).to_rfc3339();
     for until in [one_day_left.as_str(), "2020-01-01T00:00:00Z"] {
         let (mut app, _dir) = blank(View::Profile);
         let mut a = signed_in(until);
@@ -553,7 +554,7 @@ fn the_key_signs_an_ending_or_ended_session_in_again() {
 #[test]
 fn every_bar_fits_80_columns() {
     let long = |until: &str| AccountInfo { handle: Some("a-long-handle.bsky.social".into()), ..signed_in(until) };
-    let soon = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    let soon = (loclib_model::timestamp::now() + chrono::Duration::hours(30)).to_rfc3339();
     let waiting = |opened| SignIn::Waiting {
         server: "https://bsky.social".into(),
         url: "https://bsky.social/oauth/authorize?x=1".into(),
@@ -591,7 +592,7 @@ fn the_terminals_clipboard_gets_the_whole_link() {
 #[test]
 fn signing_out_is_offered_beside_signing_in_again() {
     let (mut app, _dir) = blank(View::Profile);
-    let soon = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    let soon = (loclib_model::timestamp::now() + chrono::Duration::hours(30)).to_rfc3339();
     let names = |app: &App| match &app.modal {
         Some(Modal::Pick(p)) => p.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>(),
         _ => panic!("no menu"),

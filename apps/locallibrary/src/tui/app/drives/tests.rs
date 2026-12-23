@@ -494,7 +494,7 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     };
     let key = locallibrary::collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None));
     let db_at = locallibrary::collection_write::canonical(&db);
-    let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db_at, key, edit }];
+    let staged = vec![Staged { id: "s1".into(), at: loclib_model::timestamp::now(), db: db_at, key, edit }];
     std::fs::create_dir_all(vault.root().join("collection")).unwrap();
     std::fs::write(vault.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
     let before = std::fs::read(&db).unwrap();

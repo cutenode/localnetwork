@@ -5,12 +5,16 @@
  */
 import { type DjSet, setName } from '#lib/dj.ts';
 import type { EpkRecord } from '#lib/epk.ts';
+import type { EventPageView } from '#lib/events.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
 import type { JsonLd, JsonLdNode } from '#lib/structured-data.ts';
 import { musicBrainzUrl, trackArtists } from '#lib/supports.ts';
 import { addressOf } from '#lib/places.ts';
+import { EVENT_STATUS } from '#lib/shows.ts';
+import { spacePagePath } from '#lib/space-paths.ts';
 import type {
+	Address,
 	BasicsSection,
 	PerformerSection,
 	ProfileLink,
@@ -19,6 +23,7 @@ import type {
 	RecordLocation
 } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
+import type { VenueView } from './services/venues';
 
 /** A page's structured data, from its metadata. */
 export type JsonLdBuilder = (meta: PageMeta) => JsonLdNode;
@@ -70,6 +75,16 @@ export type PerformerPage = {
 	links?: ProfileLink[];
 };
 
+/** An address as schema.org has one, with only the parts it has. */
+const postalAddress = ({ street, locality, region, postalCode, country }: Omit<Address, '$type' | 'name'>) => ({
+	'@type': 'PostalAddress',
+	...(street && { streetAddress: street }),
+	...(locality && { addressLocality: locality }),
+	...(region && { addressRegion: region }),
+	...(postalCode && { postalCode }),
+	addressCountry: country
+});
+
 /** A performer, as schema.org has one: a MusicGroup, which it says can be a solo musician too. */
 function musicGroup(performer: PerformerPage, base: string) {
 	const { name, tagline, genres = [], links } = performer;
@@ -85,12 +100,8 @@ function musicGroup(performer: PerformerPage, base: string) {
 		...(address && {
 			location: {
 				'@type': 'Place',
-				address: {
-					'@type': 'PostalAddress',
-					...(address.locality && { addressLocality: address.locality }),
-					...(address.region && { addressRegion: address.region }),
-					addressCountry: address.country
-				}
+				// Only the town a performer is from, never a street their record might hold.
+				address: postalAddress({ locality: address.locality, region: address.region, country: address.country })
 			}
 		}),
 		...sameAs(links)
@@ -210,3 +221,56 @@ export const musicBrainzArtist =
 		url: meta.url,
 		sameAs: [musicBrainzUrl('artist', mbid)]
 	});
+
+/** An event's status as schema.org names it, for the ones the site writes. */
+const EVENT_STATUSES = new Map<string, string>([
+	[EVENT_STATUS.scheduled, 'https://schema.org/EventScheduled'],
+	[EVENT_STATUS.rescheduled, 'https://schema.org/EventRescheduled'],
+	[EVENT_STATUS.cancelled, 'https://schema.org/EventCancelled']
+]);
+
+/**
+ * A listed event's page: the night, at its venue (with the address search engines need for an event), by its party,
+ * with the lineup still on the site and a ticket link when it has one. See Google's event structured data.
+ */
+export const musicEvent =
+	({
+		event,
+		venue,
+		party
+	}: {
+		event: Pick<EventPageView, 'name' | 'description' | 'startsAt' | 'endsAt' | 'tickets' | 'status' | 'lineup'>;
+		venue: Pick<VenueView, 'skey' | 'name' | 'address'> | null;
+		party: { name: string; href: string };
+	}): JsonLdBuilder =>
+	(meta) => {
+		const { name, description, startsAt, endsAt, tickets, status, lineup } = event;
+		const eventStatus = EVENT_STATUSES.get(status);
+
+		// Someone who has left the site keeps an empty row, which names nobody.
+		const performer = lineup.flatMap(({ name: who, href, value }) =>
+			value ? [{ '@type': 'MusicGroup', name: who, ...(href && { url: new URL(href, meta.url).href }) }] : []
+		);
+
+		return {
+			'@type': 'MusicEvent',
+			name,
+			url: meta.url,
+			...(description && { description }),
+			...(startsAt && { startDate: startsAt }),
+			...(endsAt && { endDate: endsAt }),
+			...(eventStatus && { eventStatus }),
+			eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+			...(venue && {
+				location: {
+					'@type': 'Place',
+					name: venue.name,
+					url: new URL(spacePagePath('venue', venue.skey, venue.name), meta.url).href,
+					address: postalAddress(venue.address)
+				}
+			}),
+			organizer: { '@type': 'Organization', name: party.name, url: new URL(party.href, meta.url).href },
+			...(performer.length > 0 && { performer }),
+			...(tickets && isWebUrl(tickets) && { offers: { '@type': 'Offer', url: tickets } })
+		};
+	};

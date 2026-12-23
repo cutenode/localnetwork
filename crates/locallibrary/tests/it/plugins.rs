@@ -416,7 +416,7 @@ fn a_plugin_is_left_out_while_its_flags_say_so() {
         let manifest = text(&set(echo(), &format!("/{which}"), json!(key)));
         let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
         let flags = json!([{ "key": key, "enabled": true, "signedOut": on, "everyone": on, "percentage": 0, "targeted": false }]);
-        let now = chrono::Utc::now();
+        let now = loclib_model::timestamp::now();
         let cache = json!({ "did": null, "fetched_at": now, "last_attempt_at": null, "flags": flags });
         std::fs::write(f.vault.root().join("flags.json"), cache.to_string()).unwrap();
         match (f.echo_params(json!({ "n": 1 })), refused) {

@@ -202,7 +202,7 @@ fn sessions_stand_in_until_sets_are_declared() {
             })
             .collect()
     };
-    let at = chrono::Utc::now();
+    let at = loclib_model::timestamp::now();
     let set = |title: &str, date: &str, tracks: Vec<SetEntry>| {
         let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
         Set {

@@ -472,7 +472,8 @@ impl App {
             };
             let players = report.players.iter().all(|p| !p.models.is_empty());
             let (problems, warnings) = (report.problems, report.warnings);
-            let checked = Checked { drives, problems, warnings, players, changed: false, at: Utc::now() };
+            let checked =
+                Checked { drives, problems, warnings, players, changed: false, at: loclib_model::timestamp::now() };
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
                 app.checked = Some(checked);

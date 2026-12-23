@@ -4,21 +4,23 @@ import type { Capability } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
 import { type EventPageView, type LineupEntry, RSVP_ANSWERS } from '#lib/events.ts';
 import { accountLabel, profileHref } from '#lib/format.ts';
-import { COLLECTION } from '#lib/nsid.ts';
+import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { venueClock } from '#lib/shows.ts';
 import { eventImagePath, eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
 import type { EventCredit, Viewer } from '#lib/types.ts';
-import { parseSpaceUri, spaceRecordUri } from './atproto/spaces';
+import { parseSpaceUri, publicRecordUri, spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, readEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
 import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
-import { eventMeta } from './meta';
+import { eventMeta, listed } from './meta';
+import { eventRecords } from './meta-records';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
-import { type EventView, venueZone, ZoneChangeError } from './services/events';
+import { calendarCopy, type EventView, venueZone, ZoneChangeError } from './services/events';
 import { takesRsvps } from './services/rsvps';
 import { venueOption } from './services/venues';
+import { musicEvent } from './structured-data';
 
 type Locals = App.Locals;
 
@@ -145,11 +147,13 @@ export async function eventView(
  * read, so any other is sent on to the current one, keeping the query (and so a private event's link token). The
  * party's people get the edit bar, those with events.manage its Edit and, for a private event, its whole link to share.
  * While it takes answers (takesRsvps), everyone gets its Going and Interested counts, and the viewer their own answer,
- * read before the page draws so its buttons work without scripts; while the directory is down there are none.
+ * read before the page draws so its buttons work without scripts; while the directory is down there are none. A listed
+ * event's head names its calendar copy and its party's people as at-tags and describes it as structured data (listed);
+ * any other has neither.
  */
 export async function eventPage(
 	event: { locals: Locals; url: URL; setHeaders(headers: Record<string, string>): void },
-	{ party, can }: FoundParty,
+	{ party, people, can }: FoundParty,
 	shown: EventView
 ) {
 	const { locals, url } = event;
@@ -168,7 +172,17 @@ export async function eventPage(
 
 	const view = await eventView(locals.app, shown, url.searchParams.get(LINK_TOKEN));
 	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
-	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
+	const { config, core } = locals.app;
+	const partyHref = spacePagePath('party', party.skey, party.basics.name);
+
+	const meta = await listed(locals, eventMeta(config.publicUrl, party, view, { path, isListed }), {
+		records: () =>
+			eventRecords(
+				calendarCopy(shown, config.publicUrl) ? publicRecordUri(core.rootDid, CALENDAR_EVENT, shown.rkey) : undefined,
+				people
+			),
+		jsonLd: musicEvent({ event: view, venue: shown.venue, party: { name: party.basics.name, href: partyHref } })
+	});
 
 	const editing = await openEditor(locals, url, context, record.name);
 
@@ -181,7 +195,7 @@ export async function eventPage(
 		event: view,
 		party: {
 			name: party.basics.name,
-			href: spacePagePath('party', party.skey, party.basics.name),
+			href: partyHref,
 			// The lineup editor adds DJs who aren't on the site for the party.
 			...(editing && { space: party.space })
 		},

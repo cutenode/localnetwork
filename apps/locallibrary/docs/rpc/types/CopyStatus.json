@@ -14,25 +14,32 @@
       "type": "string"
     },
     "started": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "#/$defs/Timestamp",
       "description": "When the latest copy started."
     },
     "finished": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
-      "description": "When the latest copy finished; `None` while one runs, or after one was stopped."
+      "description": "When the latest copy finished; `None` while one runs, or after one was stopped.",
+      "default": null
     },
     "last_complete": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "format": "date-time",
-      "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
+      "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then.",
+      "default": null
     },
     "snapshots": {
       "type": "integer",
