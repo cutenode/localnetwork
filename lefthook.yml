@@ -132,8 +132,9 @@ pre-commit:
 #
 # Each patch coverage job holds the lines the push changes to tools/coverage/patch.json, as CI does,
 # running only the tests that import a changed file (tools/coverage/changed.ts), so it runs on its
-# project's own files. Rust's needs a coverage build of the workspace, so it runs only with
-# PATCH_COVERAGE_RUST=1 set. atstore has none, as its tests run in CI only.
+# project's own files. Rust's needs a coverage build of the changed crates and every crate that
+# depends on them, so it runs only with PATCH_COVERAGE_RUST=1 set. atstore has none, as its tests
+# run in CI only.
 #
 # The web and localtoolbox jobs take minutes, and git opens the SSH connection to GitHub before the
 # hook starts, so GitHub can drop it as idle: the push then fails with exit 141 or "Connection
