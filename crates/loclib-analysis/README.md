@@ -85,9 +85,9 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
   The mood is rekordbox's for 66% of tracks, little better than calling them all high (62%).
   On the grid `analyze` works out, the phrases start within a bar of rekordbox's 49% and 62%
   of the time. The models naming phrases and picking moods were fitted to that same library:
-  fitted to half of it, they scored about the same on the other half. The `phrase_stats`
-  example counts what rekordbox's phrases look like in a folder of analysis files (moods, kinds,
-  lengths in bars, how many start on a bar), without the audio.
+  fitted to half of it, they scored about the same on the other half (LOC-1495). The
+  `phrase_stats` example counts what rekordbox's phrases look like in a folder of analysis files
+  (moods, kinds, lengths in bars, how many start on a bar), without the audio.
 - Tracks are resampled to 44.1 kHz mono for the analyzer and held in memory whole (about 10 MB a
   minute) while it runs; loudness is measured on every channel at the file's own rate.
 - Clipping is counted as runs of three or more samples in a row at full scale (32767/32768 or

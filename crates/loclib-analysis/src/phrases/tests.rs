@@ -75,7 +75,7 @@ fn the_music_ends_after_its_last_beat_near_the_median_level() {
     assert_eq!(music_end(&[]), 0);
 }
 
-/// Standardised bars as loud as `loud` (bass, onsets and level together) and no different
+/// Standardized bars as loud as `loud` (bass, onsets and level together) and no different
 /// otherwise.
 fn bars(loud: &[f64]) -> Vec<Features> {
     loud.iter()
@@ -248,7 +248,7 @@ fn bars_that_all_sound_the_same_have_no_novelty() {
 #[test]
 fn the_models_are_fitted_to_a_row_for_each_phrase_starting_on_a_bar() {
     let (mono, beats) = quiet_loud_quiet(8, 8);
-    // Rekordbox's phrases start on beats 1, 33 and 65 (indices 0, 32, 64); the second twice over.
+    // rekordbox's phrases start on beats 1, 33 and 65 (indices 0, 32, 64); the second twice over.
     let rows = training_rows(&mono, &beats, &[0, 32, 32, 64]).unwrap();
     let which: Vec<usize> = rows.segments.iter().map(|(i, _)| *i).collect();
     assert_eq!(which, vec![0, 1, 3]);

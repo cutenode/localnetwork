@@ -10,11 +10,14 @@
 //! `.EXT` beside the `.DAT` holds the phrases. Each track is scored twice: on rekordbox's own beat
 //! grid, so the grid's mistakes don't count against the phrases, and on the grid `analyze` works
 //! out. A row for each track goes to stdout and the summary to stderr. `THREADS` sets how many run
-//! at once.
+//! at once, `LIMIT` scores only the first that many pairs, and `RB_GRID_ONLY=1` skips working out
+//! our own grid (the slow part).
 //!
-//! `FIT=src/phrases/model.rs` fits the models `phrases` names phrases and picks moods with to
-//! the tracks instead, and writes them there. `HOLDOUT=1` fits to every other track and scores
-//! the rest, so the models aren't scored on what they were fitted to.
+//! `FIT=crates/loclib-analysis/src/phrases/model.rs` (from the repository root) fits the models
+//! `phrases` names phrases and picks moods with to the tracks instead, and writes them there.
+//! `HOLDOUT=1` with `FIT=` fits to every other track only; run again with `HOLDOUT=1` and no `FIT`
+//! to score the tracks left out, so the models aren't scored on what they were fitted to. Put
+//! model.rs back (`git checkout`) afterwards.
 //!
 //! A boundary (where a phrase other than the first starts) is found when one of ours is within a
 //! beat, or a bar, of rekordbox's, each matched once. Labels are compared bar by bar (rekordbox's
@@ -291,7 +294,7 @@ fn training(dat: &Path, audio: &Path) -> Option<Training> {
     Some(Training { high: rb.mood == Mood::High, segments, mood: (mood.to_vec(), mood_class(rb.mood)) })
 }
 
-/// A multinomial logistic regression of `rows` into `k` classes, the numbers standardised: their
+/// A multinomial logistic regression of `rows` into `k` classes, the numbers standardized: their
 /// means, spreads, the classes' biases and the numbers' weights.
 struct Fitted {
     mean: Vec<f64>,

@@ -91,7 +91,7 @@ struct Track {
     starts: Vec<usize>,
     /// The beat the music ends at (not part of it).
     end: usize,
-    /// Each bar's numbers, and standardised over the bars.
+    /// Each bar's numbers, and standardized over the bars.
     bars: Vec<Features>,
     z: Vec<Features>,
 }
@@ -119,7 +119,8 @@ impl Track {
     }
 
     /// What [`MOOD`] is worked out from: the tempo, each band's level against the whole band's, the
-    /// onsets, how far apart the loudest and quietest bars are, and the chroma's entropy.
+    /// onsets, how far apart the loud and quiet bars are (the 90th and 10th percentiles), and the
+    /// chroma's entropy.
     fn mood_features(&self, beats: &[Beat]) -> [f64; MOOD_FEATURES] {
         let music = if self.end > 8 { &self.beats[..self.end] } else { &self.beats[..] };
         let n = music.len().max(1) as f64;
@@ -173,7 +174,7 @@ pub fn training_rows(mono: &[f32], beats: &[Beat], phrase_starts: &[usize]) -> O
 }
 
 /// The kind of each phrase between `bounds` (bar numbers, as [`segment`] gives them) of a track
-/// in `mood` whose standardised bars are `z`.
+/// in `mood` whose standardized bars are `z`.
 pub(crate) fn label(mood: Mood, z: &[Features], bounds: &[usize]) -> Vec<PhraseKind> {
     let rows = segment_features(z, bounds);
     if mood == Mood::High {
@@ -185,7 +186,7 @@ pub(crate) fn label(mood: Mood, z: &[Features], bounds: &[usize]) -> Vec<PhraseK
 }
 
 /// `kinds` with each verse numbered by the first earlier verse it sounds like (`sounds`, each
-/// phrase's standardised numbers, within [`SAME_VERSE`]), else the next number, up to `most`.
+/// phrase's standardized numbers, within [`SAME_VERSE`]), else the next number, up to `most`.
 fn number_verses(kinds: &[PhraseKind], sounds: &[Features], most: u8) -> Vec<PhraseKind> {
     let mut verses: Vec<&Features> = Vec::new();
     kinds
@@ -302,7 +303,7 @@ fn frame_features(mono: &[f32]) -> Vec<Features> {
     out
 }
 
-/// The mean of the frames centred in each span of beats from each of `starts` (indices into
+/// The mean of the frames centered in each span of beats from each of `starts` (indices into
 /// `beats`) to the next, the last a beat long; a span with none (shorter than a frame) has the one
 /// before's.
 fn span_features(frames: &[Features], beats: &[Beat], starts: &[usize]) -> Vec<Features> {
@@ -342,7 +343,7 @@ fn standardised(rows: &[Features]) -> Vec<Features> {
     out
 }
 
-/// How far apart two bars' standardised numbers are, the chroma together counting half as much as
+/// How far apart two bars' standardized numbers are, the chroma together counting half as much as
 /// each other number.
 fn distance(a: &Features, b: &Features) -> f64 {
     let mut sum = 0.0;
@@ -447,7 +448,7 @@ pub(crate) fn segment(novelty: &[f64], weight: f64) -> Vec<usize> {
 }
 
 /// What a segment's name is worked out from, for each segment between `bounds` (bar numbers, as
-/// [`segment`] gives them) of the standardised bars `z`: how loud it is (the bass, the whole band
+/// [`segment`] gives them) of the standardized bars `z`: how loud it is (the bass, the whole band
 /// and the onsets together), its bass, its highs, its onsets, how its loudness rises, the
 /// loudness of the segments either side (-2 at the ends), where its middle falls in the track,
 /// whether it's the first or the last, and how much louder the loudest segment after it and
