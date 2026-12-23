@@ -1341,11 +1341,11 @@ jobs:
   # tools/policy/workflows.rego). It passes only when every tool's workflow succeeded or was skipped
   # while its changes output was false, and the run isn't a draft's (.github/actions/gate). Any other
   # result fails it, such as `abandoned` for a call whose macOS job never got a runner (LOC-1703), or
-  # skipped with work to do (it didn't run). A call's result covers every job in it, so a job skipped because one it
-  # needs didn't finish (#88's tests, after its macOS build was cancelled) fails its tool's. It runs
-  # under `always()`, never skipped: under `!cancelled()` a macOS job GitHub cancelled when it got no
-  # runner made `cancelled()` true here, in a run nobody cancelled, and the skipped check let nine
-  # merge queue groups through (LOC-1668).
+  # skipped with work to do (it didn't run). A call's result covers every job in it, so a job
+  # skipped because one it needs didn't finish (#88's tests, after its macOS build was cancelled)
+  # fails its tool's. It runs under `always()`, never skipped: under `!cancelled()` a macOS job
+  # GitHub cancelled when it got no runner made `cancelled()` true here, in a run nobody cancelled,
+  # and the skipped check let nine merge queue groups through (LOC-1668).
   passed:
     name: CI passed
     if: always()

@@ -99,7 +99,7 @@ test_passed_misnamed if {
 	".github/workflows/site-ci.yml: name the passed job \"<workflow> passed\"; the ruleset requires it by name" in workflows.deny with input as with_ci(broken)
 }
 
-gate_msg := ".github/workflows/site-ci.yml: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails unless every job it needs succeeded"
+gate_msg := ".github/workflows/site-ci.yml: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails unless every job it needs succeeded or was skipped with nothing to do"
 
 test_passed_never_fails if {
 	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/steps", "value": [{"run": "echo passed"}]}])

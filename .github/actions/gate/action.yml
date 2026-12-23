@@ -2,14 +2,15 @@ name: Gate
 description: >-
   The step of a "... passed" check the ruleset requires. It passes only when every job the check
   needs succeeded or was skipped with nothing to do, and the run wasn't a draft's. Any other result
-  fails it, one GitHub's docs don't list included: a call whose jobs GitHub cancelled on its own ends
-  `abandoned`, which a list of the failing results let through, and three merge queue groups merged
-  with Windows failing (LOC-1703). The job runs under `always()`, so it never ends skipped, which the ruleset counts as passing: under
-  `!cancelled()` a job GitHub cancelled on its own (a macOS runner it never got) turned `cancelled()`
-  true for the rest of a run that wasn't cancelled, the check was skipped, and nine merge queue
-  groups merged without their macOS jobs, two of them with Windows failing (LOC-1668). A pull request's run
-  that a newer one on the same commit cancelled force-cancels itself, so its check ends cancelled
-  beside the newer run's instead of red (LOC-1527). Needs `actions: write` for that.
+  fails it, including ones GitHub's docs don't list: a call whose jobs GitHub cancelled on its own
+  ends `abandoned`. The gate used to fail only on the results it named, so three merge queue groups
+  with Windows failing merged that way (LOC-1703). The job runs under `always()`, so it never ends
+  skipped, which the ruleset counts as passing: under `!cancelled()` a job GitHub cancelled on its
+  own (a macOS runner it never got) turned `cancelled()` true for the rest of a run that wasn't
+  cancelled, the check was skipped, and nine merge queue groups merged without their macOS jobs,
+  two of them with Windows failing (LOC-1668). A pull request's run that a newer one on the same
+  commit cancelled force-cancels itself, so its check ends cancelled beside the newer run's instead
+  of red (LOC-1527). Needs `actions: write` for that.
 
 inputs:
   needs:
