@@ -334,8 +334,11 @@ impl Test {
             // The fields are what the test wrote in the audio file, as JSON, once the files its
             // `blobs` give are in the scratch folder (a waveform's) and the host has answered the
             // read its `read` names (`[method, params]`).
-            let text =
-                std::fs::read_to_string(&req.track.audio_path).map_err(|e| RpcError::failed("io", e.to_string()))?;
+            // A real audio file (a library source's, which must be one) has its answer beside it,
+            // in `<file>.heard`.
+            let beside = PathBuf::from(format!("{}.heard", req.track.audio_path.display()));
+            let file = if beside.is_file() { beside } else { req.track.audio_path.clone() };
+            let text = std::fs::read_to_string(&file).map_err(|e| RpcError::failed("io", e.to_string()))?;
             let mut heard: Value = serde_json::from_str(&text).map_err(|e| RpcError::failed("parse", e.to_string()))?;
             write_blobs(&req.context, &heard)?;
             if let Some(read) = heard.get("read") {

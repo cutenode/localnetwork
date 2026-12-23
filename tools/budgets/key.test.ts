@@ -193,7 +193,7 @@ describe('runner.sh', () => {
 
 	beforeEach(() => {
 		bin = mkdtempSync(join(tmpdir(), 'runner-'));
-		tool('rustc', 'printf "rustc 1.96.1\\nhost: x86_64-unknown-linux-gnu\\n"');
+		tool('rustc', 'printf "rustc 1.100.1\\nhost: x86_64-unknown-linux-gnu\\n"');
 		tool('valgrind', 'echo valgrind-3.22.0');
 	});
 	afterEach(() => {
@@ -206,7 +206,7 @@ describe('runner.sh', () => {
 		expect(runs(['valgrind']).split('\n')).toEqual([
 			'image ubuntu24 20261123.1',
 			`kernel ${kernel}`,
-			'rustc 1.96.1',
+			'rustc 1.100.1',
 			'host: x86_64-unknown-linux-gnu',
 			'valgrind valgrind-3.22.0',
 			''

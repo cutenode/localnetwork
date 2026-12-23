@@ -1113,8 +1113,7 @@ fn firmware(a: FirmwareArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
         }
     }
     if !plan.problems.is_empty() && !force {
-        out.not_applied(&plan, Outcome::Problems);
-        return Ok(Outcome::Problems.exit());
+        return Ok(out.not_applied(&plan, Outcome::Problems));
     }
     if let Some(o) = out.decide(dry_run, &format!("Copy it to {}?", plan.drive)) {
         return Ok(out.not_applied(&plan, o));

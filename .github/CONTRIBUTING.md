@@ -14,7 +14,7 @@ Found a bug? "Report a bug" in the website's footer, localtoolbox's settings, or
 
 ## Setup
 
-Use the Node version in `.node-version` (24) and the pnpm in `package.json`'s `packageManager` (12.6.0). [fnm](https://github.com/Schniz/fnm) picks up `.node-version` (`fnm install && fnm use`). From the repository root:
+Use the Node version in `.node-version` (24) and the pnpm in `package.json`'s `packageManager` (12.30.1). [fnm](https://github.com/Schniz/fnm) picks up `.node-version` (`fnm install && fnm use`). From the repository root:
 
 ```bash
 pnpm bootstrap    # every app, from the install to running (tools/setup/apps/ has each app's steps)
@@ -57,7 +57,7 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | The Windows target and MinGW | clippy for the Windows code | `rustup target add x86_64-pc-windows-gnu`, then `brew install mingw-w64` (or `gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64` on Debian and Ubuntu) |
 | ALSA and SQLCipher | locallibrary's player and its SQLCipher tests (ALSA is Linux only) | `brew install sqlcipher`, or `libasound2-dev sqlcipher` on Debian and Ubuntu |
 | valgrind | `tools/budgets/cachegrind.test.ts`, which skips without it (Linux only) | `valgrind` on Debian and Ubuntu |
-| Rust 1.91 | the oldest Rust locallibrary supports (`rust-version` in `Cargo.toml`) | `rustup toolchain install 1.91 --profile minimal` |
+| Rust 1.97 | the oldest Rust locallibrary supports (`rust-version` in `Cargo.toml`) | `rustup toolchain install 1.97 --profile minimal` |
 | cargo-mutants 27.1.0 | Rust mutation testing | `cargo binstall cargo-mutants@27.1.0` |
 | nightly Rust and cargo-fuzz 0.13.2 | fuzzing ([Fuzzing](../apps/locallibrary/CONTRIBUTING.md#fuzzing)) | `rustup toolchain install nightly --component rust-src && cargo binstall cargo-fuzz@0.13.2` |
 
@@ -133,7 +133,7 @@ The Rust workspace's (see [apps/locallibrary/CONTRIBUTING.md](../apps/locallibra
 ```bash
 cargo coverage                # every test under coverage, held to the thresholds
 cargo hegel-coverage          # the Hegel properties alone, held to the same thresholds
-cargo +1.91 check --workspace --locked
+cargo +1.97 check --workspace --locked
 cargo deny --locked check advisories bans licenses sources
 cargo notices                 # the third-party notices, which fail on a licence about.toml doesn't accept
 node tools/crates-io/cli.ts check  # on pull requests that change a Cargo.toml: every loclib crate's name is free on crates.io, or ours
@@ -216,7 +216,7 @@ A new check, or a stricter setting on one, would turn every open pull request it
 
 Besides each check passing, a pull request has to stay within these:
 
-- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), from its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. To check before you push, `node tools/coverage/cli.ts changed <tools|web|localtoolbox|atstore|rust>` runs the project's tests that the branch and your uncommitted edits reach, under coverage, and holds the changed lines to the same share. `pnpm verify:changed` runs it for each project you changed, and so does the pre-push hook ([Git hooks](#git-hooks)). The website's needs Docker running when the change reaches its integration tests. With a report already made, `node tools/coverage/cli.ts patch <lcov.info> --root <project folder>` checks it alone. Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
+- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), from its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. To check before you push, `node tools/coverage/cli.ts changed <tools|web|localtoolbox|atstore|rust>` runs the project's tests that the branch and your uncommitted edits reach, under coverage, and holds the changed lines to the same share. For Rust, those are the tests of the crates the branch changes and of every crate that depends on them. A change the `locallibrary` filter in `ci.yml` picks outside every crate, such as `Cargo.lock` or `.cargo/config.toml`, runs the whole workspace, and a branch that changes nothing that filter picks runs no Rust tests. `pnpm verify:changed` runs it for each project you changed, and so does the pre-push hook ([Git hooks](#git-hooks)). The website's needs Docker running when the change reaches its integration tests. With a report already made, `node tools/coverage/cli.ts patch <lcov.info> --root <project folder>` checks it alone. Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
 - Budgets: locallibrary's performance budgets and the website's sizes (the JavaScript every page loads, the largest page's own, and the CSS) are in [benchmarks/README.md](../benchmarks/README.md). Each holds a pull request to how much it grows the number over the commit it merges into, and a merge queue group to how much its pull requests grow it together, so main's growth never turns a pull request red and no pull request edits a committed number. To grow one on purpose, add a commit with a `Budget-Raise: <area>/<metric> +<amount>: <why>` trailer; the failure gives the exact line.
 - Flags: a release flag in `flags/` has a `removeBy` date, and the website's tests fail once it passes ([flags/README.md](../flags/README.md)). Remove the flag, or move the date in a pull request that says why.
 - Changelog: a locallibrary change people will notice adds its changelog line in `apps/locallibrary/changes/`, in a file named after the branch without `bnb/` ([changes/README.md](../apps/locallibrary/changes/README.md)). No check sees it, so the template asks.

@@ -263,7 +263,8 @@ Three hooks that write files without an edit plan, and what the host checks.
 ```mermaid
 flowchart TD
     source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you chose, and hashes it"]
-    copied --> built["Written as collection export writes"]
+    copied --> analysed["With --analyze: the chosen analyzers<br/>work out grids, waveforms, keys and BPMs<br/>it lacks, kept in the store"]
+    analysed --> built["Written as collection export writes"]
     exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the vault, and it must write what it said"]
     command["Command planned first: writes<br/>its own files on this computer"] --> planned["A dry run first, its files and their overwrites<br/>confirmed. Stale once one of them changes"]
 ```

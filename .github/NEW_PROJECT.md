@@ -64,7 +64,7 @@ Then do the [steps every app shares](#steps-every-app-shares).
    - take shared dependencies from `[workspace.dependencies]` (`cargo add --package <name>`);
    - set `publish = false` unless it's meant for crates.io. clippy's `cargo_common_metadata` wants full metadata on anything publishable, and dist, which releases on `locallibrary` tags, leaves unpublished packages out.
 3. Put unit tests in each module's own `tests.rs` (`#[cfg(test)] mod tests;`), so coverage leaves them out, and integration tests in one binary, `tests/it/`.
-4. Add `apps/<tool>/**` to the `locallibrary` filter in `ci.yml`. `locallibrary-ci.yml` already checks the whole workspace, but only when that filter's paths change. It runs fmt, clippy with `-D warnings`, the tests on Linux (and on macOS and Windows in the merge queue), `cargo coverage` and its thresholds, the MSRV build on 1.91, the docs and `cargo deny`. The new app's code counts toward the shared coverage thresholds and has to build on the MSRV.
+4. Add `apps/<tool>/**` to the `locallibrary` filter in `ci.yml`. `locallibrary-ci.yml` already checks the whole workspace, but only when that filter's paths change. It runs fmt, clippy with `-D warnings`, the tests on Linux (and on macOS and Windows in the merge queue), `cargo coverage` and its thresholds, the MSRV build on 1.97, the docs and `cargo deny`. The new app's code counts toward the shared coverage thresholds and has to build on the MSRV.
 5. Put anything only the app needs in a `<tool>-ci.yml` that `ci.yml` calls, as for a TypeScript app.
 6. Check its tests are quick enough for mutation testing. `locallibrary-scheduled.yml` runs cargo-mutants weekly over every workspace package but locallibrary's library and CLI, so the app is in it. If its tests are too slow to run once per mutant, leave it out there as those two are.
 
@@ -178,10 +178,10 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
 | What         | Version and where it's set                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Node.js      | 24, from `.node-version`; [fnm](https://github.com/Schniz/fnm) picks it up. `engines.node` is `^24.12.0` and pnpm is engine-strict       |
-| pnpm         | `packageManager` in the root `package.json` (12.6.0); one lockfile for every TypeScript app                                              |
+| pnpm         | `packageManager` in the root `package.json` (12.30.1); one lockfile for every TypeScript app                                             |
 | TypeScript   | strict, in each app's `tsconfig.json`                                                                                                    |
 | UI           | Svelte 5 with Vite and Tailwind; SvelteKit with `adapter-node` for the website, a Manifest V3 build for the extension                    |
-| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.91    |
+| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.97    |
 | Rust edition | 2024, inherited from `[workspace.package]`                                                                                               |
 
 The repository root is two workspaces at once:

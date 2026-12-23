@@ -1691,11 +1691,11 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Man(a) => return completion::man(a, out),
         Command::Rpc { emit_schema: Some(dir), .. } => {
             let written = rpc::emit_schema(&dir).with_context(|| format!("writing to {}", dir.display()))?;
-            out.done(&serde_json::json!({ "written": written }), |_| {
+            return Ok(out.done(&serde_json::json!({ "written": written }), |_| {
                 for path in &written {
                     output::ok(format!("wrote {}", path.display()));
                 }
-            });
+            }));
         }
         Command::Rpc { workers, emit_schema: None } => {
             rpc::serve(cli.vault.clone().unwrap_or_else(Vault::default_root), workers)?;
@@ -2021,9 +2021,9 @@ fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: 
                 return Ok(ExitCode::SUCCESS);
             };
             locallibrary::fsutil::write_output(&path, text.as_bytes(), replace)?;
-            out.done(&serde_json::json!({ "output": path, "settings": doc }), |_| {
+            return Ok(out.done(&serde_json::json!({ "output": path, "settings": doc }), |_| {
                 output::ok(format!("wrote {}", path.display()));
-            });
+            }));
         }
         SettingsCommand::Import { drive: Some(file), replace, dry_run, .. }
             if std::path::Path::new(&file).is_file() =>
@@ -2096,12 +2096,12 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 }
                 say!("{}", output::dim(format!("{} track(s) without artwork", l.len())));
             });
-            return Ok(outcome.exit());
+            Ok(outcome.exit())
         }
         ArtCommand::Set { drive, image, select, dry_run } => {
             let drive = jobs_cmd::drive_or_default(drive, vault_path, "set artwork on")?;
             let req = api::SetArtwork { drive, image, tracks: select.required()? };
-            return edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx);
+            edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx)
         }
         ArtCommand::Auto { drive, dry_run } => {
             let drives = match drive {
@@ -2145,11 +2145,9 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 return Ok(out.not_applied(&plan, o));
             }
             let r = plan.apply(None, ctx)?;
-            return Ok(out.applied(&plan, &r, Outcome::Applied, || done(&r)));
+            Ok(out.applied(&plan, &r, Outcome::Applied, || done(&r)))
         }
-        ArtCommand::Fetch(f) => {
-            return plugin_cmd::fetch(loclib_plugin::ProviderKind::Artwork, f, vault_path, out, ctx);
-        }
+        ArtCommand::Fetch(f) => plugin_cmd::fetch(loclib_plugin::ProviderKind::Artwork, f, vault_path, out, ctx),
         ArtCommand::Embed { image, files, dry_run } => {
             let plan = api::artwork_embed_plan(&api::EmbedArtwork { files, image })?;
             if !out.json {
@@ -2167,7 +2165,7 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             }
             let r = plan.apply(Some(&open_vault(vault_path)?), ctx)?;
             let outcome = if r.failed.is_empty() { Outcome::Applied } else { Outcome::Partial };
-            return Ok(out.applied(&plan, &r, outcome, || {
+            Ok(out.applied(&plan, &r, outcome, || {
                 for f in &r.failed {
                     output::warn(format!("{}: {}", f.path, f.error));
                 }
@@ -2175,10 +2173,10 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 if let Some(b) = &r.undo_copy {
                     crate::output::hint(format!("`locallibrary undo {b}` puts them back"));
                 }
-            }));
+            }))
         }
         ArtCommand::Unembed { from, dry_run } => {
-            return restore_cmd::unembed(api::UnembedRequest { undo_copy: from }, vault_path, dry_run, out, ctx);
+            restore_cmd::unembed(api::UnembedRequest { undo_copy: from }, vault_path, dry_run, out, ctx)
         }
         ArtCommand::Export { drive, track, output: path, replace } => {
             let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, vault_path, "export artwork from")?)?;
@@ -2186,10 +2184,9 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             let bytes =
                 locallibrary::artwork::read_from_drive(&d, &lib, track)?.context("that track has no artwork")?;
             locallibrary::fsutil::write_output(&path, &bytes, replace)?;
-            out.done(&serde_json::json!({ "written": path }), |_| output::ok(format!("wrote {}", path.display())));
+            Ok(out.done(&serde_json::json!({ "written": path }), |_| output::ok(format!("wrote {}", path.display()))))
         }
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

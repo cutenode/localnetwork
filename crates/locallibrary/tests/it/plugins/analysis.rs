@@ -574,9 +574,7 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
         Overlay {
             beats: tc.draw(gs::optional(gs::integers::<usize>().max_value(40))).map(|n| grid(n, 0)),
             phrases: tc.draw(gs::booleans()).then(phrases),
-            waveform: tc
-                .draw(gs::booleans())
-                .then(|| Bands(columns.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())),
+            waveform: tc.draw(gs::booleans()).then(|| Bands(columns.as_chunks().0.to_vec())),
             cover: tc.draw(gs::optional(gs::binary().max_size(30))),
         }
     };
