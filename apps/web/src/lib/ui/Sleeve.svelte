@@ -53,7 +53,7 @@
 	oninput={(event) => kick(event.currentTarget)}
 	onsubmit={() => (sent = true)}
 	onfocusin={() => (typing = true)}
-	onfocusout={(event) => (typing = event.currentTarget.contains(event.relatedTarget as Node | null))}
+	onfocusout={() => (typing = false)}
 >
 	<div aria-hidden="true" class={['art relative isolate flex flex-col justify-end gap-6 overflow-hidden bg-[#14061f] text-[#f5f7fb] max-lg:min-h-48 lg:min-h-[34rem]', sent && 'sent']}>
 		<Cover {cover} class="absolute inset-0 -z-10 size-full" />
