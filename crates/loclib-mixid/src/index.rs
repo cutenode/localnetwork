@@ -148,7 +148,7 @@ impl LibraryIndex {
             let len = usize::try_from(u64::from_le_bytes(len.try_into().ok()?)).ok()?;
             let (values, tail) = tail.split_at_checked(len.checked_mul(N)?)?;
             *rest = tail;
-            Some(values.chunks_exact(N).map(|c| from(c.try_into().expect("N bytes"))).collect())
+            Some(values.as_chunks().0.iter().map(|&c| from(c)).collect())
         }
         let track_ids = array(&mut rest, u32::from_le_bytes)?;
         let durations = array(&mut rest, f32::from_le_bytes)?;

@@ -107,7 +107,8 @@ impl Bands {
 
     /// Packed bytes as columns, if they're whole ones.
     pub fn unpack(bytes: &[u8]) -> Option<Bands> {
-        bytes.len().is_multiple_of(3).then(|| Bands(bytes.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()))
+        let (columns, rest) = bytes.as_chunks::<3>();
+        rest.is_empty().then(|| Bands(columns.to_vec()))
     }
 
     /// `n` columns spanning the same time (a preview's), each band the loudest of the columns

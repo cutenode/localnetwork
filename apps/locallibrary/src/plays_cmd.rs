@@ -262,12 +262,11 @@ fn export(a: PlaysExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     };
     let vault = crate::diff_cmd::existing_vault(vault)?;
     let report = api::export_playlist(vault.as_ref(), &req, ctx)?;
-    out.done(&report, |r| {
+    Ok(out.done(&report, |r| {
         for f in &r.files {
             ok(format!("wrote {} ({}, {} tracks)", f.path.display(), f.name, f.tracks));
         }
-    });
-    Ok(ExitCode::SUCCESS)
+    }))
 }
 
 /// A drive's history lists, and with `all` every one the vault archived from its export; and the
