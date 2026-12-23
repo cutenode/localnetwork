@@ -178,7 +178,7 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
 | What         | Version and where it's set                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Node.js      | 24, from `.node-version`; [fnm](https://github.com/Schniz/fnm) picks it up. `engines.node` is `^24.12.0` and pnpm is engine-strict       |
-| pnpm         | `packageManager` in the root `package.json` (12.6.0); one lockfile for every TypeScript app                                              |
+| pnpm         | `packageManager` in the root `package.json` (12.30.1); one lockfile for every TypeScript app                                             |
 | TypeScript   | strict, in each app's `tsconfig.json`                                                                                                    |
 | UI           | Svelte 5 with Vite and Tailwind; SvelteKit with `adapter-node` for the website, a Manifest V3 build for the extension                    |
 | Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.91    |
