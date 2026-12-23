@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Lock, Plus, Trash2 } from '@lucide/svelte';
+	import { Lock, Plus, Trash } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import PerformerCard from '#lib/components/PerformerCard.svelte';
@@ -48,7 +48,7 @@
 								</div>
 								<form method="POST" action="?/deleteShow" use:enhance={({ cancel }) => { if (!confirm('Delete this show?')) cancel(); }}>
 									<input type="hidden" name="rkey" value={show.rkey} />
-									<button class="btn-ghost btn-sm px-2" aria-label="Delete show"><Trash2 class="size-4" /></button>
+									<button class="btn-ghost btn-sm px-2" aria-label="Delete show"><Trash class="size-4" /></button>
 								</form>
 							</div>
 							<ol class="flex flex-col divide-y divide-line border-t border-line">

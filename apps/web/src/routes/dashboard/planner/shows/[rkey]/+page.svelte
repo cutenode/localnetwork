@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, Mail, MessagesSquare, Plus, Trash2 } from '@lucide/svelte';
+	import { ArrowLeft, Mail, MessagesSquare, Plus, Trash } from '@lucide/svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import GenreInput from '#lib/components/GenreInput.svelte';
 	import { withDetail } from '#lib/format.ts';
@@ -98,7 +98,7 @@
 							<div class="ml-auto flex sm:order-last">
 								{#if booking}<a class="btn-ghost px-2.5" href="/dashboard/bookings/{booking}" aria-label="Booking with {name}" title="Booking"><MessagesSquare class="size-4" /></a>
 								{:else if inquire}<a class="btn-ghost px-2.5" href={inquire} aria-label="Inquire with {name}" title="Inquire"><Mail class="size-4" /></a>{/if}
-								<button type="button" class="btn-ghost px-2.5" aria-label="Remove {name}" onclick={() => lineup.splice(index, 1)}><Trash2 class="size-4" /></button>
+								<button type="button" class="btn-ghost px-2.5" aria-label="Remove {name}" onclick={() => lineup.splice(index, 1)}><Trash class="size-4" /></button>
 							</div>
 							<input name="slotLabel" class="input min-w-0 grow basis-[calc(50%-0.25rem)]" placeholder="e.g. 23:00–01:00" bind:value={slot.slot} aria-label="Slot" />
 							<select name="slotStatus" class="input min-w-0 grow basis-[calc(50%-0.25rem)]" aria-label="Status">
