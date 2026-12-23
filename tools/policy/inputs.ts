@@ -36,6 +36,7 @@ export const configFiles = (): string[] =>
 	list(
 		'package.json',
 		'pnpm-workspace.yaml',
+		'pnpm-lock.yaml',
 		'Cargo.toml',
 		'lefthook.yml',
 		'tools/verify/steps.json',

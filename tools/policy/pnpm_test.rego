@@ -35,6 +35,35 @@ test_bare_exclusions if {
 	}
 }
 
+# conftest gives each of the lockfile's two documents as its own input.
+locked(exceptions, packages) := array.concat(workspace(exceptions), [
+	{"path": "pnpm-lock.yaml", "contents": {"importers": {".": {"packageManagerDependencies": {"pnpm": {"version": "12.30.1"}}}}, "packages": {"pnpm@12.30.1": {}}}},
+	{"path": "pnpm-lock.yaml", "contents": {"packages": packages}},
+])
+
+test_locked_versions_pass if {
+	count(pnpm.deny) == 0 with input as locked(
+		{"allowBuilds": {"@ast-grep/cli@0.51.0": true, "esbuild": false}, "trustPolicyExclude": ["lefthook@2.2.2"]},
+		{"@ast-grep/cli@0.51.0": {}, "lefthook@2.2.2": {}, "esbuild@0.27.0": {}},
+	)
+}
+
+test_versions_the_lockfile_moved_past if {
+	denied := pnpm.deny with input as locked(
+		{"allowBuilds": {"@ast-grep/cli@0.51.0": true}, "trustPolicyExclude": ["lefthook@2.2.2"]},
+		{"@ast-grep/cli@0.51.4": {}, "@ast-grep/cli-darwin-arm64@0.51.4": {}, "lefthook@2.3.3": {}},
+	)
+	denied == {
+		"pnpm-workspace.yaml: allowBuilds's @ast-grep/cli@0.51.0 isn't in pnpm-lock.yaml, which has [@ast-grep/cli@0.51.4]: read the new version's install script, approve it with `pnpm approve-builds <name>@<version>` and remove this entry",
+		"pnpm-workspace.yaml: trustPolicyExclude's lefthook@2.2.2 isn't in pnpm-lock.yaml, which has [lefthook@2.3.3]: remove this entry, and exclude the new version only if the install says it fails the trust policy as well",
+	}
+}
+
+test_version_of_a_package_no_longer_locked if {
+	denied := pnpm.deny with input as locked({"minimumReleaseAgeExclude": ["chokidar@4.0.3"]}, {"chokidar-cli@4.0.3": {}})
+	denied == {"pnpm-workspace.yaml: minimumReleaseAgeExclude's chokidar@4.0.3 isn't in pnpm-lock.yaml, which has []: remove this entry, and exclude the new version only if the install says it's too new as well"}
+}
+
 harden(checks) := fixtures.with_file("/scratch/harden.json", {"harden": [{"manager": "pnpm", "folder": ".", "report": {"checks": checks}}]})
 
 test_harden_runner_alone_unmet_passes if {
