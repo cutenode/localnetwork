@@ -1,10 +1,12 @@
-//! rekordbox's collection read as a drive, by an analyzer handed its tracks: while one is, the
-//! plugin's reads of a library naming the drive [`COLLECTION`] are answered here, from the
-//! collection's library the hook was handed tracks from (see [`super::process::Plugin::collection`]),
-//! as the app answers them for a drive. Only the reads of its tracks and playlists are: the others
-//! read a drive's files (its analysis, artwork, cues), which the collection keeps elsewhere.
+//! The tracks of rekordbox's collection handed to an analyzer, read as the drive [`COLLECTION`]:
+//! while a hook under way has some, the plugin's `tracks.get` naming that drive is answered here,
+//! from them (see [`super::process::Plugin::collection`]), as the app answers it for a drive.
+//! Nothing else of the collection is: reading its other tracks and its playlists is
+//! `collection:read`'s, and the other reads of a library read a drive's files (its analysis,
+//! artwork, cues), which the collection keeps elsewhere.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use loclib_plugin::{COLLECTION, Manifest, code};
 use serde::Deserialize;
@@ -14,21 +16,12 @@ use super::callbacks::{check, invalid_params};
 use crate::api::{self, RpcFailure};
 use crate::model::Library;
 
-/// The reads answered here.
-pub(crate) const METHODS: [&str; 3] = ["drive.contents", "tracks.get", "playlists.tree"];
+/// The one read answered here.
+const METHOD: &str = "tracks.get";
 
 /// Whether `params` name the collection as their drive.
 pub(crate) fn named(params: &Value) -> bool {
     params.get("drive").and_then(Value::as_str) == Some(COLLECTION)
-}
-
-/// `drive.contents`'s params.
-#[derive(Deserialize)]
-struct Contents {
-    #[serde(default)]
-    offset: Option<usize>,
-    /// Bounded by the host's check.
-    limit: usize,
 }
 
 /// `tracks.get`'s params.
@@ -37,33 +30,25 @@ struct ById {
     ids: Vec<u32>,
 }
 
-/// Answers the read `method` of `library`, the collection's, with `params` naming it, once
-/// `manifest` allows it as it would for a drive. A read of a library not answered here is refused,
-/// saying which are.
-pub(crate) fn answer(manifest: &Manifest, library: &Library, method: &str, params: Value) -> Result<Value, RpcFailure> {
+/// Answers the read `method` with `params` naming the collection, from the tracks each hook under
+/// way was `handed`, once `manifest` allows it as it would for a drive. Any other read of a library
+/// is refused, saying which is answered. Two hooks on different collections could be handed tracks
+/// with one id; the first hook's is answered.
+pub(crate) fn answer(
+    manifest: &Manifest,
+    handed: &[Arc<Library>],
+    method: &str,
+    params: Value,
+) -> Result<Value, RpcFailure> {
     // The only drive a library read's params name is `drive`, which is the collection here.
     let params = check(manifest, &|_| Ok(PathBuf::from(COLLECTION)), method, params)?;
-    if !METHODS.contains(&method) {
-        let why = format!(
-            "{method} isn't read from rekordbox's collection: its tracks and playlists are, with {}",
-            METHODS.join(", ")
-        );
+    if method != METHOD {
+        let why = format!("{method} isn't read from rekordbox's collection: {METHOD} is, for the tracks handed");
         return Err(RpcFailure::new(code::FAILED, "denied", why));
     }
-    let read = |e: serde_json::Error| invalid_params(e);
-    let answer = match method {
-        "drive.contents" => {
-            let p: Contents = serde_json::from_value(params).map_err(read)?;
-            serde_json::to_value(api::library_page(library, p.offset, Some(p.limit)))
-        }
-        "tracks.get" => {
-            let p: ById = serde_json::from_value(params).map_err(read)?;
-            serde_json::to_value(api::tracks_by_ids(library, &p.ids))
-        }
-        // `playlists.tree`, the last of them.
-        _ => serde_json::to_value(api::playlist_tree(library)),
-    };
-    Ok(answer.expect("an answer is JSON"))
+    let p: ById = serde_json::from_value(params).map_err(invalid_params)?;
+    let tracks = handed.iter().flat_map(|l| l.tracks.iter());
+    Ok(serde_json::to_value(api::tracks_among(tracks, &p.ids)).expect("an answer is JSON"))
 }
 
 #[cfg(test)]

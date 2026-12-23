@@ -153,14 +153,14 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
 }
 
 /// rekordbox's collection (the sample one) in `dir`, its track 4's audio file what the `heard`
-/// analyzer is to answer (`heard`).
+/// analyzer is to answer (`heard`), and its analysis file in rekordbox's `share` folder.
 fn heard_from_the_collection(dir: &Path, heard: Value) -> locallibrary::api::CollectionRef {
     use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
     let audio = dir.join("4.mp3");
     std::fs::write(&audio, heard.to_string()).unwrap();
     let sample = loclib_rekordbox_db::test_util::sample();
     sample.exec(&format!(
-        "UPDATE djmdContent SET FolderPath = '{}', ISRC = 'GBDUW0000059' WHERE ID = '4';",
+        "UPDATE djmdContent SET FolderPath = '{}', ISRC = 'GBDUW0000059', AnalysisDataPath = '{ANLZ}' WHERE ID = '4';",
         audio.display()
     ));
     let db = dir.join("master.db");
@@ -184,9 +184,12 @@ fn a_library_read_from_the_collection_says_so() {
     assert!(error.contains(r#"read it as the drive "collection""#), "{error}");
 }
 
+/// Track 4's analysis file as rekordbox's collection stores it.
+const ANLZ: &str = "/PIONEER/USBANLZ/P004/0000ABCD/ANLZ0000.DAT";
+
 /// An analyzer handed rekordbox's collection's tracks reads them (their tags, as the MusicBrainz
 /// IDs plugin reads a track's ISRC) as the drive its context names, `collection`, as it would a
-/// drive's.
+/// drive's, and nothing else of the collection.
 #[test]
 fn an_analyzer_reads_the_collections_tracks() {
     let f = Fixture::heard_twice();
@@ -197,15 +200,40 @@ fn an_analyzer_reads_the_collections_tracks() {
     let analyzed = f.plugins.analyze_collection("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((analyzed.analyzed, analyzed.failed), (1, 0), "{:?}", analyzed.failures);
     let echo = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
-    let fields = FieldStore::in_vault(&f.vault).get(&dir.path().join("4.mp3"), &[echo]);
+    let fields = FieldStore::in_vault(&f.vault).get(&dir.path().join("4.mp3"), std::slice::from_ref(&echo));
     assert_eq!(fields["echo"]["heard"].get("tone"), Some(&FieldValue::String("GBDUW0000059".into())));
 
-    // A read of its cues is refused, saying which of its reads there are.
-    let read = json!(["cues.list", { "drive": "collection", "ids": [4] }]);
-    let c = heard_from_the_collection(dir.path(), json!({ "tone": "8A", "read": read }));
-    let again = f.plugins.analyze_collection_again("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent()).unwrap();
-    let error = &again.failures[0].error;
-    assert!(error.contains("cues.list isn't read from rekordbox's collection"), "{error}");
+    // What `tracks.get` of `ids` answers at `pointer`, as the analyzer of track 4 reads it.
+    let heard_at = |ids: Value, pointer: &str| {
+        let read = json!(["tracks.get", { "drive": "collection", "ids": ids }]);
+        let c = heard_from_the_collection(dir.path(), json!({ "read": read, "read_into": ["tone", pointer] }));
+        let again = f.plugins.analyze_collection_again("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent());
+        assert_eq!(again.unwrap().failed, 0);
+        let fields = FieldStore::in_vault(&f.vault).get(&dir.path().join("4.mp3"), std::slice::from_ref(&echo));
+        match fields["echo"]["heard"].get("tone") {
+            Some(FieldValue::String(s)) => s.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    // Its audio file as it was handed, said from the temporary folder it's in, and its analysis
+    // file as stored, which says nothing of where rekordbox's `share` folder is.
+    let file = heard_at(json!([4]), "/tracks/0/file_path");
+    assert!(file.starts_with("<temp>") && file.ends_with("4.mp3"), "{file}");
+    assert!(!file.contains(&dir.path().display().to_string()), "{file}");
+    assert_eq!(heard_at(json!([4]), "/tracks/0/analyze_path"), ANLZ);
+    // The collection's other tracks aren't read: 84935471 is one of them, and wasn't handed.
+    assert_eq!(heard_at(json!([84935471, 4]), "/tracks/0/title"), "Only Here");
+
+    // A read of its cues is refused, saying which of its reads there is, and so is a page of the
+    // whole collection.
+    for (method, params) in [("cues.list", json!({ "ids": [4] })), ("drive.contents", json!({ "limit": 1 }))] {
+        let mut params = params;
+        params["drive"] = json!("collection");
+        let c = heard_from_the_collection(dir.path(), json!({ "tone": "8A", "read": [method, params] }));
+        let again = f.plugins.analyze_collection_again("echo", "heard", &c, Some(&[4]), &f.vault, &Ctx::silent());
+        let error = &again.unwrap().failures[0].error;
+        assert!(error.contains(&format!("{method} isn't read from rekordbox's collection")), "{error}");
+    }
 }
 
 /// For any choice of analyzer for the key and bpm roles (either plugin's, the default, or none),

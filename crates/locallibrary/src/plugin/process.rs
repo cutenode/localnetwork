@@ -98,25 +98,22 @@ pub(crate) struct Plugin {
     given: Mutex<Vec<(String, PathBuf)>>,
     /// The hooks under way that were handed audio files on no drive (see [`Plugin::hand_loose`]).
     loose: AtomicUsize,
-    /// Of those, the ones whose files are rekordbox's collection's, each with the collection's
-    /// library, which its callbacks read as the drive [`loclib_plugin::COLLECTION`].
+    /// Of those, the ones whose files are rekordbox's collection's, each with the tracks it was
+    /// handed, which its callbacks read as the drive [`loclib_plugin::COLLECTION`].
     collections: Mutex<Vec<Arc<Library>>>,
     /// What its flags last said, once a command has reached it (see [`Plugin::held_back`]).
     pub(super) held: super::held::Held,
 }
 
 /// A hook under way handed audio files on no drive: its plugin's reads of a library are refused
-/// until it's dropped, but those of rekordbox's collection when the files are its.
+/// until it's dropped, but those of the tracks handed when they're rekordbox's collection's.
 pub(crate) struct Loose(Arc<Plugin>, Option<Arc<Library>>);
 
 impl Drop for Loose {
     fn drop(&mut self) {
         self.0.loose.fetch_sub(1, Ordering::SeqCst);
-        if let Some(library) = self.1.take() {
-            let mut collections = lock(&self.0.collections);
-            if let Some(i) = collections.iter().position(|l| Arc::ptr_eq(l, &library)) {
-                collections.swap_remove(i);
-            }
+        if let Some(handed) = self.1.take() {
+            lock(&self.0.collections).retain(|l| !Arc::ptr_eq(l, &handed));
         }
     }
 }
@@ -426,9 +423,9 @@ impl Plugin {
     /// Refuses the plugin's reads of a library until what this answers is dropped: a hook under
     /// way has audio files on no drive, which no export has tracks for. Its callbacks can't say
     /// which hook they're for, so its other hooks' are refused meanwhile too. `collection`: the
-    /// files are rekordbox's collection's, whose library its callbacks read meanwhile as the
-    /// drive [`loclib_plugin::COLLECTION`] (see [`Plugin::collection`]), and which its refusals
-    /// name.
+    /// files are those of these tracks of rekordbox's collection, which its callbacks read
+    /// meanwhile as the drive [`loclib_plugin::COLLECTION`] (see [`Plugin::collection`]), and
+    /// which its refusals name.
     pub(crate) fn hand_loose(self: &Arc<Self>, collection: Option<Arc<Library>>) -> Loose {
         self.loose.fetch_add(1, Ordering::SeqCst);
         if let Some(library) = &collection {
@@ -437,9 +434,10 @@ impl Plugin {
         Loose(self.clone(), collection)
     }
 
-    /// rekordbox's collection's library, while a hook under way was handed its tracks.
-    pub(crate) fn collection(&self) -> Option<Arc<Library>> {
-        lock(&self.collections).last().cloned()
+    /// The tracks of rekordbox's collection each hook under way was handed, while any was.
+    pub(crate) fn collection(&self) -> Option<Vec<Arc<Library>>> {
+        let handed = lock(&self.collections).clone();
+        (!handed.is_empty()).then_some(handed)
     }
 
     /// Whether a hook under way has audio files on no drive ([`Plugin::hand_loose`]).

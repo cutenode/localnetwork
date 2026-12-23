@@ -145,9 +145,7 @@ pub(crate) fn answer(
                         false => None,
                     };
                     let read = match collection {
-                        Some(library) => {
-                            collection_library::answer(&plugin.manifest, &library, &req.method, req.params)
-                        }
+                        Some(handed) => collection_library::answer(&plugin.manifest, &handed, &req.method, req.params),
                         None => drive_read(&plugin, &live, reads, &req.method, req.params, &req.cancel),
                     };
                     let roots = known_roots(live.vault.as_ref(), &plugin.given());

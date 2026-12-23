@@ -130,8 +130,8 @@ pub struct PluginInfo {
 }
 
 /// What [`Context::drive`] says for rekordbox's collection on this computer, when an analyzer is
-/// handed its tracks: a plugin reads its tracks by naming it as their drive (`tracks.get`,
-/// `drive.contents` and `playlists.tree`), until the hook answers.
+/// handed its tracks: a plugin reads the tracks it was handed by naming it as their drive in
+/// `tracks.get`, until the hook answers. Its other reads of a library are refused.
 pub const COLLECTION: &str = "collection";
 
 /// Where the user was when they ran a command or an operation (for an analyzer, an exporter or an
