@@ -25,11 +25,22 @@ export const SCREENS_BROWSER_PORT = 53_000 + (Number.parseInt(checkout.slice(0, 
 
 export const SCREENS_BROWSER = process.env.SCREENS_BROWSER ?? `ws://127.0.0.1:${SCREENS_BROWSER_PORT}/`;
 
-/** Whether there's a pinned browser to draw in: one given, or Docker to run one. Without it
+/** The build CI's runners (amd64) use, so the saved screenshots are drawn by the Chromium that checks them. */
+export const BROWSER_PLATFORM = 'linux/amd64';
+
+/** Whether Docker would run BROWSER_PLATFORM's browser emulated on a machine with this CPU (Node's name for it), as on
+ *  an arm64 Mac. The CPU it emulates there has no AVX, and Chromium drew some stories a few pixels off CI's (LOC-1719). */
+export const emulated = (arch: string) => `linux/${arch === 'x64' ? 'amd64' : arch}` !== BROWSER_PLATFORM;
+
+const EMULATED = emulated(process.arch);
+
+/** Whether there's a pinned browser to draw in: one given, or Docker to run one without emulating it. Without it
  *  the stories run in this machine's Chromium and their screenshots aren't compared, since its pixels aren't CI's. */
 export const PINNED =
 	Boolean(process.env.SCREENS_BROWSER) ||
 	(() => {
+		if (EMULATED) return false;
+
 		try {
 			execFileSync('docker', ['version'], { stdio: 'ignore', timeout: 10_000 });
 
@@ -65,10 +76,6 @@ export const SCREENS_BROWSER_ARGS = [
  *  content-addressed cache is shared, which two checkouts' containers can fill at once. It keeps the name the TUI
  *  stories' browser gave it, so caches machines already filled stay in use. `pnpm fixtures:captures` uses it too. */
 export const NPM_CACHE = 'locallibrary-tui-browser-npm';
-
-/** The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn by the
- *  Chromium that checks them. */
-export const BROWSER_PLATFORM = 'linux/amd64';
 
 /** The label that says which process started the container: it alone removes it. */
 const OWNER = 'localnetwork.screens-browser.owner';
@@ -139,7 +146,9 @@ export default async function setup(project: TestProject) {
 		const first = project.vitest.projects.find(({ config }) => config.globalSetup.includes(here));
 
 		if (first?.name.replace(/ \(.*\)$/, '') === project.name)
-			console.warn("Stories: Docker isn't running, so their play tests run here and their screenshots aren't compared");
+			console.warn(
+				`Stories: ${EMULATED ? `Docker would emulate their ${BROWSER_PLATFORM} browser on this ${process.arch} machine` : "Docker isn't running"}, so their play tests run here and their screenshots aren't compared`
+			);
 
 		return;
 	}

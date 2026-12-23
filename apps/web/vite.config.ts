@@ -116,8 +116,8 @@ const storybookProject = (
 				'./src/lib/testing/console-errors.ts',
 				'./.storybook/screens.setup.ts'
 			],
-			// Without Docker, this machine's Chromium, and no comparing
-			// (`.storybook/screens.setup.ts`).
+			// Without the pinned browser (no Docker, or Docker that would emulate it), this machine's Chromium, and no
+			// comparing (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
 			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
 			// screenshot and a failure's actual and diff images. The server listens on localhost only.
@@ -385,7 +385,7 @@ export default defineConfig({
 		projects: [
 			serverProject({
 				name: 'server',
-				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
+				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '.storybook/*.test.ts', '*.test.ts'],
 				exclude: ['src/**/*.svelte.{test,spec}.ts', ...ALONE]
 			}),
 			// Vitest runs a higher group order after the lower ones finish, the integration tests last of all
