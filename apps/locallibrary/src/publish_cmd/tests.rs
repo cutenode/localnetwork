@@ -279,7 +279,8 @@ fn publishing_signs_in_again_to_publish() {
 fn publishing_in_a_sessions_last_days_offers_to_sign_in_again() {
     let soon = (loclib_model::timestamp::now() + chrono::Duration::days(1)).to_rfc3339();
     let (pds, dir) = signed_in_vault(&PUBLISHING, json!({ "sign_in_again_by": soon }), allows);
-    settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
+    let code = settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
+    assert_eq!(code, Outcome::NotConfirmed.exit(), "no terminal to confirm the publish on");
     let account = locallibrary::atmosphere::status(dir.path()).unwrap().unwrap();
     assert!(!account.due_soon(), "signed in again");
     assert!(pds.record(session::DID, SETTINGS, "self").is_none(), "not confirmed");

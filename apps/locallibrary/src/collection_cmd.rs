@@ -78,7 +78,8 @@ With --from, a plugin reads the library instead (`locallibrary plugin info` list
 the folders you give it with --folder are copied, and cues and beat grids it brings are written to new analysis files.",
         after_long_help = "Examples:
   locallibrary collection export /Volumes/USB
-  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --folder ~/Music"
+  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --folder ~/Music
+  locallibrary collection export /Volumes/USB --from ipod:itunesdb --folder /Volumes/IPOD --analyze"
     )]
     Export {
         /// The drive or folder to write to (a folder: its path)
@@ -106,6 +107,11 @@ the folders you give it with --folder are copied, and cues and beat grids it bri
         /// info` shows them)
         #[arg(long = "option", value_name = "KEY=VALUE", requires = "from")]
         options: Vec<String>,
+        /// With --from: work out beat grids, waveforms, keys and BPMs the source doesn't give, with
+        /// the analyzers `locallibrary plugin roles` chose, once you confirm (kept in the store, so
+        /// building again analyses only new files; a dry run says how many it would analyse)
+        #[arg(long, requires = "from")]
+        analyze: bool,
     },
     /// Rewrite each track's cue list (contentCue) as its cue rows make it. Lists rekordbox left stale are
     /// normal and harmless (it shows the rows); this is only for tidying. Written only while rekordbox and
@@ -193,24 +199,26 @@ pub fn run(args: CollectionArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx
             let c = api::open_collection(&req)?;
             out.emit_paged(&c.library.playlists, |_| crate::render::playlist_tree(&c.library));
         }
-        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, folders, options } => {
+        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, folders, options, analyze } => {
             let export = CollectionExportOptions { playlists, all, replace, overwrite_archive: false, queue: None };
             locallibrary::op::allow_measuring(out.will_decide(dry_run));
-            let plan = match from {
+            let (plan, analysing) = match from {
                 Some(_) if req.db.is_some() || req.key.is_some() => {
                     bail!("--db and --key are for rekordbox's collection, not --from")
                 }
                 Some(from) => {
                     let existing = crate::diff_cmd::existing_vault(vault)?;
-                    let req = from_source(&from, &folders, &options, drive.clone(), export)?;
-                    crate::plugins::host()?.plan_source_export(&req, existing.as_ref(), ctx)?
+                    let req =
+                        SourceExport { analyze, ..from_source(&from, &folders, &options, drive.clone(), export)? };
+                    let plan = crate::plugins::host()?.plan_source_export(&req, existing.as_ref(), ctx)?;
+                    (plan, analyze.then_some(req))
                 }
                 None => {
                     let req = api::CollectionExportRequest { collection: req, drive: drive.clone(), options: export };
-                    api::collection_export_plan(&req, ctx)?
+                    (api::collection_export_plan(&req, ctx)?, None)
                 }
             };
-            return write(plan, &drive, dry_run, vault, out, ctx);
+            return write(plan, analysing, &drive, dry_run, vault, out, ctx);
         }
         CollectionCommand::Repair { create_missing, dry_run } => {
             let plan = api::collection_repair_plan(&req, create_missing)?;
@@ -381,12 +389,15 @@ fn from_source(
     let declared = declared.with_context(|| format!("the {plugin} plugin has no library source {source:?}"))?;
     let options = crate::plugin_cmd::options("source", declared.options.as_ref(), options)?;
     let folders = folders.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
-    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export })
+    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, analyze: false, export })
 }
 
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.
+/// With `analysing` (a library source's tracks to analyse), the analyzers run once it's confirmed,
+/// as they write to the store, and what's written is planned again with what they worked out.
 fn write(
     plan: Planned<CollectionExportPlan, CollectionExportOptions>,
+    analysing: Option<SourceExport>,
     drive: &str,
     dry_run: bool,
     vault: &Option<PathBuf>,
@@ -424,7 +435,10 @@ fn write(
                 ))
             );
         }
-        for s in plan.summary.iter().filter(|s| s.starts_with("read the files") || s.starts_with("keep a smart rule")) {
+        // What a source read, what it will analyse and give the tracks (with --analyze), and the smart
+        // rules kept.
+        let shown = ["read the files", "analyse ", "give the tracks ", "keep a smart rule"];
+        for s in plan.summary.iter().filter(|s| shown.iter().any(|p| s.starts_with(p))) {
             say!("  {}", dim(s));
         }
         output::estimate(&plan.estimate);
@@ -444,6 +458,24 @@ fn write(
         }
         return Ok(out.not_applied(&plan, o));
     }
+    let plan = match analysing {
+        Some(req) => {
+            let analysed =
+                crate::plugins::host()?.plan_source_export_analysed(&req, &crate::open_vault(vault)?, ctx)?;
+            if !out.json {
+                for s in
+                    analysed.summary.iter().filter(|s| s.starts_with("analysed") || s.starts_with("give the tracks"))
+                {
+                    say!("  {}", dim(s));
+                }
+                for w in analysed.warnings.iter().filter(|w| !plan.warnings.contains(w)) {
+                    warn(w);
+                }
+            }
+            analysed
+        }
+        None => plan,
+    };
     let report = plan.apply(crate::open_vault(vault).ok().as_ref(), ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         if let Some(s) = &report.saved {

@@ -90,21 +90,21 @@ fn killed_read() {
     crate::scratch::test_root(std::env::temp_dir());
     let (mode, path) = what.split_once(':').unwrap();
     let path = Path::new(path);
-    for n in 0.. {
-        match mode {
-            "read" => drop(open(path, DEFAULT_KEY).unwrap()),
-            #[cfg(feature = "files")]
-            _ => {
-                let into = path.with_file_name("copy.db");
-                files::export(path, DEFAULT_KEY, false, &into).unwrap();
-                std::fs::remove_file(&into).unwrap();
-            }
-            #[cfg(not(feature = "files"))]
-            _ => unreachable!(),
+    let read = || match mode {
+        "read" => drop(open(path, DEFAULT_KEY).unwrap()),
+        #[cfg(feature = "files")]
+        _ => {
+            let into = path.with_file_name("copy.db");
+            files::export(path, DEFAULT_KEY, false, &into).unwrap();
+            std::fs::remove_file(&into).unwrap();
         }
-        if n == 0 {
-            println!("reading");
-        }
+        #[cfg(not(feature = "files"))]
+        _ => unreachable!(),
+    };
+    read();
+    println!("reading");
+    loop {
+        read();
     }
 }
 
