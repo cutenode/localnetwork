@@ -295,7 +295,7 @@
     {#each HELD as held (held.label)}
       <div class="flex flex-col items-center gap-1 rounded-md bg-well px-1 py-2">
         <dd class="m-0 font-mono text-small leading-none font-semibold">{held.of()}</dd>
-        <dt class="text-center text-[10px] leading-tight text-fg-subtle">{held.label}</dt>
+        <dt class="text-center text-micro leading-tight text-fg-subtle">{held.label}</dt>
       </div>
     {/each}
   </dl>

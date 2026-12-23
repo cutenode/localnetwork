@@ -8,7 +8,7 @@
  * line-strong for control borders, fg-soft and fg-subtle text, and fg-inverse.
  *
  * Import after `@import 'tailwindcss'`. Each app imports its fonts itself, since they resolve from
- * the app's own dependencies, and sets --font-mono in its own @theme: the shared set has no mono.
+ * the app's own dependencies.
  */
 @import './data-colors.css';
 
@@ -18,6 +18,9 @@
 	   for headings and dates. text-title, text-display and text-heading set theirs below. The site's fonts.css defines the
 	   two Fallback faces, Arial Bold or a clone of it sized to match, so a title keeps its line breaks while its face loads. */
 	--font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
+	/* JetBrains Mono for data, as the Style lab sets it: times, BPM, keys, counts and stats, code and identifiers, keys
+	   to press, and hot cues (LOC-1297). */
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 	--font-title: 'Archivo Variable', 'Archivo Fallback', 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-heading: 'Dela Gothic One', 'Dela Gothic One Fallback', 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
 
