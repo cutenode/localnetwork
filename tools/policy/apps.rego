@@ -166,13 +166,13 @@ spelled(k, "") := object.get(spelling, k, k) if not through_clippy_tool(k)
 # A laptop runs CI's clippy through tools/clippy, which holds it to the lines the branch changes.
 spelled(k, "") := sprintf("node tools/clippy/cli.ts %s", [k]) if through_clippy_tool(k)
 
+# A step's working directory, or its job's, as npm's --prefix.
+spelled(k, dir) := sprintf("%s --prefix %s", [k, dir]) if dir != ""
+
 through_clippy_tool(k) if {
 	startswith(k, "cargo clippy ")
 	not spelling[k]
 }
-
-# A step's working directory, or its job's, as npm's --prefix.
-spelled(k, dir) := sprintf("%s --prefix %s", [k, dir]) if dir != ""
 
 # lefthook.yml formats and lints staged files and checks and tests before a push, per app and per
 # package.
