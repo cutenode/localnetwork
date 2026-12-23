@@ -142,7 +142,7 @@ locallibrary-plugin-discogs = { version = "0.1.0", path = "../../plugins/discogs
 terminal-colorsaurus = { version = "1.0.3", optional = true }
 # Cover art in the graphics a terminal has. Pinned: its API changes between versions. No default
 # features, so it doesn't need libchafa.
-ratatui-image = { version = "=11.1.0", default-features = false, optional = true }
+ratatui-image = { version = "=12.0.0", default-features = false, optional = true }
 image = { workspace = true, optional = true }
 # The short fades of panels and tracks.
 tachyonfx = { version = "0.25", default-features = false, features = ["std"], optional = true }
