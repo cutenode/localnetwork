@@ -299,13 +299,7 @@ function scope(
 // The jobs with a switch of their own beside the switches they run on, so a pass can turn them off
 // (passes.ts), and the switches they run on, and the ones that only pick lint's steps.
 const OWN = {
-	locallibrary_lint: [
-		'locallibrary_linux',
-		'locallibrary_docs',
-		'locallibrary_cache',
-		'locallibrary_dist',
-		'locallibrary_crates'
-	],
+	locallibrary_lint: ['locallibrary_linux', 'locallibrary_docs', 'locallibrary_dist', 'locallibrary_crates'],
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_hegel: ['locallibrary_linux'],

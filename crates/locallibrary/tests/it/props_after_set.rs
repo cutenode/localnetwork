@@ -33,9 +33,9 @@ struct Done {
 fn change(tc: &TestCase, root: &Path, side: &str, others: bool) -> Done {
     let mut done = Done::default();
     let lib = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
-    for n in 0..tc.draw(gs::integers::<usize>().max_value(2)) {
+    for (n, track) in lib.tracks.iter().enumerate().take(tc.draw(gs::integers::<usize>().max_value(2))) {
         let name = format!("HISTORY {side}{n}");
-        common::add_history(root, &name, &[lib.tracks[n].id]);
+        common::add_history(root, &name, &[track.id]);
         done.history.push(name);
     }
     if tc.draw(gs::booleans()) {

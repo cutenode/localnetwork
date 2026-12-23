@@ -170,7 +170,7 @@ fn prop_sections_cut_short_are_refused_as_truncated(tc: TestCase) {
         b"PPTH" => {
             let want = be32(f, 12).and_then(|len| f.get(header..header + len as usize)).map(|path| {
                 let units: Vec<u16> =
-                    path.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+                    path.as_chunks().0.iter().map(|&c| u16::from_be_bytes(c)).take_while(|&u| u != 0).collect();
                 String::from_utf16_lossy(&units)
             });
             match (anlz::read_path(&bytes), want) {

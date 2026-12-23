@@ -194,6 +194,23 @@ test_ci_step_missing_from_verify if {
 	}
 }
 
+clippy_checks(laptop) := array.concat(
+	[f | some f in ci_checks; not f.path in {"tools/verify/steps.json", ".github/workflows/locallibrary-ci.yml"}],
+	[
+		{"path": "tools/verify/steps.json", "contents": object.union(file_in(ci_checks, "tools/verify/steps.json"), {"verify:rust": [laptop]})},
+		{"path": ".github/workflows/locallibrary-ci.yml", "contents": {"jobs": {"lint": {"steps": [{"run": "cargo clippy --workspace -- -D warnings"}]}}}},
+	],
+)
+
+test_clippy_through_tools_clippy if {
+	count(apps.deny) == 0 with input as clippy_checks("node tools/clippy/cli.ts cargo clippy --workspace -- -D warnings")
+}
+
+test_clippy_through_another_wrapper if {
+	denied := apps.deny with input as clippy_checks("node tools/other/cli.ts cargo clippy --workspace -- -D warnings")
+	denied == {".github/workflows/locallibrary-ci.yml: add [\"cargo clippy --workspace -- -D warnings\"] (job lint) to tools/verify/steps.json, or to ci_only_steps in tools/policy/apps.rego with why"}
+}
+
 test_narrower_verify_step if {
 	steps := object.union(file_in(ci_checks, "tools/verify/steps.json"), {"verify:rust": ["cargo fmt --all --check -- src/lib.rs", "cargo doc-strict"]})
 	repo := array.concat([f | some f in ci_checks; f.path != "tools/verify/steps.json"], [{"path": "tools/verify/steps.json", "contents": steps}])
