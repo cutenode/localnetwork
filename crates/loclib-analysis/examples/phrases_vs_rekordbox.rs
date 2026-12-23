@@ -17,8 +17,8 @@
 //! `phrases` names phrases and picks moods with to the tracks instead, and writes them there.
 //! To score models on tracks they weren't fitted to, run it twice with `HOLDOUT=1`: once with
 //! `FIT=` to fit to every other track, then without `FIT` to score the rest. `HOLDOUT=1` alone
-//! scores the committed models on the held-out half, which they were fitted to. Put model.rs back
-//! (`git checkout`) afterwards.
+//! scores the committed models on the held-out half, which they were fitted to. Put the committed
+//! models back afterwards with `git checkout crates/loclib-analysis/src/phrases/model.rs`.
 //!
 //! A boundary (where a phrase other than the first starts) is found when one of ours is within a
 //! beat, or a bar, of rekordbox's, each matched once. Labels are compared bar by bar (rekordbox's
