@@ -1086,7 +1086,7 @@ jobs:
           # lint, clippy for Windows and msrv run on the switches above, and knip on the policy's, but
           # each gets one of its own, which a pass below can turn off. The crates' READMEs (docs) are
           # their crate docs, which clippy lints with -D warnings and every build compiles in.
-          set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
+          set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
           set_if locallibrary_msrv any locallibrary_linux locallibrary_docs
           # Hegel's coverage runs with the Linux jobs, and in a merge queue group too, on the commit

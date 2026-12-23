@@ -24,7 +24,7 @@ on:
         type: boolean
         required: true
       cache:
-        description: Whether to run the jobs that save main's caches, for a push to main that changed what they're keyed on (rust_cache).
+        description: Whether to run the build job, which saves main's cache, for a push to main that changed what it's keyed on (rust_cache).
         type: boolean
         required: true
       deny:
@@ -76,7 +76,7 @@ on:
         type: boolean
         required: true
       lint:
-        description: Whether to run lint, for any of linux, docs, cache, dist and crates, unless an earlier run of the pull request passed it on the same inputs.
+        description: Whether to run lint, for any of linux, docs, dist and crates, unless an earlier run of the pull request passed it on the same inputs.
         type: boolean
         required: true
       clippy-windows:
@@ -135,34 +135,33 @@ jobs:
           persist-credentials: false
       # dist reads the workspace through cargo too.
       - run: rustup toolchain install
-      # Only main saves its caches, which pull requests restore. A cache saved by each pull request
-      # would push main's out of the repo's 10 GB.
-      - if: inputs.linux || inputs.docs || inputs.cache
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - if: inputs.linux || inputs.cache
+      # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
+      # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). Cold, clippy,
+      # the doctests and the docs took 646 to 879 s in three pull request runs on 2026-12-22, against
+      # a median of 387 s warm in 42 others, and in those three the job still finished at least 24
+      # minutes before the last of the test, coverage and budget jobs.
+      - if: inputs.linux
         run: cargo fmt --all --check
       # The fuzz targets are a workspace of their own (fuzz/Cargo.toml), which `--all` and
       # `--workspace` leave out. Only a fuzzing run needs nightly; clippy builds them on stable.
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo fmt --manifest-path fuzz/Cargo.toml --check
       # Dependencies no code uses, from the manifests and sources alone (no build). Its exceptions
       # are each crate's [package.metadata.cargo-shear].
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-shear@1.14.0
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo shear
       # The headless sidecar (no default features: no `account`, `tui` or `playback`) builds and
       # passes clippy without ALSA's headers, so this runs before they're installed. Its tests and
       # benches too: what only the default features use is dead code here.
       # locallibrary-scheduled.yml runs its tests and every other combination.
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo clippy -p locallibrary-core -p locallibrary --no-default-features --all-targets --locked -- -D warnings
       # On its own: built with the crates above, it gets the features they ask for.
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo clippy -p loclib-interop --no-default-features --all-targets --locked -- -D warnings
       # Which commands the headless sidecar has, only when what decides that changed: it's a build
       # of its own.
@@ -173,18 +172,18 @@ jobs:
       - if: inputs.commands
         run: cargo nextest run -p locallibrary --no-default-features --locked -E 'test(commands_come_with_the_features_built_in)'
       # The TUI's audio output goes through ALSA on Linux.
-      - if: inputs.linux || inputs.docs || inputs.cache
+      - if: inputs.linux || inputs.docs
         uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - if: inputs.linux || inputs.cache
+      - if: inputs.linux
         run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
       # nextest doesn't run doctests.
-      - if: inputs.linux || inputs.docs || inputs.cache
+      - if: inputs.linux || inputs.docs
         run: cargo test --doc --workspace --locked
-      - if: inputs.linux || inputs.docs || inputs.cache
+      - if: inputs.linux || inputs.docs
         run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
