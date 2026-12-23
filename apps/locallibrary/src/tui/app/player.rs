@@ -541,7 +541,7 @@ impl App {
     /// it through, it waits there for the next play.
     pub(in crate::tui) fn restart(&mut self, at: Option<Duration>, playing: bool) {
         let Some(now) = &self.now else { return };
-        let looped = self.deck.looped;
+        let (looped, heard) = (self.deck.looped, self.heard.clone());
         let started = if self.playing_queue() {
             self.start_current()
         } else {
@@ -554,6 +554,7 @@ impl App {
             self.resume = at.or(Some(Duration::ZERO));
             return;
         }
+        self.same_play(heard);
         self.deck.looped = looped;
         self.start_paused = !playing;
         if let Some(at) = at {
@@ -768,9 +769,10 @@ impl App {
                 self.restart(at, true);
             }
             _ if self.resumable().is_some() => {
-                // Where the last run left off.
-                let at = self.resume.take().unwrap_or_default();
+                // Where the last run left off, the same play.
+                let (at, heard) = (self.resume.take().unwrap_or_default(), self.heard.clone());
                 if self.start_current() && at > Duration::ZERO {
+                    self.same_play(heard);
                     self.seek_to(at);
                 }
             }
