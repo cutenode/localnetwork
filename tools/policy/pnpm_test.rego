@@ -61,7 +61,7 @@ test_versions_the_lockfile_moved_past if {
 
 test_version_of_a_package_no_longer_locked if {
 	denied := pnpm.deny with input as locked({"minimumReleaseAgeExclude": ["chokidar@4.0.3"]}, {"chokidar-cli@4.0.3": {}})
-	denied == {"pnpm-workspace.yaml: minimumReleaseAgeExclude's chokidar@4.0.3 isn't in pnpm-lock.yaml, which has []: remove this entry, and exclude the new version only if the install says it's too new as well"}
+	denied == {"pnpm-workspace.yaml: minimumReleaseAgeExclude's chokidar@4.0.3 isn't in pnpm-lock.yaml, which no longer has chokidar: remove this entry"}
 }
 
 harden(checks) := fixtures.with_file("/scratch/harden.json", {"harden": [{"manager": "pnpm", "folder": ".", "report": {"checks": checks}}]})
