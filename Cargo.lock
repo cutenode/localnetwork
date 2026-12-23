@@ -4200,7 +4200,7 @@ dependencies = [
  "serde_ipld_dagcbor",
  "serde_json",
  "serde_path_to_error",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "strsim",
  "symphonia",
  "tempfile",
@@ -4739,7 +4739,7 @@ dependencies = [
  "ring",
  "rusqlite",
  "rustc-hash",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
 ]
 
