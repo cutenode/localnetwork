@@ -103,7 +103,7 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 # Where in a request a bad parameter is (`edits[0].op`), for invalid_params errors (loclib-plugin's,
 # which the RPC sidecar shares).
 serde_path_to_error = "0.1"
-sha2 = "0.10"
+sha2 = "0.11"
 # Edit distance, for "did you mean" on a mistyped filter field or subcommand.
 strsim = "0.11"
 # Decoding for mix identification: what drives and recorders hold (MP3, AAC/ALAC, FLAC, WAV, AIFF).
