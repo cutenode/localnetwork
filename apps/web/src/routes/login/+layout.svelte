@@ -1,20 +1,17 @@
 <script lang="ts">
-	import { madeUpBands } from '#lib/mix/wave.ts';
-	import Mark from '#lib/ui/Mark.svelte';
-	import Waveform from '#lib/ui/Waveform.svelte';
+	import HeroHeadline from '#lib/components/HeroHeadline.svelte';
+	import Sleeve from '#lib/ui/Sleeve.svelte';
 	import type { LayoutProps } from './$types';
 
+	/** Sign-in and sign-up in a sleeve, with the homepage's headline on its cover, on the grid the site's heroes sit on. */
 	let { children }: LayoutProps = $props();
 </script>
 
-<div class="container-page grid items-center gap-12 py-10 sm:py-20 lg:grid-cols-[1fr_28rem] lg:gap-20">
-	<div aria-hidden="true" class="hidden flex-col gap-8 lg:flex">
-		<!-- A made-up mix in its three bands, as the art beside the sign-in card. -->
-		<Waveform bands={madeUpBands(1200)} class="h-40" />
-		<div class="flex items-center gap-3 text-heading"><Mark class="h-7" />Local Network</div>
-		<p class="-mt-4 max-w-md text-lede text-muted">Promoters find DJs by sound, distance and budget. DJs keep a profile they own.</p>
+<section class="grid border-b border-line bg-bg bg-grid lg:min-h-[calc(100svh-4rem)]">
+	<div class="container-page grid content-center py-4 sm:py-14">
+		<Sleeve>
+			{#snippet headline(typing)}<HeroHeadline stack paused={typing} />{/snippet}
+			{@render children()}
+		</Sleeve>
 	</div>
-	<div class="mx-auto w-full max-w-md">
-		{@render children()}
-	</div>
-</div>
+</section>

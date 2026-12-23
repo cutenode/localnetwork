@@ -13,7 +13,7 @@
 	<meta name="description" content="Make an Atmosphere account at a host you choose, then come back to Local Network signed in." />
 </svelte:head>
 
-<form method="POST" class="card flex flex-col gap-5 p-5 sm:p-7">
+<form method="POST" class="flex flex-col gap-5 p-5 sm:p-8 lg:p-10">
 	<div class="flex flex-col gap-2">
 		<h1 class="text-heading">Where should it live?</h1>
 		<p class="text-muted">Your account lives with a host you choose. You'll make it on their page, then come straight back.</p>

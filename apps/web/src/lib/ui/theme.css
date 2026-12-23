@@ -68,6 +68,24 @@
 	}
 }
 
+/* A field that has an error just come up on it shakes its head once. Still under reduced motion. */
+@utility nudge {
+	@media (prefers-reduced-motion: no-preference) {
+		animation: nudge 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+	}
+}
+
+@keyframes nudge {
+	20%,
+	60% {
+		translate: -6px;
+	}
+	40%,
+	80% {
+		translate: 6px;
+	}
+}
+
 /*
  * Green, the Style lab's third mode (LOC-1373): its forest ground with a pink accent, on a page whose root has the
  * `green` class. A mid-dark ground, so it keeps Dark's data colors but for those that don't stand out on it: each of
