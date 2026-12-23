@@ -305,7 +305,7 @@ Mutation testing, fuzzing, every browser and release builds run weekly in `<tool
 | `npm-advisories.yml`                   | `pnpm audit --prod` and `node tools/audit/cli.ts` over the lockfile, on pull requests that change it and weekly                 | nothing to add                                                                           |
 | `cargo deny`, in `locallibrary-ci.yml` | the Rust dependencies' advisories, licenses and sources, with `deny.toml`                                                       | runs when `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, so a new manifest runs it |
 | OpenSSF Scorecard, `scorecard.yml`     | osv-scanner over every lockfile weekly, skipping what `osv-scanner.toml` lists                                                  | a lockfile in another directory needs its own `osv-scanner.toml`, as `fuzz/` has         |
-| Dependabot, `.github/dependabot.yml`   | updates npm (`/` and Bombadil's), Cargo (`/` and `/fuzz`), Actions and the website's Docker images monthly, in one pull request | nothing to add, unless it has a lockfile or a Dockerfile of its own                      |
+| Dependabot, `.github/dependabot.yml`   | updates npm (`/` and Bombadil's), Cargo (`/` and `/fuzz`), Actions and the website's Docker images daily, majors apart          | nothing to add, unless it has a lockfile or a Dockerfile of its own                      |
 
 #### Merging into main
 
