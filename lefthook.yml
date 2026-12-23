@@ -207,7 +207,8 @@ pre-push:
         - 'apps/localtoolbox/src/manifest.json'
         - *shared
       run: cd packages/atstore/ && pnpm check
-    # Nothing else here compiles what's behind cfg(windows); CI runs the same command (locallibrary-ci.yml's clippy-windows). Skipped
+    # Nothing else here compiles what's behind cfg(windows). CI runs the command as it is (locallibrary-ci.yml's clippy-windows);
+    # here tools/clippy holds it to the lines the branch changes from origin/main, so a warning main already has prints as a note. Skipped
     # without the target and a MinGW compiler, which the crates that build C need: `rustup target add
     # x86_64-pc-windows-gnu`, `brew install mingw-w64`.
     - name: clippy for Windows
@@ -218,7 +219,7 @@ pre-push:
         - '.cargo/**'
       skip:
         - run: '! (command -v x86_64-w64-mingw32-gcc && rustup target list --installed | grep -q x86_64-pc-windows-gnu) > /dev/null'
-      run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
+      run: node tools/clippy/cli.ts cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
     - name: patch coverage Rust
       glob: '*.rs'
       skip:

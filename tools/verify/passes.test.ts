@@ -212,6 +212,8 @@ describe('a rerun', () => {
 		'pnpm audit --prod',
 		'pnpm dedupe --check',
 		'npm ci --prefix apps/locallibrary/bombadil',
+		'node tools/clippy/cli.ts cargo clippy --workspace --all-targets --locked -- -D warnings',
+		'pnpm exec lefthook run pre-push --job "clippy for Windows" --force',
 		'pnpm verify:rust'
 	])('never skips %s', (command) => {
 		repo();
@@ -232,7 +234,7 @@ describe('a rerun', () => {
 		const kept = [
 			'cargo nextest run -p locallibrary --no-default-features --locked -E "test(commands_come_with_the_features_built_in)"',
 			'cargo fmt --manifest-path fuzz/Cargo.toml --check',
-			'cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings',
+			'cargo shear',
 			'pnpm lexicons:goat lint --lint-level warn',
 			'pnpm policy',
 			'typos'
