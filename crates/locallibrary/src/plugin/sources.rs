@@ -21,12 +21,15 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::AnalysisPart;
 use super::Plugins;
 use super::blobs::Scratch;
 use crate::analysis_edit::NewAnalysis;
 use crate::anlz::{self, Bands, CuePoint, DEFAULT_HOT_CUE_RGB};
 use crate::collection_export::{self, Checked, Collected, CollectionExportOptions, CollectionExportPlan};
 use crate::device::without_verbatim_prefix;
+use crate::fields::roles::{self, Role, RoleField, RoleOrPart};
+use crate::fields::{Analyzer, FieldStore, FieldValue, OverlayStore};
 use crate::harmony::Camelot;
 use crate::model::{Library, Playlist, Track};
 use crate::op::Planned;
@@ -50,6 +53,11 @@ pub struct SourceExport {
     pub folders: Vec<PathBuf>,
     /// The drive or folder to write to.
     pub drive: String,
+    /// Work out the beat grids, waveforms, keys and BPMs the source doesn't give, with the
+    /// analyzers `plugin roles` chose for them. What they work out is kept in the store by audio
+    /// file, so building again analyses only new or changed files.
+    #[serde(default)]
+    pub analyze: bool,
     #[serde(default, flatten)]
     pub export: CollectionExportOptions,
 }
@@ -108,13 +116,39 @@ impl Plugins {
     /// Plans writing a plugin's library source to the drive or folder `req.drive` names, as
     /// rekordbox's collection is written (`collection export`): the plugin reads it from
     /// `req.folders`, a page at a time, and the plan (operation `<plugin>.source.<source>`) says
-    /// which folders it was given, and what was left out.
+    /// which folders it was given, and what was left out. With `req.analyze` nothing is analysed
+    /// and nothing written: what the chosen analyzers kept in `vault` for each file as it is now
+    /// fills what the source lacks, and the plan says how many files each would analyse
+    /// ([`Plugins::plan_source_export_analysed`] runs them, once building is confirmed).
     pub fn plan_source_export(
         &self,
         req: &SourceExport,
         vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+        self.source_export(req, Analysing::Preview(vault), ctx)
+    }
+
+    /// [`Plugins::plan_source_export`], with `req.analyze` first running the chosen analyzers on
+    /// the files lacking what they work out that they haven't analysed as they are now, keeping
+    /// what they work out in `vault`: for a build that's been confirmed, or a plan that's applied
+    /// as it's answered.
+    pub fn plan_source_export_analysed(
+        &self,
+        req: &SourceExport,
+        vault: &Vault,
+        ctx: &Ctx<'_>,
+    ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+        self.source_export(req, Analysing::Run(vault), ctx)
+    }
+
+    fn source_export(
+        &self,
+        req: &SourceExport,
+        analysing: Analysing<'_>,
+        ctx: &Ctx<'_>,
+    ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+        let vault = analysing.vault();
         let slot = self.slot(&req.plugin)?;
         let declared = slot.declared("library source", &req.source, &slot.manifest.contributes.sources, |s| &s.name)?;
         let roots = chosen(&req.folders)?;
@@ -123,6 +157,7 @@ impl Plugins {
         let source = format!("{}:{}", req.plugin, req.source);
         let mut read = ReadLibrary { source: req.source.clone(), options, roots: roots.clone(), cursor: None, context };
         let operation = format!("{}.source.{}", req.plugin, req.source);
+        let mut summary = Vec::new();
         let mut planned = api::export_planned(operation, &req.drive, &req.export, ctx, |d, ext| {
             let drive = without_verbatim_prefix(d.root().canonicalize().unwrap_or_else(|_| d.root().to_path_buf()));
             if let Some(root) = roots.iter().find(|r| r.starts_with(&drive)) {
@@ -152,14 +187,23 @@ impl Plugins {
                     next => next,
                 };
             }
-            let (collected, left_out) = collect(&source, answered, playlists, &roots, &drive, ctx)?;
+            let mut read = collect(answered, playlists, &roots, &drive, ctx)?;
+            let analysed = req.analyze.then(|| self.analyse_missing(&mut read, analysing, ctx)).transpose()?;
+            let collected = Collected::checked(source.clone(), read.library, read.tags, read.files);
             let mut plan = collection_export::plan_from(&collected, d, &req.export, ext, ctx)?;
             plan.warnings.extend(warnings);
-            plan.warnings.extend(left_out.warnings());
+            plan.warnings.extend(read.left_out.warnings());
+            if let Some(analysed) = analysed {
+                plan.warnings.extend(analysed.warnings);
+                summary = analysed.summary;
+            }
             Ok(plan)
         })?;
         let folders: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
         planned.summary.insert(1, format!("read the files {} finds in {}", declared.title, folders.join(", ")));
+        for (i, line) in summary.into_iter().enumerate() {
+            planned.summary.insert(2 + i, line);
+        }
         planned.guard(None)
     }
 }
@@ -248,16 +292,26 @@ fn checked(
     Ok((real, meta.len(), crate::fsutil::mtime_secs(&meta), format))
 }
 
+/// What a source answered, as a library to write.
+struct SourceRead {
+    /// Each track whose audio file is checked, and its playlists (with folders made for their
+    /// paths) of those.
+    library: Library,
+    tags: Vec<TagCategory>,
+    /// Each track's audio file as checked, and what its analysis files are made with, by id.
+    files: FxHashMap<u32, Checked>,
+    left_out: LeftOut,
+}
+
 /// What a source answered as a library to write: each track whose audio file is checked, its
 /// playlists (with folders made for their paths) of those, and My Tags; and what was left out.
 fn collect(
-    source: &str,
     answered: Vec<Answered>,
     playlists: Vec<SourcePlaylist>,
     roots: &[PathBuf],
     drive: &Path,
     ctx: &Ctx<'_>,
-) -> Result<(Collected<'static>, LeftOut)> {
+) -> Result<SourceRead> {
     let found = probe::parallel(
         &answered,
         Phase::Scan,
@@ -314,7 +368,7 @@ fn collect(
             tags: tags.into_iter().map(|(name, track_ids)| TagEntry { name, track_ids }).collect(),
         })
         .collect();
-    Ok((Collected::checked(source.into(), library, tags, files), left_out))
+    Ok(SourceRead { library, tags, files, left_out })
 }
 
 /// The track `id` a source answered (`a`), its audio file checked at `real`, and how its files are
@@ -432,6 +486,190 @@ fn add(library: &mut Library, parent: Option<u32>, name: &str, is_folder: bool) 
     let p = Playlist { id, parent_id: parent, name: name.into(), is_folder, sort_order, track_ids: Vec::new() };
     library.playlists.push(p);
     id
+}
+
+/// What analysing a source's tracks as a drive is built from did: the plan's lines saying so, and
+/// its warnings.
+struct Analysed {
+    summary: Vec<String>,
+    warnings: Vec<String>,
+}
+
+/// What of a track's analysis a source didn't give.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Missing {
+    Grid,
+    Waveform,
+    Key,
+    Bpm,
+}
+
+impl Missing {
+    const ALL: [Missing; 4] = [Missing::Grid, Missing::Waveform, Missing::Key, Missing::Bpm];
+
+    fn role(self) -> RoleOrPart {
+        match self {
+            Missing::Grid => RoleOrPart::Part(AnalysisPart::Grid),
+            Missing::Waveform => RoleOrPart::Part(AnalysisPart::Waveform),
+            Missing::Key => RoleOrPart::Role(Role::Key),
+            Missing::Bpm => RoleOrPart::Role(Role::Bpm),
+        }
+    }
+
+    /// Whether `track` (its audio file as `checked`) lacks it.
+    fn of(self, track: &Track, checked: &Checked) -> bool {
+        match self {
+            Missing::Grid => checked.beats.is_none(),
+            Missing::Waveform => checked.waveform.is_none(),
+            Missing::Key => track.key.is_empty(),
+            Missing::Bpm => track.bpm <= 0.0,
+        }
+    }
+}
+
+/// Whether a source's tracks are analysed as a drive is built from it, or only filled from what
+/// the store kept.
+#[derive(Clone, Copy)]
+enum Analysing<'v> {
+    /// Nothing run or written: the plan says what's left to analyse.
+    Preview(Option<&'v Vault>),
+    /// The analyzers run, keeping what they work out in the store.
+    Run(&'v Vault),
+}
+
+impl<'v> Analysing<'v> {
+    fn vault(self) -> Option<&'v Vault> {
+        match self {
+            Analysing::Preview(vault) => vault,
+            Analysing::Run(vault) => Some(vault),
+        }
+    }
+}
+
+impl Plugins {
+    /// Gives `read`'s tracks the beat grids, waveforms, keys and BPMs they lack from the analyzers
+    /// chosen for each (`plugin roles`), as the store keeps what they worked out by file. Running
+    /// (`analysing`), each analyzer runs once first, on the audio files of the tracks lacking
+    /// something it's chosen for that it hasn't analysed as they are now; otherwise the plan says
+    /// how many those are. What a source gave is never replaced. A track an analyzer failed on is
+    /// built as it is, with a warning.
+    fn analyse_missing(&self, read: &mut SourceRead, analysing: Analysing<'_>, ctx: &Ctx<'_>) -> Result<Analysed> {
+        let vault = analysing.vault();
+        let chosen: Vec<(Missing, RoleField)> =
+            Missing::ALL.into_iter().filter_map(|m| Some((m, roles::chosen(vault, m.role())?))).collect();
+        let mut analysers: Vec<&Analyzer> = Vec::new();
+        for (_, f) in &chosen {
+            if !analysers.contains(&&f.analyzer) {
+                analysers.push(&f.analyzer);
+            }
+        }
+        let mut out = Analysed { summary: Vec::new(), warnings: Vec::new() };
+        let lacking = |t: &Track| read.files.get(&t.id).is_some_and(|c| Missing::ALL.iter().any(|m| m.of(t, c)));
+        if analysers.is_empty() {
+            if read.library.tracks.iter().any(lacking) {
+                out.warnings.push("no analyzer works out beat grids, waveforms, keys or BPMs: nothing analysed".into());
+            }
+            return Ok(out);
+        }
+        for a in analysers {
+            let parts: Vec<Missing> = chosen.iter().filter(|(_, f)| &f.analyzer == a).map(|(m, _)| *m).collect();
+            let files: Vec<PathBuf> = read
+                .library
+                .tracks
+                .iter()
+                .filter(|t| read.files.get(&t.id).is_some_and(|c| parts.iter().any(|m| m.of(t, c))))
+                .map(|t| PathBuf::from(&t.file_path))
+                .collect();
+            if files.is_empty() {
+                continue;
+            }
+            let vault = match analysing {
+                Analysing::Preview(vault) => {
+                    // What it kept for a file as it is now is read, not worked out again.
+                    let kept = |f: &&PathBuf| {
+                        vault.is_some_and(|v| !FieldStore::in_vault(v).get(f, std::slice::from_ref(a)).is_empty())
+                    };
+                    let todo = files.iter().filter(|f| !kept(f)).count();
+                    if todo > 0 {
+                        out.summary
+                            .push(format!("analyse {todo} track(s) with {}.{} once confirmed", a.plugin, a.analyzer));
+                    }
+                    continue;
+                }
+                Analysing::Run(vault) => vault,
+            };
+            let done = self.analyze_files(&a.plugin, &a.analyzer, &files, vault, ctx)?;
+            if done.analyzed > 0 {
+                out.summary.push(format!("analysed {} track(s) with {}.{}", done.analyzed, a.plugin, a.analyzer));
+            }
+            if done.failed > 0 {
+                out.warnings.push(format!(
+                    "{}.{} couldn't analyse {} track(s); they're built without what it would have worked out",
+                    a.plugin, a.analyzer, done.failed
+                ));
+            }
+        }
+        let Some(vault) = vault else { return Ok(out) };
+        let (fields, overlays) = (FieldStore::in_vault(vault), OverlayStore::in_vault(vault));
+        let mut given = [0usize; 4];
+        for t in &mut read.library.tracks {
+            // `collect` checks a file for every track it keeps.
+            let checked = read.files.get_mut(&t.id).expect("every track's file is checked");
+            let audio = PathBuf::from(&t.file_path);
+            for (m, f) in &chosen {
+                if !m.of(t, checked) {
+                    continue;
+                }
+                let filled = match m {
+                    Missing::Grid => overlays
+                        .get(&audio, &f.analyzer)
+                        .and_then(|o| o.beats)
+                        .and_then(|b| anlz::checked_grid(&b).ok())
+                        .map(|b| checked.beats = Some(b))
+                        .is_some(),
+                    Missing::Waveform => overlays
+                        .get(&audio, &f.analyzer)
+                        .and_then(|o| o.waveform)
+                        .map(|w| checked.waveform = Some(w))
+                        .is_some(),
+                    Missing::Key => field(&fields, &audio, f)
+                        .and_then(|v| match v {
+                            FieldValue::String(k) => Camelot::parse(&k).map(Camelot::note),
+                            _ => None,
+                        })
+                        .map(|k| t.key = k)
+                        .is_some(),
+                    Missing::Bpm => field(&fields, &audio, f)
+                        .and_then(|v| match v {
+                            FieldValue::Number(b) if b.is_finite() && b > 0.0 => Some(b),
+                            FieldValue::Integer(b) if b > 0 => Some(b as f64),
+                            _ => None,
+                        })
+                        .map(|b| t.bpm = b)
+                        .is_some(),
+                };
+                given[*m as usize] += usize::from(filled);
+            }
+            // A grid worked out here gives the tempo when no analyzer gave one.
+            if t.bpm <= 0.0 {
+                let tempo = NewAnalysis { beats: checked.beats.clone(), ..NewAnalysis::default() }.tempo();
+                t.bpm = tempo.unwrap_or(0.0);
+            }
+        }
+        let names = ["beat grid(s)", "waveform(s)", "key(s)", "BPM(s)"];
+        let said: Vec<String> =
+            names.iter().zip(given).filter(|(_, n)| *n > 0).map(|(w, n)| format!("{n} {w}")).collect();
+        if !said.is_empty() {
+            out.summary.push(format!("give the tracks {} the source didn't have", said.join(", ")));
+        }
+        Ok(out)
+    }
+}
+
+/// The field `f` its analyzer kept for the audio file `audio`.
+fn field(fields: &FieldStore, audio: &Path, f: &RoleField) -> Option<FieldValue> {
+    let kept = fields.get(audio, std::slice::from_ref(&f.analyzer));
+    kept.get(&f.analyzer.plugin)?.get(&f.analyzer.analyzer)?.get(&f.field).cloned()
 }
 
 #[cfg(test)]

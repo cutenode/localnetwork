@@ -7,6 +7,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::anlz::{self, Bands, Beat};
 use locallibrary::collection_export::{self, CollectionExportOptions, CollectionExportPlan};
+use locallibrary::fields::{Analyzer, FieldStore};
 use locallibrary::op::Planned;
 use locallibrary::paths;
 use locallibrary::plugin::SourceExport;
@@ -60,6 +61,7 @@ impl Fixture {
             options,
             folders: chosen.iter().map(|g| g.to_path_buf()).collect(),
             drive: self.stick().display().to_string(),
+            analyze: false,
             export: CollectionExportOptions::default(),
         }
     }
@@ -523,6 +525,7 @@ fn prop_pages_and_blobs_add_up_to_the_library(tc: TestCase) {
 }
 
 /// What a drawn track brings besides its file, as the source tells it, and what the host keeps.
+#[derive(Clone)]
 struct Brought {
     told: Value,
     /// Its title, key, tempo and rating as written.
@@ -627,25 +630,165 @@ fn brought(tc: &TestCase, i: usize, name: &str) -> Brought {
     }
 }
 
+/// What `heard` answers for a track, as drawn, and what that gives a track lacking it.
+struct Heard {
+    answer: Value,
+    grid: bool,
+    waveform: bool,
+    /// The key it gives as written ("": none).
+    key: &'static str,
+    bpm: Option<f64>,
+}
+
+/// What `heard` answers for a track: none (it fails on it), or a grid at 128 BPM or none, a
+/// waveform or none, a key that's a Camelot code, one that isn't, null or none, and a tempo
+/// that's a number, a whole number, zero, null or none.
+#[hegel::test_helper]
+fn heard_drawn(tc: &TestCase) -> Option<Heard> {
+    if tc.draw(gs::integers::<u8>().max_value(3)) == 0 {
+        return None;
+    }
+    let mut answer = serde_json::Map::new();
+    let grid = tc.draw(gs::booleans());
+    if grid {
+        let at_128: Vec<Beat> = beats(8).into_iter().map(|b| Beat { bpm: 128.0, ..b }).collect();
+        answer.insert("grid".into(), json!(at_128));
+    }
+    let waveform = tc.draw(gs::booleans());
+    if waveform {
+        let bands = Bands((0..375).map(|i| [(i % 256) as u8, 100, 200]).collect());
+        answer.insert("wave".into(), json!({ "blob": "wave.bands", "columns_per_sec": 75.0 }));
+        answer.insert("blobs".into(), json!({ "wave.bands": bands.pack() }));
+    }
+    let (said, key) = match tc.draw(gs::integers::<u8>().max_value(3)) {
+        0 => (None, ""),
+        1 => (Some(json!("11B")), "A"),
+        2 => (Some(json!("nope")), ""),
+        _ => (Some(Value::Null), ""),
+    };
+    answer.extend(said.map(|k| ("key".to_string(), k)));
+    let (said, bpm) = match tc.draw(gs::integers::<u8>().max_value(4)) {
+        0 => (None, None),
+        1 => (Some(json!(126.5)), Some(126.5)),
+        2 => (Some(json!(126)), Some(126.0)),
+        3 => (Some(json!(0)), None),
+        _ => (Some(Value::Null), None),
+    };
+    answer.extend(said.map(|t| ("tempo".to_string(), t)));
+    Some(Heard { answer: Value::Object(answer), grid, waveform, key, bpm })
+}
+
+impl Brought {
+    /// Whether it lacks a beat grid, a waveform, a key or a tempo.
+    fn lacks(&self) -> bool {
+        !self.beats || !self.waveform || self.written.1.is_empty() || self.written.2 <= 0.0
+    }
+
+    /// It once `heard` analysed it, if it lacks something: what the source gave stays, and what it
+    /// lacked is what `heard` answered, its tempo a grid's when it answered none.
+    fn analysed(&self, heard: Option<&Heard>) -> Brought {
+        let mut b = self.clone();
+        let Some(h) = heard.filter(|_| self.lacks()) else { return b };
+        b.beats |= h.grid;
+        b.waveform |= h.waveform;
+        if b.written.1.is_empty() {
+            b.written.1 = h.key;
+        }
+        if b.written.2 <= 0.0 {
+            b.written.2 = h.bpm.or(h.grid.then_some(128.0)).unwrap_or(0.0);
+        }
+        b
+    }
+}
+
+/// How a property builds a drive from a source: as it is, analysing what the tracks lack, or
+/// with no analyzer chosen for any of it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Analyse {
+    No,
+    Yes,
+    NoAnalyzer,
+}
+
 /// For any tracks bringing keys, beat grids, waveforms, My Tags and cues players take or don't,
 /// each is written with what players take, read back from the drive (its title its file's name
 /// when it has none, its tempo the beat grid's when it gives none), and one warning a kind counts
-/// what's left out.
+/// what's left out. Analysing as well (with whatever the analyzer answers for each, or failing on
+/// it), the plan says how many tracks lack something without running it or writing anything; once
+/// run, each lacking track gets what it answered and the source didn't give, a failure is counted,
+/// and planning again reads it back, with only the tracks it failed on still to analyse. With no
+/// analyzer chosen, a build of tracks lacking something says so.
 #[hegel::test(test_cases = 12)]
 fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
-    let f = Fixture::sourcing();
+    let analyse = tc.draw(gs::sampled_from(vec![Analyse::No, Analyse::Yes, Analyse::Yes, Analyse::NoAnalyzer]));
+    let f = match analyse {
+        Analyse::NoAnalyzer => {
+            let f = Fixture::sourcing();
+            locallibrary::testing::roles_on_this_thread(Some(f.plugins.roles()));
+            f
+        }
+        _ => Fixture::analysing(),
+    };
     let music = f.folder("music");
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
-    let brought: Vec<Brought> = (0..n)
+    let (brought, heard): (Vec<Brought>, Vec<Option<Heard>>) = (0..n)
         .map(|i| {
             let name = format!("{i:02}.wav");
             let b = brought(&tc, i, &name);
             // Long enough for its beat grid and cues.
             put(&music.join(&name), &wav(5.0), Some(b.told.clone()));
-            b
+            let h = heard_drawn(&tc);
+            if let Some(h) = &h {
+                std::fs::write(music.join(format!("{name}.heard")), h.answer.to_string()).unwrap();
+            }
+            (b, h)
         })
-        .collect();
-    let planned = f.build(&[&music], Value::Null).unwrap();
+        .unzip();
+    let lacking = brought.iter().filter(|b| b.lacks()).count();
+    let req = SourceExport { analyze: analyse != Analyse::No, ..f.request(&[&music], Value::Null) };
+    let mut planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
+    let said = |p: &Planned<CollectionExportPlan, CollectionExportOptions>, what: &str| {
+        p.summary.iter().find(|s| s.starts_with(what)).cloned()
+    };
+    let to_analyse = (analyse == Analyse::Yes && lacking > 0)
+        .then(|| format!("analyse {lacking} track(s) with echo.heard once confirmed"));
+    assert_eq!(said(&planned, "analyse "), to_analyse, "{:?}", planned.summary);
+    let none_chosen = planned.warnings.iter().any(|w| w.starts_with("no analyzer works out"));
+    assert_eq!(none_chosen, analyse == Analyse::NoAnalyzer && lacking > 0, "{:?}", planned.warnings);
+    let key = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let kept = |name: &str| {
+        let audio = real(&music.join(name));
+        !FieldStore::in_vault(&f.vault).get(&audio, std::slice::from_ref(&key)).is_empty()
+    };
+    assert!((0..n).all(|i| !kept(&format!("{i:02}.wav"))), "a plan analyses nothing");
+    let mut wanted: Vec<Brought> = brought.iter().map(|b| b.analysed(None)).collect();
+    if analyse == Analyse::Yes {
+        planned = f.plugins.plan_source_export_analysed(&req, &f.vault, &Ctx::silent()).unwrap();
+        let analysed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_some()).count();
+        let failed = lacking - analysed;
+        assert_eq!(
+            said(&planned, "analysed "),
+            (analysed > 0).then(|| format!("analysed {analysed} track(s) with echo.heard")),
+            "{:?}",
+            planned.summary
+        );
+        let couldnt = format!("echo.heard couldn't analyse {failed} track(s)");
+        assert_eq!(planned.warnings.iter().any(|w| w.starts_with(&couldnt)), failed > 0, "{:?}", planned.warnings);
+        wanted = brought.iter().zip(&heard).map(|(b, h)| b.analysed(h.as_ref())).collect();
+        // A tempo worked out from a grid it gave isn't one it gave.
+        let mut given = [0usize; 4];
+        for ((b, h), w) in brought.iter().zip(&heard).zip(&wanted) {
+            given[0] += usize::from(!b.beats && w.beats);
+            given[1] += usize::from(!b.waveform && w.waveform);
+            given[2] += usize::from(b.written.1.is_empty() && !w.written.1.is_empty());
+            given[3] += usize::from(b.written.2 <= 0.0 && h.as_ref().is_some_and(|h| h.bpm.is_some()));
+        }
+        let names = ["beat grid(s)", "waveform(s)", "key(s)", "BPM(s)"];
+        let given: Vec<String> =
+            names.iter().zip(given).filter(|(_, n)| *n > 0).map(|(what, n)| format!("{n} {what}")).collect();
+        let gave = (!given.is_empty()).then(|| format!("give the tracks {} the source didn't have", given.join(", ")));
+        assert_eq!(said(&planned, "give the tracks"), gave, "{:?}", planned.summary);
+    }
     for (i, what) in brought[0].left.iter().map(|(what, _)| *what).enumerate() {
         let left: usize = brought.iter().map(|b| b.left[i].1).sum();
         let said = planned.warnings.iter().find(|w| w.contains(&format!(" {what} left out, e.g. ")));
@@ -653,11 +796,19 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         assert_eq!(count, (left > 0).then_some(left), "{what}: {:?}", planned.warnings);
     }
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    let mut wanted: Vec<&Brought> = brought.iter().collect();
+    if analyse == Analyse::Yes {
+        // Planned again, what it worked out is read back, and only what it failed on is left.
+        let again = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
+        let failed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_none()).count();
+        let left = (failed > 0).then(|| format!("analyse {failed} track(s) with echo.heard once confirmed"));
+        assert_eq!(said(&again, "analyse "), left, "{:?}", again.summary);
+        assert_eq!(said(&again, "give the tracks"), said(&planned, "give the tracks"), "{:?}", again.summary);
+    }
+    locallibrary::testing::roles_on_this_thread(None);
     wanted.sort_by(|a, b| a.written.0.cmp(&b.written.0));
     let tracks = built(&f.stick());
     assert_eq!(tracks.len(), n);
-    for ((t, a), b) in tracks.iter().zip(wanted) {
+    for ((t, a), b) in tracks.iter().zip(&wanted) {
         assert_eq!((t.title.clone(), t.key.as_str(), t.bpm, t.rating), b.written);
         let mut cues: Vec<(Option<u8>, u32, Option<u32>)> =
             a.cues.iter().map(|c| (c.hot_cue, c.start_ms, c.end_ms)).collect();
@@ -949,4 +1100,224 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
             planned.unwrap();
         }
     }
+}
+
+/// The source with the analyzer `heard`, which works out a grid, a waveform, a key and a tempo (the
+/// last two the key and bpm roles): for each audio file, what the test writes in `<file>.heard`.
+fn analysing() -> String {
+    let fields = json!({ "grid": "beats", "wave": "waveform", "key": "string", "tempo": "number" });
+    let roles = json!({ "key": "key", "bpm": "tempo" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": roles });
+    crate::manifests::adding(&sourcing(), "/contributes/analyzers", heard)
+}
+
+/// What `heard` answers for a file: a grid of `beats` from 100 ms, a waveform of 750 columns at
+/// 75 a second, a key and a tempo.
+fn heard(beats_n: usize, key: &str, tempo: impl Into<Value>) -> Value {
+    let bands = Bands((0..750).map(|i| [(i % 256) as u8, 100, 200]).collect());
+    json!({
+        "grid": beats(beats_n),
+        "wave": { "blob": "wave.bands", "columns_per_sec": 75.0 },
+        "key": key,
+        "tempo": tempo.into(),
+        "blobs": { "wave.bands": bands.pack() },
+    })
+}
+
+impl Fixture {
+    fn analysing() -> Fixture {
+        let f = Fixture::new(|dir| vec![spec(dir, &analysing(), &[])], Options::default());
+        locallibrary::testing::roles_on_this_thread(Some(f.plugins.roles()));
+        f
+    }
+
+    /// Plans building the stick from what the source reads in `chosen`, analysing what it lacks
+    /// first when `run`.
+    fn build_analysing(
+        &self,
+        chosen: &[&Path],
+        run: bool,
+    ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+        let req = SourceExport { analyze: true, ..self.request(chosen, json!({})) };
+        match run {
+            true => self.plugins.plan_source_export_analysed(&req, &self.vault, &Ctx::silent()),
+            false => self.plugins.plan_source_export(&req, Some(&self.vault), &Ctx::silent()),
+        }
+    }
+}
+
+/// With `analyze`, a track the source gives nothing of gets its grid, waveform, key and tempo from
+/// the analyzers chosen for them; what the source gave is kept; a file the analyzer fails on is
+/// built as it is, with a warning; and building again analyses nothing it analysed before. The plan
+/// made before says how many it will analyse.
+#[test]
+fn analysing_gives_tracks_what_the_source_lacks() {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    // `given` brings its own key, tempo and grid, and lacks only a waveform.
+    let told = json!({ "title": "given", "key": "8A", "bpm": 124.0, "beats": beats(16) });
+    put(&music.join("given.wav"), &wav(10.0), Some(told));
+    std::fs::write(music.join("given.wav.heard"), heard(4, "5A", 99.0).to_string()).unwrap();
+    put(&music.join("bare.wav"), &wav(10.0), None);
+    // A tempo as a whole number in the JSON, read as the same number.
+    std::fs::write(music.join("bare.wav.heard"), heard(18, "11B", 126).to_string()).unwrap();
+    // No answer beside it: `heard` reads the WAV as JSON, and fails.
+    put(&music.join("broken.wav"), &wav(1.0), None);
+
+    let shown = f.build_analysing(&[&music], false).unwrap();
+    assert!(shown.summary.contains(&"analyse 3 track(s) with echo.heard once confirmed".into()), "{:?}", shown.summary);
+    let planned = f.build_analysing(&[&music], true).unwrap();
+    let said = |what: &str| planned.summary.iter().any(|s| s.contains(what));
+    assert!(said("analysed 2 track(s) with echo.heard"), "{:?}", planned.summary);
+    assert!(said("give the tracks 1 beat grid(s), 2 waveform(s), 1 key(s), 1 BPM(s)"), "{:?}", planned.summary);
+    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyse 1 track(s)"));
+    assert!(failed, "{:?}", planned.warnings);
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+
+    let tracks = built(&f.stick());
+    let [(bare, bare_a), (broken, broken_a), (given, given_a)] = &tracks[..] else { panic!("{tracks:?}") };
+    assert_eq!((bare.key.as_str(), bare.bpm), ("A", 126.0));
+    assert_eq!(bare_a.beats.len(), 18);
+    assert!(bare_a.detail.is_some(), "a waveform for bare");
+    // What the source gave stays: its key, tempo and grid; the waveform it lacked is added.
+    assert_eq!((given.key.as_str(), given.bpm), ("Am", 124.0));
+    assert_eq!(given_a.beats.len(), 16);
+    assert!(given_a.detail.is_some(), "a waveform for given");
+    assert_eq!((broken.key.as_str(), broken.bpm), ("", 0.0));
+    assert!(broken_a.beats.is_empty() && broken_a.detail.is_none());
+
+    // Building again: the two it analysed are kept; only the one it failed on is tried again.
+    let again = f.build_analysing(&[&music], false).unwrap();
+    assert!(again.summary.contains(&"analyse 1 track(s) with echo.heard once confirmed".into()), "{:?}", again.summary);
+}
+
+/// Planned with no store yet, nothing is analysed and the plan says what will be; a track lacking
+/// nothing isn't to be analysed; with no analyzer for any of it, the build goes on and says so.
+#[test]
+fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    put(&music.join("bare.wav"), &wav(1.0), None);
+    let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
+    let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
+    let to_analyse = "analyse 1 track(s) with echo.heard once confirmed".to_string();
+    assert!(planned.summary.contains(&to_analyse), "{:?}", planned.summary);
+    assert_eq!(planned.plan.tracks, 1);
+
+    let full = f.folder("full");
+    let wave = Bands((0..150).map(|c| [(c % 256) as u8, 50, 9]).collect()).pack();
+    let told = json!({
+        "key": "8A", "bpm": 124.0, "beats": beats(8),
+        "waveform": { "blob": "w.bands", "columns_per_sec": 150.0 }, "blobs": { "w.bands": wave },
+    });
+    put(&full.join("full.wav"), &wav(1.0), Some(told));
+    let req = SourceExport { analyze: true, ..f.request(&[&full], json!({})) };
+    let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
+    assert!(!planned.summary.iter().any(|s| s.starts_with("analyse")), "{:?}", planned.summary);
+    assert_eq!(planned.plan.tracks, 1);
+
+    let f = Fixture::sourcing();
+    locallibrary::testing::roles_on_this_thread(Some(f.plugins.roles()));
+    let music = f.folder("music");
+    put(&music.join("bare.wav"), &wav(1.0), None);
+    let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
+    let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
+    assert!(planned.warnings.iter().any(|w| w.contains("no analyzer works out")), "{:?}", planned.warnings);
+    assert_eq!(planned.plan.tracks, 1);
+    locallibrary::testing::roles_on_this_thread(None);
+}
+
+/// What a track the source reads is given, and what `heard` answers for its file.
+#[derive(Debug, Clone, Copy)]
+enum Answer {
+    /// No answer beside the file: `heard` fails on it.
+    None,
+    /// An answer of this many beats, a key (in Camelot, or not one) and a tempo.
+    Heard(usize, &'static str, f64),
+    /// As `Heard`, with the tempo a whole number in its JSON.
+    Whole(usize, &'static str, i64),
+}
+
+/// With `analyze`, however many tracks there are, whatever the source gives each and whatever the
+/// analyzer answers: what the source gave is kept; what it lacked is what the analyzer worked out,
+/// when that's a key, a tempo or a grid; a file the analyzer fails on is built without; and
+/// building again analyses only the files it failed on.
+#[hegel::test(test_cases = 8)]
+fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
+    let f = Fixture::analysing();
+    let music = f.folder("music");
+    let answers = gs::sampled_from(vec![
+        Answer::None,
+        Answer::Heard(0, "8A", 126.0),
+        Answer::Heard(12, "11B", 124.0),
+        Answer::Heard(6, "not a key", -1.0),
+        Answer::Whole(4, "8A", 128),
+    ]);
+    let drawn: Vec<(bool, Answer)> = tc.draw(gs::vecs(gs::tuples2(gs::booleans(), answers)).max_size(4));
+    for (i, (gives, answer)) in drawn.iter().enumerate() {
+        let told = match gives {
+            true => json!({ "title": format!("t{i}"), "key": "5A", "bpm": 99.0, "beats": beats(16) }),
+            false => json!({ "title": format!("t{i}") }),
+        };
+        put(&music.join(format!("t{i}.wav")), &wav(10.0), Some(told));
+        let said = match *answer {
+            Answer::None => None,
+            Answer::Heard(n, key, tempo) => Some(heard(n, key, tempo)),
+            Answer::Whole(n, key, tempo) => Some(heard(n, key, tempo)),
+        };
+        if let Some(said) = said {
+            std::fs::write(music.join(format!("t{i}.wav.heard")), said.to_string()).unwrap();
+        }
+    }
+    let planned = f.build_analysing(&[&music], true).unwrap();
+    let failed = drawn.iter().filter(|(_, a)| matches!(a, Answer::None)).count();
+    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyse {failed} track(s)")));
+    assert_eq!(said, failed > 0, "{:?}", planned.warnings);
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+
+    let tracks = built(&f.stick());
+    assert_eq!(tracks.len(), drawn.len());
+    for (i, (gives, answer)) in drawn.iter().enumerate() {
+        let (t, a) = tracks.iter().find(|(t, _)| t.title == format!("t{i}")).unwrap();
+        // A whole-number tempo is read as the same number.
+        let answer = match *answer {
+            Answer::Whole(n, key, tempo) => Answer::Heard(n, key, tempo as f64),
+            other => other,
+        };
+        match (gives, &answer) {
+            (false, Answer::Whole(..)) => unreachable!("read as Heard above"),
+            (true, _) => {
+                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("Cm", 99.0, 16), "t{i} keeps what it was given");
+            }
+            (false, Answer::None) => {
+                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("", 0.0, 0), "t{i} is built without");
+                assert!(a.detail.is_none());
+            }
+            (false, Answer::Heard(n, key, tempo)) => {
+                let note = match *key {
+                    "8A" => "Am",
+                    "11B" => "A",
+                    _ => "",
+                };
+                assert_eq!((t.key.as_str(), a.beats.len()), (note, *n), "t{i}");
+                // A tempo that isn't one falls back to the grid's, when there's a grid.
+                let bpm = if *tempo > 0.0 {
+                    *tempo
+                } else if *n > 1 {
+                    120.0
+                } else {
+                    0.0
+                };
+                assert_eq!(t.bpm, bpm, "t{i}");
+                assert!(a.detail.is_some(), "t{i} gets a waveform");
+            }
+        }
+    }
+
+    // The source gives no waveforms, so every file lacks one, but what it worked out before is
+    // kept: only the files it failed on are left to analyse.
+    let again = f.build_analysing(&[&music], false).unwrap();
+    let line = format!("analyse {failed} track(s) with echo.heard once confirmed");
+    assert_eq!(again.summary.iter().any(|s| s == &line), failed > 0, "{:?}", again.summary);
+    locallibrary::testing::roles_on_this_thread(None);
 }
