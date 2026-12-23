@@ -41,11 +41,8 @@ struct ById {
 /// `manifest` allows it as it would for a drive. A read of a library not answered here is refused,
 /// saying which are.
 pub(crate) fn answer(manifest: &Manifest, library: &Library, method: &str, params: Value) -> Result<Value, RpcFailure> {
-    let as_named = |spec: &str| match spec == COLLECTION {
-        true => Ok(PathBuf::from(COLLECTION)),
-        false => Err(crate::Error::NotFound(format!("drive {spec:?}"))),
-    };
-    let params = check(manifest, &as_named, method, params)?;
+    // The only drive a library read's params name is `drive`, which is the collection here.
+    let params = check(manifest, &|_| Ok(PathBuf::from(COLLECTION)), method, params)?;
     if !METHODS.contains(&method) {
         let why = format!(
             "{method} isn't read from rekordbox's collection: its tracks and playlists are, with {}",

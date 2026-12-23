@@ -138,33 +138,18 @@ pub(crate) fn answer(
                 method::ATMOSPHERE_UPLOAD_BLOB if live.sends(method::ATMOSPHERE_UPLOAD_BLOB) => {
                     plugin.upload_blob(&live, req.params, &req.cancel)
                 }
-                // rekordbox's collection, by an analyzer handed its tracks.
-                _ if reads_library(&req.method)
-                    && collection_library::named(&req.params)
-                    && let Some(library) = plugin.collection() =>
-                {
-                    let roots = known_roots(live.vault.as_ref(), &plugin.given());
-                    collection_library::answer(&plugin.manifest, &library, &req.method, req.params)
-                        .map(|answer| answer_for_plugin(&req.method, answer, &roots))
-                        .map_err(|e| for_plugin(e, &roots))
-                }
                 _ => {
-                    let params = match plugin.has_loose() && reads_library(&req.method) {
-                        true => Err(RpcFailure::new(
-                            code::FAILED,
-                            "denied",
-                            format!(
-                                "{} reads a library, and the audio file the plugin was handed is {}",
-                                req.method,
-                                plugin.loose_where()
-                            ),
-                        )),
-                        false => check(&plugin.manifest, &|spec| plugin.drive(spec), &req.method, req.params),
+                    // rekordbox's collection, by an analyzer handed its tracks.
+                    let collection = match reads_library(&req.method) && collection_library::named(&req.params) {
+                        true => plugin.collection(),
+                        false => None,
                     };
-                    let read = params.and_then(|p| match collection::answers(&req.method) {
-                        true => collection::answer(&plugin, &live, &req.method, p),
-                        false => reads.read(&req.method, p, &Ctx::new(&NoProgress, req.cancel.clone())),
-                    });
+                    let read = match collection {
+                        Some(library) => {
+                            collection_library::answer(&plugin.manifest, &library, &req.method, req.params)
+                        }
+                        None => drive_read(&plugin, &live, reads, &req.method, req.params, &req.cancel),
+                    };
                     let roots = known_roots(live.vault.as_ref(), &plugin.given());
                     read.map(|answer| answer_for_plugin(&req.method, answer, &roots)).map_err(|e| for_plugin(e, &roots))
                 }
@@ -176,6 +161,30 @@ pub(crate) fn answer(
             peer.respond(&req.id, result);
         });
     }
+}
+
+/// The read `method` of a drive (or of what isn't a library) with `params`, for `plugin`: refused
+/// while a hook under way has audio files on no drive, if it reads a library.
+fn drive_read(
+    plugin: &Plugin,
+    live: &Live,
+    reads: &dyn Reads,
+    method: &str,
+    params: Value,
+    cancel: &crate::CancelToken,
+) -> Result<Value, RpcFailure> {
+    let params = match plugin.has_loose() && reads_library(method) {
+        true => Err(RpcFailure::new(
+            code::FAILED,
+            "denied",
+            format!("{method} reads a library, and the audio file the plugin was handed is {}", plugin.loose_where()),
+        )),
+        false => check(&plugin.manifest, &|spec| plugin.drive(spec), method, params),
+    };
+    params.and_then(|p| match collection::answers(method) {
+        true => collection::answer(plugin, live, method, p),
+        false => reads.read(method, p, &Ctx::new(&NoProgress, cancel.clone())),
+    })
 }
 
 /// `params` for the read `method`, once the plugin may call it with them: only params listed
