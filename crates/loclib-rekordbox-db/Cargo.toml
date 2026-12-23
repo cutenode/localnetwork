@@ -36,7 +36,7 @@ same-file = "1.0.6"
 schemars = { version = "1.2", default-features = false, features = ["derive", "std"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
-sysinfo = { version = "0.38.4", default-features = false, features = ["system"], optional = true }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"], optional = true }
 tempfile.workspace = true
 thiserror.workspace = true
 # A warning for what a write of the collection that didn't finish left, as the next one removes it,
