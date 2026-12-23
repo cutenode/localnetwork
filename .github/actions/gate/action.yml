@@ -7,7 +7,7 @@ description: >-
   true for the rest of a run that wasn't cancelled, the check was skipped, and nine merge queue
   groups merged without their macOS jobs, two of them with Windows failing (LOC-1668). A pull request's run
   that a newer one on the same commit cancelled force-cancels itself, so its check ends cancelled
-  beside the newer run's instead of red (LOC-1527). Needs `actions: write` for that.
+  beside the newer run's instead of red (LOC-1527). Needs `actions: write` for that, and tools/gh-api.sh checked out.
 
 inputs:
   needs:
@@ -56,7 +56,7 @@ runs:
         # its own check reports later, so this one ends cancelled, as under `!cancelled()` before.
         workflow=${WORKFLOW_REF%@*}
         if [[ $EVENT == pull_request && $bad == *'was cancelled'* ]] &&
-          [[ $(gh api "repos/$GH_REPO/actions/workflows/${workflow##*/}/runs?head_sha=$HEAD_SHA&event=pull_request" --jq "any(.workflow_runs[]; .id > $RUN_ID)") == true ]]; then
+          [[ $(tools/gh-api.sh "repos/$GH_REPO/actions/workflows/${workflow##*/}/runs?head_sha=$HEAD_SHA&event=pull_request" | jq "any(.workflow_runs[]; .id > $RUN_ID)") == true ]]; then
           echo "::notice::A newer run on this commit cancelled this one, so this check ends cancelled too."
           # A fork's token can't cancel, and then the check fails.
           gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/force-cancel" && sleep 60
