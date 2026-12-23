@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import type { Place } from '#lib/places.ts';
 import { renderInForm } from '#lib/testing/forms.ts';
 import { serveSearch } from '#lib/testing/search.ts';
-import { writeFields } from './edit/fields.ts';
+import { refusedControl, writeFields } from './edit/fields.ts';
 import PlacePicker from './PlacePicker.svelte';
 
 const serve = (answers: Record<string, Place[]>) => serveSearch('places', answers);
@@ -88,6 +88,7 @@ describe('PlacePicker', () => {
 		await page.getByRole('button', { name: 'Keep Leipzig' }).click();
 
 		await expect.element(page.getByText('Leipzig, Germany')).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Change' })).toHaveFocus();
 	});
 
 	it('removes a place that may be left out, and has no remove for one that may not', async () => {
@@ -100,6 +101,7 @@ describe('PlacePicker', () => {
 		await page.getByRole('button', { name: 'Remove Leipzig' }).click();
 
 		await expect.element(page.getByRole('combobox', { name: 'Based in' })).toBeVisible();
+		await expect.element(page.getByRole('combobox', { name: 'Based in' })).toHaveFocus();
 		expect(place()).toEqual(['', '', '', '', '']);
 
 		await rerender({ values: { city: 'Leipzig', country: 'DE' }, required: true });
@@ -119,6 +121,9 @@ describe('PlacePicker', () => {
 		expect(place()).toEqual(['Kaskinen', 'Ostrobothnia', 'FI', '', '']);
 		await expect.element(page.getByText(MISSING)).toBeVisible();
 		await expect.element(page.getByText('Country is its two-letter code, like US or DE.')).toBeVisible();
+		await expect
+			.element(page.getByLabelText('Country'))
+			.toHaveAccessibleDescription('Country is its two-letter code, like US or DE.');
 
 		await page.getByRole('button', { name: 'Search for the city instead' }).click();
 		await expect.element(search()).toHaveFocus();
@@ -147,6 +152,30 @@ describe('PlacePicker', () => {
 		]);
 
 		await expect.element(page.getByText('Lisbon, Portugal')).toBeVisible();
+	});
+
+	it('holds the form back while the search has text in it that was not picked', async () => {
+		serve({ Lis: [lisbon] });
+		const { form } = await renderInForm(PlacePicker, { required: false, label: 'Based in' });
+
+		await page.getByRole('combobox', { name: 'Based in' }).fill('Lis');
+		expect(form.checkValidity()).toBe(false);
+		await page.getByRole('option', { name: 'Lisbon, Portugal' }).click();
+
+		expect(form.checkValidity()).toBe(true);
+	});
+
+	it('lands a refused place on Change while the place shows on its line', async () => {
+		const { form } = await renderInForm(PlacePicker, { values: { city: 'Leipzig', country: 'DE' } });
+
+		expect(refusedControl(form, { name: 'city', row: 0 })).toBe(page.getByRole('button', { name: 'Change' }).element());
+	});
+
+	it('offers no typing in where a place has to come from the search', async () => {
+		await render(PlacePicker, { needsPoint: true });
+
+		await expect.element(search()).toBeVisible();
+		expect(page.getByRole('button', { name: 'Type it in yourself' }).elements()).toHaveLength(0);
 	});
 
 	it('tells the form a city was picked, as typing would', async () => {
@@ -198,6 +227,10 @@ describe('PlacePicker', () => {
 
 		expect([posted('city'), posted('country')]).toEqual(['Lisbon', 'PT']);
 		await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Change' })).toHaveFocus();
+		await expect
+			.element(page.getByRole('button', { name: 'Change' }))
+			.toHaveAccessibleDescription('City Lisbon, Portugal');
 	});
 
 	it('takes the place typed by hand without the geocoder', async () => {

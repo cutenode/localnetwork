@@ -86,3 +86,15 @@ export function mergeConflict(
 
 	return { take, fields };
 }
+
+/** The control a refused send names, in its row, or the visible one standing in for a hidden input (same id as name). */
+export function refusedControl(form: HTMLFormElement, field: { name: string; row: number }): HTMLElement | null {
+	const named = form.elements.namedItem(field.name);
+	const control = named instanceof RadioNodeList ? named[field.row] : named;
+
+	if (!(control instanceof HTMLElement)) return null;
+
+	return control instanceof HTMLInputElement && control.type === 'hidden'
+		? form.querySelector<HTMLElement>(`#${CSS.escape(field.name)}`)
+		: control;
+}

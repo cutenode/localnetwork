@@ -7,6 +7,7 @@ import type { Place } from '#lib/places.ts';
 import { serveSearch } from '#lib/testing/search.ts';
 import type { DjSetView } from '#lib/types.ts';
 import PerformerFields from './form/PerformerFields.svelte';
+import { writeFields } from './edit/fields.ts';
 import PromoterFields from './form/PromoterFields.svelte';
 
 const SET_URI = 'at://did:plc:neon/computer.localnetwork.dj.set/3kset';
@@ -247,6 +248,9 @@ describe('PromoterFields', () => {
 
 		await expect.element(page.getByRole('textbox', { name: 'Region' })).toBeVisible();
 		await expect.element(page.getByText('Country is its two-letter code, like US or DE.')).toBeVisible();
+		await expect
+			.element(page.getByRole('textbox', { name: 'Country code' }))
+			.toHaveAccessibleDescription('Country is its two-letter code, like US or DE.');
 		expect(posted(form, 'bookCity', 'bookRegion', 'bookCountry')).toEqual({
 			bookCity: ['Kaskinen'],
 			bookRegion: ['Ostrobothnia'],
@@ -265,6 +269,51 @@ describe('PromoterFields', () => {
 
 		expect(posted(form, 'bookCity').bookCity).toEqual([...cities.slice(1).map((city) => city.city), '']);
 		await expect.element(search()).toBeVisible();
+		await expect.element(search()).toHaveFocus();
+	});
+
+	it('moves focus to the last Remove once the twelfth city is picked', async () => {
+		serveSearch('places', { Leip: [leipzig] });
+		const cities = Array.from({ length: 11 }, (_, n) => ({ city: `City ${n}`, region: '', country: 'DE' }));
+		await renderInForm(PromoterFields, { values: { cities } });
+
+		await search().fill('Leip');
+		await page.getByRole('option', { name: 'Leipzig, Saxony, Germany' }).click();
+
+		await expect.element(page.getByRole('button', { name: 'Remove Leipzig' })).toHaveFocus();
+	});
+
+	it('shows the cities a restored draft writes into the picked rows, and drops a row it empties', async () => {
+		const { form } = await renderInForm(PromoterFields, {
+			values: {
+				cities: [
+					{ city: 'Berlin', region: '', country: 'DE' },
+					{ city: 'Leipzig', region: 'Saxony', country: 'DE' }
+				]
+			}
+		});
+
+		await expect.element(page.getByRole('listitem').filter({ hasText: 'Leipzig, Germany' })).toBeVisible();
+
+		writeFields(
+			form,
+			[
+				['bookCity', 'Lisbon'],
+				['bookRegion', ''],
+				['bookCountry', 'PT']
+			],
+			true
+		);
+
+		await expect
+			.poll(() =>
+				page
+					.getByRole('listitem')
+					.elements()
+					.map((item) => item.textContent?.trim())
+			)
+			.toEqual(['Lisbon, Portugal']);
+		expect(posted(form, 'bookCity', 'bookCountry')).toEqual({ bookCity: ['Lisbon'], bookCountry: ['PT'] });
 	});
 
 	it('adds rows to type in without the geocoder', async () => {

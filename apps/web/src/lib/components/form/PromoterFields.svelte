@@ -54,6 +54,30 @@
 
 		if (!rows.some(same)) rows.push(row({ city: place.city, region: place.region ?? '', country: place.country }, false));
 		void changed();
+
+		// The twelfth city takes the search away with focus in it.
+		if (rows.length >= MAX) void focusLater(() => [...(root?.querySelectorAll<HTMLElement>('li button') ?? [])].at(-1));
+	}
+
+	async function focusLater(target: () => HTMLElement | null | undefined) {
+		await tick();
+		target()?.focus();
+	}
+
+	const drop = (key: number) => (rows = rows.filter((other) => other.key !== key));
+
+	// A removed row takes its focused Remove with it, so focus goes on to adding a city.
+	function removeRow(key: number) {
+		drop(key);
+		void focusLater(() => root?.querySelector<HTMLElement>('#book-search, [data-add-city]'));
+	}
+
+	// What a restored draft, an undone discard or a conflict writes into a picked row's hidden inputs shows on its line,
+	// and a row it empties goes.
+	function written(city: Row, field: 'city' | 'region' | 'country', value: string) {
+		city[field] = value;
+
+		if (!city.city && !city.country) drop(city.key);
 	}
 
 	async function typeIn() {
@@ -71,7 +95,7 @@
 		</div>
 		<div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
 			<input class="input" name="bookRegion" bind:value={city.region} maxlength="100" placeholder="Region (optional)" aria-label="Region" />
-			<input class="input uppercase" name="bookCountry" bind:value={city.country} minlength="2" maxlength="2" placeholder="Country" aria-label="Country code" />
+			<input class="input uppercase" name="bookCountry" bind:value={city.country} minlength="2" maxlength="2" placeholder="Country" aria-label="Country code" aria-describedby="book-country-hint" />
 		</div>
 	</div>
 {/snippet}
@@ -81,14 +105,14 @@
 	{#if rows.length}
 		<ul class="m-0 flex list-none flex-col gap-2 p-0" aria-labelledby="book-cities">
 			{#each rows as city (city.key)}
-				{@const remove = () => (rows = rows.filter((other) => other.key !== city.key))}
+				{@const remove = () => removeRow(city.key)}
 				<li>
 					{#if city.typed || !geocoder}
 						{@render typedRow(city, remove)}
 					{:else}
-						<input type="hidden" name="bookCity" value={city.city} />
-						<input type="hidden" name="bookRegion" value={city.region} />
-						<input type="hidden" name="bookCountry" value={city.country} />
+						<input type="hidden" name="bookCity" value={city.city} oninput={(event) => written(city, 'city', event.currentTarget.value)} />
+						<input type="hidden" name="bookRegion" value={city.region} oninput={(event) => written(city, 'region', event.currentTarget.value)} />
+						<input type="hidden" name="bookCountry" value={city.country} oninput={(event) => written(city, 'country', event.currentTarget.value)} />
 						<div class="flex items-center gap-2">
 							<MapPin aria-hidden="true" class="size-4 shrink-0 text-fg-subtle" />
 							<span class="min-w-0 flex-1 text-fg">{placeLine(city)}</span>
@@ -100,9 +124,9 @@
 		</ul>
 	{/if}
 	{#if blank}{@render typedRow({ city: '', region: '', country: '' })}{/if}
-	{#if blank || rows.some((city) => city.typed || !geocoder)}<p class="hint">Country is its two-letter code, like US or DE.</p>{/if}
+	{#if blank || rows.some((city) => city.typed || !geocoder)}<p id="book-country-hint" class="hint">Country is its two-letter code, like US or DE.</p>{/if}
 	{#if scripted && rows.length < MAX}
 		{#if geocoder}<CitySearch id="book-search" label="Add a city you book in" hideLabel placeholder="Add a city…" onpick={pick} />{/if}
-		<button type="button" class="btn-ghost btn-sm self-start" onclick={typeIn}>{geocoder ? 'Type one in yourself' : 'Add city'}</button>
+		<button type="button" class="btn-ghost btn-sm self-start" data-add-city onclick={typeIn}>{geocoder ? 'Type one in yourself' : 'Add city'}</button>
 	{/if}
 </div>

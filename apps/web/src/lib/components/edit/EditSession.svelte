@@ -4,7 +4,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { FormDraft } from '#lib/form-draft.page-only.svelte.ts';
 	import LeaveDialog from './LeaveDialog.svelte';
-	import { type FieldEntries, fieldValues, mergeConflict, readFields, writeFields } from './fields.ts';
+	import { type FieldEntries, fieldValues, mergeConflict, readFields, refusedControl, writeFields } from './fields.ts';
 	import type { ConflictField, EditActivity, EditRefusal, Navigate, PageStatus } from './types.ts';
 
 	/**
@@ -163,7 +163,7 @@
 			refusal = refused;
 			await tick();
 
-			if (refused.field) form.querySelectorAll<HTMLElement>(`[name="${CSS.escape(refused.field.name)}"]`)[refused.field.row]?.focus();
+			if (refused.field) refusedControl(form, refused.field)?.focus();
 		};
 	};
 

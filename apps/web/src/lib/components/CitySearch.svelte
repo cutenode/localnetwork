@@ -6,8 +6,9 @@
 
 	/**
 	 * A city search, as a combobox: `/api/places` suggests cities as someone types, and the one they pick goes to
-	 * `onpick`, which empties the box for the next. It posts nothing itself; `label` can be read by screen readers only
-	 * where a heading above already says what it's for.
+	 * `onpick`, which empties the box for the next. It posts nothing itself, so text left in it without a pick holds the
+	 * form back instead of saving nothing. With `hideLabel`, `label` is for screen readers only, for when a heading above
+	 * already says what the search is for.
 	 */
 	let {
 		id,
@@ -59,6 +60,7 @@
 			{placeholder}
 			{required}
 			autocomplete="off"
+			{@attach (box) => box.setCustomValidity(query.trim() ? 'Pick a city from the list, or type it in yourself.' : '')}
 		/>
 		<ComboboxOptions combobox={places} label="Places" noun="place" text={placeText} key={placeKey} id="{id}-places" />
 	</div>

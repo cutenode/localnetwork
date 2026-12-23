@@ -2,6 +2,7 @@
 	import { CircleAlert, CircleCheck } from '@lucide/svelte';
 	import { type Snippet, tick, untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
+	import { refusedControl } from '#lib/components/edit/fields.ts';
 
 	/**
 	 * The end of a form: its buttons, in view all the way down a long page, beside what the last send came back with, so
@@ -74,16 +75,6 @@
 		};
 	};
 
-	/** The control a refused send names, in its row, or the visible input standing in for a hidden one. */
-	function refused(target: HTMLFormElement, field: { name: string; row: number }) {
-		const named = target.elements.namedItem(field.name);
-		const control = named instanceof RadioNodeList ? named[field.row] : named;
-
-		if (!(control instanceof HTMLElement)) return null;
-
-		return control instanceof HTMLInputElement && control.type === 'hidden' ? target.querySelector<HTMLElement>(`#${CSS.escape(field.name)}`) : control;
-	}
-
 	function markField(control: HTMLElement, reason: string) {
 		const message = document.createElement('p');
 		message.id = `${control.id || control.getAttribute('name')}-refused`;
@@ -116,7 +107,7 @@
 		await tick();
 
 		if (!element) return;
-		const control = error && form?.field ? refused(element, form.field) : null;
+		const control = error && form?.field ? refusedControl(element, form.field) : null;
 
 		if (!error) await settle();
 

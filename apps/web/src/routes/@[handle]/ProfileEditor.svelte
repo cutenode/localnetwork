@@ -71,7 +71,7 @@
 			throw cause;
 		}));
 
-	const labels = { name: 'Name', alias: 'Alias', bio: 'Bio', pronouns: 'Pronouns', city: 'City', region: 'Region', country: 'Country', tagline: 'Tagline', genres: 'Sound' };
+	const labels = { name: 'Name', alias: 'Alias', bio: 'Bio', pronouns: 'Pronouns', city: 'Based in', region: 'Region', country: 'Country', tagline: 'Tagline', genres: 'Sound' };
 </script>
 
 {#snippet findDjsRows(row: Snippet<[title: string, body: Snippet]>, known: FindDjsStanding)}

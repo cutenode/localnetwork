@@ -172,7 +172,7 @@ describe('read by a screen reader', () => {
 			'Region / state',
 			'textbox, Region / state',
 			'Country',
-			'textbox, Country',
+			'textbox, Country, Country is its two-letter code, like US or DE.',
 			'paragraph',
 			'Country is its two-letter code, like US or DE.',
 			'end of paragraph',
