@@ -556,7 +556,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f4b52fe7fbd9e207b879c52c5af7efd861c2f4e234ab4f744b0bdc04a863623"
 dependencies = [
  "array-init",
- "binrw_derive",
+ "binrw_derive 0.14.2",
+ "bytemuck",
+]
+
+[[package]]
+name = "binrw"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ad120d555272286c1017d25165ab8bd74806f13fc85b258484ec7e4ce75458f"
+dependencies = [
+ "array-init",
+ "binrw_derive 0.15.2",
  "bytemuck",
 ]
 
@@ -567,10 +578,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7196f6935a944081728167ce6e3a599bd38d6d80d21afe4ca17be2097a6682f"
 dependencies = [
  "either",
- "owo-colors",
+ "owo-colors 3.5.0",
  "proc-macro2",
  "quote",
  "syn 1.0.109",
+]
+
+[[package]]
+name = "binrw_derive"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6df92e0e9baae4dc82c7bad7715ca40c0a5c71539057bf2ea04a5c29c980410b"
+dependencies = [
+ "either",
+ "owo-colors 4.4.2",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1715,7 +1739,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 1.0.109",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -4137,7 +4161,7 @@ name = "locallibrary-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "binrw",
+ "binrw 0.15.2",
  "blake3",
  "chrono",
  "codspeed-criterion-compat",
@@ -4458,7 +4482,7 @@ dependencies = [
 name = "loclib-anlz"
 version = "0.1.0"
 dependencies = [
- "binrw",
+ "binrw 0.15.2",
  "codspeed-criterion-compat",
  "hegeltest",
  "loclib-model",
@@ -6107,6 +6131,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1b04fb49957986fdce4d6ee7a65027d55d4b6d2265e5848bbb507b58ccfdb6f"
 
 [[package]]
+name = "owo-colors"
+version = "4.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87951d615e539b79093477ecd12fd25e8870d41a7f842dfb76bbda747f971117"
+
+[[package]]
 name = "oxilangtag"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7183,7 +7213,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18888593c45eb477d87e28f6c226598bc1286d54a7f67d87cee25d73707bf915"
 dependencies = [
- "binrw",
+ "binrw 0.14.2",
  "chrono",
  "crc16",
  "glob",

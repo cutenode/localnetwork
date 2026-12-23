@@ -128,7 +128,7 @@ serde_path_to_error.workspace = true
 hegeltest = { workspace = true, features = ["chrono"] }
 # Independent parser used to cross-check what locallibrary writes.
 rekordcrate.workspace = true
-binrw = "0.14"
+binrw = "0.15"
 quick-xml = { version = "0.42", features = ["serialize"] }
 loclib-model = { workspace = true, features = ["test-util"] }
 jsonschema.workspace = true

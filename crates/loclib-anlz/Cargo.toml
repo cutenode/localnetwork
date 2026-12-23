@@ -28,7 +28,7 @@ thiserror.workspace = true
 schemars = ["dep:schemars", "loclib-model/schemars"]
 
 [dev-dependencies]
-binrw = "0.14"
+binrw = "0.15"
 criterion.workspace = true
 hegeltest.workspace = true
 # Independent parser the tests check what's written against.
