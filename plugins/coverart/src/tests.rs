@@ -2114,3 +2114,42 @@ fn a_cover_needs_a_scratch_folder_and_a_track_the_library_has() {
     assert_eq!(kind(&e), ("not_found", "the library has no track #7"));
     session.stop();
 }
+
+/// For any track, with or without a cover of its own, on a drive or none, of an album MusicBrainz
+/// knows or not, and whether the Archive has its cover: a file's own cover comes as it is, else the
+/// Archive's for the one release group its album fits, else none.
+#[hegel::test(test_cases = 20)]
+fn prop_any_track_gets_its_own_cover_else_its_albums_else_none(tc: TestCase) {
+    let embedded = tc.draw(gs::booleans());
+    let on_drive = tc.draw(gs::booleans());
+    let album = tc.draw(gs::sampled_from(vec!["Bicep", "Nothing", ""]));
+    let archive_has_it = tc.draw(gs::booleans());
+    let dir = TempDir::new().unwrap();
+    let picture = jpeg(64, 48, true);
+    let artist = if album.is_empty() { "" } else { "Bicep" };
+    let file_tags = FileTags { artist, album, ..FileTags::default() };
+    // On a drive the library's tags are read, and the file's say nothing.
+    let audio = match on_drive {
+        true => mp3_file(dir.path(), &FileTags::default(), embedded.then_some(picture.as_slice())),
+        false => mp3_file(dir.path(), &file_tags, embedded.then_some(picture.as_slice())),
+    };
+    let session = start(move |req: &Req| match req.path.starts_with(COVERS) && !archive_has_it {
+        true => status(404),
+        false => services_as_they_are(req),
+    });
+    let track = loclib_model::Track { id: 3, artist: artist.into(), album: album.into(), ..Default::default() };
+    session.host.on_read("tracks.get", move |_| Ok(json!({ "tracks": [track.clone()], "missing": [] })));
+    let context = if on_drive { json!({ "drive": "USB" }) } else { json!({}) };
+    let a = session.cover(3, &audio, context).unwrap();
+    let (cover, source, group) = cover_seen(&session, a);
+    if embedded {
+        assert_eq!((cover, source, group), (Some(picture), text(analyzer::EMBEDDED), FieldValue::Null));
+        assert!(session.got().is_empty(), "{:?}", session.got());
+    } else if album == "Bicep" && archive_has_it {
+        assert!(cover.is_some());
+        assert_eq!((source, group), (text(SOURCE), text(BICEP)));
+    } else {
+        assert_eq!((cover, source, group), (None, FieldValue::Null, FieldValue::Null));
+    }
+    session.stop();
+}
