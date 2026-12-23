@@ -15,9 +15,10 @@
 //!
 //! `FIT=crates/loclib-analysis/src/phrases/model.rs` (from the repository root) fits the models
 //! `phrases` names phrases and picks moods with to the tracks instead, and writes them there.
-//! `HOLDOUT=1` with `FIT=` fits to every other track only; run again with `HOLDOUT=1` and no `FIT`
-//! to score the tracks left out, so the models aren't scored on what they were fitted to. Put
-//! model.rs back (`git checkout`) afterwards.
+//! To score models on tracks they weren't fitted to, run it twice with `HOLDOUT=1`: once with
+//! `FIT=` to fit to every other track, then without `FIT` to score the rest. `HOLDOUT=1` alone
+//! scores the committed models on the held-out half, which they were fitted to. Put model.rs back
+//! (`git checkout`) afterwards.
 //!
 //! A boundary (where a phrase other than the first starts) is found when one of ours is within a
 //! beat, or a bar, of rekordbox's, each matched once. Labels are compared bar by bar (rekordbox's

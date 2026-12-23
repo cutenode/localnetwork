@@ -78,16 +78,17 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
   an MP3's LAME tag as audio (one other decoders skip), so the grid of such a file is moved a
   frame later to match.
 - The phrases were scored against rekordbox's for 728 tracks of electronic music with the
-  `phrases_vs_rekordbox` example. On rekordbox's grid, 53% of the phrases it starts (other than
-  the first) start within a bar of one of rekordbox's, and 67% of rekordbox's within a bar of
-  one of these (a phrase every 8 bars gets 44% and 49%); told rekordbox's mood, 53% of bars
-  get rekordbox's name for them (65% in high-mood tracks), 62% counting any verse as any other.
-  The mood is rekordbox's for 66% of tracks, little better than calling them all high (62%).
-  On the grid `analyze` works out, the phrases start within a bar of rekordbox's 49% and 62%
-  of the time. The models naming phrases and picking moods were fitted to that same library:
-  fitted to half of it, they scored about the same on the other half (LOC-1495). The
-  `phrase_stats` example counts what rekordbox's phrases look like in a folder of analysis files
-  (moods, kinds, lengths in bars, how many start on a bar), without the audio.
+  `phrases_vs_rekordbox` example, on the code as of commit 9d960ba59d74f83bdc0cd05185248970d3e9333b.
+  Later changes to where the music ends and how silence is phrased may move these figures a little.
+  On rekordbox's grid, 53% of the phrases it starts (other than the first) start within a bar of one
+  of rekordbox's, and 67% of rekordbox's within a bar of one of these (a phrase every 8 bars gets
+  44% and 49%); told rekordbox's mood, 53% of bars get rekordbox's name for them (65% in high-mood
+  tracks), 62% counting any verse as any other. The mood is rekordbox's for 66% of tracks, little
+  better than calling them all high (62%). On the grid `analyze` works out, the phrases start within
+  a bar of rekordbox's 49% and 62% of the time. The models naming phrases and picking moods were
+  fitted to that same library: fitted to half of it, they scored about the same on the other half
+  (LOC-1495). The `phrase_stats` example counts what rekordbox's phrases look like in a folder of
+  analysis files (moods, kinds, lengths in bars, how many start on a bar), without the audio.
 - Tracks are resampled to 44.1 kHz mono for the analyzer and held in memory whole (about 10 MB a
   minute) while it runs; loudness is measured on every channel at the file's own rate.
 - Clipping is counted as runs of three or more samples in a row at full scale (32767/32768 or
