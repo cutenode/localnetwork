@@ -39,8 +39,9 @@
 		if (geocoder) rows = rows.filter((city) => city.city || city.country).map((city) => ({ ...city, typed: false }));
 	});
 
-	// Without scripts nothing adds a row, so with no saved cities there's one empty row to fill.
-	const blank = $derived(!scripted && rows.length === 0);
+	// Without scripts nothing adds a row, so one empty row follows the saved cities, up to the cap. The server skips it
+	// when it's left empty.
+	const blank = $derived(!scripted && rows.length < MAX);
 
 	/** Edit mode counts changes from the form's `input`, which adding a row from here doesn't raise. */
 	async function changed() {
@@ -97,9 +98,9 @@
 				</li>
 			{/each}
 		</ul>
-	{:else if blank}
-		{@render typedRow({ city: '', region: '', country: '' })}
 	{/if}
+	{#if blank}{@render typedRow({ city: '', region: '', country: '' })}{/if}
+	{#if blank || rows.some((city) => city.typed || !geocoder)}<p class="hint">Country is its two-letter code, like US or DE.</p>{/if}
 	{#if scripted && rows.length < MAX}
 		{#if geocoder}<CitySearch id="book-search" label="Add a city you book in" hideLabel placeholder="Add a city…" onpick={pick} />{/if}
 		<button type="button" class="btn-ghost btn-sm self-start" onclick={typeIn}>{geocoder ? 'Type one in yourself' : 'Add city'}</button>

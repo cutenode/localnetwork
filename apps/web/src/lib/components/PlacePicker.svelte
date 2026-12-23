@@ -120,6 +120,7 @@
 				<input id="country" class="input uppercase" name="country" bind:value={country} oninput={edited} {required} minlength="2" maxlength="2" />
 			</div>
 		</div>
+		<p class="hint">Country is its two-letter code, like US or DE.</p>
 		{#if geocoder && scripted}<button type="button" class="btn-ghost btn-sm self-start" onclick={searchInstead}>Search for the city instead</button>{/if}
 		{#if !located}<p class="hint">{missing}</p>{/if}
 	{:else}
@@ -136,7 +137,7 @@
 					{#if !required}<button type="button" class="btn-icon shrink-0" aria-label="Remove {city}" onclick={clear}><Trash2 class="size-4" /></button>{/if}
 				</div>
 			</div>
-			{#if !located}<p class="hint">{missing}</p>{/if}
+			{#if !located}<p class="hint">{missing} Change opens the search.</p>{/if}
 			<button type="button" class="btn-ghost btn-sm self-start" onclick={change}>Change</button>
 		{:else}
 			<!-- `city` as its id, so a refused place lands on the search. -->

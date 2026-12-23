@@ -64,7 +64,7 @@ describe('PlacePicker', () => {
 		await render(PlacePicker, { values: { city: 'Shanghai', region: 'Shanghai Municipality', country: 'CN' } });
 
 		await expect.element(page.getByText('Shanghai, China')).toBeVisible();
-		await expect.element(page.getByText(MISSING)).toBeVisible();
+		await expect.element(page.getByText(`${MISSING} Change opens the search.`, { exact: true })).toBeVisible();
 	});
 
 	it('changes to another city, clearing the region a place without one leaves behind', async () => {
@@ -118,6 +118,7 @@ describe('PlacePicker', () => {
 
 		expect(place()).toEqual(['Kaskinen', 'Ostrobothnia', 'FI', '', '']);
 		await expect.element(page.getByText(MISSING)).toBeVisible();
+		await expect.element(page.getByText('Country is its two-letter code, like US or DE.')).toBeVisible();
 
 		await page.getByRole('button', { name: 'Search for the city instead' }).click();
 		await expect.element(search()).toHaveFocus();

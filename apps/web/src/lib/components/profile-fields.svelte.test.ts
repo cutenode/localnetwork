@@ -246,6 +246,7 @@ describe('PromoterFields', () => {
 		await page.getByRole('textbox', { name: 'Country code' }).fill('FI');
 
 		await expect.element(page.getByRole('textbox', { name: 'Region' })).toBeVisible();
+		await expect.element(page.getByText('Country is its two-letter code, like US or DE.')).toBeVisible();
 		expect(posted(form, 'bookCity', 'bookRegion', 'bookCountry')).toEqual({
 			bookCity: ['Kaskinen'],
 			bookRegion: ['Ostrobothnia'],
