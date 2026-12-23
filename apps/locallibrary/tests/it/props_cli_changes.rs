@@ -731,7 +731,7 @@ fn prop_jobs_say_what_their_json_says(tc: TestCase) {
 /// (26 ms) early matched better at some delays (7 to 20 ms, and 60).
 fn redraw_waveform(ext: &Path, wav: &[u8]) {
     let level: Vec<f64> =
-        wav[44..].chunks_exact(4).map(|s| f64::from(i16::from_le_bytes([s[0], s[1]])).abs()).collect();
+        wav[44..].as_chunks::<4>().0.iter().map(|&[a, b, _, _]| f64::from(i16::from_le_bytes([a, b])).abs()).collect();
     let mut bytes = std::fs::read(ext).unwrap();
     let be = |b: &[u8], at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) as usize;
     let mut at = be(&bytes, 4);

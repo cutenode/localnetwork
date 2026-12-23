@@ -18,6 +18,12 @@ pub(super) fn register(r: &mut Registry) {
     .destructive();
 }
 
+/// With `analyze`, the analyzers run as it's planned, keeping what they work out in the vault (made
+/// if there's none yet), so the plan answered is the one `plugins.source.apply` writes.
 fn plan(c: &Call<'_>, req: SourceExport) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>, RpcError> {
-    Ok(host()?.plan_source_export(&req, c.existing()?.as_ref(), c.ctx)?)
+    let host = host()?;
+    Ok(match req.analyze {
+        true => host.plan_source_export_analysed(&req, &c.vault()?, c.ctx)?,
+        false => host.plan_source_export(&req, c.existing()?.as_ref(), c.ctx)?,
+    })
 }

@@ -1,7 +1,6 @@
 //! The plugin served to a fake host that answers its `collection.*` reads from a library made in
 //! a temporary folder: rekordbox's folders, a music folder and a backup folder.
 
-use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Once;
 
