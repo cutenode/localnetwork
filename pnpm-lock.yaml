@@ -283,8 +283,8 @@ importers:
         specifier: ^3.5.0
         version: 3.5.0
       entities:
-        specifier: ^8.1.0
-        version: 8.1.0
+        specifier: ^9.0.0
+        version: 9.0.0
       fast-check:
         specifier: 4.10.2
         version: 4.10.2
