@@ -245,12 +245,12 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
   wiki](https://github.com/mixxxdj/mixxx/wiki/Serato-Database-Format) (crates), and
   [libdjinterop](https://github.com/xsco/libdjinterop) (Engine DJ's library schema).
 
-## Licence
+## License
 
 MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
-([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
+([its license](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
-include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
+include `THIRD-PARTY-NOTICES.md`, the licenses of every crate the binary is built from
 ([Releasing](CONTRIBUTING.md#releasing)).
 
 ## Diagrams
