@@ -1,15 +1,18 @@
 import type { Site } from '../site.ts';
 
-/** The Chrome extension for SoundCloud. Alternating bars, like a comb's teeth. */
+/**
+ * The Chrome extension for SoundCloud. Tall bars at the ends with shorter ones between, like a comb's teeth.
+ */
 export default {
 	name: 'localtoolkit',
 	url: 'https://localtoolkit.io',
 	blurb: 'SoundCloud tools for Chrome',
-	bars: [20, 10, 20, 10, 20],
+	bars: [20, 8, 14, 8, 20],
+	logo: { tall: 'localtoolkit', middle: 'prty.dev', short: 'localnetwork' },
 	accent: {
-		dark: { accent: '#ff8a5c', ink: '#0a0a0f' },
-		light: { accent: '#b53a0a', ink: '#ffffff' },
-		green: { accent: '#ffb08f', ink: '#0a0a0f' }
+		dark: { accent: '#8d6eff', ink: '#0a0a0f' },
+		light: { accent: '#692aff', ink: '#ffffff' },
+		green: { accent: '#b8beff', ink: '#0a0a0f' }
 	},
 	order: 3
 } satisfies Site;
