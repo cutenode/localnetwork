@@ -478,10 +478,11 @@ LOCALLIBRARY_BLESS=1 cargo nextest run -p locallibrary -E 'test(/tui::ui::tests:
 A new story is an entry in `stories()` there and a `<Story>` in `apps/web/src/lib/tui/`, which
 `pnpm lint` checks for.
 
-Their screenshots are drawn in the pinned Chromium that `apps/web/.storybook/screens-browser.ts`
-runs with Playwright's `run-server` in Docker on an x64 machine or in CI. Its flags are
-`SCREENS_BROWSER_ARGS` there, which the test run sends with each launch and the server takes,
-since it runs with `--unsafe`. After changing one, check from a story's test that it took: the
+Their screenshots are drawn in the pinned Chromium that
+`apps/web/.storybook/screens-browser.setup.ts` runs with Playwright's `run-server` in Docker on an
+x64 machine or in CI. Its flags are `SCREENS_BROWSER_ARGS` in `screens-browser.ts` beside it,
+which the test run sends with each launch and the server takes, since it runs with `--unsafe`.
+After changing one, check from a story's test that it took: the
 user agent says which browser drew the story, and what the flag changes says whether Chromium got
 it (`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for
 SwiftShader). On any other machine, such as an Apple silicon Mac, the stories run in its own
