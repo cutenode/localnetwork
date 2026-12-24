@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::LazyLock;
 
 use clap::CommandFactory;
 use schemars::generate::SchemaSettings;
@@ -205,6 +206,25 @@ fn the_cli_schema_checks_documents() {
     assert!(check("/commands/drive ls", json!({ "schema": SCHEMA, "result": [] })));
     assert!(!check("/commands/drive ls", json!({ "result": [] })));
     assert!(!check("/commands/tui", json!({ "schema": SCHEMA })), "the player prints only errors");
+}
+
+/// No command's document takes a value without the current `schema`, whatever else it holds: a
+/// bare value, `result` alone, or an older version beside it.
+#[hegel::test(test_cases = 300)]
+fn prop_documents_take_only_the_current_schema(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    static MADE: LazyLock<Value> = LazyLock::new(made);
+    let commands: Vec<&String> = MADE["commands"].as_object().unwrap().keys().collect();
+    let command = tc.draw(gs::sampled_from(&commands[..]));
+    let s = json!({ "$ref": format!("#/commands/{}", command.replace(' ', "%20")), "$defs": MADE["$defs"], "commands": MADE["commands"] });
+    let documents = jsonschema::validator_for(&s).unwrap();
+    let results = [json!([]), json!({}), Value::Null, json!("")];
+    for result in &results {
+        let older = json!({ "schema": SCHEMA - 1, "result": result });
+        for value in [result.clone(), json!({ "result": result }), older] {
+            assert!(!documents.is_valid(&value), "{command} took {value}");
+        }
+    }
 }
 
 /// A value of an object type gets `schema` beside its fields, a list goes under `result`, and
