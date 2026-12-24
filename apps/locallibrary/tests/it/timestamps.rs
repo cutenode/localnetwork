@@ -70,6 +70,17 @@ fn every_instant_the_sidecar_answers_with_is_a_timestamp() {
     assert!(found.is_empty(), "instants written another way:\n{}", found.join("\n"));
 }
 
+/// What the commands print with `--json`: each command's document, the error and the version.
+#[test]
+fn every_instant_a_command_prints_is_a_timestamp() {
+    let doc = &*crate::cli_schema::SCHEMA;
+    let mut roots: Vec<String> =
+        doc["commands"].as_object().unwrap().keys().map(|c| format!("/commands/{c}")).collect();
+    roots.extend(["/error".into(), "/version".into()]);
+    let found = other_instants(doc, &roots);
+    assert!(found.is_empty(), "instants written another way:\n{}", found.join("\n"));
+}
+
 #[test]
 fn the_check_finds_an_instant_written_another_way() {
     let doc = json!({
