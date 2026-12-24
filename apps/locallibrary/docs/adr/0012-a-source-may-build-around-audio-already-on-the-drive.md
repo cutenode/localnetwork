@@ -23,8 +23,8 @@ track leaves its file in place. A source build gets the same footing, under thes
   outside every chosen folder is left out, as now.
 - **Read, never written.** Audio in place is never written, moved, renamed or deleted by a build,
   by a later build, or by any edit: it belongs to whatever put it there (iTunes, for an iPod). It
-  stays inside the rule that nothing outside `PIONEER/` and `Contents/` is written
-  ([How it works](../how-it-works.md#safety)). Tags, cues and grids an edit changes go in the
+  stays inside the rule that nothing outside `PIONEER/`, `Contents/` and locallibrary's own
+  `.locallibrary/` is written ([How it works](../how-it-works.md#safety)). Tags, cues and grids an edit changes go in the
   databases and analysis files, never in the audio. Deleting the track removes it from the
   library and leaves the file.
 - **Checked as it's planned, and again before it's written.** The plan hashes each file it keeps
@@ -54,8 +54,9 @@ track loads, and its waveform and beat grid show.
   don't follow them.
 - Let a plugin write `PIONEER/` itself: drives are written only by the host, through its checks
   and its undo copies. A plugin's calls only read, naming a drive by name or id, never a path
-  ([Plugins](../plugins.md#safety)). One with `exec:` capabilities can't be held to that, so the
-  rule is the host's own design.
+  ([Plugins](../plugins.md#safety)). A plugin with `exec:` capabilities runs other programs as
+  you, and they could write a drive anyway, so leaving drive writes to the host is a design rule
+  the host can't enforce.
 - Sync it as rekordbox's in-place tracks are synced, copying the audio when the target lacks it:
   simpler, and what a drive rekordbox exported gets now, but it writes another program's folders
   onto a drive that isn't that program's. Left for when there's a design for it.
