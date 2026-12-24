@@ -66,9 +66,8 @@ fn a_collection_tracks_embedded_cover_is_saved_as_it_plays() {
     play_read(&mut app, COVERLESS);
     wait(&mut app, |a| !logged(a).is_empty());
     assert!(logged(&app).ends_with(": its file's cover saved in rekordbox's collection"), "{}", logged(&app));
-    let saved = read(&db, COVERLESS).artwork_path.unwrap();
-    assert!(saved.ends_with("/artwork.jpg"), "{saved}");
     let folder = dir.path().join("rekordbox/share/PIONEER/Artwork/uui/d-205356547");
+    assert_eq!(read(&db, COVERLESS).artwork_path.map(PathBuf::from), Some(folder.join("artwork.jpg")));
     assert!(["artwork.jpg", "artwork_m.jpg", "artwork_s.jpg"].iter().all(|f| folder.join(f).is_file()));
 
     // Played again (the collection not yet read again), nothing's tried: with the app's channel

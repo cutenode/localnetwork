@@ -21,6 +21,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 blake3.workspace = true
 chrono.workspace = true
 directories.workspace = true
+dunce = { version = "1.0.5", optional = true }
 getrandom.workspace = true
 hegeltest = { workspace = true, optional = true }
 indexmap.workspace = true
@@ -51,7 +52,7 @@ schemars = ["dep:schemars", "loclib-model/schemars", "schemars/indexmap2"]
 # `masterdb::files`: rekordbox's files on this computer, as loclib-plugin's `collection:files`
 # reads describe them (where they are, whether rekordbox is running, a copy of master.db, its
 # tracks' files).
-files = ["dep:loclib-plugin", "dep:md-5", "dep:plist", "dep:sysinfo"]
+files = ["dep:dunce", "dep:loclib-plugin", "dep:md-5", "dep:plist", "dep:sysinfo"]
 # `test_util`: databases and drawn tracks for tests, in this crate and the ones built on it.
 # Unstable public API: it changes with the tests that use it, outside semver.
 test-util = ["dep:hegeltest"]

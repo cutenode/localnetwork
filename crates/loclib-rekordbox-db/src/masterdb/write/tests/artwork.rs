@@ -2,6 +2,7 @@
 //! `ImagePath` as rekordbox makes them, and nothing at all for a track with a cover.
 
 use super::*;
+use crate::masterdb::write::artwork::rekordbox_path;
 use crate::test_util::coverless;
 
 fn files() -> ArtworkFiles {
@@ -186,7 +187,27 @@ fn the_rows_path_on_this_computer_falls_back_to_the_share_folder() {
     write(&lib.target, |e| e.add_artwork(EMPTY, &files())).unwrap();
     let local: String = lib.query("SELECT rb_local_path FROM contentFile");
     let share = lib.target.master_db.parent().unwrap().join("share");
-    assert_eq!(local, format!("{}{PATH}", share.display()));
+    assert_eq!(local, format!("{}{PATH}", share.display().to_string().replace('\\', "/")));
+}
+
+/// A folder on this computer goes into the collection with `/` between its names, as rekordbox
+/// spells a path, whatever this computer separates them with.
+#[test]
+fn a_folder_is_spelled_with_forward_slashes() {
+    for (dir, spelled) in [
+        (r"C:\Users\dj\AppData\Roaming\Pioneer\rekordbox\share", "C:/Users/dj/AppData/Roaming/Pioneer/rekordbox/share"),
+        (r"D:\DJ\share/PIONEER", "D:/DJ/share/PIONEER"),
+        ("/Users/dj/Library/Pioneer/rekordbox/share", "/Users/dj/Library/Pioneer/rekordbox/share"),
+    ] {
+        assert_eq!(rekordbox_path(Path::new(dir)), spelled);
+    }
+}
+
+/// A canonical Windows folder (`\\?\C:\...`, as `canonicalize` gives it) loses that prefix.
+#[cfg(windows)]
+#[test]
+fn a_canonical_windows_folder_is_spelled_without_its_prefix() {
+    assert_eq!(rekordbox_path(Path::new(r"\\?\C:\Users\dj\share")), "C:/Users/dj/share");
 }
 
 /// A track's `ImagePath`, or the root the row's path starts from, kept as other than text refuses
@@ -353,7 +374,9 @@ fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
                 files
             );
             let root = match collection {
-                "no root" => lib.target.master_db.parent().unwrap().join("share").display().to_string(),
+                "no root" => {
+                    lib.target.master_db.parent().unwrap().join("share").display().to_string().replace('\\', "/")
+                }
                 _ => "/Users/dj/Library/Pioneer/rekordbox/share".into(),
             };
             let row: (String, String, i64) = {

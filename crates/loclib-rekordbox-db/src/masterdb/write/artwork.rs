@@ -8,8 +8,9 @@
 //!   black. Making them is up to the caller ([`ArtworkFiles`]).
 //! * `contentFile` has one row for `artwork.jpg` and none for the other two: `ID` the track's
 //!   `UUID`, `_` and the path with each `/` as `%2F`, `rb_local_path` the path under
-//!   `agentRegistry`'s `SyncAnalysisDataRootPath`, its MD5 and size, a new `UUID` and stamped,
-//!   with the rest as rekordbox leaves a file it made on this computer.
+//!   `agentRegistry`'s `SyncAnalysisDataRootPath` (or, with none, the `share` folder, spelled
+//!   with `/` as rekordbox spells a path), its MD5 and size, a new `UUID` and stamped, with the
+//!   rest as rekordbox leaves a file it made on this computer.
 //!
 //! So [`Edit::add_artwork`] writes the three files and that row, and sets the track's `ImagePath`
 //! and stamps it, in the write's transaction. The files are new: they're written before `master.db`
@@ -122,7 +123,7 @@ impl Edit<'_> {
             .optional()
             .map_err(|e| self.sql(e))?
             .flatten();
-        let root = root.unwrap_or_else(|| self.share.to_string_lossy().into_owned());
+        let root = root.unwrap_or_else(|| rekordbox_path(self.share));
         let text = |s: &str| Value::Text(s.to_string());
         let stamp = self.stamp();
         let row: Vec<(&str, Value)> = vec![
@@ -154,6 +155,13 @@ impl Edit<'_> {
         self.touched.insert(track_id.to_string());
         Ok(Some(path))
     }
+}
+
+/// `dir`, a folder on this computer, as rekordbox spells one in its collection (`FolderPath`'s
+/// `C:/Users/me/...` on Windows): `/` between names, and without the `\\?\` a canonical Windows
+/// path starts with.
+pub(super) fn rekordbox_path(dir: &Path) -> String {
+    dunce::simplified(dir).to_string_lossy().replace('\\', "/")
 }
 
 /// Writes `files` into the cover folder `dir`, answering what it made. A folder that's there

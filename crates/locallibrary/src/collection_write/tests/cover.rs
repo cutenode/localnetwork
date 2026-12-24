@@ -48,9 +48,9 @@ fn a_cover_is_saved_in_rekordboxs_sizes_over_a_backup() {
         assert!(top.iter().all(|&c| c < 20), "{name}: black above: {top:?}");
         assert!(middle[0] > 180 && middle[1] < 60, "{name}: the cover in the middle: {middle:?}");
     }
-    let c = masterdb::open(&lib.db, DEFAULT_KEY).unwrap().library_from_root(&Default::default());
+    let c = masterdb::open(&lib.db, DEFAULT_KEY).unwrap().library;
     let track = c.tracks.iter().find(|t| t.id.to_string() == COVERLESS).unwrap();
-    assert!(track.artwork_path.as_deref().is_some_and(|p| p.ends_with("/uui/d-205356547/artwork.jpg")));
+    assert_eq!(track.artwork_path.as_deref(), Some("/PIONEER/Artwork/uui/d-205356547/artwork.jpg"));
     assert_eq!(backups(&lib), 1);
     assert!(written(&lib.vault, &lib.db).unwrap().is_empty());
 }
