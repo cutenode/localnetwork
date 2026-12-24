@@ -36,6 +36,44 @@ fn comparisons_say_which_drive_is_newer_and_what_to_do() {
     assert!(unrelated.ends_with("use `locallibrary merge <source> <target>` to combine them\n"), "{unrelated}");
 }
 
+/// A drive whose audio was cut short or deleted is damaged, not newer: `diff` names the files and
+/// `status` how to put them back.
+#[test]
+fn a_drive_with_audio_lost_is_damaged_not_newer() {
+    let env = Env::new();
+    let b = env.blank("B");
+    env.demo("A");
+    env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
+    env.ok(&["pull", "Main"]);
+    env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
+    let mut audio: Vec<_> = walkdir::WalkDir::new(b.join("Contents"))
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .collect();
+    audio.sort();
+    let [short, gone] = &audio[..] else { panic!("{audio:?}") };
+    let file = std::fs::File::options().write(true).open(short).unwrap();
+    file.set_len(file.metadata().unwrap().len() / 2).unwrap();
+    std::fs::remove_file(gone).unwrap();
+
+    let said = env.ok(&["diff", "Main", "B", "--summary"]);
+    assert!(
+        said.starts_with("B has 2 damaged or missing audio files that Main has intact [high confidence]"),
+        "{said}"
+    );
+    let key = |p: &std::path::Path| p.strip_prefix(&b).unwrap().to_string_lossy().replace('\\', "/");
+    let lists = format!("Damaged on B\n  missing (1):\n    {}\n  cut short (1):\n    {}\n", key(gone), key(short));
+    assert!(said.contains(&lists), "{said}");
+    assert!(line(&env.ok(&["status"]), "B ").contains("damaged (locallibrary drive verify B --repair)"));
+
+    // The command status names puts the files back.
+    let repaired = env.ok(&["--yes", "drive", "verify", "B", "--repair"]);
+    let status = env.ok(&["status"]);
+    assert!(line(&status, "B ").contains("up to date"), "{repaired}\n{status}");
+}
+
 /// A plan says what it would copy, and applying it what it did; several drives are each planned.
 #[test]
 fn syncing_shows_the_plan_then_what_it_copied() {

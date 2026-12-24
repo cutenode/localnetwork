@@ -798,10 +798,12 @@ fn sync_step(
             }
         };
         if p.source.as_deref().is_some_and(|s| s != source.root()) {
-            return Ok(Err(Blocked {
-                reason: format!("{} is newer than {name}", o.name()),
-                warning: format!("{} is newer than {name}: it isn't copied over", o.name()),
-            }));
+            // The other is newer, or holds intact the audio damaged here.
+            let reason = match &p.comparison.damage {
+                Some(d) => format!("{name} {}", d.describe()),
+                None => format!("{} is newer than {name}", o.name()),
+            };
+            return Ok(Err(Blocked { warning: format!("{reason}: it isn't copied over"), reason }));
         }
         if !p.noop {
             step.summary.extend(p.summary.iter().cloned());

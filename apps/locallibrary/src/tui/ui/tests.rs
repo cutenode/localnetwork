@@ -479,6 +479,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         (Some(Relation::LeftNewer), None, Some("Main"), "behind the vault"),
         (Some(Relation::Diverged), None, Some("Main"), "diverged from the vault"),
         (Some(Relation::Unrelated), None, Some("Main"), "? unrelated"),
+        (Some(Relation::Damaged), None, Some("Main"), "damaged (locallibrary drive verify DNA --repair)"),
         (None, None, Some("Main"), "export has no snapshots"),
         (None, None, None, "not in the vault (e, then save a snapshot)"),
         (None, Some("bad export"), None, "error: bad export"),

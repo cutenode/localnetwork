@@ -30,6 +30,17 @@
     "diff": {
       "$ref": "#/$defs/LibraryDiff",
       "description": "From the older side to the newer one (left -> right when undetermined)."
+    },
+    "damage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Damage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What's damaged on one side, when that's all that differs (the relation is\n[`Relation::Damaged`], unless an operation on the intact side didn't finish)."
     }
   },
   "required": [

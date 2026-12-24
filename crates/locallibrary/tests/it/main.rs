@@ -31,6 +31,7 @@ mod clones;
 mod commit;
 mod convert;
 mod cues;
+mod damaged;
 mod demos;
 mod diff;
 mod doctor;

@@ -19,7 +19,7 @@
 //! rather than sync.
 
 use chrono::{DateTime, Utc};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::Serialize;
 use uuid::Uuid;
@@ -29,10 +29,10 @@ use crate::doctor::Databases;
 use crate::hash::Hash;
 use crate::local_time;
 use crate::model::{Library, LibraryDiff};
-use crate::paths;
+use crate::paths::{self, FileClass};
 use crate::pdb;
 use crate::progress::Ctx;
-use crate::tree::FileTree;
+use crate::tree::{FileEntry, FileTree};
 use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
@@ -58,6 +58,13 @@ pub struct Side {
     /// The drive this one was packed from (see [`crate::pack`]): it holds some of that drive's
     /// playlists, not its library.
     pub packed_from: Option<Uuid>,
+    /// Its library files, for telling a damaged drive from a newer one (see [`Damage`]).
+    pub files: Vec<FileEntry>,
+    /// OneLibrary's content, which stands in for its files in the fingerprint (see
+    /// [`crate::device::fingerprint`]).
+    pub library_plus: Option<Hash>,
+    /// A drive, whose files can be damaged; a snapshot's can't.
+    pub on_drive: bool,
 }
 
 /// A file of `snapshot` from the vault: where it is and its bytes (`None`: the snapshot lacks it).
@@ -98,6 +105,9 @@ impl Side {
                 .and_then(|s| s.pending.as_ref())
                 .is_some_and(|p| matches!(p.op, LineageOp::Sync | LineageOp::Push)),
             packed_from: crate::pack::record(device).ok().flatten().and_then(|r| r.source),
+            files: scanned.tree.entries.values().filter(|e| e.class.is_library()).cloned().collect(),
+            library_plus: scanned.library_plus,
+            on_drive: true,
         };
         Ok((side, scanned.tree))
     }
@@ -124,6 +134,9 @@ impl Side {
             pending: false,
             mid_copy: false,
             packed_from: None,
+            files: snapshot.files.iter().filter(|e| e.is_library()).cloned().collect(),
+            library_plus: None,
+            on_drive: false,
         })
     }
 
@@ -197,6 +210,9 @@ pub enum Relation {
     Unrelated,
     /// Same library, no way to tell which is newer.
     Undetermined,
+    /// One side's audio is missing or cut short, and the other holds it intact (see
+    /// [`Comparison::damage`]): copy from the intact one.
+    Damaged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
@@ -249,6 +265,44 @@ pub struct Comparison {
     pub overlap: f64,
     /// From the older side to the newer one (left -> right when undetermined).
     pub diff: LibraryDiff,
+    /// What's damaged on one side, when that's all that differs (the relation is
+    /// [`Relation::Damaged`], unless an operation on the intact side didn't finish).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage: Option<Damage>,
+}
+
+/// Audio a drive lacks or holds cut short that the other side holds intact, when that's all that
+/// differs between them: the drive is damaged, not newer, and copying it over the other would
+/// copy the damage.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Damage {
+    /// Whether it's the left side.
+    pub left: bool,
+    /// The damaged side.
+    pub drive: String,
+    /// The side holding the audio intact.
+    pub intact: String,
+    /// Audio files it lacks.
+    pub missing: Vec<String>,
+    /// Audio files smaller than the other side's.
+    pub cut_short: Vec<String>,
+}
+
+impl Damage {
+    /// What's wrong, after the drive's name: "is missing 1 audio file and has 1 cut short".
+    pub fn describe(&self) -> String {
+        let files = |n: usize| if n == 1 { "1 audio file".to_string() } else { format!("{n} audio files") };
+        match (self.missing.len(), self.cut_short.len()) {
+            (m, 0) => format!("is missing {}", files(m)),
+            (0, c) => format!("has {} cut short", files(c)),
+            (m, c) => format!("is missing {} and has {c} cut short", files(m)),
+        }
+    }
+
+    /// The damaged files, missing ones first.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.missing.iter().chain(&self.cut_short).map(String::as_str)
+    }
 }
 
 impl Comparison {
@@ -290,12 +344,25 @@ pub fn compare(left: &Side, right: &Side) -> Comparison {
     let mut evidence = Vec::new();
     let overlap = track_overlap(&left.library, &right.library);
 
-    let (mut relation, mut confidence) = decide(left, right, overlap, &mut evidence);
+    // A drive a sync or push was cut off on lacks files too: `decide` has it behind the other.
+    let damage = (!left.mid_copy && !right.mid_copy)
+        .then(|| damage_of(left, right, true).or_else(|| damage_of(right, left, false)))
+        .flatten();
+    let (mut relation, mut confidence) = match &damage {
+        Some(d) => {
+            let favors = if d.left { Favors::Right } else { Favors::Left };
+            let detail = format!("{} {}; {} holds them intact", d.drive, d.describe(), d.intact);
+            evidence.push(self::evidence("audio", favors, detail, 0));
+            (Relation::Damaged, Confidence::High)
+        }
+        None => decide(left, right, overlap, &mut evidence),
+    };
     // What a drive an operation was cut off on holds may be half written (a sync or push cut off
     // on it is the older side, see `decide`): it isn't copied over the other unless asked to.
-    let newer = match relation {
-        Relation::LeftNewer => Some(left),
-        Relation::RightNewer => Some(right),
+    let newer = match (relation, &damage) {
+        (Relation::LeftNewer, _) => Some(left),
+        (Relation::RightNewer, _) => Some(right),
+        (Relation::Damaged, Some(d)) => Some(if d.left { right } else { left }),
         _ => None,
     };
     if let Some(side) = newer.filter(|s| s.pending && !s.mid_copy) {
@@ -313,6 +380,8 @@ pub fn compare(left: &Side, right: &Side) -> Comparison {
         Relation::RightNewer => Suggestion::UpdateLeft,
         Relation::Diverged | Relation::Undetermined => Suggestion::ChooseOrMerge,
         Relation::Unrelated => Suggestion::Merge,
+        Relation::Damaged if damage.as_ref().is_some_and(|d| d.left) => Suggestion::UpdateLeft,
+        Relation::Damaged => Suggestion::UpdateRight,
     };
     let diff = older_to_newer(relation, &left.library, &right.library);
     Comparison {
@@ -324,7 +393,57 @@ pub fn compare(left: &Side, right: &Side) -> Comparison {
         evidence,
         overlap,
         diff,
+        damage,
     }
+}
+
+/// What's damaged on `side` (the left one when `left`) that `other` holds intact (see
+/// [`damaged_audio`]).
+fn damage_of(side: &Side, other: &Side, left: bool) -> Option<Damage> {
+    if !side.on_drive {
+        return None;
+    }
+    let states: Vec<Hash> = other.fingerprints().collect();
+    let (missing, cut_short) = damaged_audio(side.files.iter(), side.library_plus, other.files.iter(), &states)?;
+    Some(Damage { left, drive: side.label.clone(), intact: other.label.clone(), missing, cut_short })
+}
+
+/// The audio a drive's library `files` lack, and the audio they hold cut short, that `intact`
+/// holds, when nothing else differs: with `intact`'s audio in place of their own, they'd hold
+/// one of the `states` (`library_plus`: the drive's OneLibrary content, as its fingerprint
+/// counts it). Sorted.
+pub(crate) fn damaged_audio<'a>(
+    files: impl Iterator<Item = &'a FileEntry> + Clone,
+    library_plus: Option<Hash>,
+    intact: impl Iterator<Item = &'a FileEntry>,
+    states: &[Hash],
+) -> Option<(Vec<String>, Vec<String>)> {
+    let audio = |e: &&FileEntry| e.class == FileClass::Audio;
+    let mine: FxHashMap<String, &FileEntry> = files.clone().filter(audio).map(|e| (e.path.to_lowercase(), e)).collect();
+    let good: FxHashMap<String, &FileEntry> = intact.filter(audio).map(|e| (e.path.to_lowercase(), e)).collect();
+    if mine.keys().any(|p| !good.contains_key(p)) {
+        return None;
+    }
+    let (mut missing, mut cut_short) = (Vec::new(), Vec::new());
+    for (p, g) in &good {
+        match mine.get(p) {
+            None => missing.push(g.path.clone()),
+            Some(m) if m.size < g.size => cut_short.push(g.path.clone()),
+            Some(m) if m.size > g.size => return None,
+            Some(_) => {}
+        }
+    }
+    if missing.is_empty() && cut_short.is_empty() {
+        return None;
+    }
+    let restored = files.filter(|e| !audio(e)).chain(good.values().copied());
+    let fp = crate::device::fingerprint(restored, library_plus).ok().flatten()?;
+    if !states.contains(&fp) {
+        return None;
+    }
+    missing.sort();
+    cut_short.sort();
+    Some((missing, cut_short))
 }
 
 fn decide(left: &Side, right: &Side, overlap: f64, ev: &mut Vec<Evidence>) -> (Relation, Confidence) {

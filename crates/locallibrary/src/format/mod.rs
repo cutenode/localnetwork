@@ -332,8 +332,11 @@ fn library_in_vault(vault: &Vault, d: &Device, ctx: &Ctx<'_>) -> Result<bool> {
     let snap = vault.load_snapshot(&head)?;
     let left = Side::from_snapshot(vault, &snap, "vault")?;
     let right = Side::from_device(d, ctx)?;
-    // Identical, or the vault is ahead: nothing on the drive is missing from the vault.
-    Ok(matches!(compare::compare(&left, &right).relation, Relation::Identical | Relation::LeftNewer))
+    // Identical, the vault ahead, or the drive damaged: nothing on it is missing from the vault.
+    Ok(matches!(
+        compare::compare(&left, &right).relation,
+        Relation::Identical | Relation::LeftNewer | Relation::Damaged
+    ))
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]

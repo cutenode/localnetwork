@@ -451,10 +451,11 @@ pub(super) enum PullNext {
 pub(super) fn pull_next(vault: &Vault, lib: &ExportRecord, d: &Device, ctx: &Ctx<'_>) -> Result<PullNext> {
     let here = Side::from_device(d, ctx)?;
     let head = lib.head.map(|h| vault.load_snapshot(&h)).transpose()?;
-    let relation = match &head {
-        Some(head) => compare::compare(&Side::from_snapshot(vault, head, "vault")?, &here).relation,
-        None => Relation::RightNewer,
+    let compared = match &head {
+        Some(head) => Some(compare::compare(&Side::from_snapshot(vault, head, "vault")?, &here)),
+        None => None,
     };
+    let relation = compared.as_ref().map_or(Relation::RightNewer, |c| c.relation);
     // Newer by the evidence but not by its lineage: a plain pull would refuse it.
     let descends = head.as_ref().is_none_or(|h| d.state().is_some_and(|s| s.knows(&h.fingerprint, &h.lineage)));
     let relation = if relation == Relation::RightNewer && !descends { Relation::Undetermined } else { relation };
@@ -469,6 +470,15 @@ pub(super) fn pull_next(vault: &Vault, lib: &ExportRecord, d: &Device, ctx: &Ctx
         Relation::RightNewer => PullNext::Pull { ancestor: head.map(Box::new) },
         Relation::LeftNewer => PullNext::Skip(format!("behind {:?}'s newest snapshot: nothing new to save", lib.name)),
         Relation::Unrelated => PullNext::Skip(format!("holds a different export from {:?}", lib.name)),
+        Relation::Damaged => {
+            let d = compared.and_then(|c| c.damage).expect("a damaged comparison says what's damaged");
+            let verify = crate::command_line::locallibrary(&["drive", "verify", &d.drive, "--repair"]);
+            PullNext::Skip(format!(
+                "{} {} that the vault holds intact: `{verify}` puts them back",
+                d.drive,
+                d.describe()
+            ))
+        }
         Relation::Diverged | Relation::Undetermined if saved_already(d) => PullNext::Saved { beside: true },
         Relation::Diverged | Relation::Undetermined => {
             // Back from a set: kept beside the newest snapshot when players made every change.

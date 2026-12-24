@@ -158,6 +158,7 @@ flowchart TD
     set -->|yes| back["The exported drive onto it,<br/>its state saved first"]
     set -->|no| refuse
     relation -->|undetermined| refuse
+    relation -->|"damaged: audio missing<br/>or cut short on one"| intact["The intact one onto it"]
     relation -->|unrelated| merge["Refused: merge,<br/>or --from"]
 ```
 

@@ -75,6 +75,11 @@ pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
         },
         (Some(Relation::LeftNewer), _) => style("behind the vault (locallibrary export push)").yellow().to_string(),
         (Some(Relation::Diverged), _) => style("diverged from the vault").red().to_string(),
+        (Some(Relation::Damaged), _) => {
+            let name = s.drive.name.as_deref().unwrap_or(&s.drive.volume_name);
+            let verify = locallibrary::command_line::locallibrary(&["drive", "verify", name, "--repair"]);
+            style(format!("damaged ({verify})")).red().to_string()
+        }
         (Some(other), _) => format!("{other:?}").to_lowercase(),
     }
 }
@@ -533,6 +538,11 @@ fn relation_line(c: &Comparison) -> String {
         Relation::Diverged => format!("{l} and {r} have both changed since they were last in sync"),
         Relation::Unrelated => format!("{l} and {r} hold different exports ({:.0}% overlap)", c.overlap * 100.0),
         Relation::Undetermined => format!("can't tell whether {l} or {r} is newer"),
+        Relation::Damaged => {
+            let d = c.damage.as_ref().expect("a damaged comparison says what's damaged");
+            let files = output::plural(d.files().count(), "damaged or missing audio file");
+            format!("{} has {files} that {} has intact", style(&d.drive).bold(), d.intact)
+        }
     }
 }
 
@@ -568,6 +578,15 @@ pub fn comparison(c: &Comparison) {
                 Favors::Neither => String::new(),
             };
             say!("  • {}{}", e.detail, dim(favors));
+        }
+    }
+    if let Some(d) = &c.damage {
+        say!("{}", style(format!("Damaged on {}", d.drive)).bold());
+        for (label, files) in [("missing", &d.missing), ("cut short", &d.cut_short)] {
+            if !files.is_empty() {
+                say!("  {label} ({}):", files.len());
+                capped(files, 10);
+            }
         }
     }
     let d = &c.diff;
