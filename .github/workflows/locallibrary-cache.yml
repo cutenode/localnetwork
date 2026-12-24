@@ -104,6 +104,11 @@ jobs:
       msrv: false
       hegel: false
       group-base: ''
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too
+    # (LOC-1351), as in ci.yml.
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
   # locallibrary-ci.yml's release-budgets builds, both parts, saved on main for its jobs and the
   # benchmarks' to restore: main never runs release-budgets, and a merge queue group's cache is

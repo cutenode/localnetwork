@@ -12,6 +12,13 @@ on:
         type: string
         required: false
         default: ''
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID:
+        description: The R2 token .github/actions/sccache compiles with, which the sccache-write and sccache-read environments hold.
+        required: false
+      SCCACHE_R2_SECRET_ACCESS_KEY:
+        description: Its secret access key.
+        required: false
 
 permissions:
   contents: read
