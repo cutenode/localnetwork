@@ -82,7 +82,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # needs keys sorted sorts them where it does.
 indexmap = { version = "2.14", features = ["serde"] }
 indicatif = "0.18"
-lofty = "0.25"
+lofty = "0.26"
 percent-encoding = "2.3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 # Which volume and folder a path is (device and inode, or volume serial and file index): a drive
