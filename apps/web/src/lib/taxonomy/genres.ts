@@ -151,8 +151,6 @@ export const GENRE_FAMILIES: GenreFamily[] = [
 	}
 ];
 
-export const KNOWN_GENRES: string[] = GENRE_FAMILIES.flatMap((family) => family.genres).sort();
-
 /** Each known genre's family, in taxonomy order. */
 export const FAMILY_OF: ReadonlyMap<string, GenreFamily> = new Map(
 	GENRE_FAMILIES.flatMap((family) => family.genres.map((genre) => [genre, family]))

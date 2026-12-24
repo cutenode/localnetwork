@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAMILY_OF, KNOWN_GENRES, findGenres, normalizeGenre, normalizeGenres, relatedGenres } from './genres';
+import { FAMILY_OF, GENRE_FAMILIES, findGenres, normalizeGenre, normalizeGenres, relatedGenres } from './genres';
 
 describe('normalizeGenre', () => {
 	it('lowercases, trims, collapses whitespace, and applies aliases', () => {
@@ -22,9 +22,9 @@ describe('normalizeGenre', () => {
 	});
 });
 
-describe('KNOWN_GENRES', () => {
-	it('has unique known genres', () => {
-		expect(new Set(KNOWN_GENRES).size).toBe(KNOWN_GENRES.length);
+describe('FAMILY_OF', () => {
+	it('puts each genre in one family', () => {
+		expect(FAMILY_OF.size).toBe(GENRE_FAMILIES.flatMap((family) => family.genres).length);
 	});
 });
 
