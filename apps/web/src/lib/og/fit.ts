@@ -23,8 +23,11 @@ const SLACK = 0.98;
 /** Scripts written without spaces, which break between any two characters. */
 const UNSPACED = /([\p{scx=Han}\p{scx=Hira}\p{scx=Kana}])/u;
 
-/** `text`'s width in the title face, in em, with its tracking. */
-function emWidth(text: string): number {
+/**
+ * `text`'s width in the title face, in em, with its tracking. Never narrower than a browser draws it: kerning, which
+ * the table leaves out, only narrows the face's pairs. A profile's header sizes its name with it before it's measured.
+ */
+export function emWidth(text: string): number {
 	let thousandths = 0;
 
 	for (const { segment } of graphemes.segment(text)) {

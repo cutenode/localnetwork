@@ -7,6 +7,7 @@
 	import { fakeEnhance } from '#lib/testing/fake-enhance.ts';
 	import type { FindDjsStanding } from '#lib/find-djs.ts';
 	import { NEON, neonProfile } from '#lib/testing/profiles.ts';
+	import { emWidth } from '#lib/og/fit.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
 	import type { FollowState, Viewer } from '#lib/types.ts';
@@ -44,6 +45,7 @@
 		pendingRequests: 0,
 		profile,
 		name: 'Neon Tide',
+		nameEm: emWidth('Neon Tide'),
 		pronouns: 'they/them',
 		account: { did: NEON, handle: 'neon.test' },
 		bookable,
@@ -123,18 +125,39 @@
 	const followState = (followers: number, following = false) => Promise.resolve({ followers, following });
 
 	/** Neon's page once they play as Nightshift, which heads it and names their cards. */
-	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift' };
+	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift', nameEm: emWidth('Nightshift') };
 
 	/** A profile at the long end of everything: a long name and tagline, and the most genres a profile can have. */
 	const long = {
 		...data(fan, followState(48230), true),
 		name: 'The Hypnotic Frequency Collective',
+		nameEm: emWidth('The Hypnotic Frequency Collective'),
 		profile: neonProfile({
 			...profile.record,
 			basics: { ...profile.record.basics, name: 'The Hypnotic Frequency Collective' },
 			performer: {
 				tagline: 'Long, patient sets of deep, hypnotic and dubby techno, from warm-up to the last record at sunrise',
 				genres: ['techno', 'hypnotic techno', 'dub techno', 'electro', 'ambient', 'deep house', 'minimal', 'acid', 'breakbeat', 'IDM', 'leftfield', 'drum and bass']
+			}
+		})
+	};
+
+	/** A name of middling length in wide letters, which fits on one line on a phone at a little under the largest size. */
+	const middling = {
+		...data(null, followState(1204)),
+		name: 'Ada Lovelace',
+		nameEm: emWidth('Ada Lovelace'),
+		profile: neonProfile({ ...profile.record, basics: { ...profile.record.basics, name: 'Ada Lovelace' } })
+	};
+
+	/** Neon with a tagline near the 140 a profile can have: more than two lines beside a phone's picture. */
+	const longTagline = {
+		...data(null, followState(1204)),
+		profile: neonProfile({
+			...profile.record,
+			performer: {
+				...profile.record.performer,
+				tagline: 'Long, patient sets of deep, hypnotic and dubby techno, from warm-up to the last record at sunrise, in rooms that let a night run long.'
 			}
 		})
 	};
@@ -267,6 +290,39 @@
 	}}
 >
 	{@render page(long)}
+</Story>
+
+<Story
+	name="Middling name on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const name = within(canvasElement).getByRole('heading', { level: 1, name: 'Ada Lovelace' });
+		// Measured: fitName's size is on the name's own style.
+		await waitFor(() => expect(name.style.fontSize).not.toBe(''));
+		const fitted = name.getBoundingClientRect().height;
+		const size = name.style.fontSize;
+		// As the page draws it before it's measured, the name already takes the height it ends at, so nothing under it moves.
+		name.style.fontSize = '';
+		const first = name.getBoundingClientRect().height;
+		name.style.fontSize = size;
+		await expect(Math.abs(first - fitted)).toBeLessThan(2);
+	}}
+>
+	{@render page(middling)}
+</Story>
+
+<Story
+	name="Long tagline on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const tagline = within(canvasElement).getByText(/^Long, patient sets/);
+		// Too long for two lines beside the picture, it goes under it, all of it shown.
+		await waitFor(() => expect(tagline.scrollHeight).toBeLessThanOrEqual(tagline.clientHeight));
+	}}
+>
+	{@render page(longTagline)}
 </Story>
 
 <Story name="Listed DJ, saved, on a phone" asChild globals={phone}>{@render page(data(fan, followState(13), true, true))}</Story>

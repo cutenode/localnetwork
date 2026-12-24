@@ -2,6 +2,7 @@ import { page } from 'vitest/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { FindDjsStanding } from '#lib/find-djs.ts';
+import { emWidth } from '#lib/og/fit.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { NEON, neonProfile } from '#lib/testing/profiles.ts';
 import type { ProfileEditMode } from '#lib/server/profile-editor.ts';
@@ -74,6 +75,7 @@ const open = async (
 			pendingRequests: 0,
 			profile,
 			name: 'Neon Tide',
+			nameEm: emWidth('Neon Tide'),
 			pronouns: null,
 			account: { did: NEON, handle: 'neon.test' },
 			bookable: true,

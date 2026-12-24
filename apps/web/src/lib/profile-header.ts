@@ -3,12 +3,15 @@
  * fonts and width, so they run in the browser, after the header is drawn at its defaults.
  */
 
-/** How many lines `el` takes now. */
+/**
+ * How many lines `el`'s text takes now, all of it: by its scroll height, so a line clamp that cuts it short (as `split`
+ * does to the tagline) doesn't hide the lines it cut.
+ */
 export function lineCount(el: HTMLElement): number {
 	const style = getComputedStyle(el);
 	const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
 
-	return Math.max(1, Math.round(el.getBoundingClientRect().height / line));
+	return Math.max(1, Math.round(el.scrollHeight / line));
 }
 
 /** A name's fitted size in pixels, and whether it still takes more than one line at it. */
