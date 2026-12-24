@@ -307,7 +307,7 @@ fn string(od: Chunk<'_>, kind: u32) -> Result<Option<String>> {
     let text = match encoding {
         2 => String::from_utf8_lossy(text).into_owned(),
         _ => {
-            let units = text.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+            let units = text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c));
             char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
         }
     };
