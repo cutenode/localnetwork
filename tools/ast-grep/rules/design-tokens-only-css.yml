@@ -1,0 +1,17 @@
+# design-tokens-only, for an app's own style sheets: a color, a font or a font size there is a site drifting from
+# the design system as much as one in a component (LOC-1705). Tokens and the classes built on them live in
+# packages/ui and packages/tokens, so it skips them.
+id: design-tokens-only-css
+language: Css
+severity: error
+message: This sets a color, a font or a font size by hand instead of taking it from the design system.
+note: Use a token, like `var(--color-fg)` or `@apply font-mono text-label`, or add one to packages/ui/src/theme.css (packages/tokens for one localtoolbox shares).
+files:
+  - 'apps/**/*.css'
+ignores:
+  # Injected on soundcloud.com, where it can't import the theme: it copies the tokens it needs, and
+  # test/contrast.test.ts holds each copy to its token.
+  - 'apps/localtoolbox/content.css'
+rule:
+  kind: declaration
+  regex: '#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?|oklch|oklab)\(|^font-family\s*:|^font-size\s*:\s*[\d.]|^font\s*:'

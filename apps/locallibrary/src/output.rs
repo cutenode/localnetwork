@@ -105,7 +105,7 @@ pub fn envelope<P: Serialize, R: Serialize>(
     applied: bool,
     outcome: Outcome,
 ) -> serde_json::Value {
-    serde_json::to_value(Envelope { plan, report, applied, outcome }).expect("serialisable")
+    serde_json::to_value(Envelope { plan, report, applied, outcome }).expect("serializable")
 }
 
 /// The plan of a change made in one step (see [`Output::one_step`]): the line saying it.
@@ -152,7 +152,7 @@ pub struct Failed {
     pub outcome: FailedOutcome,
 }
 
-/// How a command that failed came out: an error, or cancelled with Ctrl-C.
+/// How a command that failed came out: an error, or `cancelled` (Ctrl-C).
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FailedOutcome {
@@ -278,7 +278,7 @@ impl Output {
     /// otherwise `human` runs. Returns the exit status.
     pub fn report<T: Serialize>(&self, value: &T, outcome: Outcome, human: impl FnOnce(&T)) -> ExitCode {
         if self.json {
-            print_json(serde_json::to_value(Checked { report: value, outcome }).expect("serialisable"));
+            print_json(serde_json::to_value(Checked { report: value, outcome }).expect("serializable"));
         } else {
             human(value);
         }

@@ -43,6 +43,7 @@ mod relocate_cmd;
 mod render;
 mod restore_cmd;
 mod rpc;
+mod scheduler;
 mod sets_cmd;
 mod tags_cmd;
 #[cfg(feature = "tui")]
@@ -1355,7 +1356,7 @@ struct VersionJson {
 fn version_json() -> serde_json::Value {
     let commit = Some(env!("LOCALLIBRARY_COMMIT")).filter(|c| !c.is_empty());
     let version = VersionJson { version: env!("CARGO_PKG_VERSION"), commit, protocol: rpc::PROTOCOL };
-    serde_json::to_value(version).expect("serialisable")
+    serde_json::to_value(version).expect("serializable")
 }
 
 /// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
@@ -1363,7 +1364,7 @@ fn version_json() -> serde_json::Value {
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
     let error = output::error_json(kind, detail, message);
     let outcome = if kind == "cancelled" { output::FailedOutcome::Cancelled } else { output::FailedOutcome::Error };
-    output::print_json(serde_json::to_value(output::Failed { error, outcome }).expect("serialisable"));
+    output::print_json(serde_json::to_value(output::Failed { error, outcome }).expect("serializable"));
 }
 
 /// A command line that can't be read: clap's message and exit status 2, or under `--json` the
@@ -1496,7 +1497,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Status { all, retired } => {
             let vault = diff_cmd::existing_vault(&cli.vault)?;
             let st = api::fleet_status(vault.as_ref(), &api::FleetRequest { all, retired }, &ctx)?;
-            out.emit(&st, drive_cmd::fleet_status);
+            out.emit(&st, |s| drive_cmd::fleet_status(s, &cli.vault));
         }
         Command::Tracks(a) => {
             // --search is free text in the filter.

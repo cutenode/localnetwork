@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
+use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Vault;
@@ -356,13 +357,14 @@ fn render_account(a: &AccountInfo) {
     render_details(a);
 }
 
-/// When `a` is to sign in again: by its day and in how many days, by its time when that's today,
-/// or that its session has likely ended.
-pub fn again(a: &AccountInfo) -> String {
-    if a.days_left() >= 1 {
-        let days = crate::output::plural(a.days_left() as usize, "day");
+/// When `a` is to sign in again, as of `now`: by its day and in how many days, by its time when
+/// that's today, or that its session has likely ended.
+pub fn again(a: &AccountInfo, now: DateTime<Utc>) -> String {
+    let left = a.days_left(now);
+    if left >= 1 {
+        let days = crate::output::plural(left as usize, "day");
         format!("sign in again by {} ({days})", local_time(a.sign_in_again_by, "%Y-%m-%d"))
-    } else if !a.expired() {
+    } else if !a.expired(now) {
         format!("sign in again by {} (today)", local_time(a.sign_in_again_by, "%Y-%m-%d %H:%M"))
     } else {
         "the session has likely ended; sign in again".to_string()
@@ -376,8 +378,9 @@ pub fn host(url: &str) -> &str {
 
 fn render_details(a: &AccountInfo) {
     say!("  {}", dim(format!("{} · data on {} · signed in at {}", a.did, host(&a.pds), host(&a.auth_server))));
-    let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a));
-    match a.due_soon() {
+    let now = loclib_model::timestamp::now();
+    let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a, now));
+    match a.due_soon(now) {
         true => warn(line),
         false => say!("  {line}"),
     }

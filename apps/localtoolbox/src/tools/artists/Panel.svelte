@@ -379,7 +379,7 @@
   >
     {#each facts as fact (fact.id)}
       <div class="flex items-baseline gap-2">
-        <dt class="w-16 shrink-0 truncate font-mono text-[10.5px] text-fg-subtle" title={fact.label}>
+        <dt class="w-16 shrink-0 truncate font-mono text-micro text-fg-subtle" title={fact.label}>
           {fact.label}
         </dt>
         <dd class="flex min-w-0 flex-1 items-baseline gap-1">
@@ -610,7 +610,7 @@
                   {/each}
                   {#if links.length > ROW_BADGES}
                     <span
-                      class="font-mono text-[10px] text-muted"
+                      class="font-mono text-micro text-muted"
                       title={`${links.length - ROW_BADGES} more: open the row`}
                     >
                       +{links.length - ROW_BADGES}

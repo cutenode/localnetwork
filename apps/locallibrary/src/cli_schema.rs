@@ -21,7 +21,7 @@ macro_rules! json_output {
 }
 
 /// A command that prints no document of its own, only an error under `--json` (the player, which
-/// needs a terminal, and the sidecar, which talks JSON-RPC).
+/// needs a terminal, and `plugin serve`, which speaks a plugin's protocol on stdout).
 #[cfg(test)]
 pub enum NoDocument {}
 

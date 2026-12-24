@@ -12,15 +12,14 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../tokens/theme.css';
 
-/* The shared tokens have no mono font. The site sets data in JetBrains Mono, as the Style lab does: times, BPM, keys,
-   counts and stats, code and identifiers, keys to press, and hot cues (LOC-1297). */
 @theme {
 	/* A lit hot cue pad: rekordbox's neon green with dark ink, the same in both modes, since a fill reads where a neon line or text on a light page wouldn't. */
 	--color-cue-hot-pad: #28e214;
 	--color-cue-hot-pad-ink: #0a0a0f;
 	/* A date's weekday (DateBlock): the chorus pink, but for Green, whose chorus sits beside its pink accent and reads as a link. */
 	--color-weekday: var(--color-phrase-chorus);
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+	/* What a cover shows while its canvas draws: the first seed's ground (lib/cover/render.ts), so a cover never flashes the page's color. */
+	--color-cover-ground: #14061f;
 	/* Where a panel sticks as the page scrolls: under the sticky site header (4rem and its border), with 1.5rem to spare.
 	   `top-below-header` (LOC-1406). */
 	--spacing-below-header: 5.5rem;
@@ -111,6 +110,28 @@
 		--color-cue-memory: #f07474;
 		--color-critical: #ffa4a4;
 		--color-weekday: var(--color-track-aqua);
+	}
+}
+
+/*
+ * A site's own accent (site.ts): an element with `data-site` and siteStyle's custom properties takes the current
+ * mode's accent and ink from them, with a faint wash of the accent over the page. On a site that's the page's root.
+ * A story that draws several sites at once puts the mode's class on each site's element too, since the modes match
+ * on the element itself.
+ */
+[data-site] {
+	--color-accent: var(--site-accent-dark);
+	--color-acc-ink: var(--site-ink-dark);
+	--color-acc-soft: color-mix(in oklab, var(--color-accent) 16%, var(--color-bg));
+
+	@variant light {
+		--color-accent: var(--site-accent-light);
+		--color-acc-ink: var(--site-ink-light);
+	}
+
+	@variant green {
+		--color-accent: var(--site-accent-green);
+		--color-acc-ink: var(--site-ink-green);
 	}
 }
 

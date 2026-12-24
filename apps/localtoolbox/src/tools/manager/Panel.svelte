@@ -962,7 +962,7 @@
   >
     {#each facts as fact (fact.id)}
       <div class="flex items-baseline gap-2">
-        <dt class="w-14 shrink-0 font-mono text-[10.5px] text-fg-subtle uppercase">{fact.label}</dt>
+        <dt class="w-14 shrink-0 font-mono text-micro text-fg-subtle uppercase">{fact.label}</dt>
         <dd class="flex min-w-0 flex-1 items-baseline gap-1">
           <button
             type="button"

@@ -95,10 +95,10 @@ pub fn agent_args(vault: &Option<PathBuf>, no_sync_group: bool, settle: u64) -> 
 
 /// `watch --install`, also offered by `setup`: says what it did. Where the agent was written.
 pub fn install(args: &[String], out: Output) -> Result<PathBuf> {
-    let path = autostart::install(args)?;
+    let (path, log) = autostart::install(args)?;
     if !out.json {
         ok("Drives are now saved into the vault as they're plugged in, whenever you're logged in");
-        say!("  {}", dim(format!("log: {}; `locallibrary watch --uninstall` stops it", autostart::log_location())));
+        say!("  {}", dim(format!("log: {log}; `locallibrary watch --uninstall` stops it")));
     }
     Ok(path)
 }
@@ -112,7 +112,7 @@ pub fn run(args: WatchArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         return Ok(out.done(&WatchInstalled { installed: path, command }, |_| {}));
     }
     if args.uninstall {
-        let uninstalled = autostart::uninstall()?;
+        let uninstalled = autostart::uninstall(vault)?;
         return Ok(out.done(&WatchUninstalled { uninstalled }, |u| match u.uninstalled {
             Some(_) => ok("Drives are no longer saved as they're plugged in"),
             None => say!("`watch` wasn't set to run at log in"),

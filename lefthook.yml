@@ -135,7 +135,9 @@ pre-commit:
 # hung them for hours.
 #
 # The jobs run one at a time. Side by side, the web and localtoolbox suites starve each other's
-# browser tests of CPU on a busy machine until they time out, and the push fails.
+# browser tests of CPU on a busy machine until they time out, and the push fails. The first to fail
+# ends the hook (`piped`): before, a failed `pnpm test` went on to the web's patch coverage, which
+# ran the same tests again with Storybook's and took 39 more minutes on a busy Mac (LOC-1706).
 #
 # Each patch coverage job holds the lines the push changes to tools/coverage/patch.json, as CI does,
 # running only the tests that import a changed file (tools/coverage/changed.ts), so it runs on its
@@ -148,6 +150,7 @@ pre-commit:
 # closed" after every job passed. Push again (with an SSH keepalive, .github/CONTRIBUTING.md#setup)
 # rather than skipping the hook.
 pre-push:
+  piped: true
   setup:
     - run: pnpm install --frozen-lockfile
   jobs:

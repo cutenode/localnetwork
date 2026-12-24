@@ -136,8 +136,9 @@ pub(super) fn draw_deck(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(rows.readout),
     ])
     .areas(area);
-    // A column left of both waveforms, so they line up, where either has an analyzer's `~` beside it.
-    let marked = app.now.as_ref().is_some_and(|n| n.drawn_filled(mode) != Filled::default());
+    // A column left of both waveforms, so they line up, where either has an analyzer's `~` beside it
+    // (the cover's `~` is beside the art).
+    let marked = app.now.as_ref().is_some_and(|n| Filled { cover: false, ..n.drawn_filled(mode) } != Filled::default());
     let [zoom, overview] = [zoom, overview].map(|r| after_mark(r, marked));
     app.areas.deck_head = head;
     draw_head(f, app, head);
@@ -172,6 +173,10 @@ fn draw_head(f: &mut Frame, app: &mut App, area: Rect) {
     .areas(area);
     if art_w > 0 {
         draw_art(f, app, Rect { width: art_w, ..art });
+        // An analyzer's cover, which the collection hasn't got: a `~` at its foot, to its right.
+        if app.now.as_ref().is_some_and(|n| n.drawn_filled(app.band_mode()).cover) {
+            mark(f.buffer_mut(), Rect { x: art.x + art_w + 1, ..art }, art.bottom() - 1);
+        }
     }
     if tall {
         // Playing or not and what's next sit under the track's names, level with the art's foot.
