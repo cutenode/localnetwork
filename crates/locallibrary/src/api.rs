@@ -454,6 +454,9 @@ pub struct SyncPreview {
     /// set): it is saved in the vault before being overwritten (see [`crate::after_set`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_set: Option<crate::after_set::AfterSet>,
+    /// What it takes from the target, when it makes that a drive of another export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<Replaced>,
 }
 
 /// What resolves two drives that can't be synced on their own: copying one over the other (and,
@@ -616,12 +619,14 @@ fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
 pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview, SyncRequest>> {
     let Endpoints { comparison, drives, after_set } = sync_endpoints(req, ctx)?;
     let Some((src, dst)) = drives else {
-        let preview = SyncPreview { comparison, source: None, target: None, plan: None, after_set: None };
+        let preview =
+            SyncPreview { comparison, source: None, target: None, plan: None, after_set: None, replaces: None };
         return Ok(Planned::new("sync", preview, req.clone())
             .noop(true)
             .line("the drives already hold the same export"));
     };
     let (plan, _) = sync::plan_drive_to_drive(&src, &dst, &req.options(), ctx)?;
+    let replaces = replacing(registry().as_ref(), &dst, src.state().and_then(|s| s.export_id), || src.library())?;
     // Applying copies this way round, as confirmed.
     let pinned = SyncRequest {
         left: src.root().display().to_string(),
@@ -641,7 +646,8 @@ pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview
             ),
         );
     }
-    let (noop, destructive, warnings) = (plan.is_noop(), !plan.deletes.is_empty(), plan.warnings.clone());
+    let (noop, destructive) = (plan.is_noop(), !plan.deletes.is_empty() || replaces.is_some());
+    let warnings: Vec<String> = replaces.iter().map(Replaced::warning).chain(plan.warnings.iter().cloned()).collect();
     let work = Work::copying(dst.root(), plan.copies.iter().map(|c| (c.path.as_str(), c.size)));
     let estimate = write_estimate(&dst, work.read_elsewhere(), ctx)?;
     let preview = SyncPreview {
@@ -650,6 +656,7 @@ pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview
         target: Some(dst.root().into()),
         plan: Some(plan),
         after_set,
+        replaces,
     };
     Ok(Planned::new("sync", preview, pinned)
         .summary(summary)
@@ -1158,6 +1165,9 @@ impl PushRequest {
 pub struct PushPreview {
     pub snapshot: SnapshotInfo,
     pub plan: SyncPlan,
+    /// What it takes from the drive, when it makes that a drive of another export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<Replaced>,
 }
 
 /// What writing a snapshot onto a drive would do. Applying it writes that snapshot (even if the
@@ -1167,14 +1177,17 @@ pub fn push_plan(vault: &Vault, req: &PushRequest, ctx: &Ctx<'_>) -> Result<Plan
     let opts = req.options();
     let snap = sync::resolve_push_snapshot(vault, &d, &opts)?;
     let plan = sync::plan_push(vault, &snap, &d, &opts, ctx)?;
+    let written = || Ok(crate::doctor::Databases::from_snapshot(vault, &snap)?.primary().clone());
+    let replaces = replacing(Some(vault), &d, Some(snap.export_id), written)?;
     let pinned = PushRequest { drive: d.root().display().to_string(), snapshot: Some(snap.id.to_hex()), ..req.clone() };
     let info = snap.info();
     let summary =
         sync_summary(&format!("snapshot {} ({} tracks)", info.short_id, info.summary.tracks), &d.name(), &plan);
-    let (noop, destructive, warnings) = (plan.is_noop(), !plan.deletes.is_empty(), plan.warnings.clone());
+    let (noop, destructive) = (plan.is_noop(), !plan.deletes.is_empty() || replaces.is_some());
+    let warnings: Vec<String> = replaces.iter().map(Replaced::warning).chain(plan.warnings.iter().cloned()).collect();
     let work = Work::copying(d.root(), plan.copies.iter().map(|c| (c.path.as_str(), c.size)));
     let estimate = write_estimate(&d, work, ctx)?;
-    Planned::new("push", PushPreview { snapshot: info, plan }, pinned)
+    Planned::new("push", PushPreview { snapshot: info, plan, replaces }, pinned)
         .summary(summary)
         .estimated(estimate)
         .warnings(warnings)
@@ -2111,6 +2124,8 @@ pub use sound::*;
 mod undo;
 pub use restore::*;
 pub use undo::*;
+mod replacing;
+pub use replacing::*;
 mod change_ids;
 pub use change_ids::*;
 mod snapshots;

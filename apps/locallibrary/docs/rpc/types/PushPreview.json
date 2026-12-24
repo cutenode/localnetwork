@@ -6,6 +6,17 @@
     },
     "plan": {
       "$ref": "#/$defs/SyncPlan"
+    },
+    "replaces": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Replaced"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it takes from the drive, when it makes that a drive of another export."
     }
   },
   "required": [

@@ -416,18 +416,24 @@ fn prop_changes_keep_the_contract_and_the_library_readable(tc: TestCase) {
         let mut flags = vec!["--yes".to_string()];
         flags.extend(self::flags(&tc));
         let (args, r, json) = run_checked(&tc, &fx, flags, words);
-        if let Some(v) = json
+        // `--yes` answers every question but one asking for a drive's name typed, as copying
+        // another export over a drive does: that takes `--erase`, as formatting does.
+        let typed = r.err.contains("or pass --erase")
+            || json.as_ref().is_some_and(|v| !v["plan"]["replaces"].is_null() && v["outcome"] == "not_confirmed");
+        if let Some(v) = &json
             && let Some(applied) = v.get("applied")
         {
             // Applied, a check among its steps may still find problems (`prep`).
             let outcomes: &[&str] = if applied == true {
                 &["applied", "partial", "problems"]
+            } else if typed {
+                &["not_confirmed"]
             } else {
                 &["nothing_to_do", "error", "problems", "dry_run"]
             };
             assert!(outcomes.iter().any(|o| v["outcome"] == *o), "{args:?}: {v}");
         }
-        assert_ne!(r.code, 3, "{args:?} asked, with --yes\n{}\n{}", r.out, r.err);
+        assert!(r.code != 3 || typed, "{args:?} asked, with --yes\n{}\n{}", r.out, r.err);
     }
     for words in [&["tracks", "A"][..], &["playlist", "ls", "A"], &["status"]] {
         let (args, r, _) = run_checked(&tc, &fx, vec!["--json".into()], words);

@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "The drive, by name: typing it confirms the write."
+    },
+    "export": {
+      "type": "string",
+      "description": "The export it's a drive of now, by name."
+    },
+    "becomes": {
+      "type": "string",
+      "description": "The export it becomes a drive of, by name."
+    },
+    "loses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The playlists on it the library written lacks."
+    },
+    "others": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The export's other drives, by name, plugged in or not: none, and the write leaves it with no\ndrive."
+    },
+    "snapshot": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The vault's latest snapshot of the export, by short id."
+    }
+  },
+  "required": [
+    "drive",
+    "export",
+    "becomes",
+    "loses",
+    "others",
+    "snapshot"
+  ],
+  "description": "The library on a drive a write replaces with another export's."
+}

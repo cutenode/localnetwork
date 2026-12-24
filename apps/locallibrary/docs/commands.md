@@ -300,7 +300,9 @@ size + modification time), `--keep-extra` (don't delete audio and other files th
 database files it lacks still go, and the drive still compares as holding the source's export),
 `--delete-first` (free space before copying when the target is nearly full; the drive holds no
 export until the new databases are in) and `--eject` (eject
-the drives afterwards).
+the drives afterwards). One that makes a drive a drive of another export (as `provision` onto a
+drive of another export can too) keeps an undo copy first, says what the drive loses, and asks for
+its name typed, as formatting does (`--erase NAME` for scripts).
 
 ### Typical workflows
 

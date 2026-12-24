@@ -190,12 +190,17 @@ pub fn push(a: PushArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
         );
         render::sync_plan(&preview.plan.plan);
         output::estimate(&preview.estimate);
+        preview.replaces.iter().for_each(|r| output::warn(r.warning()));
     }
-    if let Some(o) = out.decide(opts.dry_run, "Write this to the drive?") {
+    let replaces = preview.replaces.as_ref();
+    if let Some(o) = out.decide_replacing(replaces, opts.dry_run, opts.erase.as_deref(), "Write this to the drive?") {
         return Ok(out.not_applied(&preview, o));
     }
     let report = preview.apply(Some(&vault), ctx)?;
-    let code = out.applied(&preview, &report, Outcome::Applied, || render::sync_report(&report));
+    let code = out.applied(&preview, &report, Outcome::Applied, || {
+        render::sync_report(&report);
+        output::left_without(replaces);
+    });
     if opts.eject {
         crate::drive_cmd::eject_after(vault_path, vec![req.drive], out);
     }

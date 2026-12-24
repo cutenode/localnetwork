@@ -673,6 +673,10 @@ pub struct SyncFlags {
     /// Show the plan without changing anything
     #[arg(long)]
     dry_run: bool,
+    /// The name the confirmation asks for typed when this makes a drive a drive of another
+    /// export (the drive's): for scripts
+    #[arg(long, value_name = "NAME")]
+    erase: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -1478,7 +1482,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             if drives.len() == 2 {
                 let (right, left) = (drives.pop().unwrap(), drives.pop().unwrap());
                 let req = sync_request(left, right, Direction::Auto, &opts, allow_guess);
-                return run_sync(&cli.vault, req, opts.dry_run, opts.eject, out, &ctx);
+                return run_sync(&cli.vault, req, &opts, out, &ctx);
             }
             return run_sync_many(&cli.vault, drives, &opts, allow_guess, out, &ctx);
         }
@@ -1731,7 +1735,7 @@ fn mirror(
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let req = sync_request(source, target, Direction::LeftToRight, opts, false);
-    run_sync(vault, req, opts.dry_run, opts.eject, out, ctx)
+    run_sync(vault, req, opts, out, ctx)
 }
 
 fn sync_request(
@@ -1757,11 +1761,11 @@ fn sync_request(
 fn run_sync(
     vault: &Option<PathBuf>,
     req: api::SyncRequest,
-    dry_run: bool,
-    eject: bool,
+    opts: &SyncFlags,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
+    let (dry_run, eject) = (opts.dry_run, opts.eject);
     locallibrary::op::allow_measuring(out.will_decide(dry_run));
     let preview = api::sync_plan(&req, ctx)?;
     let Some(plan) = &preview.plan.plan else {
@@ -1788,12 +1792,14 @@ fn run_sync(
         }
         render::sync_plan(plan);
         output::estimate(&preview.estimate);
+        preview.replaces.iter().for_each(|r| output::warn(r.warning()));
     }
     if plan.is_noop() {
         return Ok(out.nothing(&preview, "nothing to copy"));
     }
     let target = preview.target.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-    if let Some(o) = out.decide(dry_run, &format!("Update {target}?")) {
+    let replaces = preview.replaces.as_ref();
+    if let Some(o) = out.decide_replacing(replaces, dry_run, opts.erase.as_deref(), &format!("Update {target}?")) {
         return Ok(out.not_applied(&preview, o));
     }
     // The confirmed plan: the same direction and files, or nothing.
@@ -1810,6 +1816,7 @@ fn run_sync(
         if let Some(g) = preview.after_set.as_ref().filter(|_| !result.saved.is_empty()) {
             hints::new_sessions(g.back_from_set.history_lists.len());
         }
+        output::left_without(replaces);
     });
     if eject {
         drive_cmd::eject_after(vault, vec![source, target], out);

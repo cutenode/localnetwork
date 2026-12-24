@@ -205,6 +205,9 @@ fn render_undo(p: &api::UndoPlan) {
     if let Some(gone) = &p.gone {
         warn(gone);
     }
+    if let Some(export) = &p.rejoins {
+        say!("  {} goes back to {export}", p.drive);
+    }
     if p.files.is_empty() {
         say!("  {}", dim("no file differs from the undo copy"));
     }

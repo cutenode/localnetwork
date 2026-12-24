@@ -360,6 +360,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   refused, unless `--force`, when the drive changed since: a rekordbox export, a sync or push, or
   history players recorded would be lost too. Only the drive a change was made on keeps an undo copy:
   copying it onto an export's other drives doesn't, and an undo is copied onto them like any change.
+  A sync or push that makes a drive a drive of another export keeps one too (its name typed to go
+  ahead), and undoing it puts that drive back in its old export without copying it anywhere.
   The plan shows the files and databases that change,
   how the playlists and tracks change, the history lists it drops, and the recorded edits that come
   off the drive's journal (the one the undo copy was made for, and any made since), so `edits replay`

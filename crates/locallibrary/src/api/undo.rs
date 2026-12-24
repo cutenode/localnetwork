@@ -76,6 +76,14 @@ pub struct UndoPlan {
     /// Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it
     /// back is refused unless forced.
     pub missing_audio: Vec<String>,
+    /// The export the drive is a drive of again, by name, when a library of another was copied
+    /// over it since: applying it copies it onto none of that one's clones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rejoins: Option<String>,
+    /// The export the drive is a drive of again (`Some(None)`: of none), when that isn't the one
+    /// it's a drive of now.
+    #[serde(skip)]
+    export: Option<Option<uuid::Uuid>>,
     /// Undo copies made since that are gone, and what that leaves as it is (forced). Also a warning.
     #[serde(skip)]
     pub gone: Option<String>,
@@ -233,6 +241,15 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
             missing_audio[0]
         ));
     }
+    let now = d.state().and_then(|s| s.export_id);
+    let export = undo_copy::export_of(&d, &info)?.filter(|e| *e != now);
+    let vault = super::registry();
+    let named = |id: uuid::Uuid| vault.as_ref().and_then(|v| v.export_by_id(id).ok().flatten()).map(|e| e.name);
+    let rejoins = export.flatten().map(|id| named(id).unwrap_or_else(|| id.to_string()));
+    if let Some(e) = &rejoins {
+        let lists = put_back.library().map(|l| l.list_paths()).unwrap_or_default();
+        summary.push(format!("{} goes back to {e} ({})", d.name(), crate::op::first_few(&lists)));
+    }
     let noop = files.is_empty() && journal.is_empty() && journal_back.is_empty();
     let plan = UndoPlan {
         drive: d.name(),
@@ -245,6 +262,8 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
         journal,
         audio_without_undo_copy,
         missing_audio,
+        rejoins,
+        export,
         gone,
         whole,
     };
@@ -254,6 +273,7 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
         .destructive(true)
         .noop(noop)
         .touches(Touched::drive(&d, true, vec![Probe::Databases, Probe::Identity, Probe::Stamp(stamped)]))
+        .leaving_for(export.unwrap_or(now))
         .reaching_clones(&Ctx::silent())?
         .guard(None)
 }
@@ -263,10 +283,15 @@ impl Operation for UndoPlan {
     type Request = bool;
     type Report = Undone;
 
-    fn apply(planned: &Planned<Self, bool>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Undone> {
+    fn apply(planned: &Planned<Self, bool>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Undone> {
         let id = Some(planned.plan.undo_copy.id.as_str());
-        let (undo_copy, redo) =
-            undo_copy::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)?;
+        let mut d = planned.drive(0)?;
+        let (undo_copy, redo) = undo_copy::put_back(&mut d, id, planned.plan.whole, *planned.request(), ctx)?;
+        // Back in the export it was a drive of: the vault's record of it says so too.
+        let registry = planned.plan.export.and_then(|_| vault.cloned().or_else(super::registry));
+        if let Some(vault) = registry {
+            crate::sync::register_drive(&vault, &d, None)?;
+        }
         Ok(Undone { undo_copy, redo })
     }
 }

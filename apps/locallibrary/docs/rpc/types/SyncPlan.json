@@ -62,6 +62,15 @@
       "type": "boolean",
       "description": "Whether the copies fit in the free space (deletes happen last)."
     },
+    "undo_copy": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The space the undo copy of what it replaces takes, when it copies a library of another\nexport over the target's: that's taken first, so `undo` gets the drive's library back."
+    },
     "warnings": {
       "type": "array",
       "items": {

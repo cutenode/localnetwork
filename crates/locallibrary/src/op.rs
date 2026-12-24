@@ -13,7 +13,9 @@
 //! the lock, so another write that slipped in between isn't overwritten either.
 //!
 //! A write to an export reaches all of it: a plan made with `Planned::reaching_clones` names the
-//! export's other mounted clones, and applying it copies the drive it wrote onto them.
+//! export's other mounted clones, and applying it copies the drive it wrote onto them. A write
+//! that leaves the drive a drive of another export (an undo copy taken before a library of
+//! another export was copied over it) reaches none: they keep the export it leaves.
 //!
 //! Plans live in memory: the CLI applies the one it showed, the TUI the one in its dialog, and the
 //! JSON-RPC sidecar keeps recent ones by id (`*.apply {"plan_id": ...}`). [`AnyPlanned`] lets a
@@ -30,6 +32,7 @@ use std::time::Instant;
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
+use uuid::Uuid;
 
 use crate::device::{Device, DeviceState};
 use crate::hash::Hash;
@@ -283,6 +286,16 @@ pub(crate) fn and_list(names: &[&str]) -> String {
     }
 }
 
+/// "A, B, C and 4 more": the first few of `names`, or all of them when that's at most one more.
+pub(crate) fn first_few(names: &[String]) -> String {
+    const FEW: usize = 3;
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    match names.len() > FEW + 1 {
+        true => format!("{} and {} more", names[..FEW].join(", "), names.len() - FEW),
+        false => and_list(&names),
+    }
+}
+
 /// A size for summaries: `840 B`, `12.5 MB`.
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -404,7 +417,7 @@ fn measure(root: &Path, probes: &[Probe], databases: Option<Hash>) -> Hash {
 ///
 /// It serialises as the plan's own fields with these added: `plan_id`, `operation`, `summary`,
 /// `warnings` (every warning, the plan's own included), `destructive`, `noop`, `drives` (each
-/// `{root, name, writes, drive}`), `clones` (when it has any) and `planned_at`.
+/// `{root, name, writes, drive}`), `clones` and `untouched_clones` (when it has any) and `planned_at`.
 #[derive(Debug)]
 pub struct Planned<P, R = ()> {
     /// Names this plan in `*.apply {"plan_id": ...}`.
@@ -428,6 +441,12 @@ pub struct Planned<P, R = ()> {
     /// The export's other mounted clones, which applying copies the drive it writes onto, but
     /// those left alone (see `Self::reaching_clones`).
     pub clones: Vec<CloneTarget>,
+    /// The mounted clones of the export the drive it writes leaves, by name: they keep that
+    /// export, and nothing is copied onto them (see `Self::leaving_for`).
+    pub untouched_clones: Vec<String>,
+    /// The export the drive it writes is a drive of once it's applied (`Some(None)`: of none),
+    /// when the plan knows (see `Self::leaving_for`).
+    export_after: Option<Option<Uuid>>,
     /// How long writing it to its drive will take, for a write big enough to matter.
     pub estimate: Option<WriteEstimate>,
     pub planned_at: DateTime<Utc>,
@@ -453,6 +472,8 @@ impl<P, R> Planned<P, R> {
             noop: false,
             drives: Vec::new(),
             clones: Vec::new(),
+            untouched_clones: Vec::new(),
+            export_after: None,
             estimate: None,
             planned_at: loclib_model::timestamp::now(),
             request,
@@ -523,13 +544,24 @@ impl<P, R> Planned<P, R> {
     /// plan, and one confirmation, for all of it. A clone that can't take the copy (newer than the
     /// drive, diverged from it, back from a set) is left alone, which a warning says. Not for a plan
     /// that changes nothing, nor one made inside [`alone`].
+    ///
+    /// The clones are those of the export the drive is a drive of now, which are its clones after
+    /// the write only if it stays in that export: one that leaves it for another (see
+    /// [`Self::leaving_for`]) copies onto none of them, and the plan names them as untouched.
     pub(crate) fn reaching_clones(mut self, ctx: &Ctx<'_>) -> Result<Self> {
         if self.noop || !REACH_CLONES.with(Cell::get) {
             return Ok(self);
         }
         let Some(written) = self.written() else { return Ok(self) };
+        let lead = written.open()?;
         let touched: Vec<&Path> = self.drives.iter().map(|t| t.root.as_path()).collect();
-        for (clone, left_alone) in crate::api::clones_of(&written.open()?, &touched, ctx)? {
+        let now = lead.state().and_then(|s| s.export_id);
+        if self.export_after.is_some_and(|after| after != now) {
+            self.untouched_clones = crate::api::mates_of(&lead, &touched)?.iter().map(Device::name).collect();
+            self.summary.extend(self.untouched_line());
+            return Ok(self);
+        }
+        for (clone, left_alone) in crate::api::clones_of(&lead, &touched, ctx)? {
             match &left_alone {
                 Some(why) => self = self.warnings([why.clone()]),
                 None => self.drives.push(Touched::library(&clone, true)),
@@ -549,6 +581,22 @@ impl<P, R> Planned<P, R> {
             true => format!("then copied onto {last}"),
             false => format!("then copied onto {} and {last}", names.join(", ")),
         })
+    }
+
+    /// Applying it leaves the drive it writes a drive of `export` (`None`: of none): when that isn't
+    /// the export it's a drive of now, [`Self::reaching_clones`] copies it onto none of that
+    /// export's clones. Set before that.
+    pub(crate) fn leaving_for(mut self, export: Option<Uuid>) -> Self {
+        self.export_after = Some(export);
+        self
+    }
+
+    /// "Backup and SD aren't touched": the clones of the export the drive it writes leaves, if any
+    /// (see [`Self::leaving_for`]).
+    pub fn untouched_line(&self) -> Option<String> {
+        let names: Vec<&str> = self.untouched_clones.iter().map(String::as_str).collect();
+        let verb = if names.len() == 1 { "isn't" } else { "aren't" };
+        (!names.is_empty()).then(|| format!("{} {verb} touched", and_list(&names)))
     }
 
     /// The clones it's copied onto: those not left alone.
@@ -727,6 +775,10 @@ pub struct PlanFields<'a> {
     /// those `left_alone`.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub clones: &'a [CloneTarget],
+    /// The mounted clones of the export the drive it writes leaves for another, by name: nothing
+    /// is copied onto them.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub untouched_clones: &'a [String],
     /// How long writing it to its drive will take, for a write big enough to matter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimate: Option<&'a WriteEstimate>,
@@ -755,6 +807,7 @@ impl<P: Serialize, R> Serialize for Planned<P, R> {
             noop: self.noop,
             drives: &self.drives,
             clones: &self.clones,
+            untouched_clones: &self.untouched_clones,
             estimate: self.estimate.as_ref(),
             planned_at: self.planned_at,
         };

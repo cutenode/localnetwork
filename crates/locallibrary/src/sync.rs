@@ -71,6 +71,14 @@ impl Source<'_> {
         }
     }
 
+    /// The vault export the library it gives belongs to, as the target then holds it.
+    fn export_id(&self) -> Option<uuid::Uuid> {
+        match self {
+            Source::Drive { device, .. } => device.state().and_then(|s| s.export_id),
+            Source::Snapshot { snapshot, .. } => Some(snapshot.export_id),
+        }
+    }
+
     fn entries(&self) -> Vec<&FileEntry> {
         match self {
             Source::Drive { tree, .. } => tree.library_entries().collect(),
@@ -180,6 +188,10 @@ pub struct SyncPlan {
     pub cluster_size: u64,
     /// Whether the copies fit in the free space (deletes happen last).
     pub fits: bool,
+    /// The space the undo copy of what it replaces takes, when it copies a library of another
+    /// export over the target's: that's taken first, so `undo` gets the drive's library back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_copy: Option<u64>,
     pub warnings: Vec<String>,
 }
 
@@ -213,6 +225,12 @@ impl SyncPlan {
         self.copies.iter().any(|c| is_database_file(&c.path)) || self.deletes.iter().any(|d| is_database_file(&d.path))
     }
 
+    /// The target's files it overwrites or deletes, which an undo copy keeps (see [`Self::undo_copy`]).
+    fn replaced(&self) -> impl Iterator<Item = &str> {
+        let copies = self.copies.iter().filter(|c| c.target_size.is_some());
+        copies.map(|c| c.target_key.as_deref().unwrap_or(&c.path)).chain(self.deletes.iter().map(|d| d.path.as_str()))
+    }
+
     /// Whether OneLibrary's database or its WAL is replaced or removed.
     fn touches_library_plus(&self) -> bool {
         self.copies.iter().any(|c| is_library_plus(&c.path)) || self.deletes.iter().any(|d| is_library_plus(&d.path))
@@ -221,7 +239,7 @@ impl SyncPlan {
     /// Space needed on the target during apply, rounded to the filesystem's cluster size (exFAT
     /// on big drives uses 128 KiB clusters, which matters with thousands of small analysis
     /// files): new files, growth of replaced files, temp headroom for the largest replaced file,
-    /// and all database files staged at once.
+    /// all database files staged at once, and the undo copy taken first, if any.
     pub fn bytes_needed(&self) -> u64 {
         let r = |n: u64| n.div_ceil(self.cluster_size.max(1)) * self.cluster_size.max(1);
         let mut needed = 0;
@@ -239,7 +257,7 @@ impl SyncPlan {
                 }
             }
         }
-        needed + largest_replace
+        needed + largest_replace + self.undo_copy.unwrap_or(0)
     }
 }
 
@@ -328,6 +346,10 @@ fn copy_export(
         state.export_id = holds.export_id;
     }
     target.finish(None, ctx)?;
+    if let Some(id) = &report.undo_copy {
+        crate::undo_copy::seal(target, id, &[])?;
+        crate::undo_copy::prune(target)?;
+    }
     Ok(report)
 }
 
@@ -350,6 +372,7 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
         free_space: fsutil::available_space(target.root()),
         cluster_size: fsutil::cluster_size(target.root()),
         fits: true,
+        undo_copy: None,
         warnings: Vec::new(),
     };
 
@@ -489,6 +512,12 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
             Source::Snapshot { .. } => None,
         };
         plan.warnings.extend(crate::edit::journal::forget_warning(target, from, "this"));
+    }
+    // A library of another export copied over a drive of one is one `undo` takes back (see
+    // `copy_export`).
+    let leaves = target.state().and_then(|s| s.export_id).is_some_and(|now| source.export_id() != Some(now));
+    if target.has_export() && leaves {
+        plan.undo_copy = Some(crate::undo_copy::needed_bytes(target, plan.replaced()));
     }
     if let Some(free) = plan.free_space {
         let needed = plan.bytes_needed();
@@ -649,11 +678,15 @@ pub struct SyncReport {
     pub deleted_bytes: u64,
     pub unchanged: usize,
     pub fingerprint: Option<Hash>,
+    /// The undo copy taken first (see [`SyncPlan::undo_copy`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_copy: Option<String>,
 }
 
 /// Execute a plan, the target locked by the caller and marked as being written by `op` (a sync
-/// or a push). Hashes of copied files are recorded in the target's hash cache. A new
-/// `exportLibrary.db` gets the target's player name and colour back (see [`crate::player::stash`]).
+/// or a push), with the undo copy the plan takes, if any. Hashes of copied files are recorded in
+/// the target's hash cache. A new `exportLibrary.db` gets the target's player name and color back
+/// (see [`crate::player::stash`]).
 fn apply(
     plan: &SyncPlan,
     source: &Source<'_>,
@@ -670,7 +703,15 @@ fn apply(
     let mut report = SyncReport { unchanged: plan.unchanged, ..Default::default() };
     let mut index = target.load_index();
 
-    target.begin(op, plan.source.clone(), None)?;
+    if plan.undo_copy.is_some() {
+        let replaced: Vec<String> = plan.replaced().map(str::to_string).collect();
+        let reason = format!("before copying {} onto it", plan.source);
+        report.undo_copy = Some(crate::undo_copy::create(target, &reason, &replaced, &[], None)?.id);
+    }
+    if let Err(e) = target.begin(op, plan.source.clone(), report.undo_copy.clone()) {
+        report.undo_copy.iter().try_for_each(|id| crate::undo_copy::discard(target, id))?;
+        return Err(e);
+    }
     let identity = crate::player::stash(target, plan.touches_library_plus())?;
 
     let (db_deletes, file_deletes): (Vec<&PlannedDelete>, Vec<&PlannedDelete>) =

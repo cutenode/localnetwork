@@ -351,6 +351,20 @@ impl Output {
         }
         None
     }
+
+    /// [`Output::decide`], but a write that makes a drive a drive of another export (`replaces`)
+    /// asks for the drive's name typed, as erasing a disk does ([`Output::confirm_typed`]).
+    pub fn decide_replacing(
+        &self,
+        replaces: Option<&api::Replaced>,
+        dry_run: bool,
+        erase: Option<&str>,
+        question: &str,
+    ) -> Option<Outcome> {
+        let Some(r) = replaces.filter(|_| !dry_run) else { return self.decide(dry_run, question) };
+        self.confirm_typed(&format!("Type {:?} to go ahead:", r.drive), &r.drive, erase)
+    }
+
     pub fn progress(&self) -> CliProgress {
         CliProgress { bar: Arc::default(), enabled: !self.json && !self.quiet && std::io::stderr().is_terminal() }
     }
@@ -517,10 +531,19 @@ pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
     }
 }
 
-/// For a plan shown its own way: the export's other clones applying it copies onto, and those
-/// left alone (see `Planned::reaching_clones`).
+/// After a write that made a drive a drive of another export: the export it left, when that has
+/// no drive now.
+pub fn left_without(replaces: Option<&api::Replaced>) {
+    if let Some(note) = replaces.and_then(api::Replaced::left_without) {
+        warn(note);
+    }
+}
+
+/// For a plan shown its own way: the export's other clones applying it copies onto (or, for one
+/// that leaves the export, those it doesn't touch), and those left alone (see
+/// `Planned::reaching_clones`).
 pub fn clones<P, R>(plan: &Planned<P, R>) {
-    if let Some(line) = plan.copied_onto() {
+    if let Some(line) = plan.copied_onto().or_else(|| plan.untouched_line()) {
         say!("  {}", printable(&line));
     }
     for why in plan.clones.iter().filter_map(|c| c.left_alone.as_ref()) {

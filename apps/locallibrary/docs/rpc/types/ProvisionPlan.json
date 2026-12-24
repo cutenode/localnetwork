@@ -24,6 +24,17 @@
         "type": "string"
       },
       "description": "Its own warnings; the format's are in `format.warnings` (the plan's `warnings` has both)."
+    },
+    "replaces": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Replaced"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it takes from the drive, when it makes that a drive of another export."
     }
   },
   "required": [

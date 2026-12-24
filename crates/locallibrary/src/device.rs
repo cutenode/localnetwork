@@ -730,6 +730,9 @@ impl Device {
     /// leave the drive stuck. Anything else is refused, as an edit on top would hide that the
     /// library is half written.
     pub fn begin(&mut self, op: LineageOp, description: impl Into<String>, undo_copy: Option<String>) -> Result<()> {
+        if FAIL_BEGIN.get() {
+            return Err(Error::Io { path: self.state_dir(), source: std::io::Error::other("failed to mark (test)") });
+        }
         self.reload_state()?;
         let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
         let (started, player) = match self.state.as_ref().and_then(|s| s.pending.as_ref()) {
@@ -951,6 +954,8 @@ pub use loclib_model::paths::without_verbatim_prefix;
 thread_local! {
     /// [`volume_folders`] for one thread (`testing::volumes_on_this_thread`).
     pub(crate) static THREAD_VOLUMES: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
+    /// [`Device::begin`] on this thread fails, as a failing disk would (`testing::fail_write_marker`).
+    pub(crate) static FAIL_BEGIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The folders `$LOCALLIBRARY_VOLUMES` names (a path list, like `PATH`), when it's set. It's a

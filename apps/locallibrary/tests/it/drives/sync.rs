@@ -65,6 +65,40 @@ fn syncing_shows_the_plan_then_what_it_copied() {
     assert!(again.contains("✓ B already matches") && again.contains("✓ C already matches"), "{again}");
 }
 
+/// A sync, push or provision that makes a drive a drive of another export asks for the drive's
+/// name typed, as formatting does: `--yes` alone copies nothing, and once it's typed (`--erase`),
+/// a note says the export it left has no drive. `undo` puts the drive back in it, leaving the
+/// drives of the export it had joined as they are.
+#[test]
+fn a_write_from_another_export_asks_for_the_drive_name_typed() {
+    let env = Env::new();
+    env.pulled("Main");
+    let away = env.club("Away");
+    env.ok(&["--yes", "drive", "adopt", path(&away), "--name", "Away"]);
+    env.ok(&["pull", "Away"]);
+    let writes: [&[&str]; 3] = [
+        &["sync", "--from", "Main", "Away"],
+        &["export", "push", "Away", "-e", "Main", "--force"],
+        &["provision", "Away", "--like", "Main"],
+    ];
+    for write in writes {
+        let before = Env::files_in(&away);
+        let r = env.run(&[&["--yes"], write].concat());
+        assert_eq!(r.code, 3, "{write:?}\n{}\n{}", r.out, r.err);
+        assert!(r.out.contains("Away holds Away, its only drive. It will lose "), "{write:?}\n{}", r.out);
+        assert!(r.err.contains("not confirmed: type the name in a terminal, or pass --erase \"Away\""), "{}", r.err);
+        assert_eq!(Env::files_in(&away), before, "{write:?}");
+
+        let r = env.run(&[&["--yes"], write, &["--erase", "Away"]].concat());
+        assert_eq!(r.code, 0, "{write:?}\n{}\n{}", r.out, r.err);
+        assert!(r.out.contains("! Away now has no drive."), "{write:?}\n{}", r.out);
+        // Forced: the club drive holds no audio, which undo otherwise takes for a library replaced since.
+        let undone = env.ok(&["--yes", "undo", "Away", "--force"]);
+        assert!(undone.contains("  Away goes back to Away\n"), "{write:?}\n{undone}");
+        assert!(undone.contains("  Main isn't touched\n"), "{write:?}\n{undone}");
+    }
+}
+
 /// Merging another drive in, converting between the databases and cleaning out demo samples:
 /// each shows its plan, does it, and says how to undo it.
 /// For any My Tags on the demo drive's tracks (each tag on any of its two tracks): merging it

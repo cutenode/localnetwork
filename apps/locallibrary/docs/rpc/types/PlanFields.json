@@ -52,6 +52,13 @@
       },
       "description": "The export's other mounted clones, which applying copies the drive it writes onto, but\nthose `left_alone`."
     },
+    "untouched_clones": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The mounted clones of the export the drive it writes leaves for another, by name: nothing\nis copied onto them."
+    },
     "estimate": {
       "anyOf": [
         {

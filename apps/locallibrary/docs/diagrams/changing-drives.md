@@ -42,7 +42,7 @@ sequenceDiagram
         A->>D: Time it, if it hasn't been or that's stale,<br/>and a front end will ask: speed.json
     end
     A-->>F: Plan: id, summary with how long<br/>it'll take, warnings, clones
-    F->>F: Show it and ask
+    F->>F: Show it and ask. A write that makes a drive<br/>another export's: its name typed
     F->>A: Apply this plan
     A->>D: Measure it all again
     alt Blocked by a guard, or something changed
@@ -120,7 +120,8 @@ flowchart LR
     subgraph before["Up to the swap"]
         direction TB
         stored["push: refused at the plan<br/>if the vault lacks a file"] --> fits["Check it fits"]
-        fits --> marker["Mark it as being written, keep its player name,<br/>remove what a cut-off write left"]
+        fits --> undo_copy["Over a drive of another export:<br/>keep an undo copy of what it replaces"]
+        undo_copy --> marker["Mark it as being written, keep its player name,<br/>remove what a cut-off write left"]
         marker --> early["--delete-first: take the databases off,<br/>delete stale files. No library until the swap"]
         early --> note["Note the new files<br/>in writing.json"]
         note --> copy["Copy files up to 1 MiB 8 at a time,<br/>then the rest one by one"]
@@ -133,6 +134,7 @@ flowchart LR
         delete --> index["Save the hash index,<br/>put the player name back"]
         index --> carry["Carry the journal over,<br/>or forget it for a snapshot"]
         carry --> lineage["Take on the source's lineage, remove the<br/>._ files macOS made, clear the marker"]
+        lineage --> seal["Note in the undo copy what the copy left,<br/>prune old undo copies"]
     end
     before --> after
 ```
@@ -204,7 +206,9 @@ How a plan on an export's lead clone is copied onto its other drives plugged in.
 ```mermaid
 flowchart TD
     lead["An export's name: its lead clone, the newest plugged<br/>in, the primary when identical or they can't be ordered"] --> plan["Plan the change on the lead"]
-    plan --> each{"Each other mounted clone"}
+    plan --> moves{"Does it move the lead to another<br/>export, as an undo can?"}
+    moves -->|yes| untouched["No clone copied onto,<br/>each named as untouched"]
+    moves -->|no| each{"Each other mounted clone"}
     each -->|"archive or retired,<br/>or no library on it"| out["Left out"]
     each -->|"newer, diverged, from a set,<br/>or which is newer can't be told"| alone["Left alone, a warning in the plan"]
     each -->|"older or identical"| listed["Named in the plan"]
@@ -248,7 +252,9 @@ flowchart TD
     plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo,<br/>and the undo prints its id"]
     redo --> write["Put the undo copy back through<br/>the one write routine"]
     write --> journal["Put the undo copy's journal back"]
-    journal --> clones["Copy onto the export's other clones"]
+    journal --> across{"An undo copy taken<br/>under another export?"}
+    across -->|yes| rejoin["The drive rejoins that export, in the vault too.<br/>No clone is touched"]
+    across -->|no| clones["Copy onto the export's other clones"]
 ```
 
 Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/src/api/undo.rs), [`crates/locallibrary/src/undo_copy.rs`](../../../../crates/locallibrary/src/undo_copy.rs), [`src/restore_cmd.rs`](../../src/restore_cmd.rs)
