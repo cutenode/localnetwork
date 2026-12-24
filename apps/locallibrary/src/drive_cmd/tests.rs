@@ -299,16 +299,17 @@ fn prop_a_drives_state_ends_with_a_command_that_runs(tc: TestCase) {
     }
 }
 
-/// A clone back from a set with no new sessions still says to pull it, and one of another
-/// library says so, with nothing to run.
+/// A clone back from a set with no new sessions still says to pull it, one behind the vault says
+/// to push to it, and one of another library says so, with nothing to run.
 #[test]
-fn a_clone_back_from_a_set_or_of_another_library_says_so() {
+fn a_clone_back_from_a_set_behind_the_vault_or_of_another_library_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let mut d = mounted(dir.path(), "DNA");
     d.status.drive.has_export = true;
     d.status.export = Some("Campfire".into());
     for (relation, back_from_set, says) in [
         (Relation::RightNewer, Some(0), "back from a set (locallibrary pull DNA)"),
+        (Relation::LeftNewer, None, "behind the vault (locallibrary export push DNA)"),
         (Relation::Unrelated, None, "unrelated"),
     ] {
         (d.status.relation, d.status.back_from_set) = (Some(relation), back_from_set);

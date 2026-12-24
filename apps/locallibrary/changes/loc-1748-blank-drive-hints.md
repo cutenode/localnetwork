@@ -7,4 +7,4 @@
 - **Status hints run as typed.** Each names its drive (`locallibrary pull CAMPFIRE`,
   `locallibrary export push "SANDISK USB"`).
 - **A clone behind another plugged in says so.** `status` says `behind CAMPFIRE` and offers
-  `locallibrary sync --export Campfire`, where it used to say up to date.
+  `locallibrary sync --export Campfire`, where it used to say up to date or behind the vault.

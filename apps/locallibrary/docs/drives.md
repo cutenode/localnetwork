@@ -18,8 +18,11 @@ No export
 ```
 
 A clone behind another one plugged in says so (`behind REKORDBOX (locallibrary sync --export
-Home)`), and a blank drive gives the `provision` command that makes it a copy of the export a
-drive plugged in holds.
+Home)`). A blank drive, one with no rekordbox export, gives the `provision` command that makes it
+a copy: `--like` the primary of the first export plugged in, or `--export` the vault's first
+export when none of its drives is. `status` lists a blank drive once it has a `PIONEER` folder or
+was adopted; `drive ls --all` lists every volume. `pull` on a blank drive fails with the same
+command as its hint.
 
 `status --all` adds the exports with none of their drives plugged in, and drives of no export
 that aren't plugged in; `drive ls` groups the mounted drives the same way. A drive's name is its

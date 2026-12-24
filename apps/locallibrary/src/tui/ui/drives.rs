@@ -59,7 +59,7 @@ fn pane_field(k: &str, v: String) -> Line<'static> {
     Line::from(vec![Span::styled(format!("  {k:<12}"), dim()), Span::styled(v, text())])
 }
 
-/// Where a drive stands against the vault: a mark and a few words, coloured, and (with `hints`)
+/// Where a drive stands against the vault: a mark and a few words, colored, and (with `hints`)
 /// what to do about it.
 pub(in crate::tui) fn standing(fd: &FleetDrive, hints: bool) -> Vec<Span<'static>> {
     let s = &fd.status;
