@@ -397,8 +397,8 @@ jobs:
               - 'docs/link-matrix/**'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of web but what only verify reads (the website's own docs, the lint and format configs,
-            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use. The one
-            # doc kept, docs/features/tools/tools.md, is one src/lib/tools/docs.test.ts checks.
+            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use. It keeps one
+            # doc, docs/features/tools/tools.md, since src/lib/tools/docs.test.ts checks it.
             # lefthook.yml's pre-push skips web's tests by this filter and web_docs.
             web_integration:
               - *web
