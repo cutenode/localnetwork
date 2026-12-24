@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { PINNED } from '../../.storybook/screens-browser.ts';
 
-const SETUP = fileURLToPath(new URL('../../.storybook/screens-browser.ts', import.meta.url));
+const SETUP = fileURLToPath(new URL('../../.storybook/screens-browser.setup.ts', import.meta.url));
 
 // The setup starts a browser only where it pins one itself: an x64 machine with Docker and no SCREENS_BROWSER
 // given (LOC-1719). Elsewhere these run in CI.
