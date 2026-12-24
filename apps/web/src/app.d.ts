@@ -3,7 +3,7 @@ import type { App as ServerApp } from '#lib/server/app.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { Logger } from '#lib/server/logger.ts';
 import type { FlagPreview, Flags, Viewer } from '#lib/types.ts';
-import type { ColorScheme } from '#lib/color-scheme.ts';
+import type { ColorScheme } from '@localnetwork/ui/color-scheme.ts';
 
 declare global {
 	namespace App {
@@ -27,7 +27,7 @@ declare global {
 			requestId: string;
 			log: Logger;
 			sessionToken?: string;
-			/** The colour mode the page renders in (`#lib/color-scheme.ts`), written onto <html> by the server hook. */
+			/** The colour mode the page renders in (`@localnetwork/ui/color-scheme.ts`), written onto <html> by the server hook. */
 			colorScheme: ColorScheme;
 			/** Tags only crawlers read, which a public page's load sets and the server hook writes into its HTML. */
 			crawlerHead?: string;

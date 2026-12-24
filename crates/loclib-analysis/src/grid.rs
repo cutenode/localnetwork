@@ -45,6 +45,13 @@ pub struct Grid {
 }
 
 impl Grid {
+    /// The grid of `mono` (at [`RATE`](crate::RATE)), whose first sample is `lead_in_secs` into
+    /// rekordbox's timeline (see loclib-audio's `lame_frame_secs`), as [`analyze`](crate::analyze)
+    /// works it out. `None` for audio too short or too quiet to have one.
+    pub fn of(mono: &[f32], lead_in_secs: f64) -> Option<Grid> {
+        grid(mono, lead_in_secs)
+    }
+
     /// Seconds from one beat to the next.
     pub fn period_secs(&self) -> f64 {
         60.0 / self.bpm

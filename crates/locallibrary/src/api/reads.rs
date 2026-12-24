@@ -173,7 +173,12 @@ pub struct TracksById {
 
 /// `lib`'s tracks with these ids, in the order asked, and the ids it doesn't have.
 fn by_ids<'l>(lib: &'l Library, ids: &[u32]) -> (Vec<&'l Track>, Vec<u32>) {
-    let by_id: FxHashMap<u32, &Track> = lib.tracks.iter().rev().map(|t| (t.id, t)).collect();
+    among(lib.tracks.iter(), ids)
+}
+
+/// [`by_ids`] among `tracks`, the first of them with an id given twice.
+fn among<'l>(tracks: impl DoubleEndedIterator<Item = &'l Track>, ids: &[u32]) -> (Vec<&'l Track>, Vec<u32>) {
+    let by_id: FxHashMap<u32, &Track> = tracks.rev().map(|t| (t.id, t)).collect();
     let (mut found, mut missing) = (Vec::new(), Vec::new());
     for id in ids {
         match by_id.get(id) {
@@ -187,8 +192,13 @@ fn by_ids<'l>(lib: &'l Library, ids: &[u32]) -> (Vec<&'l Track>, Vec<u32>) {
 /// Tracks by id (a playlist's entries, say, from [`playlists_tree`] and `tracks.query`).
 pub fn tracks_get(cache: &LibraryCache, req: &TracksGet) -> Result<TracksById> {
     let (_, _, lib) = cache.read(&req.library)?;
-    let (found, missing) = by_ids(&lib, &req.ids);
-    Ok(TracksById { tracks: found.into_iter().cloned().collect(), missing })
+    Ok(tracks_among(lib.tracks.iter(), &req.ids))
+}
+
+/// [`tracks_get`] among `tracks`, the first of them with an id given twice.
+pub(crate) fn tracks_among<'l>(tracks: impl DoubleEndedIterator<Item = &'l Track>, ids: &[u32]) -> TracksById {
+    let (found, missing) = among(tracks, ids);
+    TracksById { tracks: found.into_iter().cloned().collect(), missing }
 }
 
 /// [`super::cues_list`], with the library from `cache`.

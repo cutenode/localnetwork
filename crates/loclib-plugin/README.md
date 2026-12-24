@@ -494,7 +494,12 @@ has none and writes them into analysis files only when the user asks. An operati
 `{"fields": {name: value}}`, of the types the manifest declares (`FieldValue`), or `null` for one
 worked out with nothing to show. A field left out wasn't worked out. A track with `id` 0 is an
 audio file on no drive, handed in to score the analyzer (`file_path` is the file's name): the
-context names no drive, and reads of a library are refused until the answer.
+context names no drive, and reads of a library are refused until the answer. A track of
+rekordbox's collection on this computer comes with the context's drive `collection`
+(`COLLECTION`): until the answer, `tracks.get` of that drive reads the tracks handed as a drive's
+(their tags, for an analyzer that looks a track up by them), and any of the collection's other
+tracks is `missing`. Its other reads of a library are refused, so check for `COLLECTION` before
+making one.
 
 - `contributes.analyzers`: `name`, `title`, `version` (its own: locallibrary keeps its
   values by it, so bump it when they'd change), `fields` (each `number`, `integer`, `string`,

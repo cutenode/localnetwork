@@ -3,7 +3,7 @@
 	import { expect, fn, userEvent, within } from 'storybook/test';
 	import { green, light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
-	import ModeSwitch from './ModeSwitch.svelte';
+	import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
 
 	const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 

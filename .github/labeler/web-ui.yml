@@ -4,7 +4,7 @@
 # pages, the home page's sections, owners' themes and the Look editor, link-preview cards, the
 # about, for and privacy pages, and Storybook. Also any component no other web area claims. For everyone who uses the site, keyboard
 # and screen reader users included, and contributors working on design
-# ([README: Design system](apps/web/README.md#design-system),
+# ([Design system](apps/web/docs/design-system.md),
 # [ADR 0012](docs/adr/0012-pages-follow-what-people-look-at-and-link-to-each-other.md)).
 "web: ui":
   - changed-files:
@@ -23,7 +23,6 @@
           - "apps/web/src/lib/combobox.*"
           - "apps/web/src/lib/form-*.*"
           - "apps/web/src/lib/hotkeys.*"
-          - "apps/web/src/lib/color-scheme.*"
           - "apps/web/src/lib/page-transitions.*"
           - "apps/web/src/lib/retarget.*"
           - "apps/web/src/lib/headline.*"
@@ -60,3 +59,4 @@
           - "apps/web/.storybook/**"
           - "apps/web/static/**"
           - "packages/tokens/**"
+          - "packages/ui/**"

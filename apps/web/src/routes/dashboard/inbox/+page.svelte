@@ -3,7 +3,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import InboxList from '#lib/components/InboxList.svelte';
 	import type { NotificationChannel, PausedReason } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

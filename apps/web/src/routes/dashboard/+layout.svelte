@@ -3,7 +3,7 @@
 	import { CalendarDays, CalendarPlus, CircleUser, FileText, Inbox, Headphones, House, NotebookPen, Palette, Plus, ShieldCheck } from '@lucide/svelte';
 	import { accountLabel } from '#lib/format.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
-	import SidebarLayout, { type SidebarItem } from '#lib/ui/SidebarLayout.svelte';
+	import SidebarLayout, { type SidebarItem } from '@localnetwork/ui/SidebarLayout.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();

@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import HeroHeadline from './HeroHeadline.svelte';
 
 	/** The homepage's headline, with its words from headline.json. */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Circle, CircleCheck } from '@lucide/svelte';
 	import { checklist, type OnboardingData, type OnboardingStep, STEPS } from '#lib/onboarding/checklist.ts';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import type { Flags } from '#lib/types.ts';
 
 	/**

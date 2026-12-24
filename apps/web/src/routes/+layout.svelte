@@ -9,12 +9,12 @@
 	import SocialMeta from '#lib/components/SocialMeta.svelte';
 	import { type NavLink, siteNav } from '#lib/nav.ts';
 	import { ownProfileUrl } from '#lib/format.ts';
-	import ModeSwitch from '#lib/ui/ModeSwitch.svelte';
-	import Mark from '#lib/ui/Mark.svelte';
-	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
+	import Mark from '@localnetwork/ui/Mark.svelte';
+	import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 	import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '@localnetwork/ui/color-scheme.ts';
 	import { transitionPages } from '#lib/page-transitions.ts';
 	import type { LayoutProps } from './$types';
 

@@ -1,9 +1,15 @@
 import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+import {
+	applyColorScheme,
+	COLOR_SCHEME_COOKIE,
+	COLOR_SCHEMES,
+	sweepIn,
+	type ColorScheme
+} from '@localnetwork/ui/color-scheme.ts';
 import { loadFonts } from '#lib/testing/fonts.ts';
-import ModeSwitch from './ModeSwitch.svelte';
+import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
 // Where the blob sits and how the icons move is down to the site's classes, so the test draws with them.
 import '../../routes/layout.css';
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Button from '#lib/ui/Button.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 
 	const title = $derived(page.error?.title ?? (page.status === 404 ? "We couldn't find that page" : page.status === 403 ? 'Not allowed' : page.status === 503 ? 'Directory offline' : 'Something went wrong'));
 

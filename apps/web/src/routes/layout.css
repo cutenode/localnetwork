@@ -1,5 +1,5 @@
 /*
- * The site's stylesheet: the design system in src/lib/ui (tokens, fonts, base styles and the shared
+ * The site's stylesheet: the design system in packages/ui (tokens, fonts, base styles and the shared
  * classes like btn-primary, input and card), plus the prose styles for the tools' guides.
  */
 @import 'tailwindcss';
@@ -15,7 +15,7 @@
 @source not '../../scripts';
 @source not '../../.storybook';
 @source not '../../README.md';
-@import '../lib/ui/theme.css';
+@import '@localnetwork/ui/theme.css';
 
 /*
  * Long guides: a long command or path wraps instead of widening the page, code and tables keep the

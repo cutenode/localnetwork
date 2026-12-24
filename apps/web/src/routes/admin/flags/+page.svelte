@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ScrollText } from '@lucide/svelte';
 	import FlagTable from '#lib/components/FlagTable.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

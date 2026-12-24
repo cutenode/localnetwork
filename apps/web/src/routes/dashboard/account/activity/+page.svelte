@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
