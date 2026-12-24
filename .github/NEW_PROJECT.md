@@ -87,7 +87,7 @@ Then do the [steps every app shares](#steps-every-app-shares).
    - the same for each of its areas, as `"<tool>: <area>"` labels;
    - its name in the `web: tools` label's description, which names every tool.
 7. Add `.github/ISSUE_TEMPLATE/<tool>-bug.yml` (labels `["bug", "<tool>"]`, `type: Bug`), and the tool to the description and the "Which tool?" dropdown of `feature_request.yml`.
-8. Add a line to `.github/CODEOWNERS` if someone other than the default owner reviews it.
+8. Add a line to `.github/CODEOWNERS` if someone other than the default owners reviews it.
 9. Name it in the docs that list the tools:
    - its row in the root `README.md`'s table, and its folder in the layout;
    - its docs and its label in `.github/CONTRIBUTING.md`;

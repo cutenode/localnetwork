@@ -1,4 +1,5 @@
 # Who GitHub asks to review a pull request, by the files it changes. A later line wins over an
 # earlier one, so an owner for one tool goes below this, e.g. `/apps/web/ @someone`. Owners need
-# write access to the repo.
-* @bnb
+# write access to the repo. When a line names more than one owner, an approval from any one of
+# them (or any member of a team it names) is the code owner's approval.
+* @cutenode/localnetwork-maintainers @cutenode/bots
