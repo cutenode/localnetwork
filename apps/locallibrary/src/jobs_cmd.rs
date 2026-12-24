@@ -738,6 +738,10 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
     if !asking && args.export.is_none() {
         return Err(usage("without a terminal to ask in, setup needs --export NAME: what to call your export"));
     }
+    // Refused before anything changes, not once the rest is done.
+    if args.watch {
+        crate::scheduler::allowed()?;
+    }
     // The vault as it is: one that isn't there yet has no exports to name.
     let mounted = mounted_exports(crate::diff_cmd::existing_vault(vault_path)?.as_ref());
     if mounted.is_empty() {
@@ -1038,10 +1042,13 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
     }
 
     // 6. Saving drives as they're plugged in, from then on.
-    let mut watching = autostart::installed();
+    let mut watching = autostart::installed(vault_path);
     let offer = "Save drives into the vault whenever they're plugged in, and sync the other copies plugged in (runs \
          `locallibrary watch --pull --sync-group` when you log in)?";
-    if !watching && (args.watch || (asking && autostart::path().is_some() && s.ask_yes(offer, true)?)) {
+    if !watching
+        && (args.watch
+            || (asking && autostart::supported() && crate::scheduler::allowed().is_ok() && s.ask_yes(offer, true)?))
+    {
         let command = crate::watch_cmd::agent_args(vault_path, false, crate::watch_cmd::SETTLE)?;
         let path = crate::watch_cmd::install(&command, out)?;
         s.log.push(json!({ "step": "watch", "installed": path, "command": command }));
