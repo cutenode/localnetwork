@@ -101,7 +101,7 @@ if they're there. An undo copy is a full copy of `master.db`, on the same disk.
 ### Exporting it without rekordbox
 
 `collection export` writes the collection to a drive or a folder the way rekordbox's Export does,
-so you can get your library onto this computer's vault, or onto a stick, without rekordbox and
+so you can get your library onto this computer's vault, or onto a drive, without rekordbox and
 without a drive it exported to. A folder that isn't there yet is made (not the folders above it, so
 an unplugged drive isn't mistaken for one), and a folder exported to works like a drive: `locallibrary pull
 ~/rekordbox-export` saves it in the vault, and `export push` writes it to any USB drive later.
@@ -143,7 +143,7 @@ removed stays gone unless it's in the vault.
 
 ```bash
 locallibrary library import ~/Desktop/rekordbox.xml USB --dry-run   # what its keys, tempos and cues add
-locallibrary collection export ~/stick --from tracklist:rekordbox-xml --folder ~/Music \
+locallibrary collection export ~/drive --from tracklist:rekordbox-xml --folder ~/Music \
   --option file=$HOME/Desktop/rekordbox.xml                     # a drive built from it
 ```
 
@@ -268,7 +268,7 @@ export is refused.
 ```bash
 nml="$HOME/Documents/Native Instruments/Traktor 4.0.0/collection.nml"
 locallibrary library import "$nml" Home --dry-run               # keys, BPMs and cues for Home's tracks
-locallibrary collection export /Volumes/STICK --from interop:traktor --folder ~/Music \
+locallibrary collection export /Volumes/USB --from interop:traktor --folder ~/Music \
   --option collection="$nml" --dry-run                          # a drive built from the collection
 ```
 

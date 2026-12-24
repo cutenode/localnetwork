@@ -67,7 +67,7 @@ async function main() {
 	const rules = await fetchRules();
 	log(`${LISTING}: what the AT Store takes now`);
 	// Ctrl-C or a kill ends the commands running and lets every `finally` clean up (ejecting the
-	// sticks, stopping servers and players) before the run ends. Playwright's own handlers would
+	// drives, stopping servers and players) before the run ends. Playwright's own handlers would
 	// close the browser and exit first.
 	const interrupt = new AbortController();
 

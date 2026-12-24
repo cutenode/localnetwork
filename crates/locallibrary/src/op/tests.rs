@@ -272,7 +272,7 @@ fn a_plan_that_panics_gives_the_archive_permission_back() {
 }
 
 /// Regression: two drives without an identity measured the same when mounted at one path in
-/// turn, so a plan made for one blank stick was applied to another.
+/// turn, so a plan made for one blank drive was applied to another.
 #[test]
 fn blank_drives_at_one_path_are_told_apart() {
     let dir = tempfile::tempdir().unwrap();

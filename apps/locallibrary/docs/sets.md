@@ -278,7 +278,7 @@ drive or a library (`-l`) reads only that. With nothing played to count, the
 other sections describe the library too, and the same recording on several drives or in several
 files counts once.
 Without drives named, it reads the mounted drives the vault knows (ones you've pulled or synced), so
-a stick someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
+a drive someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
 drive. Transitions are tracks played one after the other: not two either side of a track since
 deleted, nor one track logged twice.
 

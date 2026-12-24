@@ -120,10 +120,10 @@ fn forgetting_a_drive_takes_it_out_of_the_registry() {
 #[test]
 fn roles_are_set_and_cleared_and_unknown_ones_refused() {
     let f = Fleet::new();
-    let stick = common::demo_drive(&f.volumes, "Stick");
-    common::adopt(None, &stick, "Stick");
+    let usb = common::demo_drive(&f.volumes, "Thumb");
+    common::adopt(None, &usb, "Thumb");
     let set = |role: Option<&str>| {
-        api::drive_role(&f.vault, &api::SetRole { drive: "Stick".into(), role: role.map(Into::into) })
+        api::drive_role(&f.vault, &api::SetRole { drive: "Thumb".into(), role: role.map(Into::into) })
     };
 
     let err = set(Some("headliner")).unwrap_err();
@@ -135,8 +135,8 @@ fn roles_are_set_and_cleared_and_unknown_ones_refused() {
     assert_eq!(set(Some("set")).unwrap().role, Some(Role::Set));
     assert_eq!(f.vault.drives().unwrap().values().next().unwrap().role, Some(Role::Set));
     assert_eq!(set(None).unwrap().role, None);
-    let shown = api::drive_to_change(&f.vault, &drive("Stick")).unwrap();
-    assert_eq!((shown.name.as_str(), shown.role), ("Stick", None));
+    let shown = api::drive_to_change(&f.vault, &drive("Thumb")).unwrap();
+    assert_eq!((shown.name.as_str(), shown.role), ("Thumb", None));
 }
 
 /// A rename is planned first: an empty name is refused, the same name is nothing to do, and

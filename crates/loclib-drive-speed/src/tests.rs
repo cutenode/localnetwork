@@ -123,10 +123,10 @@ fn drive() -> (tempfile::TempDir, Folder) {
 #[test]
 fn the_sum_is_close_to_real_exports() {
     let fixture = work(28_942_463_040, 15_000, 3_000);
-    let stick = estimate_of(fixture.clone(), speed(151 * MB, 12_000, 14_000));
+    let drive = estimate_of(fixture.clone(), speed(151 * MB, 12_000, 14_000));
     let took = [439.0, 442.0, 431.0, 430.0].iter().sum::<f64>() / 4.0;
-    assert!((stick.seconds.unwrap() as f64 / took - 1.0).abs() < 0.1, "{stick:?}");
-    assert_eq!(stick.limit, Some(Limit::Files));
+    assert!((drive.seconds.unwrap() as f64 / took - 1.0).abs() < 0.1, "{drive:?}");
+    assert_eq!(drive.limit, Some(Limit::Files));
 
     let card = estimate_of(fixture, speed(16 * MB, 6_000, 43_000));
     let took = [2006.0, 2151.0].iter().sum::<f64>() / 2.0;

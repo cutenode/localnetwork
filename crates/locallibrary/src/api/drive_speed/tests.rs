@@ -17,8 +17,8 @@ fn estimate_of(work: Work, speed: DriveSpeed) -> WriteEstimate {
 
 #[test]
 fn a_plan_says_the_time_and_what_it_comes_from() {
-    let stick = estimate_of(work(28_942_463_040, 15_000, 3_000), speed(151 * MB, 12_000, 14_000));
-    assert_eq!(estimate_lines(&stick), ["about 7 min, mostly making files (drive writes ~151 MB/s, 12 ms a file)"]);
+    let drive = estimate_of(work(28_942_463_040, 15_000, 3_000), speed(151 * MB, 12_000, 14_000));
+    assert_eq!(estimate_lines(&drive), ["about 7 min, mostly making files (drive writes ~151 MB/s, 12 ms a file)"]);
     let card = estimate_of(work(28_942_463_040, 15_000, 3_000), speed(16 * MB, 6_000, 43_000));
     assert_eq!(estimate_lines(&card), ["about 34 min (drive writes ~16 MB/s, 6 ms a file)"]);
     let unmeasured = WriteEstimate::new(work(GB, 1, 0), None, None, None);
@@ -192,7 +192,7 @@ impl crate::progress::Progress for Warnings {
 #[hegel::test(test_cases = 10)]
 fn prop_a_drive_that_cant_be_tested_is_named_in_the_warning(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let name = tc.draw(gs::sampled_from(vec!["DNA", "Club Stick", "Ünï"]));
+    let name = tc.draw(gs::sampled_from(vec!["DNA", "Club Drive", "Ünï"]));
     let mut device = Device::open(dir.path()).unwrap();
     device.adopt(Some(name)).unwrap();
     // Its lock can't be taken: the state folder is a file now.

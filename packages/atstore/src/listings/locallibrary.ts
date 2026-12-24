@@ -1,6 +1,6 @@
 // locallibrary's captures: the real player in a terminal (recorded by VHS, which drives it in
 // ttyd and headless Chrome, from locallibrary-tape.ts), wide and phone-sized, on fixture drives
-// with synthetic audio (each on a disk image mounted as a USB stick, sticks.ts), the HTML report of
+// with synthetic audio (each on a disk image mounted as a USB drive, drives.ts), the HTML report of
 // a set recorded from them, and rekordbox's analysis of a demo track for the website's waveform.
 // Nothing it runs sees the machine's drives or vault, and nothing plays aloud.
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { lock } from '../lock.ts';
 import { screenshot } from '../render.ts';
 import { ROOT, run } from '../run.ts';
 import { ownedOrAbsent } from '../owned.ts';
-import { ejectLeftovers, mountSticks } from '../sticks.ts';
+import { ejectLeftovers, mountDrives } from '../drives.ts';
 import type { Capture, Listing } from '../types.ts';
 import { killPlayers, tape, TERMINALS } from './locallibrary-tape.ts';
 
@@ -215,21 +215,21 @@ export const locallibrary: Listing = {
 			// /tmp is anyone's: a WORK someone else made, or a symlink, is refused rather than used.
 			ownedOrAbsent(WORK, 'directory');
 
-			// A run killed before it could clean up leaves its sticks mounted in WORK.
-			if (!(await ejectLeftovers(WORK))) throw new Error(`sticks in ${WORK} are still mounted`);
+			// A run killed before it could clean up leaves its drives mounted in WORK.
+			if (!(await ejectLeftovers(WORK))) throw new Error(`drives in ${WORK} are still mounted`);
 			rmSync(WORK, { recursive: true, force: true });
 			// Not recursive, so it fails if anyone made WORK again since.
 			mkdirSync(WORK, { mode: 0o700 });
-			const sticks = await mountSticks(WORK, ['DJ', 'DEMO']);
+			const drives = await mountDrives(WORK, ['DJ', 'DEMO']);
 
 			try {
-				return await record(browser, bin, sticks.volumes, signal);
+				return await record(browser, bin, drives.volumes, signal);
 			} finally {
-				const ejected = await sticks.eject();
+				const ejected = await drives.eject();
 
-				// Removing WORK with a stick still mounted in it would empty the stick first, then fail.
+				// Removing WORK with a drive still mounted in it would empty the drive first, then fail.
 				if (ejected) rmSync(WORK, { recursive: true, force: true });
-				else console.error(`left ${WORK} in place, as a stick in it wouldn't eject`);
+				else console.error(`left ${WORK} in place, as a drive in it wouldn't eject`);
 			}
 		} finally {
 			unlock();

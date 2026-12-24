@@ -15,7 +15,7 @@ fn usb_drive(old_lsblk: bool) -> Value {
     })
 }
 
-/// A stick as sysfs has it: a block device's `device` link into its USB device's folder, whose
+/// A drive as sysfs has it: a block device's `device` link into its USB device's folder, whose
 /// `speed` file is in Mb/s, with `speed` for the root hub further up.
 #[cfg(unix)]
 fn sysfs(speed: Option<&str>) -> tempfile::TempDir {
@@ -121,7 +121,7 @@ fn partition_names() {
 }
 
 /// `lsblk --json --bytes --output <COLUMNS>,FSVER` on a laptop (util-linux 2.39), trimmed: a
-/// snap's loop device, a USB stick, a stick formatted without a partition table, an SD card,
+/// snap's loop device, a USB drive, a drive formatted without a partition table, an SD card,
 /// the DVD drive and the system disk.
 const LAPTOP: &str = r#"{"blockdevices": [
       {"name":"loop0", "path":"/dev/loop0", "type":"loop", "size":77881344, "rm":false, "hotplug":false, "ro":true, "tran":null, "vendor":null, "model":null, "serial":null, "fstype":"squashfs", "label":null, "uuid":null, "mountpoint":"/snap/core22/1380", "pttype":null, "log-sec":512, "fsver":"4.0"},
@@ -129,7 +129,7 @@ const LAPTOP: &str = r#"{"blockdevices": [
         "children": [
           {"name":"sda1", "path":"/dev/sda1", "type":"part", "size":61529391104, "rm":true, "hotplug":true, "ro":false, "tran":null, "vendor":null, "model":null, "serial":null, "fstype":"exfat", "label":"REKORDBOX", "uuid":"64F6-2F12", "mountpoint":"/media/sam/REKORDBOX", "pttype":"dos", "log-sec":512, "fsver":"1.0"}
         ]},
-      {"name":"sdb", "path":"/dev/sdb", "type":"disk", "size":8053063680, "rm":true, "hotplug":true, "ro":false, "tran":"usb", "vendor":"Generic", "model":"Flash Disk", "serial":"FBB1A2C3", "fstype":"vfat", "label":"STICK", "uuid":"0E4A-77C1", "mountpoint":"/media/sam/STICK", "pttype":null, "log-sec":512, "fsver":"FAT32"},
+      {"name":"sdb", "path":"/dev/sdb", "type":"disk", "size":8053063680, "rm":true, "hotplug":true, "ro":false, "tran":"usb", "vendor":"Generic", "model":"Flash Disk", "serial":"FBB1A2C3", "fstype":"vfat", "label":"THUMB", "uuid":"0E4A-77C1", "mountpoint":"/media/sam/THUMB", "pttype":null, "log-sec":512, "fsver":"FAT32"},
       {"name":"mmcblk0", "path":"/dev/mmcblk0", "type":"disk", "size":31914983424, "rm":false, "hotplug":false, "ro":false, "tran":null, "vendor":null, "model":null, "serial":"0x1234abcd", "fstype":null, "label":null, "uuid":null, "mountpoint":null, "pttype":"dos", "log-sec":512, "fsver":null,
         "children": [
           {"name":"mmcblk0p1", "path":"/dev/mmcblk0p1", "type":"part", "size":31913934848, "rm":false, "hotplug":false, "ro":false, "tran":null, "vendor":null, "model":null, "serial":null, "fstype":"vfat", "label":"CARD", "uuid":"1A2B-3C4D", "mountpoint":"/media/sam/CARD", "pttype":"dos", "log-sec":512, "fsver":"FAT16"}
@@ -154,10 +154,10 @@ fn a_laptops_disks_are_read_from_lsblk() {
     let ids: Vec<&str> = disks.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, ["/dev/sda", "/dev/sdb", "/dev/mmcblk0", "/dev/nvme0n1"], "no loop or DVD drive");
 
-    let (stick, bare, card, system) = (&disks[0], &disks[1], &disks[2], &disks[3]);
-    assert_eq!((stick.model.as_str(), stick.bus.as_deref()), ("SanDisk Ultra Fit", Some("USB")));
-    assert_eq!(stick.volumes[0].filesystem, Some(FsKind::Exfat));
-    assert_eq!(stick.problem(&[]), None);
+    let (drive, bare, card, system) = (&disks[0], &disks[1], &disks[2], &disks[3]);
+    assert_eq!((drive.model.as_str(), drive.bus.as_deref()), ("SanDisk Ultra Fit", Some("USB")));
+    assert_eq!(drive.volumes[0].filesystem, Some(FsKind::Exfat));
+    assert_eq!(drive.problem(&[]), None);
 
     // A file system on the whole disk is its one volume.
     assert_eq!((bare.scheme, bare.volumes.len()), (None, 1));

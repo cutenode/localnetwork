@@ -21,13 +21,13 @@ use locallibrary::sync;
 /// the volume label too when asked, as the label FAT allows; Main, which nothing shows is a copy,
 /// gets a new identity only when forced, and the copy gets one, its original keeping the role;
 /// with two groups mounted a group sync must be told which; Club B, unplugged, still takes a role
-/// by name; a mounted Stick the registry lacks is refused by a name it shares with a registered
-/// Stick; a check against other drives leaves the drive itself out; and the fleet view leaves
+/// by name; a mounted Thumb the registry lacks is refused by a name it shares with a registered
+/// Thumb; a check against other drives leaves the drive itself out; and the fleet view leaves
 /// out a library with no drive mounted.
 #[hegel::test(test_cases = 4)]
 #[hegel::explicit_test_case(name = "Main 2".to_string(), role = Some(Role::Primary), label = true)]
 fn prop_registry_requests_name_the_drives_they_mean(tc: TestCase) {
-    let name = tc.draw(gs::sampled_from(vec!["Main 2".to_string(), "Gig stick".to_string(), "  Home  ".to_string()]));
+    let name = tc.draw(gs::sampled_from(vec!["Main 2".to_string(), "Gig drive".to_string(), "  Home  ".to_string()]));
     let role = tc.draw(gs::sampled_from(vec![None, Some(Role::Primary), Some(Role::Backup)]));
     let label = tc.draw(gs::booleans());
 
@@ -94,17 +94,17 @@ fn prop_registry_requests_name_the_drives_they_mean(tc: TestCase) {
     let rec = api::drive_role(&vault, &api::SetRole { drive: "club b".into(), role: Some("archive".into()) }).unwrap();
     assert_eq!((rec.name.as_str(), rec.role), ("Club B", Some(Role::Archive)));
 
-    // A Stick the registry has, unplugged, and another mounted that it lacks.
-    let stick = volumes.join("Stick");
-    std::fs::create_dir(&stick).unwrap();
-    common::adopt(Some(&vault), &stick, "Stick");
-    std::fs::rename(&stick, away.join("Stick")).unwrap();
-    std::fs::create_dir(&stick).unwrap();
-    Device::open(&stick).unwrap().adopt(Some("Stick")).unwrap();
-    let e = api::drive_find(&vault, &api::DriveRef { drive: "Stick".into() }).unwrap_err();
+    // A Thumb the registry has, unplugged, and another mounted that it lacks.
+    let drive = volumes.join("Thumb");
+    std::fs::create_dir(&drive).unwrap();
+    common::adopt(Some(&vault), &drive, "Thumb");
+    std::fs::rename(&drive, away.join("Thumb")).unwrap();
+    std::fs::create_dir(&drive).unwrap();
+    Device::open(&drive).unwrap().adopt(Some("Thumb")).unwrap();
+    let e = api::drive_find(&vault, &api::DriveRef { drive: "Thumb".into() }).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::ChooseDrive), "{e}");
     assert!(
-        e.to_string().contains("which the registry doesn't have") && e.to_string().contains("the registered Stick"),
+        e.to_string().contains("which the registry doesn't have") && e.to_string().contains("the registered Thumb"),
         "{e}"
     );
 

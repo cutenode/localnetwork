@@ -65,8 +65,8 @@ fn erase_commands() {
     );
 }
 
-/// `ioreg -r -c IOUSBHostDevice -l -w0`, trimmed: a hub with a stick behind it (listed again
-/// on its own), and a stick plugged in directly.
+/// `ioreg -r -c IOUSBHostDevice -l -w0`, trimmed: a hub with a drive behind it (listed again
+/// on its own), and a drive plugged in directly.
 const IOREG: &str = r#"+-o USB3.0 Hub@01100000  <class IOUSBHostDevice, id 0x1000>
   | {
   |   "USB Serial Number" = "HUB0001"
@@ -104,20 +104,20 @@ const IOREG: &str = r#"+-o USB3.0 Hub@01100000  <class IOUSBHostDevice, id 0x100
           "BSD Name" = "disk4s1"
         }
         
-+-o DJ Stick@00200000  <class IOUSBHostDevice, id 0x2000>
++-o DJ Drive@00200000  <class IOUSBHostDevice, id 0x2000>
   | {
   |   "USB Serial Number" = "DJ0002"
   | }
   | 
-  +-o DJ Stick Media  <class IOMedia, id 0x2001>
+  +-o DJ Drive Media  <class IOMedia, id 0x2001>
       {
         "BSD Name" = "disk40"
       }
 "#;
 
-/// `ioreg`'s link line for a USB 3 stick, recorded on a real one (`"UsbLinkSpeed" = 5000000000`,
+/// `ioreg`'s link line for a USB 3 drive, recorded on a real one (`"UsbLinkSpeed" = 5000000000`,
 /// beside `"Device Speed" = 3` and `"bcdUSB" = 800`), behind a hub on another link, and a USB 2.0
-/// stick plugged in directly.
+/// drive plugged in directly.
 const IOREG_LINKS: &str = r#"+-o USB3.0 Hub@01100000  <class IOUSBHostDevice, id 0x1000>
   | {
   |   "UsbLinkSpeed" = 10000000000
@@ -141,12 +141,12 @@ const IOREG_LINKS: &str = r#"+-o USB3.0 Hub@01100000  <class IOUSBHostDevice, id
       {
         "BSD Name" = "disk4"
       }
-+-o Old Stick@00200000  <class IOUSBHostDevice, id 0x2000>
++-o Old Drive@00200000  <class IOUSBHostDevice, id 0x2000>
   | {
   |   "UsbLinkSpeed" = 480000000
   | }
   |
-  +-o Old Stick Media  <class IOMedia, id 0x2001>
+  +-o Old Drive Media  <class IOMedia, id 0x2001>
       {
         "BSD Name" = "disk5"
       }
@@ -170,7 +170,7 @@ fn a_disk_has_its_own_devices_link_speed() {
     assert_eq!(usb_link_speed("", "disk4"), None);
 }
 
-/// Regression: no disk had a serial number on macOS, so two sticks of one model and size
+/// Regression: no disk had a serial number on macOS, so two drives of one model and size
 /// looked the same.
 #[test]
 fn a_usb_disks_serial_comes_from_the_ioregistry() {
@@ -531,7 +531,7 @@ fn prop_a_disk_without_partitions_is_its_own_volume(tc: TestCase) {
     assert!(parse_disk(&bare, &listing, &FxHashMap::default(), &[]).volumes.is_empty());
 }
 
-/// A USB device in the IORegistry: a hub (devices behind it) or a stick (disks in it).
+/// A USB device in the IORegistry: a hub (devices behind it) or a drive (disks in it).
 #[derive(Debug, Clone)]
 struct UsbDevice {
     serial: Option<String>,

@@ -343,7 +343,7 @@ fn plan_err(pc: &Computer, target: &Device, opts: &CollectionExportOptions) -> E
 #[test]
 fn a_library_not_exported_from_the_collection_is_only_replaced_when_asked() {
     let pc = Computer::new();
-    let root = pc.dir.path().join("Stick");
+    let root = pc.dir.path().join("Thumb");
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rekordcrate/demo_tracks"), &root);
     let mut target = Device::open(&root).unwrap();
     let err = plan_err(&pc, &target, &CollectionExportOptions::default());
@@ -357,7 +357,7 @@ fn a_library_not_exported_from_the_collection_is_only_replaced_when_asked() {
 #[test]
 fn loose_files_are_only_removed_when_asked_and_all_brings_everything_back() {
     let pc = Computer::new();
-    let mut target = pc.folder("Stick");
+    let mut target = pc.folder("Thumb");
     std::fs::create_dir_all(target.path("Contents/Mine")).unwrap();
     std::fs::write(target.path("Contents/Mine/demo.mp3"), b"mine").unwrap();
     let err = plan_err(&pc, &target, &CollectionExportOptions::default());
@@ -627,7 +627,7 @@ fn prop_an_export_takes_what_the_target_holds_as_it_should(tc: hegel::TestCase) 
 fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase, variant: u8) {
     use hegel::generators as gs;
     let pc = Computer::new();
-    let mut target = pc.folder("Stick");
+    let mut target = pc.folder("Thumb");
     let before = variant;
     match before {
         0 => {}
@@ -745,7 +745,7 @@ fn prop_an_export_plan_says_what_it_leaves_out_and_what_it_needs(tc: hegel::Test
     if shared {
         collection.library.tracks.iter_mut().find(|t| t.id == 205356547).unwrap().artwork_path = image.clone();
     }
-    let root = pc.dir.path().join("Stick");
+    let root = pc.dir.path().join("Thumb");
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rekordcrate/demo_tracks"), &root);
     let target = Device::open(&root).unwrap();
     let chosen = tc.draw(gs::sampled_from(vec![vec![], vec!["Shows".to_string()], vec!["Nowhere".to_string()]]));
@@ -1340,7 +1340,7 @@ fn a_queue_is_exported_on_its_own() {
 #[test]
 fn a_queue_added_to_a_drive_copies_only_the_tracks_it_lacks() {
     let pc = Computer::new();
-    let mut target = pc.folder("Stick");
+    let mut target = pc.folder("Thumb");
     // The drive has One More Time, in the playlist Sets/Early.
     let early = QueueExport { playlist: "Sets/Early".into(), tracks: vec![84935471] };
     pc.export(&mut target, &CollectionExportOptions { queue: Some(early), ..Default::default() });

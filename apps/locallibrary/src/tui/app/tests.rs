@@ -2076,7 +2076,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
 }
 
 /// The drive menu and `u` know their drive by its identity: another drive mounted at its path
-/// (two sticks with one volume name) isn't taken for it, and the drive mounted elsewhere is
+/// (two drives with one volume name) isn't taken for it, and the drive mounted elsewhere is
 /// followed there.
 #[test]
 fn the_drive_menu_and_u_know_their_drive_by_identity() {

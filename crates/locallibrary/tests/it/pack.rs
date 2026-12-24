@@ -350,7 +350,7 @@ fn pack_stages_the_databases_and_an_exit_waits_for_the_swap() {
 }
 
 /// Regression: packing put the source's player name and colour on the target, the way players
-/// tell sticks apart. The target keeps its own.
+/// tell drives apart. The target keeps its own.
 #[test]
 fn packing_keeps_the_targets_player_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -374,7 +374,7 @@ fn packing_keeps_the_targets_player_name() {
     assert_eq!(common::plus_library(&club_root).tracks.len(), 2, "the library is the new pack's");
 }
 
-/// Regression: pack's space check left out the undo copy it takes of the target, so a stick with room
+/// Regression: pack's space check left out the undo copy it takes of the target, so a drive with room
 /// for the copies but not the undo copy failed part way instead of in the plan.
 #[test]
 fn packs_space_check_counts_the_undo_copy() {
@@ -390,7 +390,7 @@ fn packs_space_check_counts_the_undo_copy() {
     pack::apply(&first, &src, &mut club, None, &Ctx::silent()).unwrap();
 
     // Packed again with the same selection: the new databases are the size of the ones on the
-    // stick, and the undo copy copies those too.
+    // drive, and the undo copy copies those too.
     let again = pack::plan(&src, &club, &opts, &Ctx::silent()).unwrap();
     let size = |key: &str| fs::metadata(paths::to_fs(&club_root, key)).map(|m| m.len()).unwrap_or(0);
     let databases = size(paths::EXPORT_PDB) + size(paths::LIBRARY_PLUS_DB);

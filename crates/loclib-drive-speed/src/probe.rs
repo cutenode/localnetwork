@@ -12,7 +12,7 @@ use loclib_progress::{Ctx, Event, Phase};
 use crate::error::IoContext;
 use crate::{Drive, Error, Result};
 
-/// The most a test writes, and how long it writes for: a stick at 150 MB/s and a card at 16 both
+/// The most a test writes, and how long it writes for: a drive at 150 MB/s and a card at 16 both
 /// get several chunks.
 pub(super) const MAX_BYTES: u64 = 2 << 30;
 const WRITE_BUDGET: Duration = Duration::from_secs(15);

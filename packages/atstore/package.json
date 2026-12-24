@@ -13,7 +13,7 @@
 		"test": "vitest run --project unit",
 		"test:coverage": "vitest run --project unit --coverage",
 		"test:repeat": "vitest run --project unit --repeats=1",
-		"test:sticks": "vitest run --project sticks",
+		"test:drives": "vitest run --project drives",
 		"verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test:coverage && pnpm test:repeat"
 	},
 	"devDependencies": {
