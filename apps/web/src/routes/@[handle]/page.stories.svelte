@@ -260,9 +260,10 @@
 	globals={phone}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		// On a phone the genres get two rows; the chip after them shows the rest.
+		// On a phone the genres get two rows; the chip after them shows the rest, and focus moves to the first it showed.
 		await userEvent.click(await canvas.findByRole('button', { name: '+6 genres' }));
 		await expect(canvas.getByRole('link', { name: 'drum and bass' })).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'minimal' })).toHaveFocus();
 	}}
 >
 	{@render page(long)}

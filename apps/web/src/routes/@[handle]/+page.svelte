@@ -121,9 +121,14 @@
 		return () => sized.disconnect();
 	}
 
-	function openGenres() {
+	/** Shows every genre. The chip hides, so focus moves to the first genre it showed rather than dropping to the page. */
+	async function openGenres(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const first = shownGenres;
+		const list = event.currentTarget.closest('[data-genres]');
 		allGenres = true;
 		shownGenres = Infinity;
+		await tick();
+		list?.querySelectorAll('[data-genre]')[first]?.querySelector('a')?.focus();
 	}
 
 	// `#follow` lets sign-in say it's to follow them, and brings them back to the button.
