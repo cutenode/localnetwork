@@ -156,11 +156,8 @@
 			<div class={['col-start-1 row-start-1', layout === 'beside' ? 'row-span-3 self-end sm:row-span-5 sm:row-start-1 sm:self-start' : layout === 'split' ? 'row-span-3 self-end' : 'row-span-2 self-end']}>
 				<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" transition={morph?.photo} />
 			</div>
-			<!-- Until it's measured, a phone draws the name at about the size measuring will give it: the width beside the
-			     picture (the screen less 2rem of gutters, the 5rem picture and its 0.75rem gap) over its letters at 0.62em each,
-			     wider than most names' letters in the title face, so the guess rarely wraps. Drawn at the smallest size, the
-			     name grew after the first paint, moving the page, and was too small to be its Largest Contentful Paint. -->
-			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" style:--name-letters={[...data.name].length} class={['col-start-2 w-fit max-w-full text-title wrap-anywhere max-sm:text-[length:clamp(var(--text-title),calc((100vw_-_7.75rem)_/_(var(--name-letters)_*_0.62)),2.25rem)]', layout === 'beside' ? 'row-start-2 sm:row-start-1 sm:-mt-[0.13em]' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
+			<!-- Its letters size it on a phone until it's measured (the style below). -->
+			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" style:--name-letters={[...data.name].length} class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-2 sm:row-start-1 sm:-mt-[0.13em]' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
 			{#if performer?.tagline}<p data-tagline class={['text-small leading-tight text-fg-soft sm:text-lede lg:me-88', layout === 'below' ? 'col-span-2 col-start-1 row-start-3 mt-3' : 'col-start-2 row-start-3', layout === 'split' && 'mt-1 line-clamp-2', layout === 'beside' && 'mt-1 line-clamp-2 sm:mt-0 sm:line-clamp-none']}>{performer.tagline}</p>{/if}
 			<p class={['flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted sm:gap-x-4 sm:text-body lg:me-88', layout === 'beside' ? 'col-span-2 col-start-1 row-start-4 mt-3 sm:col-span-1 sm:col-start-2 sm:row-start-5 sm:mt-0' : 'col-span-2 col-start-1 row-start-4', layout === 'split' && 'mt-3', layout === 'below' && 'mt-1.5']}>
 				{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}
@@ -259,3 +256,16 @@
 {:else}
 	{@render profilePage(false)}
 {/if}
+
+<style>
+	/* Until it's measured, a phone draws the name at about the size fitHeader will give it, so nothing moves after the
+	   first paint and the name is the page's Largest Contentful Paint: the width beside the picture (the screen less 2rem
+	   of gutters, the 5rem picture and its 0.75rem gap) over its letters at 0.62em each. That's wider than most names'
+	   letters in the title face, so the guess rarely wraps. Between the title's phone size and fitName's 36px, as it is.
+	   fitName's sizes go on the element's own style, over this. */
+	@media (width < 40rem) {
+		[data-name] {
+			font-size: clamp(var(--text-title), calc((100vw - 7.75rem) / (var(--name-letters) * 0.62)), 2.25rem);
+		}
+	}
+</style>
