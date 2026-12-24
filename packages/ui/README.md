@@ -19,6 +19,14 @@ and each component or module by its file:
 
 The theme's `@source` has Tailwind generate the classes these components use, so a site needs no `@source` of its own for them.
 
+## The network frame
+
+Every site in localnetwork shares one frame: `SiteHeader.svelte`, with the site's name and mark and a switcher to the other sites, and `SiteFooter.svelte`. A site sets only its name, its address, a line on what it's for, its place in the switcher, its mark (the network's five bars at heights of its own) and its accent in each color mode (dark, light and green). Each site is one file in [`src/sites/`](./src/sites/), and `site.ts` collects them, so a new site is a new file. An element with `data-site` and `style={siteStyle(site)}` takes that site's accent in the current mode: on a site, that's the page's root. Until the sites have hosts of their own, the website's layout passes no `sites`, so it draws no switcher.
+
+The website's `Primitives/Network frame` stories draw each site's frame, every site one above the other, and the proposed marks and accents side by side.
+
+## Tests
+
 The package has no tests or stories of its own. The website's are its tests: the stories and tests in [`apps/web/src/lib/ui/`](../../apps/web/src/lib/ui/) draw every component, and the website's screenshot tests check how they look ([Design system: Screenshots](../../apps/web/docs/design-system.md#screenshots)). `pnpm lint` in `apps/web` fails on a component here that no story imports.
 
 From this folder, `pnpm verify` checks the formatting, the lint and the types.

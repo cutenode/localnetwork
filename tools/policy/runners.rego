@@ -1,7 +1,7 @@
-# A job's name names the runner it runs on. #1359 moved a merge queue group's macOS jobs to Intel
-# with an expression in `runs-on`, and their names still said `macos-latest` (LOC-1759). So a runner
-# label the name shows, as text or as a matrix value GitHub puts in it, has to be the label
-# `runs-on` names, or come from the matrix key `runs-on` is.
+# A job's name names the runner it runs on. An expression in `runs-on` can move a job to another
+# runner while its name still says the old one, as #1359 would have done to a merge queue group's
+# macOS jobs (LOC-1759). So a runner label the name shows, as text or as a matrix value GitHub puts
+# in it, has to be the label `runs-on` names, or come from the matrix key `runs-on` is.
 package runners
 
 import data.lib

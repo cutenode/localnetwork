@@ -257,7 +257,7 @@
                  recognise, and the name beside them is what this list
                  is otherwise a list of. -->
             <span
-              class="grid size-5 shrink-0 place-items-center rounded-xs text-[9px] font-bold"
+              class="grid size-5 shrink-0 place-items-center rounded-xs text-micro font-bold"
               style={site.style}
               aria-hidden="true">{site.badge}</span
             >

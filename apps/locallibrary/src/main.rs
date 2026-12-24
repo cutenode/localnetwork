@@ -41,6 +41,7 @@ mod relocate_cmd;
 mod render;
 mod restore_cmd;
 mod rpc;
+mod scheduler;
 mod sets_cmd;
 mod tags_cmd;
 #[cfg(feature = "tui")]
@@ -1413,7 +1414,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Status { all, retired } => {
             let vault = diff_cmd::existing_vault(&cli.vault)?;
             let st = api::fleet_status(vault.as_ref(), &api::FleetRequest { all, retired }, &ctx)?;
-            out.emit(&st, drive_cmd::fleet_status);
+            out.emit(&st, |s| drive_cmd::fleet_status(s, &cli.vault));
         }
         Command::Tracks(a) => {
             // --search is free text in the filter.
