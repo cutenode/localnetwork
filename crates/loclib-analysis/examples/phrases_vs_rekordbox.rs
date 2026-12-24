@@ -6,8 +6,8 @@
 //! ```
 //!
 //! Each line of `PAIRS.tsv` is an `ANLZ0000.DAT` and its audio file, tab-separated, as for the
-//! `grid_vs_rekordbox` example, optionally followed by a title and a genre for the rows; the
-//! `.EXT` beside the `.DAT` holds the phrases. Each track is scored twice: on rekordbox's own beat
+//! `grid_vs_rekordbox` example, optionally followed by a title, a genre and an artist for the
+//! rows; the `.EXT` beside the `.DAT` holds the phrases. Each track is scored twice: on rekordbox's own beat
 //! grid, so the grid's mistakes don't count against the phrases, and on the grid `analyze` works
 //! out. A row for each track goes to stdout and the summary to stderr. `THREADS` sets how many run
 //! at once, `LIMIT` scores only the first that many pairs, and `RB_GRID_ONLY=1` skips working out
@@ -19,6 +19,13 @@
 //! `FIT=` to fit to every other track, then without `FIT` to score the rest. `HOLDOUT=1` alone
 //! scores the committed models on the held-out half, which they were fitted to. Put the committed
 //! models back afterwards with `git checkout crates/loclib-analysis/src/phrases/model.rs`.
+//!
+//! The mood is also scored held out by artist: the tracks are split into 5 folds by artist (the
+//! first named), and each fold's moods are picked by a model fitted to the other four, so neither
+//! the track nor its artist's other tracks were fitted to. That's done over 5 different splits and
+//! averaged, and reported as agreement and as the mean of each mood's agreement (balanced: with
+//! rekordbox's moods mostly high, calling every track high agrees often but scores 33%).
+//! `MOOD_COLUMNS=9` scores only the model's first 9 numbers, as it was before the last 2.
 //!
 //! A boundary (where a phrase other than the first starts) is found when one of ours is within a
 //! beat, or a bar, of rekordbox's, each matched once. Labels are compared bar by bar (rekordbox's
@@ -77,7 +84,10 @@ impl std::ops::AddAssign for Score {
 struct Row {
     title: String,
     genre: String,
+    artist: String,
     rb_mood: Mood,
+    /// What the mood model is worked out from, on rekordbox's grid.
+    mood_features: [f64; MOOD_FEATURES],
     /// The mood worked out, on rekordbox's grid.
     mood: Mood,
     rb_grid: Score,
@@ -174,7 +184,7 @@ fn compare(
     score
 }
 
-fn score(dat: &Path, audio: &Path, title: &str, genre: &str) -> Option<Row> {
+fn score(dat: &Path, audio: &Path, title: &str, genre: &str, artist: &str) -> Option<Row> {
     let rb_beats = beat_grid(&std::fs::read(dat).ok()?).ok()?;
     let rb = song_structure(&std::fs::read(dat.with_extension("EXT")).ok()?).ok()??;
     if rb_beats.len() < 32 || rb.phrases.is_empty() {
@@ -192,6 +202,7 @@ fn score(dat: &Path, audio: &Path, title: &str, genre: &str) -> Option<Row> {
     let labelled = phrases(&mono, &rb_beats, Some(rb.mood))?;
     let mut rb_grid = compare(&ours, &labelled, &rb_beats, &rb, &rb_beats, scale);
     rb_grid.secs = secs;
+    let mood_features = training_rows(&mono, &rb_beats, &[0])?.mood;
 
     let every_8 = every_8_bars(&rb_beats, rb.mood);
     let every_8 = compare(&every_8, &every_8, &rb_beats, &rb, &rb_beats, scale);
@@ -214,7 +225,9 @@ fn score(dat: &Path, audio: &Path, title: &str, genre: &str) -> Option<Row> {
     Some(Row {
         title: title.into(),
         genre: genre.into(),
+        artist: artist.into(),
         rb_mood: rb.mood,
+        mood_features,
         mood: ours.mood,
         rb_grid,
         every_8,
@@ -345,6 +358,78 @@ fn fit(rows: &[(Vec<f64>, usize)], k: usize, steps: usize) -> Fitted {
     Fitted { mean, sd, bias: w[0].clone(), weights: w[1..].to_vec() }
 }
 
+/// The likeliest class of `x` for `m`.
+fn predict(m: &Fitted, x: &[f64]) -> usize {
+    let score = |c: usize| {
+        m.bias[c] + x.iter().enumerate().map(|(j, v)| (v - m.mean[j]) / m.sd[j] * m.weights[j][c]).sum::<f64>()
+    };
+    (0..m.bias.len()).max_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap_or(0)
+}
+
+/// The first artist an artist field names, in lower case, so "A feat. B" and "A & C" are A's.
+fn main_artist(artist: &str) -> String {
+    let lower = artist.to_lowercase();
+    let cut = [",", "&", " feat", " ft.", " x ", " vs", "/"].iter().filter_map(|s| lower.find(s)).min();
+    lower[..cut.unwrap_or(lower.len())].trim().to_string()
+}
+
+/// Which of `folds` an artist is in, for the split numbered `seed` (FNV-1a, so it's the same on
+/// every run).
+fn fold(artist: &str, seed: u64, folds: u64) -> usize {
+    let hash = artist
+        .bytes()
+        .chain(seed.to_le_bytes())
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    (hash % folds) as usize
+}
+
+/// How often `picked` is `truth`, and the mean over the classes of how often it is for each.
+fn agreement(confusion: &[[usize; 3]; 3]) -> (f64, f64) {
+    let all: usize = confusion.iter().flatten().sum();
+    let right: usize = (0..3).map(|c| confusion[c][c]).sum();
+    let present: Vec<usize> = (0..3).filter(|c| confusion[*c].iter().sum::<usize>() > 0).collect();
+    let balanced = present.iter().map(|c| pct(confusion[*c][*c], confusion[*c].iter().sum())).sum::<f64>()
+        / present.len().max(1) as f64;
+    (pct(right, all), balanced)
+}
+
+/// Picks each row's mood with a model fitted to the other folds' (by artist), over `splits`
+/// splits, on the first `columns` numbers: each split's confusion (rows rekordbox's).
+fn held_out_moods(rows: &[Row], splits: u64, columns: usize) -> Vec<[[usize; 3]; 3]> {
+    const FOLDS: u64 = 5;
+    let artists: Vec<String> = rows.iter().map(|r| main_artist(&r.artist)).collect();
+    (0..splits)
+        .map(|seed| {
+            let mut confusion = [[0usize; 3]; 3];
+            let of: Vec<usize> = artists.iter().map(|a| fold(a, seed, FOLDS)).collect();
+            for k in 0..FOLDS as usize {
+                let train: Vec<(Vec<f64>, usize)> = rows
+                    .iter()
+                    .zip(&of)
+                    .filter(|(_, f)| **f != k)
+                    .map(|(r, _)| (r.mood_features[..columns].to_vec(), mood_class(r.rb_mood)))
+                    .collect();
+                if train.is_empty() {
+                    continue;
+                }
+                let model = fit(&train, 3, 2000);
+                for (r, _) in rows.iter().zip(&of).filter(|(_, f)| **f == k) {
+                    confusion[mood_class(r.rb_mood)][predict(&model, &r.mood_features[..columns])] += 1;
+                }
+            }
+            confusion
+        })
+        .collect()
+}
+
+fn print_confusion(name: &str, confusion: &[[usize; 3]; 3]) {
+    let (a, b) = agreement(confusion);
+    eprintln!("{name}: {a:.1}% agree, {b:.1}% balanced (rows rekordbox's, columns ours: high mid low)");
+    for (m, c) in ["high", "mid", "low"].iter().zip(confusion) {
+        eprintln!("  {m:<5} {:>4} {:>4} {:>4}", c[0], c[1], c[2]);
+    }
+}
+
 fn list(v: &[f64]) -> String {
     format!("[{}]", v.iter().map(|x| format!("{x:.6}")).collect::<Vec<_>>().join(", "))
 }
@@ -361,12 +446,12 @@ fn model_source(name: &str, doc: &str, ty: &str, classes: &str, m: &Fitted) -> S
 }
 
 /// Fits the models to `tracks` and writes them to `out`.
-fn fit_models(tracks: &[(PathBuf, PathBuf, String, String)], threads: usize, out: &Path) {
+fn fit_models(tracks: &[Pair], threads: usize, out: &Path) {
     let (next, all) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
-                while let Some((dat, audio, _, _)) = tracks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some((dat, audio, _, _, _)) = tracks.get(next.fetch_add(1, Ordering::Relaxed)) {
                     if let Some(t) = training(dat, audio) {
                         all.lock().unwrap().push(t);
                     }
@@ -438,15 +523,19 @@ fn mood_name(m: Mood) -> &'static str {
     }
 }
 
+/// A line of `PAIRS.tsv`: the `.DAT`, the audio, the title, the genre and the artist.
+type Pair = (PathBuf, PathBuf, String, String, String);
+
 fn main() {
     let pairs = std::fs::read_to_string(std::env::args().nth(1).expect("a PAIRS.tsv")).expect("readable pairs");
-    let tracks: Vec<(PathBuf, PathBuf, String, String)> = pairs
+    let tracks: Vec<Pair> = pairs
         .lines()
         .filter_map(|l| {
             let mut f = l.split('\t');
             let (dat, audio) = (f.next()?, f.next()?);
-            let (title, genre) = (f.next().unwrap_or_default(), f.next().unwrap_or_default());
-            Some((dat.into(), audio.into(), title.into(), genre.into()))
+            let mut rest = || f.next().unwrap_or_default().to_string();
+            let (title, genre, artist) = (rest(), rest(), rest());
+            Some((dat.into(), audio.into(), title, genre, artist))
         })
         .collect();
     let limit = std::env::var("LIMIT").ok().and_then(|t| t.parse().ok()).unwrap_or(usize::MAX);
@@ -468,8 +557,8 @@ fn main() {
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
-                while let Some((dat, audio, title, genre)) = tracks.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    if let Some(r) = score(dat, audio, title, genre) {
+                while let Some((dat, audio, title, genre, artist)) = tracks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if let Some(r) = score(dat, audio, title, genre, artist) {
                         rows.lock().unwrap().push(r);
                     }
                 }
@@ -527,13 +616,28 @@ fn main() {
             summary(&format!("  {} mood", mood_name(m)), &s, n);
         }
     }
-    let right = rows.iter().filter(|r| r.mood == r.rb_mood).count();
-    eprintln!("mood: {:.1}% agree (rows rekordbox's, columns ours: high mid low)", pct(right, rows.len()));
-    for m in moods {
-        let c: Vec<usize> =
-            moods.iter().map(|o| rows.iter().filter(|r| r.rb_mood == m && r.mood == *o).count()).collect();
-        eprintln!("  {:<5} {:>4} {:>4} {:>4}", mood_name(m), c[0], c[1], c[2]);
+    let mut committed = [[0usize; 3]; 3];
+    for r in &rows {
+        committed[mood_class(r.rb_mood)][mood_class(r.mood)] += 1;
     }
+    print_confusion("mood, the committed model (fitted to these tracks)", &committed);
+    let mut all_high = [[0usize; 3]; 3];
+    for r in &rows {
+        all_high[mood_class(r.rb_mood)][0] += 1;
+    }
+    print_confusion("mood, every track high", &all_high);
+    let columns =
+        std::env::var("MOOD_COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(MOOD_FEATURES).min(MOOD_FEATURES);
+    let splits = held_out_moods(&rows, 5, columns);
+    let scores: Vec<(f64, f64)> = splits.iter().map(agreement).collect();
+    let mean = |f: fn(&(f64, f64)) -> f64| scores.iter().map(f).sum::<f64>() / scores.len().max(1) as f64;
+    let artists = rows.iter().map(|r| main_artist(&r.artist)).collect::<std::collections::HashSet<_>>().len();
+    eprintln!(
+        "mood held out by artist ({artists} artists, {columns} numbers, 5 splits of 5 folds): {:.1}% agree, {:.1}% balanced",
+        mean(|s| s.0),
+        mean(|s| s.1),
+    );
+    print_confusion("  the first split", &splits[0]);
     let decode: f64 = rows.iter().map(|r| r.decode_secs).sum();
     eprintln!("decoding: {:.0} ms a track", 1000.0 * decode / rows.len().max(1) as f64);
 }
