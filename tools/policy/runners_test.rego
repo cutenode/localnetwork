@@ -37,7 +37,7 @@ test_names_the_runner_it_runs_on if {
 	}
 }
 
-# #1359: a group's `other-os (macos-latest, 1)` ran on macos-15-intel.
+# #1359's runs-on: a group's `other-os (macos-latest, 1)` would run on macos-15-intel.
 test_name_says_another_runner if {
 	lying := object.union(other_os, {"runs-on": "${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}"})
 	runners.deny == {
