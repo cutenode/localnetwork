@@ -36,7 +36,8 @@ jobs:
       - run: rustup toolchain install --profile minimal
       # No rust-cache: its 1 GB pushed main's other caches out of the repository's 10 GB, and a
       # pull request's next run skips this job once it passed on the same inputs (LOC-1314).
-      # sccache's bucket has its compiles.
+      # sccache reads the bucket, where the build job on main leaves the dependencies it compiles
+      # the same way.
       - uses: ./.github/actions/sccache
         with:
           access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}

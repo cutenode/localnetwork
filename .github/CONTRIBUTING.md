@@ -61,16 +61,19 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | cargo-mutants 27.1.0 | Rust mutation testing | `cargo binstall cargo-mutants@27.1.0` |
 | nightly Rust and cargo-fuzz 0.13.2 | fuzzing ([Fuzzing](../apps/locallibrary/CONTRIBUTING.md#fuzzing)) | `rustup toolchain install nightly --component rust-src && cargo binstall cargo-fuzz@0.13.2` |
 | sccache 0.23.0 | sharing compiled crates with CI ([Sharing build output](#sharing-build-output)) | `cargo binstall sccache@0.23.0` |
+| rly and age | reading the sccache token ([Sharing build output](#sharing-build-output)) | rly from git ([its README](https://github.com/cutenode/rly#join-someone-elses-hub)), `brew install age` |
 
 ### Sharing build output
 
-CI compiles the Rust through [sccache](https://github.com/mozilla/sccache), which keeps each crate it compiles in an R2 bucket for 30 days (`.config/sccache.env`). Your builds can use it too, so a new worktree or target directory takes the crates CI or another checkout already compiled for your platform. It's opt-in. CI on `main` writes to the bucket, and every other run only reads, the merge queue included, as a contributor's token does. Ask a maintainer for one: they grant it with [rly](https://github.com/cutenode/rly), encrypted to your GitHub SSH keys, and `rly secret get SCCACHE_R2_RO` prints it as two lines, `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=`.
+CI compiles the Rust through [sccache](https://github.com/mozilla/sccache), which keeps each crate it compiles in an R2 bucket for 30 days (`.config/sccache.env`). Your builds can use it too. A new worktree or target directory takes the crates another checkout on this machine compiled (sccache's local cache), and on Linux x86_64 the ones CI compiled on `main`. Only `main`'s Linux jobs write to the bucket (the build on each push, and the nightly cache warmer), so a Mac or Windows build finds nothing of CI's there. It's opt-in. Every other run only reads, the merge queue included, as a contributor's token does. Ask a maintainer for one: they grant it with [rly](https://github.com/cutenode/rly), encrypted to your GitHub SSH keys, and send you a hub token. Install rly from git and `age` ([rly's README](https://github.com/cutenode/rly#join-someone-elses-hub)), join with `RLY_TOKEN=rly_… rly setup --connect <hub URL>`, and then `rly secret get SCCACHE_R2_RO` prints the token as two lines, `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=`. It needs your SSH private key as a file: a key only an agent holds can't open it.
 
 Start the server once per login, from the checkout. It keeps the token in memory, on a port of this repository's own, so other projects' builds never reach the bucket:
 
 ```bash
 (set -a; . .config/sccache.env; . <(rly secret get SCCACHE_R2_RO); SCCACHE_S3_RW_MODE=READ_ONLY SCCACHE_BASEDIRS="$HOME" SCCACHE_MULTILEVEL_CHAIN=disk,s3 sccache --start-server)
 ```
+
+`sccache --show-stats --stats-format json | jq -r .effective_cache_mode` prints `READ_ONLY` once it reaches the bucket.
 
 Then, in each shell you build in (or its direnv `.envrc`):
 

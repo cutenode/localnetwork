@@ -131,8 +131,9 @@ jobs:
     timeout-minutes: 30
     # The R2 token .github/actions/sccache compiles with: sccache-write's, which reads and writes,
     # for main (its deployment branch rule allows only main), and sccache-read's, which only reads,
-    # for the rest. A merge queue group only reads: it runs code that may never land. `deployment: false` takes the environment's
-    # secrets without recording a deployment. Every job that compiles names it.
+    # for the rest. A merge queue group only reads: it runs code that may never land.
+    # `deployment: false` takes the environment's secrets without recording a deployment. Every job
+    # that compiles names it.
     environment: &sccache-environment
       name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
       deployment: false
@@ -143,10 +144,10 @@ jobs:
       # dist reads the workspace through cargo too.
       - run: rustup toolchain install
       # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
-      # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache's bucket
-      # has its compiles instead. After rust-cache in the jobs that have both, as rust-cache's key
-      # takes in RUSTC_WRAPPER: set first, a fork's pull request, which compiles without it, would
-      # miss main's cache.
+      # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache reads the
+      # bucket, where the build job on main leaves the dependencies it compiles the same way. After
+      # rust-cache in the jobs that have both, as rust-cache's key takes in RUSTC_WRAPPER: set first,
+      # a fork's pull request, which compiles without it, would miss main's cache.
       - &sccache
         uses: ./.github/actions/sccache
         with:
@@ -262,7 +263,8 @@ jobs:
       - run: rustup toolchain install
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
-      # GitHub evicts the least recently used caches past that. sccache's bucket has its compiles.
+      # GitHub evicts the least recently used caches past that. sccache reads the bucket, but only
+      # main writes it, and no job on main builds this target, so for now this job compiles cold.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -1131,7 +1133,8 @@ jobs:
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
-      # macOS, which has no rust-cache, gets its compiles from here alone.
+      # sccache reads the bucket, but only main's Linux jobs write it, so macOS, which has no
+      # rust-cache, compiles cold for now.
       - *sccache
       # The tests' temporary folders go on a Dev Drive: on the runner's C: drive, Defender scans
       # every file they make and each flush takes milliseconds, which made the tests that write
@@ -1215,8 +1218,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
-      # 10 GB, for a check a pull request's next run skips once it passed. sccache's bucket has its
-      # compiles.
+      # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
+      # but no job on main builds with this toolchain, so for now this job compiles cold.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
