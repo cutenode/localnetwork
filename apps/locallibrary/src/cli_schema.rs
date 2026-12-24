@@ -1,7 +1,6 @@
 //! `docs/cli.schema.json`: what each command prints with `--json`, made from the types it prints.
 //! A command says what it prints beside its code, with [`json_output!`]. The tests here write the
-//! file, and fail when it's out of date or a command says nothing; the integration tests check
-//! every `--json` document they read against it (`tests/it/cli_schema.rs`).
+//! file, and fail when it's out of date or a command says nothing.
 
 /// What the commands in a module print with `--json`, each by its words (`"drive info"`): the
 /// type it prints, or the types when it prints one of several (`Checked<A> | Envelope<B, C>`).
@@ -21,7 +20,7 @@ macro_rules! json_output {
 }
 
 /// A command that prints no document of its own, only an error under `--json` (the player, which
-/// needs a terminal, and the sidecar, which talks JSON-RPC).
+/// needs a terminal, and `plugin serve`, which speaks a plugin's protocol on stdout).
 #[cfg(test)]
 pub enum NoDocument {}
 
