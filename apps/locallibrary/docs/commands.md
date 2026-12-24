@@ -79,10 +79,10 @@ written and it says to plan again. A change to an export (an edit to its playlis
 cues or artwork, `clean`, `convert`, `merge` into it, `smart apply`, `edits replay`, `drive restore
 --playlist`, `doctor --fix-orphans`, `undo`) is made on its lead clone, then copied onto its other
 drives plugged in, all in one plan, which ends "then copied onto BACKUP and SD". A drive that's
-newer than the lead, diverged from it or back from a set is left alone, with a warning (`sync` sorts
-it out), and archive and retired drives aren't written. Naming one of the export's drives does the
-same from that drive. My Settings aren't part of the export: `settings apply Home` writes each of
-its drives.
+newer than the lead, holds audio intact that the lead lost, diverged from it or back from a set is
+left alone, with a warning (`sync` sorts it out), and archive and retired drives aren't written.
+Naming one of the export's drives does the same from that drive. My Settings aren't part of the
+export: `settings apply Home` writes each of its drives.
 
 **Everyday**
 

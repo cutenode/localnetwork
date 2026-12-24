@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 
 use locallibrary::api::{self, StepKind};
 use locallibrary::compare::Relation;
+use locallibrary::edit::{Edit, EditOptions};
 use locallibrary::progress::Ctx;
 
 use crate::clones::home;
 use crate::common::{self, path};
 
-/// Damage `root`'s audio as a stick's was: the first file cut short, the second deleted. Their
+/// Damage `root`'s audio as a drive's was: the first file cut short, the second deleted. Their
 /// paths, as the drive's files are listed.
 fn damage(root: &Path) -> (String, String) {
     let audio = audio(root);
@@ -65,6 +66,35 @@ fn a_sync_copies_onto_a_damaged_drive_from_the_intact_one() {
     plan.apply(Some(&h.vault), &ctx).unwrap();
     assert_eq!(audio(&h.backup), intact);
     assert_eq!(audio(&h.main), intact);
+}
+
+#[test]
+fn a_write_copies_onto_a_damaged_clone_and_not_from_a_damaged_lead() {
+    let h = home();
+    let ctx = Ctx::silent();
+    let intact = audio(&h.backup);
+    let new_playlist = |drive: &Path, name: &str| api::EditRequest {
+        drive: path(drive),
+        edits: vec![Edit::CreatePlaylist { path: name.into(), folder: false }],
+        options: EditOptions::default(),
+    };
+
+    // A damaged clone of the drive written gets the change, and its audio back.
+    damage(&h.sd);
+    let plan = api::edit_plan(&new_playlist(&h.main, "Friday"), &ctx).unwrap();
+    assert_eq!(plan.copied_onto().as_deref(), Some("then copied onto Backup and SD"), "{:?}", plan.clones);
+    plan.apply(Some(&h.vault), &ctx).unwrap();
+    assert_eq!(audio(&h.sd), intact);
+
+    // Written to directly, a damaged drive isn't copied over the clones holding its audio intact,
+    // and the plan says it's the damage, not that they're newer.
+    damage(&h.main);
+    let plan = api::edit_plan(&new_playlist(&h.main, "Saturday"), &ctx).unwrap();
+    let why = "Main is missing 1 audio file and has 1 cut short: it isn't copied over";
+    let left_alone: Vec<_> = plan.clones.iter().map(|c| (c.name.as_str(), c.left_alone.as_deref())).collect();
+    assert_eq!(left_alone, [("Backup", Some(why)), ("SD", Some(why))]);
+    assert!(plan.warnings.iter().any(|w| w == why), "{:?}", plan.warnings);
+    assert!(plan.copied_onto().is_none());
 }
 
 #[test]

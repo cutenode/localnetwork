@@ -74,7 +74,7 @@ fn a_drive_with_audio_lost_is_damaged_not_newer() {
     assert!(line(&status, "B ").contains("up to date"), "{repaired}\n{status}");
 }
 
-/// A stick's volume name and paths are anyone's to write: what `diff` and `status` say of a
+/// A drive's volume name and paths are anyone's to write: what `diff` and `status` say of a
 /// damaged one prints no control character from either, and the repair hint names it by its id.
 /// Unix only: Windows file names, and so these test drives' names, can't hold them.
 #[cfg(unix)]

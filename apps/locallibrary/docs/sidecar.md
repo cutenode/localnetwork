@@ -80,8 +80,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `settings.show`. A plan that changes a
   library is made on that drive and copied onto the export's other drives plugged in when it's
   applied: `clones` lists them, each `{name, root}`, with `left_alone` saying why one isn't copied
-  onto (it's newer, diverged or back from a set; also among the `warnings`), and `drives` includes
-  those it's copied onto. The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
+  onto (it's newer, holds audio intact that the drive written lost, diverged or back from a set;
+  also among the `warnings`), and `drives` includes those it's copied onto. The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
   applies exactly that plan, once, and fails with `stale_plan` if anything it touches changed since
   (the drive was written, rekordbox exported again, or it would copy other files now), if it was
   applied already, or if it's gone (the newest 64 plans are kept for 30 minutes, shared by every

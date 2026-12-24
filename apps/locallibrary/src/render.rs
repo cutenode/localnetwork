@@ -60,7 +60,7 @@ fn interrupted(p: &locallibrary::device::PendingOp) -> String {
 }
 
 /// The word that means drive `d` in a command line: its name, or its id where the name holds a
-/// control character, which a hint mustn't print (anyone can name a stick).
+/// control character, which a hint mustn't print (anyone can name a drive).
 pub(crate) fn drive_word(d: &DeviceInfo) -> String {
     let name = d.name.as_deref().unwrap_or(&d.volume_name);
     match (printable(name), d.id) {
