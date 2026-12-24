@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 use crate::clones::{Home, home};
 use crate::common::{self, path};
 
+use hegel::TestCase;
+use hegel::generators as gs;
 use locallibrary::api;
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::edit::Edit;
+use locallibrary::op::{Operation, Planned};
 use locallibrary::progress::Ctx;
 use uuid::Uuid;
 
@@ -219,4 +222,120 @@ fn a_sync_from_another_export_that_cant_start_leaves_no_undo_copy() {
     assert!(failed.unwrap_err().to_string().contains("failed to mark (test)"));
     assert!(lists(&other).contains(&"Afterhours".to_string()));
     assert_eq!(undo_plan(&other, None).undo_copy.reason, "before editing");
+}
+
+/// Playlists of Other's own beside Afterhours: with all of them, a write over it loses more than
+/// its warning names.
+const OWN: [&str; 4] = ["Sunrise", "Closing", "B2B", "Warmup Two"];
+
+/// What a write of the library on `keeps` over `target`, which makes it a drive of `becomes`,
+/// takes from it: the playlists `keeps` lacks, from the export it's a drive of now, whose other
+/// drives are `others`.
+fn expected(h: &Home, target: &Path, keeps: &Path, becomes: &str, others: &[&str]) -> api::Replaced {
+    let drive = Device::open(target).unwrap();
+    let export = h.vault.export_by_id(export_of(target).unwrap()).unwrap().unwrap();
+    let kept = lists(keeps);
+    api::Replaced {
+        drive: drive.name(),
+        export: export.name,
+        becomes: becomes.into(),
+        loses: lists(target).into_iter().filter(|l| !kept.contains(l)).collect(),
+        others: others.iter().map(|o| o.to_string()).collect(),
+        snapshot: export.head.map(|s| s.short()),
+    }
+}
+
+/// Apply `plan`, a write that its plan says replaces `want` on `target`, on a drive that can't be
+/// marked as being written (`fail`) or can. One that can't changes nothing and takes no undo copy.
+/// One that can takes one first, and undoing it puts `target` back as it was, in its export, and
+/// in the vault's record too, writing none of `drives` and leaving the clones of the export
+/// it joined `untouched`.
+fn write_and_undo<P: Operation>(
+    h: &Home,
+    plan: &Planned<P, P::Request>,
+    want: &api::Replaced,
+    (target, drives): (&Path, &[&Path]),
+    fail: bool,
+    untouched: Option<&str>,
+) {
+    let ctx = Ctx::silent();
+    assert!(plan.warnings.contains(&want.warning()), "{:?}", plan.warnings);
+    assert!(plan.destructive);
+    let (before, export) = (lists(target), export_of(target));
+    let others: Vec<Vec<String>> = drives.iter().map(|d| lists(d)).collect();
+    let latest =
+        || locallibrary::undo_copy::list(&Device::open(target).unwrap()).unwrap().first().map(|c| c.id.clone());
+    let last = latest();
+    locallibrary::testing::fail_write_marker(fail);
+    let applied = plan.apply(Some(&h.vault), &ctx).map(|_| ());
+    locallibrary::testing::fail_write_marker(false);
+    if fail {
+        assert!(applied.unwrap_err().to_string().contains("failed to mark (test)"));
+        assert_eq!((lists(target), latest()), (before, last));
+        return;
+    }
+    applied.unwrap();
+    let joined = export_of(target);
+    let undo = undo_plan(target, None);
+    assert!(undo.undo_copy.reason.starts_with("before copying "), "{}", undo.undo_copy.reason);
+    assert_eq!(undo.rejoins.as_deref(), (joined != export).then_some(want.export.as_str()));
+    assert!(undo.copied_onto().is_none(), "{:?}", undo.summary);
+    assert_eq!(undo.untouched_line().as_deref(), untouched);
+    undo.apply(None, &ctx).unwrap();
+    assert_eq!((lists(target), export_of(target)), (before, export));
+    let id = Device::open(target).unwrap().id().unwrap();
+    assert_eq!(h.vault.drives().unwrap()[&id].export_id, export, "the vault's record follows");
+    assert_eq!(drives.iter().map(|d| lists(d)).collect::<Vec<_>>(), others);
+}
+
+/// Other, Away's only drive, with up to five playlists of its own: provisioned like Main or from
+/// Home's latest snapshot, synced from Main, pushed Home, or synced from a drive of no export;
+/// and SD, one of Home's drives, synced from Other. Each plan says what the drive loses and how
+/// to get it back, and the write, made or failed, is undone onto that drive alone (see
+/// `write_and_undo`).
+#[hegel::test(test_cases = 6)]
+fn prop_a_write_from_another_export_says_what_it_takes_and_undo_puts_it_back(tc: TestCase) {
+    let h = home();
+    let ctx = Ctx::silent();
+    let other = away(&h);
+    let own = tc.draw(gs::integers::<usize>().max_value(OWN.len()));
+    let edits: Vec<Edit> =
+        OWN[..own].iter().map(|p| Edit::CreatePlaylist { path: (*p).into(), folder: false }).collect();
+    if !edits.is_empty() {
+        common::apply(&other, &edits);
+    }
+    let loose = common::demo_drive(h.main.parent().unwrap(), "Loose");
+    let drives: [&Path; 4] = [&h.main, &h.backup, &h.sd, &other];
+    let but = |target: &Path| drives.iter().copied().filter(|d| *d != target).collect::<Vec<_>>();
+    let onto = |from: &Path, target: &Path| {
+        let req = api::SyncRequest { direction: api::Direction::LeftToRight, ..common::sync_pair(from, target) };
+        api::sync_plan(&req, &ctx).unwrap()
+    };
+    let fails = || tc.draw(gs::weighted_booleans(0.25));
+
+    let from_home = expected(&h, &other, &h.main, "Home", &[]);
+    assert_eq!(from_home.loses.len(), own + 1, "{:?}", from_home.loses);
+    for from in [serde_json::json!({ "like": path(&h.main) }), serde_json::json!({ "export": "Home" })] {
+        let mut req = serde_json::json!({ "target": path(&other), "verify": false });
+        req.as_object_mut().unwrap().extend(from.as_object().unwrap().clone());
+        let plan = api::provision_plan(&h.vault, &serde_json::from_value(req).unwrap(), &ctx).unwrap();
+        assert_eq!(plan.replaces.as_ref(), Some(&from_home));
+        assert!(plan.warnings.contains(&from_home.warning()) && plan.destructive, "{:?}", plan.warnings);
+    }
+    let home_left = Some("Backup, Main and SD aren't touched");
+    let sync = onto(&h.main, &other);
+    assert_eq!(sync.replaces.as_ref(), Some(&from_home));
+    write_and_undo(&h, &sync, &from_home, (&other, &but(&other)), fails(), home_left);
+    let push = serde_json::json!({ "drive": path(&other), "export": "Home", "force": true });
+    let push = api::push_plan(&h.vault, &serde_json::from_value(push).unwrap(), &ctx).unwrap();
+    assert_eq!(push.replaces.as_ref(), Some(&from_home));
+    write_and_undo(&h, &push, &from_home, (&other, &but(&other)), fails(), home_left);
+    let sync = onto(&loose, &other);
+    let want = expected(&h, &other, &loose, "another library", &[]);
+    assert_eq!(sync.replaces.as_ref(), Some(&want));
+    write_and_undo(&h, &sync, &want, (&other, &but(&other)), fails(), None);
+    let sync = onto(&other, &h.sd);
+    let want = expected(&h, &h.sd, &other, "Away", &["Main", "Backup", "Archive"]);
+    assert_eq!(sync.replaces.as_ref(), Some(&want));
+    write_and_undo(&h, &sync, &want, (&h.sd, &but(&h.sd)), fails(), Some("Other isn't touched"));
 }
