@@ -3,8 +3,8 @@ description: >-
   Compiles the job's Rust through sccache, sharing its output with every other job and with
   maintainers' machines through an R2 bucket (.config/sccache.env). The job takes the credentials
   from one of two environments, under the same secret names: sccache-write, whose read-write token
-  only jobs on main and merge queue branches can have (its deployment branch rule), and
-  sccache-read, whose token can only read, for everything else. Without credentials (a fork's pull
+  only jobs on main can have (its deployment branch rule), and sccache-read, whose token can only
+  read, for everything else, merge queue groups included. Without credentials (a fork's pull
   request, Dependabot) it does nothing and cargo runs rustc as before. At the end of the job,
   sccache-action's post step puts the hit rate in the job's summary.
 
@@ -27,14 +27,14 @@ runs:
       with:
         version: v0.23.0
     # The server starts here, the only step with the credentials, and the compiles after it reach it
-    # through the port. Pull requests only read: a write token there would let any branch put objects
-    # into what main builds. Should the server not start, the job compiles without it.
+    # through the port. Only main writes: a write token in a pull request or a merge queue group, whose
+    # code may never land, would let it put objects into what main builds. Should the server not start, the job compiles without it.
     - if: inputs.access-key-id != ''
       shell: bash
       env:
         AWS_ACCESS_KEY_ID: ${{ inputs.access-key-id }}
         AWS_SECRET_ACCESS_KEY: ${{ inputs.secret-access-key }}
-        SCCACHE_S3_RW_MODE: ${{ (github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && 'READ_WRITE' || 'READ_ONLY' }}
+        SCCACHE_S3_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
       run: |
         set -a
         # shellcheck source=/dev/null

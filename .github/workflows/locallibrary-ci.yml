@@ -130,11 +130,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The R2 token .github/actions/sccache compiles with: sccache-write's, which reads and writes,
-    # for main and merge queue groups (its deployment branch rule allows only those), and
-    # sccache-read's, which only reads, for the rest. `deployment: false` takes the environment's
+    # for main (its deployment branch rule allows only main), and sccache-read's, which only reads,
+    # for the rest. A merge queue group only reads: it runs code that may never land. `deployment: false` takes the environment's
     # secrets without recording a deployment. Every job that compiles names it.
     environment: &sccache-environment
-      name: ${{ (github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && 'sccache-write' || 'sccache-read' }}
+      name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
