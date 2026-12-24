@@ -83,10 +83,10 @@ needs.
   them once that's confirmed. A track
   rekordbox changed since is held back, not written over: the deck shows rekordbox's cues for it and
   the status line counts it (`collection staged` says what changed). `u` takes the latest back as a
-  new change (one still waiting is just dropped). Nothing is written while Cloud Library Sync is on,
+  new change (one still waiting is just dropped), and it comes off the deck too. Nothing is written while Cloud Library Sync is on,
   and the write says why. Other edits, My Tags and drive actions say the collection takes only cue edits,
   and `collection export` puts it on a drive to edit there. Intelligent playlists show empty. While it's open the player watches `master.db`
-  (and its WAL): a couple of seconds after rekordbox saves, it reads the collection again and keeps
+  (and its WAL): a couple of seconds after rekordbox saves, it reads the collection again, the playing track's cues with it, and keeps
   your place, and `f5` reads it again at once. A drive holding a copy of the whole collection says
   `copy, <date>` in place of its track count. Choosing a drive in the same pane goes back to the
   drive.
