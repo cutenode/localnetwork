@@ -299,6 +299,7 @@ each name with a `/`, is among the warnings `library import`'s or the build's pl
 
 ```bash
 locallibrary collection export /Volumes/STICK --from ipod:itunesdb --folder /Volumes/IPOD --dry-run
+locallibrary collection export /Volumes/STICK --from ipod:itunesdb --folder /Volumes/IPOD --analyze
 ```
 
 A click-wheel iPod in disk mode is a drive. Its songs are in `iPod_Control/Music/F00` to `F49`
@@ -314,6 +315,11 @@ The iPod is found from the folder chosen: the iPod itself, or a folder on it
 (`--folder /Volumes/IPOD/iPod_Control/Music`). `--option ipod=PATH` names it. A database iTunes
 rewrites while the build reads it (a sync) is refused: build again. It reads the iTunesDB of
 iPods up to the iPod classic, not the compressed iTunesCDB of later nanos.
+
+An iPod's songs come with no beat grids, waveforms or keys, and players can't sync them
+without a grid. `--analyze` works them out with the analyzers chosen in `plugin roles` once the
+build is confirmed (see [Library sources](plugins.md#library-sources)); thousands of songs off an
+iPod's hard disk take a while the first time, and building again analyses only new ones.
 
 The build copies the songs to the drive it writes, which can't be the iPod itself. An iPod has
 room for a rekordbox export of other music beside its own: Apple's firmware reads only
