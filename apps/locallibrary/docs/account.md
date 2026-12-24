@@ -191,6 +191,11 @@ can't be read, or there's no vault yet, none goes. A listen is written once, key
 started, and nothing is backfilled. Plays are off until you turn them on (`account.teal.set` in the
 [sidecar](sidecar.md)), which asks to sign in again for permission to write them.
 
+The [player](player.md) writes the plays of what you hear in it. Only time it plays counts toward
+the threshold: seeking past part of a track skips that part, and seeking back doesn't make a second
+play. A track carried on through another output or on the next run is still one play. If
+a play can't be written, the messages (`:`) say why, and the track plays on.
+
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
 My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
 recording, Picks and shared playlist are DJ records Local Network's tools share (`dj/`, with the
