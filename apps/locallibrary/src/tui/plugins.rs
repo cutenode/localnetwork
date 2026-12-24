@@ -331,7 +331,7 @@ impl App {
         for m in plugins.manifests() {
             let settings = (Act::PluginSettings(&m.id), Item::new(format!("{} plugin settings…", m.name), &m.name));
             let has_settings = plugins.setting_list(&m.id).is_ok_and(|l| !l.is_empty());
-            items.extend(Some(settings).filter(|_| has_settings));
+            items.extend(has_settings.then_some(settings));
             items.extend(access::items(m));
             items.extend(accounts::sign_in_items(m));
         }

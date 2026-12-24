@@ -41,7 +41,7 @@ flowchart TD
   Route --> Out["gzip, security headers,<br/>noindex on unlisted areas,<br/>the one log line for the request"]
 ```
 
-Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/color-scheme.ts`](../../src/lib/color-scheme.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/compress.ts`](../../src/lib/server/compress.ts), [`src/lib/server/logger.ts`](../../src/lib/server/logger.ts), [`vite.config.ts`](../../vite.config.ts), [`project.inlang/paraglide.config.ts`](../../project.inlang/paraglide.config.ts)
+Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`packages/ui/src/color-scheme.ts`](../../../../packages/ui/src/color-scheme.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/compress.ts`](../../src/lib/server/compress.ts), [`src/lib/server/logger.ts`](../../src/lib/server/logger.ts), [`vite.config.ts`](../../vite.config.ts), [`project.inlang/paraglide.config.ts`](../../project.inlang/paraglide.config.ts)
 
 ## Page loads and form actions
 

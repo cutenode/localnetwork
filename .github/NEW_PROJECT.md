@@ -44,7 +44,7 @@ How to add a tool, a locallibrary plugin or a shared library: what to create, wh
    - its paths in the `changes` job's filter, with an output for them;
    - a job that calls `<tool>-ci.yml` when the output is true;
    - that job in `passed`'s `needs` (the gate reads the output of the same name, with `_` for `-`, to fail a skipped call that had work);
-   - its folder and filter in `readers` in `tools/policy/workflows.rego`, so the policy checks that the filter has what its code reads from other folders.
+   - its folder and filter in `readers` in `tools/policy/reads.rego`, so the policy checks that the filter has what its code reads from other folders.
 7. If its CI has a coverage report job that comments on the pull request, name it in `reports` in `tools/policy/workflows.rego`.
 8. If it runs as a service:
    - give it a `Dockerfile` that builds from the repository root, and re-include its files in `.dockerignore`, which allows only what the website needs;
@@ -64,7 +64,7 @@ Then do the [steps every app shares](#steps-every-app-shares).
    - take shared dependencies from `[workspace.dependencies]` (`cargo add --package <name>`);
    - set `publish = false` unless it's meant for crates.io. clippy's `cargo_common_metadata` wants full metadata on anything publishable, and dist, which releases on `locallibrary` tags, leaves unpublished packages out.
 3. Put unit tests in each module's own `tests.rs` (`#[cfg(test)] mod tests;`), so coverage leaves them out, and integration tests in one binary, `tests/it/`.
-4. Add `apps/<tool>/**` to the `locallibrary` filter in `ci.yml`. `locallibrary-ci.yml` already checks the whole workspace, but only when that filter's paths change. It runs fmt, clippy with `-D warnings`, the tests on Linux (and on macOS and Windows in the merge queue), `cargo coverage` and its thresholds, the MSRV build on 1.91, the docs and `cargo deny`. The new app's code counts toward the shared coverage thresholds and has to build on the MSRV.
+4. Add `apps/<tool>/**` to the `locallibrary` filter in `ci.yml`. `locallibrary-ci.yml` already checks the whole workspace, but only when that filter's paths change. It runs fmt, clippy with `-D warnings`, the tests on Linux (and on macOS and Windows in the merge queue), `cargo coverage` and its thresholds, the MSRV build on 1.97, the docs and `cargo deny`. The new app's code counts toward the shared coverage thresholds and has to build on the MSRV.
 5. Put anything only the app needs in a `<tool>-ci.yml` that `ci.yml` calls, as for a TypeScript app.
 6. Check its tests are quick enough for mutation testing. `locallibrary-scheduled.yml` runs cargo-mutants weekly over every workspace package but locallibrary's library and CLI, so the app is in it. If its tests are too slow to run once per mutant, leave it out there as those two are.
 
@@ -133,7 +133,7 @@ A Rust library other DJ tools can use is a `loclib-<thing>` crate in `crates/`. 
 - a `LICENSE`;
 - a line in the layout in `apps/locallibrary/docs/how-it-works.md`, and one in [Crates for other DJ tools](../apps/locallibrary/README.md#crates-for-other-dj-tools).
 
-Shared TypeScript code goes in `packages/`. `packages/tokens` is plain JSON and CSS that apps import by relative path, so it isn't a workspace package. A package with code of its own has a `package.json`, which makes it part of the workspace like an app, and `pnpm policy` holds it to the same git hooks and to a `ci.yml` filter of its own (`packages/atstore` is one).
+Shared TypeScript code goes in `packages/`. `packages/tokens` is plain JSON and CSS that apps import by relative path, so it isn't a workspace package. A package with code of its own has a `package.json`, which makes it part of the workspace like an app, and `pnpm policy` holds it to the same git hooks and to a `ci.yml` filter (`packages/atstore` has its own; `packages/ui`, whose tests are the website's, is in the website's).
 
 ## What checks a new project
 
@@ -178,10 +178,10 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
 | What         | Version and where it's set                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Node.js      | 24, from `.node-version`; [fnm](https://github.com/Schniz/fnm) picks it up. `engines.node` is `^24.12.0` and pnpm is engine-strict       |
-| pnpm         | `packageManager` in the root `package.json` (12.6.0); one lockfile for every TypeScript app                                              |
+| pnpm         | `packageManager` in the root `package.json` (12.30.1); one lockfile for every TypeScript app                                             |
 | TypeScript   | strict, in each app's `tsconfig.json`                                                                                                    |
 | UI           | Svelte 5 with Vite and Tailwind; SvelteKit with `adapter-node` for the website, a Manifest V3 build for the extension                    |
-| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.91    |
+| Rust         | Pinned in `rust-toolchain.toml` with clippy and rustfmt; the oldest supported (MSRV) is `rust-version` in the root `Cargo.toml`, 1.97    |
 | Rust edition | 2024, inherited from `[workspace.package]`                                                                                               |
 
 The repository root is two workspaces at once:
@@ -195,7 +195,7 @@ The repository root is two workspaces at once:
 
 The commands are in the root [README](../README.md#working-on-it), and the tools each check needs are in CONTRIBUTING's [Setup](CONTRIBUTING.md#setup). For a new project:
 
-- `pnpm dev` runs every app's `dev` script at once. The website's starts a local network in Docker ([Getting started](../apps/web/README.md#getting-started)), and the extension's is a watch build into `apps/localtoolbox/dist/`.
+- `pnpm dev` runs every app's `dev` script at once. The website's starts a local network in Docker ([Run it locally](../apps/web/README.md#run-it-locally)), and the extension's is a watch build into `apps/localtoolbox/dist/`.
 - `pnpm verify` runs every app's `verify` script, along with the root's own checks.
 - With fnm's shell hook, `--version-file-strategy=recursive` finds the root's `.node-version` from every folder. Without it, fnm reads only the current folder, where an app's `engines.node` stands in.
 
@@ -256,7 +256,7 @@ Pull requests, merge queue groups and pushes to `main` run one workflow, `ci.yml
 
 1. A `changes` job runs [dorny/paths-filter](https://github.com/dorny/paths-filter) over each tool's files, with one output per tool. A tool's files include the shared ones it depends on: the lockfile, `.node-version`, the lint and format configs, and its workflow.
 2. A job per tool calls its workflow, `<tool>-ci.yml`, when the tool's output is true.
-3. A `passed` job named "CI passed" fails when any call failed or was cancelled, was skipped while its output was true, or the pull request was a draft, and passes otherwise (`.github/actions/gate`).
+3. A `passed` job named "CI passed" passes only when every call succeeded or was skipped while its output was false, and the pull request isn't a draft. Any other result fails it (`.github/actions/gate`).
 
 What each part compares and counts:
 
@@ -279,6 +279,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 - `permissions: contents: read` unless a job needs more, and `persist-credentials: false` on checkout;
 - Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile` with the store cache only main saves), never setup-node's `cache: pnpm`;
 - a concurrency group per ref that cancels superseded runs, except in a workflow `ci.yml` calls. `ci.yml`'s own cancels the run a new push to a pull request supersedes. On `main` a run finishes, since what it saves is what pull requests restore.
+- a job's name names only the runner it runs on: a runner label in it, typed or a matrix value GitHub adds, is the label `runs-on` names or comes from the matrix key `runs-on` is (`tools/policy/runners.rego`). A `runs-on` expression that swaps the runner leaves the name wrong.
 
 #### What runs where
 
@@ -300,12 +301,12 @@ Mutation testing, fuzzing, every browser and release builds run weekly in `<tool
 
 #### Checks that cover a new app already
 
-| Check                                  | What it does                                                                                                                    | For a new app                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `npm-advisories.yml`                   | `pnpm audit --prod` and `node tools/audit/cli.ts` over the lockfile, on pull requests that change it and weekly                 | nothing to add                                                                           |
-| `cargo deny`, in `locallibrary-ci.yml` | the Rust dependencies' advisories, licenses and sources, with `deny.toml`                                                       | runs when `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, so a new manifest runs it |
-| OpenSSF Scorecard, `scorecard.yml`     | osv-scanner over every lockfile weekly, skipping what `osv-scanner.toml` lists                                                  | a lockfile in another directory needs its own `osv-scanner.toml`, as `fuzz/` has         |
-| Dependabot, `.github/dependabot.yml`   | updates npm (`/` and Bombadil's), Cargo (`/` and `/fuzz`), Actions and the website's Docker images monthly, in one pull request | nothing to add, unless it has a lockfile or a Dockerfile of its own                      |
+| Check                                  | What it does                                                                                                                                                                         | For a new app                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `npm-advisories.yml`                   | `pnpm audit --prod` and `node tools/audit/cli.ts` over the lockfile, on pull requests that change it and weekly                                                                      | nothing to add                                                                           |
+| `cargo deny`, in `locallibrary-ci.yml` | the Rust dependencies' advisories, licenses and sources, with `deny.toml`                                                                                                            | runs when `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, so a new manifest runs it |
+| OpenSSF Scorecard, `scorecard.yml`     | osv-scanner over every lockfile weekly, skipping what `osv-scanner.toml` lists                                                                                                       | a lockfile in another directory needs its own `osv-scanner.toml`, as `fuzz/` has         |
+| Dependabot, `.github/dependabot.yml`   | updates npm (`/` and Bombadil's), Cargo (`/` and `/fuzz`), Actions and the website's Docker images daily: one pull request per ecosystem for patch and minor updates, one for majors | nothing to add, unless it has a lockfile or a Dockerfile of its own                      |
 
 #### Merging into main
 
@@ -386,6 +387,8 @@ Tokens, in `packages/tokens/`:
 
 - `colors.json` holds the colors that mean the same thing wherever DJ data is drawn. Use it instead of new colors for the same things.
 - `theme.css` is the Local Network design system the website and localtoolbox share (tokens, type scale, shared classes). A new web UI imports it after `@import 'tailwindcss'`, along with the two `@fontsource-variable` fonts it names.
+
+The components the website is built from, its fonts and its mode switch are `packages/ui` (`@localnetwork/ui`), on top of those tokens. A new site adds it with `pnpm add @localnetwork/ui@workspace:*`, imports `@localnetwork/ui/theme.css` after `@import 'tailwindcss'`, and its components by file, like `@localnetwork/ui/Button.svelte`.
 
 Tool pages ([Tools' pages and hosts](../apps/web/README.md#tools-pages-and-hosts)):
 

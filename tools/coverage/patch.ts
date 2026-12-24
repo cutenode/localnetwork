@@ -33,7 +33,7 @@ export type FileResult = { path: string; measured: number; missing: number[] };
 
 const git = (...args: string[]) => spawnSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
 
-const slashed = (path: string) => path.split(sep).join('/');
+export const slashed = (path: string) => path.split(sep).join('/');
 
 /** The lines each file's diff adds, from `git diff -U0` output. */
 export function addedLines(diff: string): Map<string, number[]> {
@@ -228,6 +228,45 @@ function snippets({ path, missing }: FileResult, text: string): string[] {
 	];
 }
 
+/** Why there's no diff from `base`. */
+export const missingBase = (base: string) => `patch compares with ${base}, which this checkout doesn't have`;
+
+/** The commit where the branch left `base`; undefined when this checkout doesn't have `base`. */
+export function mergeBase(base: string): string | undefined {
+	const left = git('merge-base', base, 'HEAD');
+
+	return left.status === 0 ? left.stdout.trim() : undefined;
+}
+
+/**
+ * The lines each file's diff adds, from where the branch left `base` to the working tree, which takes in
+ * staged and unstaged edits; undefined when this checkout doesn't have `base`.
+ */
+export function branchLines(base: string): Map<string, number[]> | undefined {
+	const left = mergeBase(base);
+
+	return left === undefined ? undefined : linesSince(left);
+}
+
+/** The lines each file's diff adds from the commit `left` to the working tree, staged and unstaged edits included. */
+export function linesSince(left: string): Map<string, number[]> {
+	// The prefixes, renames and unquoted paths are set here so a user's git config can't change what's parsed.
+	const diff = git(
+		'-c',
+		'core.quotePath=false',
+		'diff',
+		'--no-color',
+		'--no-ext-diff',
+		'--find-renames',
+		'--src-prefix=a/',
+		'--dst-prefix=b/',
+		'-U0',
+		left
+	);
+
+	return addedLines(diff.stdout);
+}
+
 /** Holds the lines the branch changes to patch.json's share of the report `args` names, and says whether they pass. */
 export function patch(args: string[]): Outcome {
 	let parsed;
@@ -256,26 +295,11 @@ export function patch(args: string[]): Outcome {
 
 	// SAFETY: patch.json follows patch.schema.json (tools/schemas/schemas.test.ts checks it).
 	const { lines_percent, exclude } = JSON.parse(readFileSync('tools/coverage/patch.json', 'utf8')) as Patch;
-	const left = git('merge-base', base, 'HEAD');
+	const added = branchLines(base);
 
-	if (left.status !== 0) return { lines: [`patch compares with ${base}, which this checkout doesn't have`], ok: false };
+	if (added === undefined) return { lines: [missingBase(base)], ok: false };
 
-	// Against the working tree, which takes in staged and unstaged edits. The prefixes, renames and
-	// unquoted paths are set here so a user's git config can't change what's parsed.
-	const diff = git(
-		'-c',
-		'core.quotePath=false',
-		'diff',
-		'--no-color',
-		'--no-ext-diff',
-		'--find-renames',
-		'--src-prefix=a/',
-		'--dst-prefix=b/',
-		'-U0',
-		left.stdout.trim()
-	);
-
-	const files = results(addedLines(diff.stdout), lcovLines(readFileSync(resolve(root, report), 'utf8'), root), exclude);
+	const files = results(added, lcovLines(readFileSync(resolve(root, report), 'utf8'), root), exclude);
 	const text = markdown(base, files);
 
 	if (out !== undefined) writeFileSync(out, text);

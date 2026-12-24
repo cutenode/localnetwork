@@ -10,6 +10,7 @@ describe('configFiles', () => {
 		expect(files).toEqual(
 			expect.arrayContaining([
 				'package.json',
+				'pnpm-lock.yaml',
 				'.cargo/config.toml',
 				'apps/web/Dockerfile',
 				'crates/locallibrary/Cargo.toml',

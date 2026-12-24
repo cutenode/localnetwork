@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { type EpkFormValues, kitLinks } from '#lib/epk.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import EpkEditor from './EpkEditor.svelte';
 
 	/**

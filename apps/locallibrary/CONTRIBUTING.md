@@ -51,11 +51,11 @@ Account plugins are the exception: each is a `locallibrary-plugin.json` alone in
 `plugins/accounts/<id>/`, outside the workspace, which `build.rs` includes and nothing runs, so
 adding one is adding its folder.
 
-`rust-toolchain.toml` pins the Rust that CI and release builds use (1.96.1, with clippy, rustfmt
+`rust-toolchain.toml` pins the Rust that CI and release builds use (with clippy, rustfmt
 and llvm-tools), and rustup installs it the first time cargo runs in the checkout. A Rust that
 doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with
-CI's. The oldest Rust locallibrary supports (its MSRV) is `rust-version` in Cargo.toml, 1.91;
-check it with `cargo +1.91 check --workspace --locked`. Change either on purpose: bump the pin in
+CI's. The oldest Rust locallibrary supports (its MSRV) is `rust-version` in Cargo.toml, 1.97;
+check it with `cargo +1.97 check --workspace --locked`. Change either on purpose: bump the pin in
 a commit of its own, fixing what the newer clippy finds, and raise `rust-version` together with
 the msrv job in `locallibrary-ci.yml`.
 
@@ -479,11 +479,13 @@ A new story is an entry in `stories()` there and a `<Story>` in `apps/web/src/li
 `pnpm lint` checks for.
 
 Their screenshots are drawn in the pinned Chromium that `apps/web/.storybook/screens-browser.ts`
-runs with Playwright's `launch-server` in Docker. Its flags are `SCREENS_BROWSER_ARGS` there, which
-the server reads from its own config, since a server drops the launch options a client sends. After
-changing one, check from a story's test that it took: the user agent says which
-browser drew the story, and what the flag changes says whether Chromium got it
-(`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for SwiftShader).
+runs with Playwright's `run-server` in Docker on an x64 machine or in CI. Its flags are
+`SCREENS_BROWSER_ARGS` there, which the test run sends with each launch and the server takes,
+since it runs with `--unsafe`. After changing one, check from a story's test that it took: the
+user agent says which browser drew the story, and what the flag changes says whether Chromium got
+it (`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for
+SwiftShader). On any other machine, such as an Apple silicon Mac, the stories run in its own
+Chromium and their screenshots aren't compared (see apps/web's README).
 
 ## Changing what the vault keeps
 

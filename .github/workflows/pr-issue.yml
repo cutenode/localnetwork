@@ -66,16 +66,16 @@ jobs:
           fi
           # A GitHub issue: GitHub's own reading of its closing keywords (Fixes #123), which only
           # ever links an issue, never a pull request.
-          closes=$(gh api graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F number="$NUMBER" \
-            -f query="$QUERY" --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
+          closes=$(tools/gh-api.sh graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F number="$NUMBER" \
+            -f query="$QUERY" | jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
           if ((closes > 0)); then
             exit 0
           fi
           echo "::error::Link the issue in the description: Fixes LOC-123 or Part of LOC-123 for a Linear issue, Fixes #123 for a GitHub one. Or name the branch bnb/loc-123-..."
           exit 1
 
-  # The check the "Protect Main" ruleset requires. It fails when the issue job failed, was cancelled,
-  # or was skipped for anything but a merge queue group or a bot, and passes otherwise
+  # The check the "Protect Main" ruleset requires. It passes only when the issue job succeeded, or
+  # was skipped for a merge queue group or a bot, and fails otherwise
   # (.github/actions/gate, which says why it runs under `always()`). When a newer run for the same
   # commit cancels this one (an edit a second after opening it, LOC-1527), it ends cancelled rather
   # than failed: no red check beside the newer run's, and still not a pass for the ruleset.
@@ -92,7 +92,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions/gate
+          sparse-checkout: |
+            /.github/actions/gate/
+            /tools/gh-api.sh
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: ./.github/actions/gate
         with:

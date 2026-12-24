@@ -37,7 +37,7 @@ fn be32(b: &[u8], at: usize) -> u32 {
 /// number names, continuing from `seed`.
 fn checksum(big_endian: bool, data: &[u8], seed: (u32, u32)) -> (u32, u32) {
     let (mut s1, mut s2) = seed;
-    for pair in data.chunks_exact(8) {
+    for pair in data.as_chunks::<8>().0 {
         let word = |b: &[u8]| {
             let a: [u8; 4] = b.try_into().expect("4 bytes");
             if big_endian { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) }

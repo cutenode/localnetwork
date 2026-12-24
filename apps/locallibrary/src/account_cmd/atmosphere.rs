@@ -106,7 +106,7 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
         AccountCommand::Login(args) => return login(args, &root, out, ctx),
         AccountCommand::Logout => {
             let r = api::account_logout(&root)?;
-            out.done(&r, |r| {
+            return Ok(out.done(&r, |r| {
                 match &r.account {
                     None => say!("{}", dim("Not signed in to an Atmosphere account.")),
                     Some(a) if r.revoked => ok(format!("Signed out of {}", a.name())),
@@ -120,7 +120,7 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
                         "its secrets are still on this computer ({why}); `locallibrary account logout` tries again"
                     ));
                 }
-            });
+            }));
         }
         AccountCommand::Flags { refresh } => {
             out.emit(&api::account_flags(&root, &api::AccountFlagsRequest { refresh }), render_flags);
@@ -176,11 +176,10 @@ fn login(args: LoginArgs, root: &std::path::Path, out: Output, ctx: &Ctx<'_>) ->
         publish: args.publish,
     };
     let info = sign_in(root, &req, args.browser, out, ctx)?;
-    out.done(&info, |i| {
+    Ok(out.done(&info, |i| {
         ok(format!("Signed in with your Atmosphere account as {}", style(i.name()).bold()));
         render_details(i);
-    });
-    Ok(ExitCode::SUCCESS)
+    }))
 }
 
 /// The browser round trip: open the sign-in page, then wait for it to come back (or for the

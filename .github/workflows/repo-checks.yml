@@ -202,10 +202,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # From the API: a body edited since this run's event wouldn't be in it.
-          gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          # A re-run reads the body from the API, which has an edit made since the event (tools/pull-request.sh).
+          tools/pull-request.sh | jq -r '.body // ""' > "$RUNNER_TEMP/body.md"
           node tools/readmes/cli.ts drift HEAD^1 "$RUNNER_TEMP/body.md"
 
   # Bombadil's own npm project (apps/locallibrary/bombadil): `npm ci` fails when package.json and

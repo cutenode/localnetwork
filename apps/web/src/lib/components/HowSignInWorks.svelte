@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Check, House, KeyRound, Ticket, User, X } from '@lucide/svelte';
 	import { CAN, CANNOT } from '#lib/sign-in.ts';
-	import Mark from '#lib/ui/Mark.svelte';
+	import Mark from '@localnetwork/ui/Mark.svelte';
 
 	/**
 	 * "How signing in works": a modal dialog any button opens with `commandfor={id} command="show-modal"`, no script

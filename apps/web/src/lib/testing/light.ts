@@ -8,5 +8,5 @@ const mode = (name: 'light' | 'green') => () => {
 /** The light palette (packages/tokens/theme.css). */
 export const light = mode('light');
 
-/** Green (src/lib/ui/theme.css). */
+/** Green (packages/ui/src/theme.css). */
 export const green = mode('green');

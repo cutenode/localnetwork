@@ -7,9 +7,9 @@
 	import { clock } from '#lib/mix/report.ts';
 	import { musicBrainzUrl } from '#lib/supports.ts';
 	import type { ArtistSupports, TrackPlay } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import ArtistLinks from './ArtistLinks.svelte';
 	import MusicBrainzLink from './MusicBrainzLink.svelte';
 

@@ -224,7 +224,7 @@ fn prop_windows_combine_to_what_they_share_or_span(tc: TestCase) {
     let sessions: Vec<Session> = (0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)))
         .map(|i| {
             let after = tc.draw(gs::optional(gs::integers::<i64>().min_value(0).max_value(30)));
-            let before = after.map_or(30, |a| a) + tc.draw(gs::integers::<i64>().min_value(1).max_value(12));
+            let before = after.unwrap_or(30) + tc.draw(gs::integers::<i64>().min_value(1).max_value(12));
             let before = tc.draw(gs::weighted_booleans(0.9)).then_some(before);
             session(&format!("s{i}"), &[1], Window { after: after.map(hour), before: before.map(hour), exact: false })
         })

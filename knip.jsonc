@@ -77,6 +77,8 @@
 			// (happyview/): its built-in ones, the libraries happyview.lock pins, and the types `hpy happyview types`
 			// declares.
 			"ignoreDependencies": [
+				"@fontsource-variable/archivo",
+				"@fontsource/dela-gothic-one",
 				"@fontsource/jetbrains-mono",
 				"@fontsource/noto-sans",
 				"@fontsource/noto-sans-jp",

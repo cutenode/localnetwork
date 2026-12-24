@@ -65,10 +65,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          count=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-other-os-&per_page=100" --jq '.total_count')
+          count=$(tools/gh-api.sh "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-other-os-&per_page=100" | jq .total_count)
           echo "Caches for other-os on main: $count"
           echo "missing=$([ "$count" -lt 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          budgets=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-release-budgets-&per_page=100" --jq '.total_count')
+          budgets=$(tools/gh-api.sh "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-release-budgets-&per_page=100" | jq .total_count)
           echo "Caches for release-budgets on main: $budgets"
           echo "budgets-missing=$([ "$budgets" -lt 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
@@ -224,8 +224,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          read -r bytes count < <(gh api --paginate "repos/$GH_REPO/actions/caches?per_page=100" \
-            --jq '.actions_caches[] | .size_in_bytes' | jq -rs '"\(add // 0) \(length)"')
+          read -r bytes count < <(tools/gh-api.sh --paginate "repos/$GH_REPO/actions/caches?per_page=100" |
+            jq -rs '[.[].actions_caches[].size_in_bytes] | "\(add // 0) \(length)"')
           echo "Actions caches: $count, $((bytes / 1048576)) MiB"
           if [ "$bytes" -gt $((9 * 1024 * 1024 * 1024)) ]; then
             echo "::error title=Caches near the limit::$((bytes / 1048576)) MiB of caches; GitHub drops the least recently used past 10 GB. gh cache list --sort size_in_bytes shows what to trim."

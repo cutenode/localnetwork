@@ -576,7 +576,7 @@ fn a_windows_task_runs_out_of_sight() {
     // schtasks writes the XML as UTF-16 to a pipe on some versions.
     let xml = match out.stdout.contains(&0) {
         true => String::from_utf16_lossy(
-            &out.stdout.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>(),
+            &out.stdout.as_chunks().0.iter().map(|&c| u16::from_le_bytes(c)).collect::<Vec<_>>(),
         ),
         false => String::from_utf8_lossy(&out.stdout).into_owned(),
     };

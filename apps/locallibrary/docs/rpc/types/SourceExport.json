@@ -24,6 +24,11 @@
       "type": "string",
       "description": "The drive or folder to write to."
     },
+    "analyze": {
+      "type": "boolean",
+      "description": "Work out the beat grids, waveforms, keys and BPMs the source doesn't give, with the\nanalyzers `plugin roles` chose for them. What they work out is kept in the store by audio\nfile, so building again analyses only new or changed files.",
+      "default": false
+    },
     "playlists": {
       "type": "array",
       "items": {

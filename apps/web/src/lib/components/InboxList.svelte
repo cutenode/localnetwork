@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { formatDateTime, timeAgo } from '#lib/format.ts';
 	import type { InboxSubjectView } from '#lib/types.ts';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 
 	/**
 	 * Someone's inbox, a row per booking or other subject, the latest first. Each row is a form, so opening one marks

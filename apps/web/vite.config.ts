@@ -116,8 +116,8 @@ const storybookProject = (
 				'./src/lib/testing/console-errors.ts',
 				'./.storybook/screens.setup.ts'
 			],
-			// Without Docker, this machine's Chromium, and no comparing
-			// (`.storybook/screens.setup.ts`).
+			// Without the pinned browser (no Docker, or Docker that would emulate it), this machine's Chromium, and no
+			// comparing (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
 			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
 			// screenshot and a failure's actual and diff images. The server listens on localhost only.
@@ -192,7 +192,8 @@ const ALONE = [
 // the group takes with Lucide's icons.
 const SHARED_MODULE_SIZE = 4096;
 
-const LIB = /[\\/]src[\\/]lib[\\/]/;
+// Ours: src/lib, and the design system's (packages/ui).
+const LIB = /[\\/](?:src[\\/]lib|packages[\\/]ui[\\/]src)[\\/]/;
 
 const PARAGLIDE_RUNTIME = /[\\/]src[\\/]lib[\\/]paraglide[\\/]runtime\.js$/;
 
@@ -354,8 +355,12 @@ export default defineConfig({
 		],
 		coverage: {
 			provider: 'v8',
+			// For packages/ui, outside this folder.
+			allowExternal: true,
 			include: [
 				'src/lib/**/*.{ts,svelte}',
+				// The design system, whose tests and stories are the site's (packages/ui).
+				'../../packages/ui/src/**/*.{ts,svelte}',
 				// The HappyView project's scripts, which the server tests run through FakeHappyView.
 				'happyview/src/**/*.ts',
 				'src/routes/**/+*.server.ts',
@@ -385,7 +390,7 @@ export default defineConfig({
 		projects: [
 			serverProject({
 				name: 'server',
-				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
+				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '.storybook/*.test.ts', '*.test.ts'],
 				exclude: ['src/**/*.svelte.{test,spec}.ts', ...ALONE]
 			}),
 			// Vitest runs a higher group order after the lower ones finish, the integration tests last of all
