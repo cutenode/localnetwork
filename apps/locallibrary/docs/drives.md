@@ -10,11 +10,16 @@ snapshot, and the drives of no export last:
 Home  3 of 4 clones plugged in · not identical · changes not saved
   REKORDBOX  primary  up to date
   BACKUP     backup   up to date
-  SD         set      back from a set: 2 new sessions (pull saves them)
+  SD         set      back from a set: 2 new sessions (locallibrary pull SD)
   Spare      backup   not plugged in · up to date
 No export
-  LOOSE               not in the vault (locallibrary pull)
+  LOOSE               not in the vault (locallibrary pull LOOSE)
+  STICK               blank (locallibrary provision STICK --like REKORDBOX)
 ```
+
+A clone behind another one plugged in says so (`behind REKORDBOX (locallibrary sync --export
+Home)`), and a blank drive gives the `provision` command that makes it a copy of the export a
+drive plugged in holds.
 
 `status --all` adds the exports with none of their drives plugged in, and drives of no export
 that aren't plugged in; `drive ls` groups the mounted drives the same way. A drive's name is its
