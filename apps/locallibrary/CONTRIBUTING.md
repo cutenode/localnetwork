@@ -74,7 +74,7 @@ skips Windows when the pull request passed it on the same files:
 | `test` | 3 shards, each running a third of the tests from that archive under [cargo-nextest](https://nexte.st) |
 | `coverage` | merges the shards' profiles and fails below the thresholds `cargo coverage` uses (see Coverage); the totals go to the run summary and the pull request's Artifacts tab |
 | `hegel` | the Hegel property tests alone from the same archive, against the same thresholds (`cargo hegel-coverage`); its totals sit beside the whole suite's |
-| `other-os` | on macOS and Windows, without coverage: `cargo nextest run` in 2 shards, and clippy and the doctests, in a job of their own on Windows and with the first shard on macOS. A merge queue group's macOS shards leave out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
+| `other-os` | on macOS and Windows, without coverage: `cargo nextest run` in 2 shards, and clippy and the doctests, in a job of their own on Windows and with the first shard on macOS. A merge queue group runs macOS on Intel (`macos-15-intel`) and an `all-os` pull request on Apple silicon. A group's macOS shards leave out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
 | `fuzz-targets` | on pull requests that change what the fuzz targets reach: which of them (see Fuzzing) |
 | `fuzz` | each of those targets for a minute |
 | `fuzz-coverage` | the same targets' coverage: the kept corpus replayed, against `main`'s last weekly numbers |

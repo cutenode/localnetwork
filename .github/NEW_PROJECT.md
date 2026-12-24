@@ -285,6 +285,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 [What CI runs](CONTRIBUTING.md#what-ci-runs) says which jobs run on a pull request, in a merge queue group and on a push to `main`. Beyond what it covers:
 
 - Every run shares the plan's 20 runners, 5 of them macOS. That's why locallibrary's `other-os` job, on Windows and macOS, runs once for each merge queue group and not on every pull request.
+- A group runs `other-os` on Intel Macs (`macos-15-intel`): GitHub often had no Apple silicon runner for it, and a group fails a job that never ran. A pull request's `all-os` run stays on Apple silicon, which the releases ship for.
 - A group never skips Windows when it changes a workflow or an action, whatever its pull request's last run passed (`tools/queue`).
 - A group's Lighthouse job leaves out the timing assertions.
 - `locallibrary-cache.yml` runs `other-os` on Windows nightly on `main`, which is where its cache is saved, when what it's keyed on changed or it was evicted. macOS keeps no cache.

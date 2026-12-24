@@ -1077,7 +1077,10 @@ jobs:
         exclude:
           - os: macos-latest
             part: lint
-    runs-on: ${{ matrix.os }}
+    # A group's macOS jobs run on Intel: GitHub often had no Apple silicon runner for them and
+    # cancelled them, and a group fails a macOS job that never ran (LOC-1746). Their names still say
+    # macos-latest. A pull request's `all-os` run keeps Apple silicon, which the releases ship for.
+    runs-on: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     # One Windows job of it all took 57 minutes in run 45622612913 with a warm cache, 40 of them
     # building and running the tests; half of the tests still need room for a cold cache.
     timeout-minutes: 90
