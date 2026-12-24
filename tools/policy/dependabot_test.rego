@@ -46,3 +46,24 @@ test_toolchain_not_updated if {
 	denied := dependabot.deny with input as tracked_with(["apps/tool/rust-toolchain.toml"])
 	denied == {".github/dependabot.yml: add /apps/tool to the rust-toolchain entry's directories, so Dependabot updates apps/tool/rust-toolchain.toml"}
 }
+
+dependabot_with_groups(groups) := dependabot_with({"versioning-strategy": "auto", "groups": groups})
+
+minor_patch := {"patterns": ["*"], "update-types": ["minor", "patch"]}
+
+test_majors_grouped if {
+	count(dependabot.deny) == 0 with input as dependabot_with_groups({
+		"cargo-security": {"applies-to": "security-updates", "patterns": ["*"]},
+		"pinned": {"patterns": ["lefthook"]},
+		"cargo": minor_patch,
+		"cargo-majors": {"patterns": ["*"], "update-types": ["major"]},
+	})
+}
+
+test_majors_not_grouped if {
+	denied := dependabot.deny with input as dependabot_with_groups({
+		"cargo": minor_patch,
+		"cargo-majors": {"applies-to": "security-updates", "patterns": ["*"], "update-types": ["major"]},
+	})
+	denied == {".github/dependabot.yml: the cargo entry groups only some updates; add a group with update-types [major], so its majors come in one pull request"}
+}
