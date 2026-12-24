@@ -512,6 +512,22 @@ many as fit. `?` lists every key, the view's own first (`:` has every command);
 all of them, dialogs' too, come from one table, so a key means one thing in every view (`l` loops,
 `a` adds to the queue, `e` opens the actions).
 
+## Settings
+
+"settings" in the palette (`:`) opens the Settings dialog, over the view as the help is: what's set
+here in one place. Its sections run down the side: Looks (the colours and icons to draw in), Keys
+(the Keys screen, and all keys back to their defaults), Players (My Settings, the player settings
+every drive gets, grouped as rekordbox groups them) and one for each plugin with settings. Typing
+searches every section by a setting's name, value or what's said of it. The arrows move, `tab` goes
+between the sections and their settings, `←` `→` change a choice in place, and `enter` changes it,
+or opens what the row names (the Keys screen, a plugin's settings form). `esc` clears what's typed,
+then closes it.
+
+A My Settings value goes into the vault's settings profile, as `locallibrary settings set` puts it
+there, and a drive gets it when `locallibrary settings apply` writes the profile to it. A setting
+the profile leaves out shows rekordbox's default and says so: drives keep what they have until it's
+changed. Each setting is kept where it always was, so `settings export` still holds them all.
+
 ## Your own keys
 
 Any action can have the key you want, and one without a key can get one. "change the keys" in the
@@ -779,6 +795,7 @@ In a dialog:
 | `tab` | in a form: the next field (shift-tab: back), ←→ or space change a choice |
 | `space` | in a list some of which may be chosen: mark one |
 | `x` | in the jobs: cancel the one selected |
+| `tab` | in the settings: go between the sections and their settings; ←→ change a choice |
 | `↑ ↓  j k` | move; pgup pgdn a page, home end the ends (in a list you type into, the arrows and those keys only) |
 | `esc` | close a dialog (cancel a plan, a prompt, a search) |
 | `enter` | do what's selected |
@@ -803,6 +820,7 @@ By name, in :
 | `:` | spectrum · mirror · scope · none, in player mode where there's room |
 | `:` | zoom the detail waveform out / in |
 | `:` | messages: everything the status line said since starting |
+| `:` | settings: how the player looks, its keys, My Settings for every drive and the plugins' settings, in one place |
 | `:` | change any key, or give an action one: pick it and press the new key |
 | `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here) |
 

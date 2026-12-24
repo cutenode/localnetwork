@@ -517,6 +517,7 @@ fn reached(act: Act) -> Reached {
         | Act::MixGoTo
         | Act::NextBands
         | Act::Keys
+        | Act::Settings
         | Act::KeysImport
         | Act::KeysReset
         | Act::KeysUnpublish

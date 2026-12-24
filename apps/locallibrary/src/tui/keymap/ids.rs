@@ -216,6 +216,9 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::End(_)
         | Act::QueueMove(_)
         | Act::Change(_) => None,
+        // Found by name in `:` with no key of its own for now (LOC-1819). An id means a line in the
+        // keybinds lexicon's list, which changes only after it's asked for.
+        Act::Settings => None,
         // What carries a value found at runtime, a look, a plugin's list item, or what's listed only
         // now and then (signing out near a session's end).
         Act::Bands(_)

@@ -174,7 +174,7 @@ impl Effective {
             r.home = true;
         }
         // One for every scope, the last of them included.
-        let mut by_scope = vec![Vec::new(); Scope::KeysRefused as usize + 1];
+        let mut by_scope = vec![Vec::new(); Scope::Settings as usize + 1];
         for (i, r) in rows.iter().enumerate() {
             by_scope[r.scope as usize].push(i);
         }
