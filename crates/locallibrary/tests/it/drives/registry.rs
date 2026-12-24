@@ -31,7 +31,7 @@ fn pull(vault: &Vault, d: &mut Device, library: Option<&str>) {
     sync::pull(vault, d, &opts, &Ctx::silent()).unwrap();
 }
 
-fn usb(serial: &str) -> Hardware {
+fn thumb(serial: &str) -> Hardware {
     Hardware { model: "Cruzer Glide".into(), serial: Some(serial.into()), volume_uuid: None, size: 64_000_000_000 }
 }
 
@@ -177,7 +177,7 @@ fn recognising_by_content_and_by_hardware() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    main.state_mut().unwrap().hardware = Some(usb("4C530001"));
+    main.state_mut().unwrap().hardware = Some(thumb("4C530001"));
     main.save_state().unwrap();
     pull(&vault, &mut main, None);
     let fp = vault.drives().unwrap()[&main.id().unwrap()].last_fingerprint;
@@ -190,10 +190,10 @@ fn recognising_by_content_and_by_hardware() {
     assert_eq!(r.best().map(|b| b.name.as_str()), Some("Main"), "the snapshot's source");
     assert!(r.drive_by_hardware.is_none());
 
-    let r = fleet::recognise_with(&vault, &erased, None, Some(&usb("4C530001"))).unwrap();
+    let r = fleet::recognise_with(&vault, &erased, None, Some(&thumb("4C530001"))).unwrap();
     assert_eq!(r.drive_by_hardware.as_ref().map(|b| b.name.as_str()), Some("Main"));
     assert_eq!(r.best().map(|b| b.name.as_str()), Some("Main"));
-    let r = fleet::recognise_with(&vault, &erased, None, Some(&usb("4C530002"))).unwrap();
+    let r = fleet::recognise_with(&vault, &erased, None, Some(&thumb("4C530002"))).unwrap();
     assert!(r.is_empty() && r.best().is_none());
 }
 
@@ -231,19 +231,19 @@ fn adopting_a_known_identity() {
 fn the_original_of_two_copies_is_on_the_recorded_disk() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = drive(dir.path(), "Main");
-    a.state_mut().unwrap().hardware = Some(usb("4C530001"));
+    a.state_mut().unwrap().hardware = Some(thumb("4C530001"));
     a.save_state().unwrap();
     common::copy_dir(a.root(), &dir.path().join("Copy"));
     let copy = Device::open(dir.path().join("Copy")).unwrap();
     let mounted = vec![Device::open(a.root()).unwrap(), copy];
     let (a_root, copy_root) = (mounted[0].root().to_path_buf(), mounted[1].root().to_path_buf());
 
-    let on_disks = |root: &Path| Some(usb(if root == a_root { "4C530001" } else { "4C530002" }));
+    let on_disks = |root: &Path| Some(thumb(if root == a_root { "4C530001" } else { "4C530002" }));
     let dups = fleet::duplicates(&mounted, &on_disks);
     assert_eq!(dups[0].original.as_deref(), Some(a_root.as_path()));
     assert_eq!(dups[0].roots, [a_root.clone(), copy_root]);
     // Both on the recorded disk (cheap drives share serials): no telling.
-    assert_eq!(fleet::duplicates(&mounted, &|_| Some(usb("4C530001")))[0].original, None);
+    assert_eq!(fleet::duplicates(&mounted, &|_| Some(thumb("4C530001")))[0].original, None);
     // The copy, given an identity of its own, is registered under it.
     let vault = vault(dir.path());
     let mut copy = Device::open(dir.path().join("Copy")).unwrap();

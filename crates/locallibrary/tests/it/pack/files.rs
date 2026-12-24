@@ -59,13 +59,13 @@ fn a_drive_is_packed_for_a_set() {
     let dir = tempfile::tempdir().unwrap();
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let club = common::bigger_drive(dir.path(), "Club");
-    let drive = dir.path().join("Thumb");
-    std::fs::create_dir(&drive).unwrap();
+    let thumb = dir.path().join("Thumb");
+    std::fs::create_dir(&thumb).unwrap();
     let playlist =
         Device::open(&club).unwrap().library().unwrap().playlists.into_iter().find(|p| !p.is_folder).unwrap();
     let req = api::PackRequest {
         source: path(&club),
-        target: path(&drive),
+        target: path(&thumb),
         options: PackOptions { playlists: vec![playlist.name.clone()], ..Default::default() },
     };
 
@@ -74,7 +74,7 @@ fn a_drive_is_packed_for_a_set() {
     assert_eq!(plan.summary[0], format!("pack {} from Club onto Thumb ({count} track(s))", playlist.name));
     let report = api::pack_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert!(report.copied > 0);
-    assert_eq!(Device::open(&drive).unwrap().library().unwrap().tracks.len(), count);
+    assert_eq!(Device::open(&thumb).unwrap().library().unwrap().tracks.len(), count);
     let written: Vec<u32> = vault.drives().unwrap().into_values().map(|d| d.log.writes).collect();
     assert_eq!(written, [1], "the drive is registered with its write");
 }

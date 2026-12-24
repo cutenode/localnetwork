@@ -107,7 +107,7 @@ fn prop_plans_list_the_libraries_they_erase(tc: TestCase) {
 
 /// A 64 GB USB drive whose one FAT32 volume is mounted at `mount`, as a format sees it.
 #[cfg(any(target_os = "macos", windows))]
-fn drive(mount: &std::path::Path) -> locallibrary::format::Disk {
+fn thumb(mount: &std::path::Path) -> locallibrary::format::Disk {
     use locallibrary::format::{Disk, FsKind, Scheme, Volume};
     Disk {
         id: "disk998".into(),
@@ -157,7 +157,7 @@ fn prop_plans_count_the_tracks_fat32_cant_hold(tc: TestCase) {
     let too_big = lib.tracks.iter().filter(|t| t.file_size >= 1 << 32).count();
     let filesystem = tc.draw(gs::sampled_from(vec![Filesystem::Fat32, Filesystem::Exfat]));
     let opts = FormatOptions { filesystem: Some(filesystem), ..Default::default() };
-    let p = format::plan(drive(&root), &opts, None, &[], &Ctx::silent()).unwrap();
+    let p = format::plan(thumb(&root), &opts, None, &[], &Ctx::silent()).unwrap();
     assert_eq!(p.erases[0].tracks, Some(lib.tracks.len()));
     let warned: Vec<&String> = p.warnings.iter().filter(|w| w.contains("won't fit on FAT32")).collect();
     if filesystem == Filesystem::Fat32 && too_big > 0 {
@@ -192,7 +192,7 @@ fn prop_applying_refuses_before_the_disk_is_asked_anything(tc: TestCase) {
     if unsaved {
         common::export_new_track(main.root(), "Artist", "Unsaved");
     }
-    let disk = drive(main.root());
+    let disk = thumb(main.root());
     let opts = FormatOptions::default();
     let vault = tc.draw(gs::booleans()).then_some(&vault);
     let plan = format::plan(disk.clone(), &opts, vault, &[], &Ctx::silent()).unwrap();
@@ -238,7 +238,7 @@ fn prop_applying_refuses_before_the_disk_is_asked_anything(tc: TestCase) {
 #[hegel::test(test_cases = 100)]
 #[cfg(any(target_os = "macos", windows))]
 fn prop_disk_images_are_never_formatted(tc: TestCase) {
-    let mut disk = drive(std::path::Path::new("/locallibrary-nowhere"));
+    let mut disk = thumb(std::path::Path::new("/locallibrary-nowhere"));
     disk.virtual_disk = true;
     (disk.removable, disk.internal, disk.system, disk.read_only) =
         (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));

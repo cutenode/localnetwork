@@ -154,10 +154,10 @@ fn a_laptops_disks_are_read_from_lsblk() {
     let ids: Vec<&str> = disks.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, ["/dev/sda", "/dev/sdb", "/dev/mmcblk0", "/dev/nvme0n1"], "no loop or DVD drive");
 
-    let (drive, bare, card, system) = (&disks[0], &disks[1], &disks[2], &disks[3]);
-    assert_eq!((drive.model.as_str(), drive.bus.as_deref()), ("SanDisk Ultra Fit", Some("USB")));
-    assert_eq!(drive.volumes[0].filesystem, Some(FsKind::Exfat));
-    assert_eq!(drive.problem(&[]), None);
+    let (thumb, bare, card, system) = (&disks[0], &disks[1], &disks[2], &disks[3]);
+    assert_eq!((thumb.model.as_str(), thumb.bus.as_deref()), ("SanDisk Ultra Fit", Some("USB")));
+    assert_eq!(thumb.volumes[0].filesystem, Some(FsKind::Exfat));
+    assert_eq!(thumb.problem(&[]), None);
 
     // A file system on the whole disk is its one volume.
     assert_eq!((bare.scheme, bare.volumes.len()), (None, 1));

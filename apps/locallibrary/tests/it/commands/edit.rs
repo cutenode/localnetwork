@@ -274,12 +274,12 @@ fn recorded_edits_are_listed_replayed_after_an_export_and_forgotten() {
 fn a_pack_is_shown_and_not_made_unconfirmed() {
     let env = Env::ascii();
     let club = env.club("Club");
-    let drive = env.blank("Thumb");
-    let r = env.run(&["pack", path(&club), path(&drive), "--playlist", "aab"]);
+    let thumb = env.blank("Thumb");
+    let r = env.run(&["pack", path(&club), path(&thumb), "--playlist", "aab"]);
     assert_eq!(r.code, 3, "{}{}", r.out, r.err);
     assert!(r.out.starts_with("Club -> Thumb: aab (12 track(s), "), "{}", r.out);
     assert!(r.out.contains("! 12 track(s) have no audio file on Club; players won't load them"), "{}", r.out);
-    assert!(r.err.contains("not confirmed") && !drive.join(PDB).exists(), "{}", r.err);
+    assert!(r.err.contains("not confirmed") && !thumb.join(PDB).exists(), "{}", r.err);
 }
 
 /// The demo drive's two tracks are one recording (as WAVs): `--by-sound` finds them, says why it

@@ -93,9 +93,9 @@ fn a_library_comes_over_and_follows_the_other_computer() {
     drop(serving);
 
     // Both change: the studio keeps its own latest.
-    let drive = dir.path().join("Studio drive");
-    std::fs::create_dir(&drive).unwrap();
-    let mut studio_drive = Device::open(&drive).unwrap();
+    let thumb = dir.path().join("Studio drive");
+    std::fs::create_dir(&thumb).unwrap();
+    let mut studio_drive = Device::open(&thumb).unwrap();
     let pushed = studio.load_snapshot(&second).unwrap();
     sync::push(&studio, &pushed, &mut studio_drive, &Default::default(), &Ctx::silent()).unwrap();
     common::export_new_track(studio_drive.root(), "Studio", "Only");

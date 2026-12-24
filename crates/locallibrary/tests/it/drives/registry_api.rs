@@ -120,8 +120,8 @@ fn forgetting_a_drive_takes_it_out_of_the_registry() {
 #[test]
 fn roles_are_set_and_cleared_and_unknown_ones_refused() {
     let f = Fleet::new();
-    let usb = common::demo_drive(&f.volumes, "Thumb");
-    common::adopt(None, &usb, "Thumb");
+    let thumb = common::demo_drive(&f.volumes, "Thumb");
+    common::adopt(None, &thumb, "Thumb");
     let set = |role: Option<&str>| {
         api::drive_role(&f.vault, &api::SetRole { drive: "Thumb".into(), role: role.map(Into::into) })
     };

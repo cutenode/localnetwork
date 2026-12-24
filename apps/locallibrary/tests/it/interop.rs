@@ -393,9 +393,9 @@ fn a_drive_is_built_from_a_traktor_collection() {
     let collection = env.outside("collection.nml");
     std::fs::write(&collection, nml).unwrap();
 
-    let drive = env.outside("drive");
+    let thumb = env.outside("drive");
     let option = format!("collection={}", path(&collection));
-    let from = ["collection", "export", path(&drive), "--from", "interop:traktor", "--folder", path(&music)];
+    let from = ["collection", "export", path(&thumb), "--from", "interop:traktor", "--folder", path(&music)];
     let planned = env.ok(&[&from[..], &["--option", &option, "--dry-run"]].concat());
     assert!(planned.contains("2 track(s), 1 playlist(s)"), "{planned}");
     assert!(planned.contains("1 track(s) left out, e.g. ") && planned.contains("c.wav: isn't there"), "{planned}");
@@ -407,7 +407,7 @@ fn a_drive_is_built_from_a_traktor_collection() {
     assert!(said, "{analysed}");
     env.ok(&[&["--yes"][..], &from, &["--option", &option]].concat());
 
-    let built = Device::open(&drive).unwrap();
+    let built = Device::open(&thumb).unwrap();
     let read = built.library().unwrap();
     let a = read.tracks.iter().find(|t| t.title == "A").unwrap();
     assert_eq!((a.artist.as_str(), a.key.as_str(), a.bpm, a.duration_secs), ("Art", "Am", 120.0, 10));

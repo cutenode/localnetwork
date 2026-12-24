@@ -95,12 +95,12 @@ fn prop_registry_requests_name_the_drives_they_mean(tc: TestCase) {
     assert_eq!((rec.name.as_str(), rec.role), ("Club B", Some(Role::Archive)));
 
     // A Thumb the registry has, unplugged, and another mounted that it lacks.
-    let drive = volumes.join("Thumb");
-    std::fs::create_dir(&drive).unwrap();
-    common::adopt(Some(&vault), &drive, "Thumb");
-    std::fs::rename(&drive, away.join("Thumb")).unwrap();
-    std::fs::create_dir(&drive).unwrap();
-    Device::open(&drive).unwrap().adopt(Some("Thumb")).unwrap();
+    let thumb = volumes.join("Thumb");
+    std::fs::create_dir(&thumb).unwrap();
+    common::adopt(Some(&vault), &thumb, "Thumb");
+    std::fs::rename(&thumb, away.join("Thumb")).unwrap();
+    std::fs::create_dir(&thumb).unwrap();
+    Device::open(&thumb).unwrap().adopt(Some("Thumb")).unwrap();
     let e = api::drive_find(&vault, &api::DriveRef { drive: "Thumb".into() }).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::ChooseDrive), "{e}");
     assert!(

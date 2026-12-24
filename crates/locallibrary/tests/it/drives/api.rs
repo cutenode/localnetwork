@@ -115,10 +115,10 @@ fn a_drive_is_found_by_its_identity_and_a_shared_name_is_refused() {
     locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     let volumes = dir.path().join("volumes");
     let main = common::demo_drive(dir.path(), "Main");
-    let drive = common::demo_drive(&volumes, "Thumb");
+    let thumb = common::demo_drive(&volumes, "Thumb");
     common::adopt(Some(&vault), &main, "Main");
     // Named Main elsewhere: adopting it here under a name the registry has is refused.
-    Device::open(&drive).unwrap().adopt(Some("Main")).unwrap();
+    Device::open(&thumb).unwrap().adopt(Some("Main")).unwrap();
     locallibrary::testing::volumes_on_this_thread(Some(vec![volumes.clone()]));
     let main_id = Device::open(&main).unwrap().id().unwrap().to_string();
     let find = |drive: &str| api::drive_find(&vault, &api::DriveRef { drive: drive.into() });
@@ -130,7 +130,7 @@ fn a_drive_is_found_by_its_identity_and_a_shared_name_is_refused() {
     let refused = choose(find("Main").unwrap_err());
     assert!(refused.contains(&main_id) && refused.contains("Thumb"), "{refused}");
     assert!(api::drive_log(&vault, &api::DriveRef { drive: "Main".into() }).is_err());
-    assert!(matches!(find(&path(&drive)), Err(Error::NotFound(_))), "the drive isn't registered");
+    assert!(matches!(find(&path(&thumb)), Err(Error::NotFound(_))), "the drive isn't registered");
     assert_eq!(find(&main_id).unwrap().id.to_string(), main_id);
 
     let spare = common::demo_drive(&volumes, "Spare");
@@ -145,17 +145,17 @@ fn a_drive_is_found_by_its_identity_and_a_shared_name_is_refused() {
     std::fs::remove_dir_all(&spare).unwrap();
 
     // The drive, by its path: what a role would change, before it's registered.
-    let shown = api::drive_to_change(&vault, &api::DriveRef { drive: path(&drive) }).unwrap();
-    assert_eq!((shown.name.as_str(), Some(shown.id)), ("Main", Device::open(&drive).unwrap().id()));
+    let shown = api::drive_to_change(&vault, &api::DriveRef { drive: path(&thumb) }).unwrap();
+    assert_eq!((shown.name.as_str(), Some(shown.id)), ("Main", Device::open(&thumb).unwrap().id()));
     assert!(!vault.drives().unwrap().contains_key(&shown.id), "nothing is written");
 
     // Registered too, the drive is found by its identity; unmounted, the name is two drives'.
-    let opened = Device::open(&drive).unwrap();
+    let opened = Device::open(&thumb).unwrap();
     locallibrary::sync::register_drive(&vault, &opened, None).unwrap();
-    let drive_id = opened.id().unwrap();
-    assert_eq!(find("Main").unwrap().id, drive_id);
+    let thumb_id = opened.id().unwrap();
+    assert_eq!(find("Main").unwrap().id, thumb_id);
     let refused = choose(fleet::find_record(&vault, "Main").unwrap_err());
-    assert!(refused.contains(&main_id) && refused.contains(&drive_id.to_string()), "{refused}");
+    assert!(refused.contains(&main_id) && refused.contains(&thumb_id.to_string()), "{refused}");
 }
 
 #[test]
