@@ -33,7 +33,7 @@ export const SCRIPTS = {
 	// The workspace, the crates' READMEs (their doctests), the docs its tests read, and what dist plans from.
 	'pnpm verify:rust': ['locallibrary', 'locallibrary_readmes', 'locallibrary_md', 'locallibrary_dist'],
 	// Each project's patch coverage job: the lines the branch changes, held to tools/coverage/patch.json. web's runs
-	// in its coverage shards, which only what the tests read starts.
+	// in its coverage shards, which start only when the branch changes something the tests read.
 	'node tools/coverage/cli.ts changed web --base origin/main': ['web_integration'],
 	'node tools/coverage/cli.ts changed localtoolbox --base origin/main': ['localtoolbox'],
 	'node tools/coverage/cli.ts changed atstore --base origin/main': ['atstore'],
