@@ -28,9 +28,9 @@
 </svg>
 
 <style>
-	/* One keyframe each: it plays once as the page opens, and keeps going while what the mark sits in is hovered. The
-	   curve is CSS's ease in and out written as numbers: Tailwind reads the keyword in this file as its class of the same
-	   name and adds a rule for it to every page's CSS. */
+	/* One keyframe each (`level` is theme.css's): it plays once as the page opens, and keeps going while what the mark
+	   sits in is hovered. The curve is CSS's ease in and out written as numbers: Tailwind reads the keyword in this file
+	   as its class of the same name and adds a rule for it to every page's CSS. */
 	.bar {
 		transform-box: fill-box;
 		transform-origin: bottom;
@@ -41,11 +41,6 @@
 	}
 	:global(.group:is(:hover, :focus-within)) :is(.bar, .slot) {
 		animation-iteration-count: infinite;
-	}
-	@keyframes level {
-		to {
-			transform: scaleY(0.35);
-		}
 	}
 	@keyframes slot {
 		50% {

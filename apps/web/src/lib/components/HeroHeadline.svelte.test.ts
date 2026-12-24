@@ -152,6 +152,18 @@ describe('HeroHeadline', () => {
 		expect(words(showing(verbs)) !== verbs[0] || words(showing(nouns)) !== nouns[0]).toBe(true);
 	});
 
+	it('sets the three on their own lines, flush left, when stacked', async () => {
+		await page.viewport(1280, 800);
+		await render(HeroHeadline, { stack: true });
+		const [verb, noun] = [...showing(verbs), ...showing(nouns)].map((el) => el.getBoundingClientRect());
+		const your = page.getByText('your', { exact: true }).element().getBoundingClientRect();
+
+		expect(verb.top).toBeLessThan(your.top);
+		expect(your.top).toBeLessThan(noun.top);
+		expect(your.left).toBeCloseTo(verb.left, 0);
+		expect(noun.left).toBeCloseTo(verb.left, 0);
+	});
+
 	it('stays on the first pair with reduced motion', async () => {
 		await reducedMotion('reduce');
 		const interval = 100;

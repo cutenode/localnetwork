@@ -6,9 +6,10 @@
 	 * readers read. The verb and the noun each swap to a random other word from headline.json on their
 	 * own random timer, about `interval` apart on average, sliding in from above or below at random.
 	 * "your" stays put: each slot keeps its longest word's size, so nothing around it moves. With
-	 * reduced motion it stays on the first pair, and `paused` holds it still, like while someone types under it.
+	 * reduced motion it stays on the first pair, and `paused` holds it still, like while someone types under it. `stack`
+	 * sets the three on their own lines at every width, flush left, for a column too narrow for one line.
 	 */
-	let { interval = 2200, paused = false }: { interval?: number; paused?: boolean } = $props();
+	let { interval = 2200, paused = false, stack = false }: { interval?: number; paused?: boolean; stack?: boolean } = $props();
 
 	// The verb hugs "your" from the left and the noun from the right. Too narrow for one line, the
 	// three stack centered instead, since a slot sized for its longest word would leave a short one
@@ -59,10 +60,10 @@
 {#snippet slot(s: number)}
 	{@const { words, align } = slots[s]}
 	<!-- Every word sits in the same cell, so the slot is always its longest word's size. -->
-	<span bind:this={cells[s]} class={['inline-grid max-sm:grid max-sm:text-center', align]}>
+	<span bind:this={cells[s]} class={stack ? 'grid' : ['inline-grid max-sm:grid max-sm:text-center', align]}>
 		{#each words as word, i (word)}<span class={['col-start-1 row-start-1', i !== index[s] && 'invisible']}>{word}</span>{/each}
 	</span>
 {/snippet}
 
 <span class="sr-only">{slots[0].words[0]} your {slots[1].words[0]}</span>
-<span aria-hidden="true">{@render slot(0)} <span class="max-sm:block">your</span> {@render slot(1)}</span>
+<span aria-hidden="true">{@render slot(0)} <span class={stack ? 'block' : 'max-sm:block'}>your</span> {@render slot(1)}</span>
