@@ -46,7 +46,16 @@ fn an_ipods_songs_and_playlists_by_their_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let songs = [
-        S { rating: 100, year: 2007, bpm: 140, ..s(1, "拽犯法么", ":iPod_Control:Music:F23:ABCD.mp3") },
+        S {
+            rating: 100,
+            year: 2007,
+            bpm: 140,
+            album: "Hits".into(),
+            album_artist: "Various".into(),
+            composer: "Someone".into(),
+            comment: "from a CD".into(),
+            ..s(1, "拽犯法么", ":iPod_Control:Music:F23:ABCD.mp3")
+        },
         s(2, "备胎", ":iPod_Control:Music:F01:WXYZ.m4a"),
         S { media_type: 2, ..s(3, "A video", ":iPod_Control:Music:F02:VIDE.mp4") },
         s(4, "Nowhere", ""),
@@ -75,7 +84,10 @@ fn an_ipods_songs_and_playlists_by_their_files() {
                 (root.join("iPod_Control/Music/F01/WXYZ.m4a"), "备胎", 0, None),
             ]
         );
-        assert_eq!(page.tracks[0].artist, "DJ小女孩");
+        let t = &page.tracks[0];
+        let tags = (t.artist.as_str(), t.album.as_str(), t.album_artist.as_str(), t.genre.as_str());
+        assert_eq!(tags, ("DJ小女孩", "Hits", "Various", "Electronic"));
+        assert_eq!((t.composer.as_str(), t.comment.as_str()), ("Someone", "from a CD"));
         assert_eq!(page.tracks[0].year, 2007);
         let lists: Vec<_> = page.playlists.iter().map(|p| (p.path.as_str(), p.tracks.len())).collect();
         assert_eq!(lists, [("CN Club", 2), ("cn club (2)", 1), ("Top Rated", 1), ("Hard/Fast", 1)]);
@@ -157,14 +169,16 @@ fn prop_pages_hold_each_song_once(tc: TestCase) {
 fn a_page_too_big_for_a_message_comes_in_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let long = "x".repeat(5000);
+    // More than a page holds: the first page is a blob, and keeps its cursor to the rest.
     let songs: Vec<S> =
-        (0..PER_PAGE as u32).map(|i| s(i, &long, &format!(":iPod_Control:Music:F00:{i}.mp3"))).collect();
+        (0..PER_PAGE as u32 + 1).map(|i| s(i, &long, &format!(":iPod_Control:Music:F00:{i}.mp3"))).collect();
     ipod(dir.path(), &songs, &[]);
     let host = FakeHost::start(MANIFEST, serve);
     let req = |scratch: &Path| json!({ "source": "itunesdb", "options": {}, "roots": [dir.path()], "context": { "scratch": scratch } });
     let scratch = tempfile::tempdir().unwrap();
     let page: LibraryPage = host.request(method::READ_LIBRARY, &req(scratch.path())).unwrap();
     assert_eq!((page.blob.as_deref(), page.tracks.len()), (Some("page.json"), 0));
+    assert!(page.next.as_deref().is_some_and(|c| c.starts_with(&format!("{PER_PAGE}:"))), "{:?}", page.next);
     let held: LibraryPage = serde_json::from_slice(&std::fs::read(scratch.path().join("page.json")).unwrap()).unwrap();
     assert_eq!(held.tracks.len(), PER_PAGE);
 
