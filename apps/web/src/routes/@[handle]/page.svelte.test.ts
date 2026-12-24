@@ -9,7 +9,6 @@ import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import { ADDRESS } from '#lib/places.ts';
-import { emWidth } from '#lib/og/fit.ts';
 
 const withMixes = view({
 	performer: { mixes: [{ title: 'Warehouse Hours', url: 'https://soundcloud.com/neon/warehouse' }] }
@@ -38,7 +37,6 @@ const pageData = (
 	pendingRequests: 0,
 	profile,
 	name,
-	nameEm: emWidth(name),
 	pronouns,
 	account: { did: NEON, handle: 'neon.test' },
 	bookable,

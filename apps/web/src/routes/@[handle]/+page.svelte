@@ -14,6 +14,7 @@
 	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
+	import { emWidth } from '#lib/og/fit.ts';
 	import { morphName } from '#lib/page-transitions.ts';
 	import { fitName, fitRows, lineCount } from '#lib/profile-header.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
@@ -157,7 +158,7 @@
 				<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" transition={morph?.photo} />
 			</div>
 			<!-- Its width in the title face sizes it on a phone until it's measured (the style below). -->
-			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" style:--name-em={data.nameEm} class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-2 sm:row-start-1 sm:-mt-[0.13em]' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
+			<h1 data-name style:view-transition-name={morph?.name} style:view-transition-class="text" style:--name-em={emWidth(data.name)} class={['col-start-2 w-fit max-w-full text-title wrap-anywhere', layout === 'beside' ? 'row-start-2 sm:row-start-1 sm:-mt-[0.13em]' : 'row-start-2', layout === 'below' && 'pb-1']}>{data.name}</h1>
 			{#if performer?.tagline}<p data-tagline class={['text-small leading-tight text-fg-soft sm:text-lede lg:me-88', layout === 'below' ? 'col-span-2 col-start-1 row-start-3 mt-3' : 'col-start-2 row-start-3', layout === 'split' && 'mt-1 line-clamp-2', layout === 'beside' && 'mt-1 line-clamp-2 sm:mt-0 sm:line-clamp-none']}>{performer.tagline}</p>{/if}
 			<p class={['flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted sm:gap-x-4 sm:text-body lg:me-88', layout === 'beside' ? 'col-span-2 col-start-1 row-start-4 mt-3 sm:col-span-1 sm:col-start-2 sm:row-start-5 sm:mt-0' : 'col-span-2 col-start-1 row-start-4', layout === 'split' && 'mt-3', layout === 'below' && 'mt-1.5']}>
 				{#if basics && basics.name !== data.name}<span>{basics.name}</span>{/if}
@@ -260,9 +261,9 @@
 <style>
 	/* Until it's measured, a phone draws the name at about the size fitHeader will give it, so nothing moves after the
 	   first paint and the name is the page's Largest Contentful Paint: the width beside the picture (the screen less 2rem
-	   of gutters, the 5rem picture and its 0.75rem gap) over the name's width in the title face (og/fit.ts's emWidth,
-	   from the server), which is never narrower than it's drawn, so a name that fits on one line starts on one. Between
-	   the title's phone size and fitName's 36px, as it is. fitName's sizes go on the element's own style, over this. */
+	   of gutters, the 5rem picture and its 0.75rem gap) over the name's width in the title face (og/fit.ts's emWidth),
+	   which is never narrower than it's drawn, so a name that fits on one line starts on one. Between the title's phone
+	   size and fitName's 36px, as it is. fitName's sizes go on the element's own style, over this. */
 	@media (width < 40rem) {
 		[data-name] {
 			font-size: clamp(var(--text-title), calc((100vw - 7.75rem) / var(--name-em)), 2.25rem);

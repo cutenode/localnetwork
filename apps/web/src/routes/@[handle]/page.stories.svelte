@@ -7,7 +7,6 @@
 	import { fakeEnhance } from '#lib/testing/fake-enhance.ts';
 	import type { FindDjsStanding } from '#lib/find-djs.ts';
 	import { NEON, neonProfile } from '#lib/testing/profiles.ts';
-	import { emWidth } from '#lib/og/fit.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
 	import type { FollowState, Viewer } from '#lib/types.ts';
@@ -45,7 +44,6 @@
 		pendingRequests: 0,
 		profile,
 		name: 'Neon Tide',
-		nameEm: emWidth('Neon Tide'),
 		pronouns: 'they/them',
 		account: { did: NEON, handle: 'neon.test' },
 		bookable,
@@ -125,13 +123,12 @@
 	const followState = (followers: number, following = false) => Promise.resolve({ followers, following });
 
 	/** Neon's page once they play as Nightshift, which heads it and names their cards. */
-	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift', nameEm: emWidth('Nightshift') };
+	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift' };
 
 	/** A profile at the long end of everything: a long name and tagline, and the most genres a profile can have. */
 	const long = {
 		...data(fan, followState(48230), true),
 		name: 'The Hypnotic Frequency Collective',
-		nameEm: emWidth('The Hypnotic Frequency Collective'),
 		profile: neonProfile({
 			...profile.record,
 			basics: { ...profile.record.basics, name: 'The Hypnotic Frequency Collective' },
@@ -146,7 +143,6 @@
 	const middling = {
 		...data(null, followState(1204)),
 		name: 'Ada Lovelace',
-		nameEm: emWidth('Ada Lovelace'),
 		profile: neonProfile({ ...profile.record, basics: { ...profile.record.basics, name: 'Ada Lovelace' } })
 	};
 

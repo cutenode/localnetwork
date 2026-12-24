@@ -2,7 +2,6 @@ import { render } from 'vitest-browser-svelte';
 import { DEMO_PROFILE } from '../../../../scripts/seed-data.ts';
 import Page from '../../../routes/@[handle]/+page.svelte';
 import { MIX, NEON, NEON_DJ, PAT, SET_ARTIST, SET_PAGE, type LinkChecks } from '#lib/testing/link-matrix.ts';
-import { emWidth } from '#lib/og/fit.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 
 const SETS = 'Their sets';
@@ -51,7 +50,6 @@ export default {
 					avatarUrl: null
 				},
 				name: DEMO_PROFILE.basics.name,
-				nameEm: emWidth(DEMO_PROFILE.basics.name),
 				pronouns: null,
 				account: NEON,
 				bookable: row === INQUIRY,

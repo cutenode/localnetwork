@@ -1,6 +1,5 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { profileHref } from '#lib/format.ts';
-import { emWidth } from '#lib/og/fit.ts';
 import { requestHref } from '#lib/requests.ts';
 import { OptionalScopeUnsupported } from '#lib/server/atproto/oauth.ts';
 import { savePage } from '#lib/server/edit-mode.ts';
@@ -41,9 +40,6 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		...page,
-		// How wide the name is in the title face, so a phone draws it at its fitted size before it's measured. Here, so the
-		// face's width table stays off the client.
-		nameEm: emWidth(page.name),
 		// Streamed like the rest. Only a profile record can be followed, and not by its own account.
 		follow:
 			profile && profile.did !== viewer?.did
