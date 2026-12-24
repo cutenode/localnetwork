@@ -60,7 +60,7 @@ impl Done {
 
 /// Nothing published (or imported): the plan, not applied, and the outcome.
 fn stop(plan: &impl Serialize, outcome: Outcome) -> Done {
-    Done { outcome, envelope: envelope(plan, &Value::Null, false, outcome) }
+    Done { outcome, envelope: envelope(Some(plan), None::<&()>, false, outcome) }
 }
 
 /// Nothing to publish: what's published is the same.
@@ -131,7 +131,7 @@ fn publish_flow(
         ok(format!("published {what}"));
         say!("  {}", dim(&published.uri));
     }
-    Ok(Done { outcome: Outcome::Applied, envelope: envelope(&p, &published, true, Outcome::Applied) })
+    Ok(Done { outcome: Outcome::Applied, envelope: envelope(Some(&p), Some(&published), true, Outcome::Applied) })
 }
 
 /// Why publishing isn't open, when it isn't ([`publishing::availability`]). Only asked when the

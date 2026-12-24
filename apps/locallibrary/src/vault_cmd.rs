@@ -270,7 +270,7 @@ pub fn parse_index_limit(s: &str) -> std::result::Result<IndexLimit, String> {
 }
 
 /// What `vault index-limit` says: the limit, and whether it's the default.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct IndexLimitShown {
     index_limit_mib: u64,
     default: bool,
@@ -311,7 +311,7 @@ pub fn parse_switch(s: &str) -> std::result::Result<bool, String> {
 }
 
 /// What `vault copy-on-write` says.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct CopyOnWriteShown {
     copy_on_write: bool,
 }

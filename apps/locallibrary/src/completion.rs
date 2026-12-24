@@ -13,6 +13,7 @@ use clap::{Arg, Args, Command};
 use clap_complete::env::{EnvCompleter, Shells};
 use clap_complete::{ArgValueCandidates, CompletionCandidate, Shell};
 use locallibrary::api;
+use serde::Serialize;
 
 use crate::output::Output;
 
@@ -60,6 +61,22 @@ pub fn complete() {
     clap_complete::CompleteEnv::with_factory(command).var(VAR).bin("locallibrary").complete();
 }
 
+/// What `completions` prints with `--json`.
+#[derive(Serialize, schemars::JsonSchema)]
+struct Script {
+    shell: String,
+    /// It completes only commands and flags (`--static`).
+    #[serde(rename = "static")]
+    fixed: bool,
+    script: String,
+}
+
+/// What `man` with no folder prints with `--json`: the top-level page.
+#[derive(Serialize, schemars::JsonSchema)]
+struct ManPage {
+    page: String,
+}
+
 /// The script, or under `--json` the script in a document (`{shell, static, script}`), as every
 /// command's result is JSON there.
 pub fn completions(args: CompletionsArgs, out: Output) -> Result<ExitCode> {
@@ -74,12 +91,12 @@ pub fn completions(args: CompletionsArgs, out: Output) -> Result<ExitCode> {
         shell.write_registration("COMPLETE", "locallibrary", "locallibrary", &completer(), &mut script)?;
     }
     let script = String::from_utf8(script).context("the script isn't text")?;
-    print_text(out, &serde_json::json!({ "shell": name, "static": args.fixed, "script": script }), &script)
+    print_text(out, &Script { shell: name, fixed: args.fixed, script }, |s| &s.script)
 }
 
-/// `text` as it is, or under `--json`, `doc` (which holds it).
-fn print_text(out: Output, doc: &serde_json::Value, text: &str) -> Result<ExitCode> {
-    out.emit(doc, |_| print!("{text}"));
+/// `doc`'s `text` as it is, or under `--json`, `doc`.
+fn print_text<T: Serialize>(out: Output, doc: &T, text: impl FnOnce(&T) -> &str) -> Result<ExitCode> {
+    out.emit(doc, |d| print!("{}", text(d)));
     std::io::stdout().flush()?;
     Ok(ExitCode::SUCCESS)
 }
@@ -109,14 +126,14 @@ pub fn man(args: ManArgs, out: Output) -> Result<ExitCode> {
         Some(dir) => {
             std::fs::create_dir_all(&dir).with_context(|| format!("making {}", dir.display()))?;
             clap_mangen::generate_to(cmd, &dir).with_context(|| format!("writing to {}", dir.display()))?;
-            let written = serde_json::json!({ "written": dir });
-            Ok(out.done(&written, |_| crate::output::ok(format!("wrote the man pages to {}", dir.display()))))
+            let written = crate::Written { written: dir };
+            Ok(out.done(&written, |w| crate::output::ok(format!("wrote the man pages to {}", w.written.display()))))
         }
         None => {
             let mut page = Vec::new();
             clap_mangen::Man::new(cmd).render(&mut page)?;
             let page = String::from_utf8(page).context("the page isn't text")?;
-            print_text(out, &serde_json::json!({ "page": page }), &page)
+            print_text(out, &ManPage { page }, |p| &p.page)
         }
     }
 }

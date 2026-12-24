@@ -14,7 +14,7 @@ use crate::output::warn;
 use crate::plugins;
 
 /// A panel's view of a track, or why there's none.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Rendered {
     pub plugin: String,
     pub panel: String,

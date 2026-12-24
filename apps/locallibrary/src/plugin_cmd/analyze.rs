@@ -65,14 +65,15 @@ const DRIVE_HELP: &str = concat!(
 );
 
 /// What `analyze` did.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Analyzing {
     /// The drive analyzed, by its root, or `collection` for rekordbox's collection.
     source: String,
     analyzers: Vec<Ran>,
 }
 
-#[derive(Serialize)]
+/// What one analyzer did.
+#[derive(Serialize, schemars::JsonSchema)]
 struct Ran {
     plugin: String,
     analyzer: String,

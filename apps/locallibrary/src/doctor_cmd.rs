@@ -16,7 +16,7 @@ use locallibrary::progress::Ctx;
 use locallibrary::sound::{AnalysisReport, KeyOutcome, LoudnessProblem, Plausible, TempoFinding, TempoRelation};
 
 use crate::each_drive::{self, Reads};
-use crate::output::{self, Outcome, Output, bytes, cap, dim, heading, ok, warn};
+use crate::output::{self, Checked, Outcome, Output, bytes, cap, dim, heading, ok, warn};
 use crate::plugins;
 
 #[derive(Args)]
@@ -150,7 +150,7 @@ pub fn run(args: DoctorArgs, vault: &Option<std::path::PathBuf>, out: Output, ct
         Reads::Each(each) => each,
     };
     let problems = each.iter().filter_map(|r| r.result.as_ref()).any(DoctorReport::has_problems);
-    let checked = Reads::Each(each.into_iter().map(|r| r.map(Checked::of)).collect());
+    let checked = Reads::Each(each.into_iter().map(|r| r.map(checked)).collect());
     Ok(match checked.emit(out, |c| render(&c.report)) {
         Outcome::Applied if problems => Outcome::Problems,
         outcome => outcome,
@@ -159,17 +159,8 @@ pub fn run(args: DoctorArgs, vault: &Option<std::path::PathBuf>, out: Output, ct
 }
 
 /// A drive's report with what its check came to, as `--json` prints each of several drives'.
-#[derive(serde::Serialize)]
-struct Checked {
-    #[serde(flatten)]
-    report: DoctorReport,
-    outcome: &'static str,
-}
-
-impl Checked {
-    fn of(report: DoctorReport) -> Checked {
-        Checked { outcome: Outcome::checked(report.has_problems()).name(), report }
-    }
+fn checked(report: DoctorReport) -> Checked<DoctorReport> {
+    Checked { outcome: Outcome::checked(report.has_problems()), report }
 }
 
 fn fix_orphans(drive: String, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {

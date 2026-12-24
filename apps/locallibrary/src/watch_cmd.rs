@@ -14,11 +14,26 @@ use locallibrary::plugin::{PluginNotice, keep_suggested};
 use locallibrary::progress::Ctx;
 use locallibrary::watch::WatchEvent;
 use locallibrary::{Error, Vault};
-use serde_json::json;
+use serde::Serialize;
 
 use crate::autostart;
 use crate::output::{Output, dim, ok, with_schema};
 use crate::plugins;
+
+/// What `watch --install` did (and `setup`, offering it): where the agent was written, and what
+/// it runs.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct WatchInstalled {
+    pub installed: PathBuf,
+    /// The arguments it runs this executable with.
+    pub command: Vec<String>,
+}
+
+/// What `watch --uninstall` did: the agent it removed, `null` when there wasn't one.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct WatchUninstalled {
+    pub uninstalled: Option<PathBuf>,
+}
 
 #[derive(Args)]
 #[command(after_long_help = "Examples:
@@ -89,11 +104,11 @@ pub fn run(args: WatchArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     if args.install {
         let command = agent_args(vault, args.no_sync_group, args.settle)?;
         let path = install(&command, out)?;
-        return Ok(out.done(&json!({ "installed": path, "command": command }), |_| {}));
+        return Ok(out.done(&WatchInstalled { installed: path, command }, |_| {}));
     }
     if args.uninstall {
-        let path = autostart::uninstall()?;
-        return Ok(out.done(&json!({ "uninstalled": path }), |_| match path {
+        let uninstalled = autostart::uninstall()?;
+        return Ok(out.done(&WatchUninstalled { uninstalled }, |u| match u.uninstalled {
             Some(_) => ok("Drives are no longer saved as they're plugged in"),
             None => say!("`watch` wasn't set to run at log in"),
         }));

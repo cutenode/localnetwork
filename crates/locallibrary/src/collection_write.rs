@@ -54,7 +54,7 @@ pub const BACKUPS_KEPT: usize = 10;
 const WRITTEN_KEPT: usize = 50;
 
 /// An edit waiting to be written.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Staged {
     pub id: String,

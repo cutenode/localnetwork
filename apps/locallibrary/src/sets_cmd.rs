@@ -10,8 +10,10 @@ use clap::builder::PossibleValuesParser;
 use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
+use locallibrary::op::Planned;
 #[cfg(feature = "account")]
 use locallibrary::personal_space::share::{self, Shared};
+use locallibrary::plugin::{SetPublish, SetPublished};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::edit::looks_like_handle;
 use locallibrary::sets::query::Appearance;
@@ -19,7 +21,7 @@ use locallibrary::sets::{EntryOrigin, Session, Set, SetEntry, describe};
 use loclib_plugin::{ExportFrom, ExportSource};
 
 use crate::jobs_cmd::usage;
-use crate::output::{Outcome, Output, clock, dim, duration, fit, heading, ok, plural, warn};
+use crate::output::{Envelope, Outcome, Output, clock, dim, duration, fit, heading, ok, plural, warn};
 
 /// `sets`: with no subcommand, the list.
 #[derive(Args)]
@@ -601,8 +603,40 @@ struct Then<'a> {
     publish: PublishRecord<'a>,
 }
 
-/// Publishes the record of the set by this id, into this JSON envelope.
-type PublishRecord<'a> = Box<dyn FnOnce(&str, &mut serde_json::Value) -> Outcome + 'a>;
+/// Publishes the record of the set by this id: what the command came to, and what it prints as
+/// `record`.
+type PublishRecord<'a> = Box<dyn FnOnce(&str) -> (Outcome, Record) + 'a>;
+
+/// What `sets publish SET --to` prints once the plugin has published the set: its envelope, and,
+/// signed in, what publishing the set's record came to (see [`Then`]).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct PublishedTo<'a> {
+    #[serde(flatten)]
+    envelope: Envelope<&'a Planned<SetPublish>, &'a SetPublished>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<Record>,
+}
+
+/// What publishing the set's record came to, as [`PublishedTo`] prints it.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+#[cfg_attr(not(feature = "account"), allow(dead_code, reason = "only the Atmosphere account publishes a record"))]
+enum Record {
+    /// What `sets publish SET` prints.
+    Published(
+        #[cfg_attr(feature = "account", schemars(with = "Envelope<api::PlannedPublish, api::Published>"))]
+        serde_json::Value,
+    ),
+    /// It wasn't published: why.
+    Failed { error: RecordError, outcome: crate::output::FailedOutcome },
+}
+
+/// Why the set's record wasn't published.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[cfg_attr(not(feature = "account"), allow(dead_code, reason = "only the Atmosphere account publishes a record"))]
+struct RecordError {
+    message: String,
+}
 
 /// [`Then`], when someone's signed in. The set is published at the plugin's destination either
 /// way: declining leaves its record for later, and a record that fails to publish says so (exit
@@ -618,7 +652,7 @@ fn then<'a>(
     ctx: &'a Ctx<'_>,
 ) -> Result<Option<Then<'a>>> {
     let Some(account) = locallibrary::atmosphere::status(vault.root())? else { return Ok(None) };
-    let publish = move |set: &str, done: &mut serde_json::Value| {
+    let publish = move |set: &str| {
         let later = format!("`locallibrary sets publish {set}` publishes its record later");
         let req = api::SetPublishRequest { set: set.to_string(), hide: hide.to_vec() };
         match crate::publish_cmd::set_publish(vault_path, &req, false, lookup, browser, out, ctx) {
@@ -626,8 +660,7 @@ fn then<'a>(
                 if !out.json && record.outcome == Outcome::Declined {
                     crate::output::hint(later);
                 }
-                done["record"] = record.envelope;
-                Outcome::Applied
+                (Outcome::Applied, Record::Published(record.envelope))
             }
             Err(e) => {
                 let e = format!("{e:#}");
@@ -635,8 +668,8 @@ fn then<'a>(
                     warn(format!("its record wasn't published: {e}"));
                     crate::output::hint(later);
                 }
-                done["record"] = serde_json::json!({ "error": { "message": e }, "outcome": "error" });
-                Outcome::Partial
+                let error = RecordError { message: e };
+                (Outcome::Partial, Record::Failed { error, outcome: crate::output::FailedOutcome::Error })
             }
         }
     };
@@ -679,10 +712,12 @@ fn publish_to(
             warn(w);
         }
     }
-    let mut done = crate::output::envelope(&plan, &r, true, Outcome::Applied);
-    let outcome = then.map_or(Outcome::Applied, |then| (then.publish)(&r.set, &mut done));
+    let record = then.map(|then| (then.publish)(&r.set));
+    let outcome = record.as_ref().map_or(Outcome::Applied, |(o, _)| *o);
     if out.json {
-        crate::output::print_json(done);
+        let envelope = Envelope { plan: Some(&plan), report: Some(&r), applied: true, outcome: Outcome::Applied };
+        let done = PublishedTo { envelope, record: record.map(|(_, r)| r) };
+        crate::output::print_json(serde_json::to_value(done).expect("serialisable"));
     }
     Ok(outcome.exit())
 }

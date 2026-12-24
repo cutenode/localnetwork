@@ -12,13 +12,18 @@ use locallibrary::Vault;
 use locallibrary::api;
 use locallibrary::op::{Operation, Planned};
 use locallibrary::progress::Ctx;
+use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::output::{self, Outcome, Output, dim};
+use crate::output::{self, JsonError, Outcome, Output, dim};
 
 /// What a read found: on the drive it was given, or on each mounted rekordbox drive (when it was
 /// given none, even if only one is mounted, so `--json` prints the same shape whatever is plugged
 /// in).
+// Described as `--json` prints it (see [`Reads::emit`]).
+#[derive(JsonSchema)]
+#[serde(untagged)]
+#[schemars(inline)]
 pub enum Reads<T> {
     One(T),
     Each(Vec<DriveRead<T>>),
@@ -26,12 +31,24 @@ pub enum Reads<T> {
 
 /// One drive's part of a read of every mounted drive: what was read, or why it couldn't be (as
 /// `--json` prints any error, see [`output::error_json`]).
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 pub struct DriveRead<T> {
     pub drive: String,
     pub root: PathBuf,
     pub result: Option<T>,
-    pub error: Option<serde_json::Value>,
+    pub error: Option<JsonError>,
+}
+
+/// One drive's part of a write to several (see [`apply_each`]): its report, or why it failed.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+pub struct DriveWritten<R> {
+    pub drive: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<R>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<JsonError>,
 }
 
 /// Read `drive` (an export or an drive), or else each mounted export once, from its lead clone,
@@ -186,17 +203,19 @@ pub fn apply_each<P: Operation + Serialize>(
     }
     let mut reports = Vec::new();
     for (drive, p) in plans.iter().filter(|(_, p)| !p.noop) {
-        let r = p.apply(None, ctx);
-        let json = match &r {
-            Ok(r) => serde_json::json!({ "drive": drive, "report": r }),
-            Err(e) => serde_json::json!({ "drive": drive, "error": output::library_error_json(e) }),
-        };
-        reports.push((drive, r, json));
+        reports.push((drive, p.apply(None, ctx)));
     }
-    let outcome = if reports.iter().any(|(_, r, _)| r.is_err()) { Outcome::Partial } else { Outcome::Applied };
-    let json: Vec<&serde_json::Value> = reports.iter().map(|(_, _, j)| j).collect();
-    Ok(out.applied(&shown, &json, outcome, || {
-        for (drive, r, _) in &reports {
+    let outcome = if reports.iter().any(|(_, r)| r.is_err()) { Outcome::Partial } else { Outcome::Applied };
+    let written: Vec<DriveWritten<&P::Report>> = reports
+        .iter()
+        .map(|(drive, r)| DriveWritten {
+            drive: drive.to_string(),
+            report: r.as_ref().ok(),
+            error: r.as_ref().err().map(output::library_error_json),
+        })
+        .collect();
+    Ok(out.applied(&shown, &written, outcome, || {
+        for (drive, r) in &reports {
             match r {
                 Ok(r) => done(drive, r),
                 Err(e) => output::warn(format!("{drive}: {e}")),

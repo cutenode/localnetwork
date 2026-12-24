@@ -1,5 +1,6 @@
 use hegel::TestCase;
 use hegel::generators as gs;
+use serde_json::json;
 
 use super::*;
 
