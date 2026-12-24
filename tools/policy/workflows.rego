@@ -112,7 +112,7 @@ deny contains msg if {
 deny contains msg if {
 	some path, wf in gated
 	not gate_input(wf.jobs.passed, "needs", "${{ toJSON(needs) }}")
-	msg := sprintf("%s: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails when a job it needs failed or was cancelled", [path])
+	msg := sprintf("%s: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails unless every job it needs succeeded or was skipped with nothing to do", [path])
 }
 
 # A job skipped because one it needs didn't finish reports `skipped`, as one with nothing to check

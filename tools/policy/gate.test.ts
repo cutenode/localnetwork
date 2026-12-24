@@ -40,10 +40,11 @@ beforeEach(bin.reset);
 const FORCE_CANCEL = ['api', '-X', 'POST', `repos/cutenode/localnetwork/actions/runs/${RUN_ID}/force-cancel`];
 
 /**
- * Whether `job`'s steps pass, as the runner runs them, with `needs` and the rest of `context`, from a
- * folder with only what the job's checkout holds: its sparse paths, each a file or a folder whole.
+ * What `job`'s steps print when they fail, as the runner runs them with `needs` and the rest of
+ * `context`, or undefined when they pass. They run from a folder with only what the job's checkout
+ * holds: its sparse paths, each a file or a folder whole.
  */
-function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
+function failure(job: Gate, needs: Needs, context: Context = {}, newer = false) {
 	const start = process.cwd();
 	const tree = mkdtempSync(join(tmpdir(), 'gate-checkout-'));
 
@@ -68,9 +69,10 @@ function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
 			}
 		);
 
-		return true;
-	} catch {
-		return false;
+		return undefined;
+	} catch (error) {
+		// execFileSync's error for a step that exits nonzero carries what the step printed.
+		return error instanceof Error && 'stdout' in error ? String(error.stdout) : '';
 	} finally {
 		process.chdir(start);
 		rmSync(tree, { recursive: true, force: true });
@@ -92,8 +94,8 @@ describe("ci.yml's CI passed", () => {
 		'prune-caches': { result: 'skipped' }
 	} satisfies Needs;
 
-	const ci = (needs: Needs, work: Record<string, string> = WORK, context: Context = {}, newer = false) =>
-		passes(
+	const errors = (needs: Needs, work: Record<string, string> = WORK, context: Context = {}, newer = false) =>
+		failure(
 			job,
 			needs,
 			{
@@ -103,6 +105,8 @@ describe("ci.yml's CI passed", () => {
 			},
 			newer
 		);
+
+	const ci = (...args: Parameters<typeof errors>) => errors(...args) === undefined;
 
 	// Under `!cancelled()`, a job GitHub cancelled on its own turned `cancelled()` true for the rest
 	// of the run, and the check came out skipped, which the ruleset counts as passing (LOC-1668).
@@ -114,13 +118,29 @@ describe("ci.yml's CI passed", () => {
 		expect(ci(PASSED)).toBe(true);
 	});
 
-	// Run 50941334574: its macOS job got no runner and Windows failed, and the group merged.
-	it.each(['failure', 'cancelled'])('fails when a call ended %s', (result) => {
-		expect(ci({ ...PASSED, locallibrary: { result } })).toBe(false);
+	// Run 50941334574: its macOS job got no runner and Windows failed, and the group merged. Runs
+	// 51117773431 and 51180645727: a call whose macOS job GitHub cancelled ended `abandoned`, which
+	// GitHub's docs don't list, and those groups merged too (LOC-1703). The runner's own results
+	// include more than the docs, so a result nobody has seen yet fails as well.
+	it.each(['failure', 'cancelled', 'abandoned', 'succeededWithIssues', '', 'Success'])(
+		'fails when a call ended %j',
+		(result) => {
+			expect(ci({ ...PASSED, locallibrary: { result } })).toBe(false);
+		}
+	);
+
+	it('names the result it failed on', () => {
+		const output = errors({ ...PASSED, locallibrary: { result: 'abandoned' } });
+
+		expect(output).toContain('::error title=Not passed::locallibrary ended abandoned.');
 	});
 
 	it('fails when a call with work to do was skipped', () => {
 		expect(ci({ ...PASSED, locallibrary: { result: 'skipped' } })).toBe(false);
+	});
+
+	it('passes a call skipped with nothing to do', () => {
+		expect(ci({ ...PASSED, locallibrary: { result: 'skipped' } }, { ...WORK, locallibrary: 'false' })).toBe(true);
 	});
 
 	// A job's id has `-` where its changes output has `_`.
@@ -155,8 +175,10 @@ describe("ci.yml's CI passed", () => {
 			expect(bin.calls()).not.toContainEqual(FORCE_CANCEL);
 		});
 
-		it('fails, and cancels nothing, when a job failed without being cancelled', () => {
-			expect(ci({ ...PASSED, locallibrary: { result: 'failure' } }, WORK, PULL_REQUEST, true)).toBe(false);
+		// A newer run's cancel leaves this one's calls `cancelled` (run 51091923585), so `abandoned`
+		// means GitHub dropped a job on its own, and the check stays red.
+		it.each(['failure', 'abandoned'])('fails, and cancels nothing, when a call ended %s', (result) => {
+			expect(ci({ ...PASSED, locallibrary: { result } }, WORK, PULL_REQUEST, true)).toBe(false);
 			expect(bin.calls()).toEqual([]);
 		});
 	});
@@ -179,7 +201,7 @@ describe("pr-issue.yml's PR issue passed", () => {
 	};
 
 	const issue = (result: string, event: string, user: string) =>
-		passes(job, { issue: { result } }, { [expression]: evaluated(event, user) });
+		failure(job, { issue: { result } }, { [expression]: evaluated(event, user) }) === undefined;
 
 	it('always runs, so it never ends skipped', () => {
 		expect(job.if).toBe('always()');
@@ -192,7 +214,8 @@ describe("pr-issue.yml's PR issue passed", () => {
 		['skipped', 'merge_group', 'User', true],
 		['skipped', 'pull_request', 'User', false],
 		['failure', 'pull_request', 'User', false],
-		['cancelled', 'pull_request', 'User', false]
+		['cancelled', 'pull_request', 'User', false],
+		['abandoned', 'pull_request', 'User', false]
 	])('with the issue job %s on a %s by a %s, passes: %s', (result, event, user, passed) => {
 		expect(issue(result, event, user)).toBe(passed);
 	});
@@ -205,7 +228,7 @@ describe("pr-issue.yml's PR issue passed", () => {
 			'github.workflow_ref': 'cutenode/localnetwork/.github/workflows/pr-issue.yml@refs/pull/1256/merge'
 		};
 
-		expect(passes(job, { issue: { result: 'cancelled' } }, context, true)).toBe(false);
+		expect(failure(job, { issue: { result: 'cancelled' } }, context, true)).toBeDefined();
 		expect(bin.calls()).toContainEqual(FORCE_CANCEL);
 	});
 });

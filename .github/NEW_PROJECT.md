@@ -256,7 +256,7 @@ Pull requests, merge queue groups and pushes to `main` run one workflow, `ci.yml
 
 1. A `changes` job runs [dorny/paths-filter](https://github.com/dorny/paths-filter) over each tool's files, with one output per tool. A tool's files include the shared ones it depends on: the lockfile, `.node-version`, the lint and format configs, and its workflow.
 2. A job per tool calls its workflow, `<tool>-ci.yml`, when the tool's output is true.
-3. A `passed` job named "CI passed" fails when any call failed or was cancelled, was skipped while its output was true, or the pull request was a draft, and passes otherwise (`.github/actions/gate`).
+3. A `passed` job named "CI passed" passes only when every call succeeded or was skipped while its output was false, and the pull request isn't a draft. Any other result fails it (`.github/actions/gate`).
 
 What each part compares and counts:
 
