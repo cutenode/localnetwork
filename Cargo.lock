@@ -4308,7 +4308,6 @@ name = "locallibrary-plugin-ipod"
 version = "0.1.0"
 dependencies = [
  "hegeltest",
- "loclib-model",
  "loclib-plugin",
  "rustc-hash",
  "serde",
