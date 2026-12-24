@@ -54,7 +54,7 @@ jobs:
       # Without Docker the stories run but nothing is drawn, and pulling that would delete every screenshot.
       - run: |
           if [ -z "$(find src -path "*/__screenshots__/*-$PROJECT.png" -print -quit)" ]; then
-            echo "::error::No $PROJECT screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.ts)"
+            echo "::error::No $PROJECT screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.setup.ts)"
             exit 1
           fi
           find src -type d -name __screenshots__ -prune -print0 | tar --null -cf "$RUNNER_TEMP/screenshots.tar" -T -
