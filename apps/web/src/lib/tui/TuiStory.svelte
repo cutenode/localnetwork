@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
+	import ScrollRegion from '@localnetwork/ui/ScrollRegion.svelte';
 	import Cast from './Cast.svelte';
 	import { PALETTES, capture, type Palette, type StoryId } from './captures.ts';
 	import Terminal from './Terminal.svelte';

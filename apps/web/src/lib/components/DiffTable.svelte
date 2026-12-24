@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { MoveRight } from '@lucide/svelte';
 	import type { FieldChange } from '#lib/types.ts';
-	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
+	import ScrollRegion from '@localnetwork/ui/ScrollRegion.svelte';
 
 	let { changes, empty = 'No field changes' }: { changes: FieldChange[]; empty?: string } = $props();
 

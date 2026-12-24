@@ -6,9 +6,9 @@
 	import { eventsOf, type HomeArea } from '#lib/home-events.ts';
 	import { venueDay } from '#lib/shows.ts';
 	import type { ShowView, SupportedTrack } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Section from '#lib/ui/Section.svelte';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Section from '@localnetwork/ui/Section.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
 	import type { PageData } from '../../../routes/$types';
 	import EventCard from './EventCard.svelte';
 

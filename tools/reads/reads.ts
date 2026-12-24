@@ -1,5 +1,5 @@
 // The files each project's code reads from outside its own folder, for the policy that the project's
-// paths filter in ci.yml has them (tools/policy/workflows.rego). None of these edges is a package
+// paths filter in ci.yml has them (tools/policy/reads.rego). None of these edges is a package
 // dependency pnpm or Cargo could follow: a test reads an issue form, a doc page, another app's JSON,
 // through a relative path. So this reads them out of the code:
 //

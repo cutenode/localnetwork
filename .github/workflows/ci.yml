@@ -340,7 +340,7 @@ jobs:
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
             # The web app, and what it reads from outside apps/web but the docs below: the shared
-            # tokens, and the budget check runs tools/budgets.
+            # tokens and design system, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
               - 'tools/{ci-filters,outcome}.ts'
@@ -353,6 +353,7 @@ jobs:
               # The scripts that pull HappyView's and the stories' images pull with it.
               - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -396,8 +397,8 @@ jobs:
               - 'docs/link-matrix/**'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of web but what only verify reads (the website's own docs, the lint and format configs,
-            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use. The one
-            # doc kept, docs/features/tools/tools.md, is one src/lib/tools/docs.test.ts checks.
+            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use. It keeps one
+            # doc, docs/features/tools/tools.md, since src/lib/tools/docs.test.ts checks it.
             # lefthook.yml's pre-push skips web's tests by this filter and web_docs.
             web_integration:
               - *web
@@ -425,6 +426,7 @@ jobs:
               - 'apps/web/**'
               - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -459,6 +461,7 @@ jobs:
               - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -505,6 +508,7 @@ jobs:
               - 'apps/web/lighthouse/**'
               - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -1341,13 +1345,14 @@ jobs:
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
-  # tools/policy/workflows.rego). It fails when a tool's workflow failed or was cancelled, or was
-  # skipped while its changes output was true (it didn't run), or on a draft, and passes otherwise
-  # (.github/actions/gate). A call's result covers every job in it, so a job skipped because one it
-  # needs didn't finish (#88's tests, after its macOS build was cancelled) fails its tool's. It runs
-  # under `always()`, never skipped: under `!cancelled()` a macOS job GitHub cancelled when it got no
-  # runner made `cancelled()` true here, in a run nobody cancelled, and the skipped check let nine
-  # merge queue groups through (LOC-1668).
+  # tools/policy/workflows.rego). It passes only when every tool's workflow succeeded or was skipped
+  # while its changes output was false, and the run isn't a draft's (.github/actions/gate). Any other
+  # result fails it, such as `abandoned` for a call whose macOS job never got a runner (LOC-1703), or
+  # skipped with work to do (it didn't run). A call's result covers every job in it, so a job
+  # skipped because one it needs didn't finish (#88's tests, after its macOS build was cancelled)
+  # fails its tool's. It runs under `always()`, never skipped: under `!cancelled()` a macOS job
+  # GitHub cancelled when it got no runner made `cancelled()` true here, in a run nobody cancelled,
+  # and the skipped check let nine merge queue groups through (LOC-1668).
   passed:
     name: CI passed
     if: always()

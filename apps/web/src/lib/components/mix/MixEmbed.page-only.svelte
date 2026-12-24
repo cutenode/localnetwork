@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { drawnLight } from '#lib/color-scheme.ts';
+	import { drawnLight } from '@localnetwork/ui/color-scheme.ts';
 	import { embedFrame } from '#lib/mix/links.ts';
 
 	/** A platform's player for a mix, from `embedUrl`. `element` is the iframe, for its widget API (`#lib/mix/widgets.ts`). */

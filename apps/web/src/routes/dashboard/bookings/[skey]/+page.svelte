@@ -12,8 +12,8 @@
 	import { addressOf } from '#lib/places.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
 	import { BOOKING_STATUSES, FEE_TIERS, labelFor, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import Card from '#lib/ui/Card.svelte';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import type { BookingEventView } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 

@@ -188,6 +188,9 @@ hook_exceptions := {
 	# Its disk-image tests failed pushes and hung them for hours; CI's atstore job runs them on
 	# every pull request that touches it.
 	"packages/atstore/": {"pre-push": {"pnpm test"}},
+	# The design system has no tests of its own: the website's tests and stories are its tests, and
+	# the website's pre-push job runs them when packages/ui changes.
+	"packages/ui/": {"pre-push": {"pnpm test"}},
 }
 
 deny contains msg if {

@@ -4,7 +4,7 @@
 //   node tools/coverage/cli.ts changed <project> [--base <ref>]
 //
 // A TypeScript project runs the script CI measures its coverage with, under Vitest's --changed: only
-// the tests that import a file changed since --base (origin/main by default) run, and the report
+// the tests that import a file the branch changed since it left --base (origin/main by default) run, and the report
 // holds the changed files alone. The thresholds are off, since they hold the whole suite's total,
 // which CI checks. `rust` runs, under cargo-llvm-cov and with its own build, the tests of the crates
 // the branch changes and of every crate that depends on them, since CI's run over the whole workspace
@@ -17,7 +17,7 @@ import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { filterPaths, selecting } from '../ci-filters.ts';
 import type { Outcome } from '../outcome.ts';
-import { branchLines, missingBase, patch, slashed } from './patch.ts';
+import { linesSince, mergeBase, missingBase, patch, slashed } from './patch.ts';
 
 /**
  * How each project writes the lcov report to `out` for the branch's changed `files` (no commands
@@ -139,15 +139,17 @@ export function changed(args: string[], projects: Partial<Record<string, Project
 
 	if (project === undefined || extra.length > 0) return { lines: [USAGE], ok: false };
 
-	// Before any test runs, which patch's check would have no diff to hold to.
-	const added = branchLines(base);
+	// Vitest's --changed diffs the working tree against its ref, so given a main that has moved on it would also run
+	// the tests for all that main changed since. The branch's own changes are the ones since it left main. Found
+	// before any test runs, since patch's check would have no diff to hold to without it.
+	const since = mergeBase(base);
 
-	if (added === undefined) return { lines: [missingBase(base)], ok: false };
+	if (since === undefined) return { lines: [missingBase(base)], ok: false };
 
 	const out = mkdtempSync(join(tmpdir(), 'changed-coverage-'));
 
 	try {
-		const commands = project.commands(base, out, [...added.keys()]);
+		const commands = project.commands(since, out, [...linesSince(since).keys()]);
 
 		if (commands.length === 0) return { lines: [`changed: nothing ${name}'s tests measure changed`], ok: true };
 

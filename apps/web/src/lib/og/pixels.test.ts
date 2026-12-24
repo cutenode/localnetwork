@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { assert, describe, expect, it } from 'vitest';
-import { contrast } from '#lib/ui/contrast.ts';
+import { contrast } from '@localnetwork/ui/contrast.ts';
 import {
 	ACCENT_CONTRAST,
 	addLight,

@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import Tag from './Tag.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Tag', component: Tag, tags: ['autodocs'] });
 </script>

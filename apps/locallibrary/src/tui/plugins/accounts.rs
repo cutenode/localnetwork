@@ -115,8 +115,9 @@ impl App {
         let Ok(plugins) = crate::plugins::host() else { return };
         let Ok(Some(vault)) = Vault::open_existing(&self.vault_root) else { return };
         let kept = plugins.kept_accounts(&vault).unwrap_or_default();
-        let due = kept.iter().filter(|a| a.due_soon()).filter_map(|a| {
-            Some(format!("the {} {} {}", title(plugins, a), a.name, crate::account_cmd::signing_out(a.signs_out?)))
+        let now = loclib_model::timestamp::now();
+        let due = kept.iter().filter(|a| a.due_soon(now)).filter_map(|a| {
+            Some(format!("the {} {} {}", title(plugins, a), a.name, crate::account_cmd::signing_out(a.signs_out?, now)))
         });
         let due: Vec<String> = due.collect();
         if !due.is_empty() {

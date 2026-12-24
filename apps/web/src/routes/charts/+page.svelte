@@ -2,8 +2,8 @@
 	import { page } from '$app/state';
 	import ChartBoard from '#lib/components/supports/ChartBoard.svelte';
 	import { CHART_DAYS, monthLabel, placeValue } from '#lib/supports.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, waitFor, within } from 'storybook/test';
-	import ScrollRegion from './ScrollRegion.svelte';
+	import ScrollRegion from '@localnetwork/ui/ScrollRegion.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Scroll region',

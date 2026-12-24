@@ -4,7 +4,7 @@
 	import StaffPermissions from '#lib/components/StaffPermissions.svelte';
 	import { formatDate } from '#lib/format.ts';
 	import type { StaffMember } from '#lib/types.ts';
-	import ResponsiveTable from '#lib/ui/ResponsiveTable.page-only.svelte';
+	import ResponsiveTable from '@localnetwork/ui/ResponsiveTable.page-only.svelte';
 
 	/** Everyone with a staff role. `viewer` can't remove their own, and nobody can remove one from `ADMIN_DIDS`. */
 	let { staff, viewer }: { staff: StaffMember[]; viewer: string | undefined } = $props();

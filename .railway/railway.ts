@@ -34,6 +34,7 @@ export default defineRailway(() => {
 				'patches/**',
 				'lexicons/**',
 				'packages/tokens/**',
+				'packages/ui/**',
 				'apps/web/**',
 				'apps/*/README.md',
 				'apps/*/docs/*.md'
