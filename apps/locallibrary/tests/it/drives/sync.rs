@@ -17,7 +17,7 @@ fn comparisons_say_which_drive_is_newer_and_what_to_do() {
     let newer = env.ok(&["diff", "A", "B", "--summary"]);
     assert!(newer.starts_with("A is newer than B [high confidence]"), "{newer}");
     assert!(line(&newer, "  A ").contains("2 tracks, 1 playlists, exported "), "{newer}");
-    assert!(newer.contains("Evidence\n  • A previously held B's current state (favours A)"), "{newer}");
+    assert!(newer.contains("Evidence\n  • A previously held B's current state (favors A)"), "{newer}");
     assert!(newer.contains("~ tracks (1):\n    Loopmasters - Demo Track 1 (rating)"), "{newer}");
     assert!(newer.contains("+ playlists (1):\n    Warmup"), "{newer}");
     assert!(newer.ends_with("run `locallibrary sync` with the same two drives to update the older one\n"));
@@ -127,6 +127,60 @@ fn a_sync_of_several_drives_from_another_export_asks_for_the_drive_name_typed() 
     let r = env.run(&[&sync[..], &["--erase", name]].concat());
     assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
     assert!(r.out.contains("! Away now has no drive."), "{}", r.out);
+}
+
+/// Away, moved to an export of its own since Main was copied onto it and B, named with an escape
+/// sequence or not, written from Main by a sync of the three, a sync of the two, a push of Main
+/// and `provision --like Main`. Each says what Away takes, writes nothing with `--yes` alone or a
+/// name typed that isn't Away's, and goes ahead with Away's, saying Away has no drive now. `undo`
+/// then puts Away back in its export. Nothing prints the escape sequence.
+#[hegel::test(test_cases = 3)]
+fn prop_a_write_from_another_export_goes_ahead_only_with_the_drive_name_typed(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let env = Env::new();
+    env.pulled("Main");
+    let (b, away) = (env.blank("B"), env.blank("Away"));
+    for target in [&b, &away] {
+        env.ok(&["--yes", "sync", "--from", "Main", path(target)]);
+    }
+    let name = tc.draw(gs::sampled_from(vec!["Away", "Aw\u{1b}[2Jay"]));
+    locallibrary::device::Device::open(&away).unwrap().adopt(Some(name)).unwrap();
+    env.ok(&["pull", path(&away), "--export", "Away", "--new-export"]);
+    env.ok(&["--yes", "playlist", "new", "Main", "Warmup", "--track", "1"]);
+    // In Main's snapshot too, so pushing it writes Away (it held what Main held before).
+    env.ok(&["pull", "Main"]);
+    let export = || locallibrary::device::Device::open(&away).unwrap().state().and_then(|s| s.export_id);
+    let moved = export();
+    let writes: [&[&str]; 4] = [
+        &["sync", "Main", path(&b), path(&away)],
+        &["sync", "--from", "Main", path(&away)],
+        &["export", "push", path(&away), "-e", "Main", "--force"],
+        &["provision", path(&away), "--like", "Main"],
+    ];
+    let shown = |r: &crate::support::Run| {
+        assert!(!r.out.contains('\u{1b}') && !r.err.contains('\u{1b}'), "{:?}\n{:?}", r.out, r.err);
+        assert!(r.out.contains("Away holds Away, its only drive. It will become a copy of Main."), "{}", r.out);
+    };
+    for write in writes {
+        let before = Env::files_in(&away);
+        let refused = match tc.draw(gs::sampled_from(vec![None, Some("Main")])) {
+            Some(other) => env.run(&[&["--yes"], write, &["--erase", other]].concat()),
+            None => env.run(&[&["--yes"], write].concat()),
+        };
+        shown(&refused);
+        assert_eq!(refused.code, 3, "{write:?}\n{}\n{}", refused.out, refused.err);
+        assert_eq!(Env::files_in(&away), before, "{write:?}");
+
+        let r = env.run(&[&["--yes"], write, &["--erase", name]].concat());
+        shown(&r);
+        assert_eq!(r.code, 0, "{write:?}\n{}\n{}", r.out, r.err);
+        assert!(r.out.contains("! Away now has no drive."), "{write:?}\n{}", r.out);
+        assert_ne!(export(), moved, "{write:?}");
+        let undone = env.run(&["--yes", "undo", path(&away), "--force"]);
+        assert!(!undone.out.contains('\u{1b}'), "{write:?}\n{:?}", undone.out);
+        assert!(undone.out.contains("  Away goes back to Away\n"), "{write:?}\n{}", undone.out);
+        assert_eq!((undone.code, export()), (0, moved), "{write:?}\n{}", undone.err);
+    }
 }
 
 /// Merging another drive in, converting between the databases and cleaning out demo samples:

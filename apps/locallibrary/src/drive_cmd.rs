@@ -1172,7 +1172,7 @@ fn provision(a: ProvisionArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &
         }
         heading("Steps");
         for (i, s) in plan.steps.iter().enumerate() {
-            say!("  {}. {s}", i + 1);
+            say!("  {}. {}", i + 1, printable(s));
         }
         // Its own: the format plan above showed the format's.
         for w in &plan.plan.warnings {
@@ -1591,7 +1591,7 @@ pub fn target_results(results: &[api::TargetResult]) {
     for r in results {
         match (&r.report, &r.error) {
             (Some(rep), _) => {
-                print!("{}: ", style(&r.name).bold());
+                print!("{}: ", style(printable(&r.name)).bold());
                 render::sync_report(rep);
             }
             (None, Some(e)) => warn(format!("{}: {}", r.name, e.message)),
