@@ -717,7 +717,7 @@ fn publish_to(
     if out.json {
         let envelope = Envelope { plan: Some(&plan), report: Some(&r), applied: true, outcome: Outcome::Applied };
         let done = PublishedTo { envelope, record: record.map(|(_, r)| r) };
-        crate::output::print_json(serde_json::to_value(done).expect("serialisable"));
+        crate::output::print_json(serde_json::to_value(done).expect("serializable"));
     }
     Ok(outcome.exit())
 }

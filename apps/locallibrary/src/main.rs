@@ -1273,7 +1273,7 @@ struct VersionJson {
 fn version_json() -> serde_json::Value {
     let commit = Some(env!("LOCALLIBRARY_COMMIT")).filter(|c| !c.is_empty());
     let version = VersionJson { version: env!("CARGO_PKG_VERSION"), commit, protocol: rpc::PROTOCOL };
-    serde_json::to_value(version).expect("serialisable")
+    serde_json::to_value(version).expect("serializable")
 }
 
 /// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
@@ -1281,7 +1281,7 @@ fn version_json() -> serde_json::Value {
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
     let error = output::error_json(kind, detail, message);
     let outcome = if kind == "cancelled" { output::FailedOutcome::Cancelled } else { output::FailedOutcome::Error };
-    output::print_json(serde_json::to_value(output::Failed { error, outcome }).expect("serialisable"));
+    output::print_json(serde_json::to_value(output::Failed { error, outcome }).expect("serializable"));
 }
 
 /// A command line that can't be read: clap's message and exit status 2, or under `--json` the

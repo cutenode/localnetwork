@@ -48,8 +48,9 @@ fn signed_out_it_gives_githubs_form_filled_in() {
     assert!(v["url"].as_str().unwrap().starts_with(FORM) && !v["url"].as_str().unwrap().contains("title="), "{v}");
 }
 
-/// Without `--no-browser` it hands the form to the system's opener (`open` on macOS, `xdg-open`
-/// elsewhere), and still prints its address in case the browser didn't show it.
+/// Without `--no-browser` it hands the form to the system's opener (`open` on macOS, `xdg-open` on
+/// Linux and the other Unix systems), and still prints its address in case the browser didn't
+/// show it.
 #[cfg(unix)]
 #[test]
 fn it_opens_githubs_form_and_prints_its_address() {
