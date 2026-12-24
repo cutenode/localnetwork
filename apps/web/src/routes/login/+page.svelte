@@ -23,7 +23,7 @@
 	<meta name="description" content="Sign in to Local Network with your Atmosphere account, the one you use for Bluesky." />
 </svelte:head>
 
-<form method="POST" class="flex flex-col gap-5 p-5 sm:p-8 lg:p-10" onsubmit={() => (sent = true)}>
+<form method="POST" class="flex flex-col gap-5 p-5 sm:p-6" onsubmit={() => (sent = true)}>
 	<div class="flex flex-col gap-2">
 		<h1 class="title-cursor text-heading">Hi there.</h1>
 		<p class="text-muted">

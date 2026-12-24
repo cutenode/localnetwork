@@ -60,19 +60,21 @@
 	onfocusin={() => (typing = true)}
 	onfocusout={() => (typing = false)}
 >
-	<div aria-hidden="true" class={['art relative isolate flex flex-col justify-end gap-6 overflow-hidden max-lg:min-h-48 lg:min-h-[34rem]', sent && 'sent']} style:color={INK} style:background-color={ground}>
-		<Cover {cover} class="absolute inset-0 -z-10 size-full" />
-		<div class="pointer-events-none absolute inset-0 -z-10" style:background={scrim}></div>
-		<div style={darkBands} class="mark pointer-events-none mb-auto flex items-center gap-2.5 px-5 pt-5 text-nav title-face sm:px-8 sm:pt-8 max-lg:hidden"><Mark class="h-5" />{SITE_NAME}</div>
-		<div class="pointer-events-none flex flex-col gap-5">
-			<p class="px-5 pt-5 text-title sm:px-8 sm:pt-8 lg:text-display">{@render headline(typing)}</p>
+	<!-- The cover and its scrim come first, so the type, positioned after them, draws over them. The headline takes the
+	     homepage hero's display size. -->
+	<div aria-hidden="true" class={['art relative flex flex-col gap-6 overflow-hidden lg:min-h-[34rem]', sent && 'sent']} style:color={INK} style:background-color={ground}>
+		<Cover {cover} class="absolute inset-0 size-full" />
+		<div class="pointer-events-none absolute inset-0" style:background={scrim}></div>
+		<div style={darkBands} class="mark pointer-events-none relative flex items-center gap-2.5 px-5 pt-5 text-nav title-face sm:px-6 sm:pt-6 max-lg:hidden"><Mark class="h-5" />{SITE_NAME}</div>
+		<div class="pointer-events-none relative mt-auto flex flex-col gap-5">
+			<p class="px-5 pt-5 text-display sm:px-6 sm:pt-6">{@render headline(typing)}</p>
 			<div class="wave relative overflow-hidden">
 				<Waveform {bands} palette={colors.bands} class="h-10 lg:h-16" />
-				<span class="head absolute inset-0 border-l-2 border-current opacity-0"></span>
+				<span class="head absolute inset-0 border-l-2 opacity-0"></span>
 			</div>
 		</div>
 	</div>
-	<div class="grid content-center">
+	<div class="flex flex-col justify-center">
 		{@render children()}
 	</div>
 </div>
@@ -96,14 +98,15 @@
 		.head {
 			animation: head 1200ms cubic-bezier(0.16, 1, 0.3, 1) 250ms both;
 		}
-		/* Sent, the mark plays and a head runs along the mix until the host's page opens. */
-		.sent .mark :global(rect) {
+		/* Sent, the mark plays like a meter (theme.css's `level`) and a head runs along the mix until the host's page
+		   opens. Only this sleeve's mark and head are in it, so they needn't be scoped again. */
+		.sent :global(.mark rect) {
 			animation: level 260ms cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
 		}
-		.sent .mark :global(rect:nth-child(even)) {
+		.sent :global(.mark rect:nth-child(even)) {
 			animation-delay: 130ms;
 		}
-		.sent .head {
+		.sent :global(.head) {
 			animation: head 1600ms linear infinite;
 		}
 	}
@@ -123,22 +126,13 @@
 	}
 
 	@keyframes head {
-		from {
-			translate: 0;
-			opacity: 1;
-		}
+		from,
 		90% {
 			opacity: 1;
 		}
 		to {
 			translate: 100%;
 			opacity: 0;
-		}
-	}
-
-	@keyframes level {
-		to {
-			transform: scaleY(0.35);
 		}
 	}
 </style>

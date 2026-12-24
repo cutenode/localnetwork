@@ -16,7 +16,7 @@
 {#snippet sleeve(cover?: CoverSpec)}
 	<Sleeve {cover}>
 		{#snippet headline()}Hear it first.{/snippet}
-		<form class="flex flex-col gap-5 p-5 sm:p-8 lg:p-10">
+		<form class="flex flex-col gap-5 p-5 sm:p-6">
 			<h1 class="text-heading">Join the list</h1>
 			<TextField id="email" label="Email" type="email" autocomplete="email" />
 			<button class="btn-primary w-full">Send</button>

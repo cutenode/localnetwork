@@ -8,7 +8,7 @@
 </script>
 
 <section class="grid border-b border-line bg-bg bg-grid lg:min-h-[calc(100svh-4rem)]">
-	<div class="container-page grid content-center py-4 sm:py-14">
+	<div class="container-page flex flex-col justify-center py-4 sm:py-14">
 		<Sleeve>
 			{#snippet headline(typing)}<HeroHeadline stack paused={typing} />{/snippet}
 			{@render children()}

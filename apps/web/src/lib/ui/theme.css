@@ -68,6 +68,13 @@
 	}
 }
 
+/* A level meter's bar taking a hit: the DJs' side mark and the sign-in sleeve's mark play it. */
+@keyframes level {
+	to {
+		transform: scaleY(0.35);
+	}
+}
+
 /* A field that has an error just come up on it shakes its head once. Still under reduced motion. */
 @utility nudge {
 	@media (prefers-reduced-motion: no-preference) {
