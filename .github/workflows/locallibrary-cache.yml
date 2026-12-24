@@ -119,6 +119,10 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
+    # The R2 token .github/actions/sccache compiles with, as in locallibrary-ci.yml.
+    environment: &sccache-environment
+      name: ${{ (github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && 'sccache-write' || 'sccache-read' }}
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,6 +131,11 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: release-budgets
+      - &sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - uses: ./.github/actions/release-budgets
         env:
           FRAME_RUNS: 1
@@ -147,11 +156,13 @@ jobs:
       CARGO_INCREMENTAL: 0
       # As locallibrary-ci.yml's: a time limit for every test.
       NEXTEST_PROFILE: ci
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - *sccache
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-nextest@0.9.148

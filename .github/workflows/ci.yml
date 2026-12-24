@@ -181,6 +181,8 @@ jobs:
               - '.gitattributes'
               - '.github/workflows/locallibrary-ci.yml'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               # What the tests read from other tools' folders: the bug report form, and the
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
@@ -246,6 +248,8 @@ jobs:
               - '.github/actions/budget-base/**'
               - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
@@ -262,7 +266,8 @@ jobs:
             locallibrary_release_code:
               - *locallibrary_release
               - '!.github/workflows/locallibrary-ci.yml'
-              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.github/actions/{apt-packages,release-budgets,sccache}/**'
+              - '!.config/sccache.env'
               - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
@@ -298,6 +303,8 @@ jobs:
               - 'plugins/**'
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/fuzz/**'
               - 'tools/{ci-filters,outcome}.ts'
               # tools/fuzz/cli.ts runs on it.
@@ -658,6 +665,8 @@ jobs:
               - 'plugins/**'
               - 'vendor/**'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'

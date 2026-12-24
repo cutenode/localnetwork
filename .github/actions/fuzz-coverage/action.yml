@@ -17,6 +17,12 @@ inputs:
   out:
     description: The directory to write the numbers and reports to.
     required: true
+  sccache-access-key-id:
+    description: The R2 token .github/actions/sccache compiles with; empty for none.
+    default: ""
+  sccache-secret-access-key:
+    description: Its secret access key.
+    default: ""
 
 runs:
   using: composite
@@ -24,6 +30,8 @@ runs:
     - uses: ./.github/actions/fuzz-setup
       with:
         coverage: "true"
+        sccache-access-key-id: ${{ inputs.sccache-access-key-id }}
+        sccache-secret-access-key: ${{ inputs.sccache-secret-access-key }}
     # Each target's corpus as fuzz/corpus/ has it, and the seeds its alias hands libFuzzer after
     # that, which the weekly run's corpus leaves out. The HTML leaves out the crates the targets
     # are built on and the standard library, as report.ts does.

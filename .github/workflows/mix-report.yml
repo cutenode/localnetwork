@@ -25,6 +25,10 @@ jobs:
   fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The R2 token .github/actions/sccache compiles with, as in locallibrary-ci.yml.
+    environment:
+      name: ${{ (github.event_name == 'merge_group' || github.ref == 'refs/heads/main') && 'sccache-write' || 'sccache-read' }}
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,6 +36,11 @@ jobs:
       - run: rustup toolchain install --profile minimal
       # No rust-cache: its 1 GB pushed main's other caches out of the repository's 10 GB, and a
       # pull request's next run skips this job once it passed on the same inputs (LOC-1314).
+      # sccache's bucket has its compiles.
+      - uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       # The CLI's default features include the player's audio output, which needs ALSA.
       - uses: ./.github/actions/apt-packages
         with:

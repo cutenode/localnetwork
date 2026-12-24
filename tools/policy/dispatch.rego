@@ -13,6 +13,12 @@ deny contains msg if {
 	workflows.runs_on(workflows.triggers(wf), "workflow_dispatch")
 	some id, job in wf.jobs
 	job.environment
+	not sccache(job.environment)
 	not contains(object.get(job, "if", ""), "github.ref == 'refs/heads/main'")
 	msg := sprintf("%s: job %q runs in an environment and can be started from any branch; give it `if: github.ref == 'refs/heads/main'`", [path, id])
 }
+
+# .github/actions/sccache's environments, which any branch may run in: sccache-write's branch rule
+# allows only main and merge queue branches, and the token in sccache-read only reads the build cache.
+# Only the choice that falls back to sccache-read.
+sccache(environment) if regex.match(`^\$\{\{ .+ && 'sccache-write' \|\| 'sccache-read' \}\}$`, environment.name)
