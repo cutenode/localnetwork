@@ -109,6 +109,23 @@ impl App {
         }
     }
 
+    /// The collection was read again (after `u`, or rekordbox saving): the playing track's hot cues
+    /// as it now has them. Not while a cue change is being written or waits to be, so the deck
+    /// keeps a pad it shows before the collection does.
+    pub(super) fn collection_cues_to_deck(&mut self) {
+        if self.cue_saving.is_some() || !self.cue_saves.is_empty() {
+            return;
+        }
+        let open = self.loaded.as_ref().filter(|l| l.is_collection());
+        let Some((root, all)) = open.and_then(|l| Some((l.root().to_path_buf(), l.collection_cues.clone()?))) else {
+            return;
+        };
+        let Some(now) = self.now.as_mut().filter(|n| n.root == root) else { return };
+        let mut cues = all.get(&now.track.id).cloned().unwrap_or_default();
+        cues.sort_by_key(|c| c.start_ms);
+        now.analysis.cues = cues;
+    }
+
     /// The cue change being written wasn't: back off the deck with it (`said`: why was shown
     /// already), and on to the next.
     pub(super) fn cue_save_failed(&mut self, said: bool) {

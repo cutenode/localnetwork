@@ -140,8 +140,11 @@ fn undo_on_the_collection_drops_the_edit_waiting() {
     let (operation, summary) = confirming(&mut app);
     assert_eq!(operation, "collection.undo");
     assert!(summary.contains("(waiting, not written yet)"), "{summary}");
+    let load = app.load;
     assert_eq!(say_yes(&mut app), "dropped the waiting cue edit: it was never written");
     assert_eq!(app.collection_writes.waiting, 0);
+    // The collection showed the edit as if written: it's read again, and the deck with it.
+    assert!(app.load > load, "the collection is read again");
     assert_eq!(std::fs::read(&db).unwrap(), before);
 }
 
