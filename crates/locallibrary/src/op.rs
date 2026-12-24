@@ -554,33 +554,23 @@ impl<P, R> Planned<P, R> {
         }
         let Some(written) = self.written() else { return Ok(self) };
         let lead = written.open()?;
-        let touched: Vec<&Path> = self.drives.iter().map(|t| t.root.as_path()).collect();
-        let now = lead.state().and_then(|s| s.export_id);
-        if self.export_after.is_some_and(|after| after != now) {
-            self.untouched_clones = crate::api::mates_of(&lead, &touched)?.iter().map(Device::name).collect();
-            self.summary.extend(self.untouched_line());
-            return Ok(self);
-        }
-        for (clone, left_alone) in crate::api::clones_of(&lead, &touched, ctx)? {
-            match &left_alone {
-                Some(why) => self = self.warnings([why.clone()]),
-                None => self.drives.push(Touched::library(&clone, true)),
-            }
-            self.clones.push(CloneTarget { name: clone.name(), root: clone.root().to_path_buf(), left_alone });
-        }
-        self.summary.extend(self.copied_onto());
+        let line = reach_clones(
+            &lead,
+            self.export_after,
+            &mut self.drives,
+            &mut self.clones,
+            &mut self.untouched_clones,
+            &mut self.warnings,
+            ctx,
+        )?;
+        self.summary.extend(line);
         Ok(self)
     }
 
     /// "then copied onto Backup and SD": the clones applying copies the drive it writes onto, if
     /// any (see `Self::reaching_clones`).
     pub fn copied_onto(&self) -> Option<String> {
-        let mut names: Vec<&str> = self.copied().map(|c| c.name.as_str()).collect();
-        let last = names.pop()?;
-        Some(match names.is_empty() {
-            true => format!("then copied onto {last}"),
-            false => format!("then copied onto {} and {last}", names.join(", ")),
-        })
+        copied_onto(&self.clones)
     }
 
     /// Applying it leaves the drive it writes a drive of `export` (`None`: of none): when that isn't
@@ -594,14 +584,7 @@ impl<P, R> Planned<P, R> {
     /// "Backup and SD aren't touched": the clones of the export the drive it writes leaves, if any
     /// (see `Self::leaving_for`).
     pub fn untouched_line(&self) -> Option<String> {
-        let names: Vec<&str> = self.untouched_clones.iter().map(String::as_str).collect();
-        let verb = if names.len() == 1 { "isn't" } else { "aren't" };
-        (!names.is_empty()).then(|| format!("{} {verb} touched", and_list(&names)))
-    }
-
-    /// The clones it's copied onto: those not left alone.
-    fn copied(&self) -> impl Iterator<Item = &CloneTarget> {
-        self.clones.iter().filter(|c| c.left_alone.is_none())
+        untouched(&self.untouched_clones)
     }
 
     /// The drive it writes that its clones are copied from: the first it touches as written.
@@ -679,6 +662,58 @@ impl<P, R> Planned<P, R> {
     }
 }
 
+// What `Planned::reaching_clones` does, apart from the plan's operation: one copy of it in the
+// binary, not one per operation.
+
+/// [`Planned::reaching_clones`] for the plan whose drive it writes is `lead`: fills in the
+/// plan's `drives`, `clones` (or `untouched_clones`) and `warnings`, and gives the summary's line.
+fn reach_clones(
+    lead: &Device,
+    export_after: Option<Option<Uuid>>,
+    drives: &mut Vec<Touched>,
+    clones: &mut Vec<CloneTarget>,
+    untouched_clones: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+    ctx: &Ctx<'_>,
+) -> Result<Option<String>> {
+    let touched: Vec<&Path> = drives.iter().map(|t| t.root.as_path()).collect();
+    if export_after.is_some_and(|after| after != lead.state().and_then(|s| s.export_id)) {
+        *untouched_clones = crate::api::mates_of(lead, &touched)?.iter().map(Device::name).collect();
+        return Ok(untouched(untouched_clones));
+    }
+    for (clone, left_alone) in crate::api::clones_of(lead, &touched, ctx)? {
+        match &left_alone {
+            Some(why) if !warnings.contains(why) => warnings.push(why.clone()),
+            Some(_) => {}
+            None => drives.push(Touched::library(&clone, true)),
+        }
+        clones.push(CloneTarget { name: clone.name(), root: clone.root().to_path_buf(), left_alone });
+    }
+    Ok(copied_onto(clones))
+}
+
+/// The clones a plan is copied onto: those not left alone.
+fn copied(clones: &[CloneTarget]) -> impl Iterator<Item = &CloneTarget> {
+    clones.iter().filter(|c| c.left_alone.is_none())
+}
+
+/// [`Planned::copied_onto`].
+fn copied_onto(clones: &[CloneTarget]) -> Option<String> {
+    let mut names: Vec<&str> = copied(clones).map(|c| c.name.as_str()).collect();
+    let last = names.pop()?;
+    Some(match names.is_empty() {
+        true => format!("then copied onto {last}"),
+        false => format!("then copied onto {} and {last}", names.join(", ")),
+    })
+}
+
+/// [`Planned::untouched_line`].
+fn untouched(names: &[String]) -> Option<String> {
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let verb = if names.len() == 1 { "isn't" } else { "aren't" };
+    (!names.is_empty()).then(|| format!("{} {verb} touched", and_list(&names)))
+}
+
 /// A kind of plan that can be applied. [`crate::api`] implements it for the plans its `*_plan`
 /// functions return.
 pub trait Operation: Sized {
@@ -715,7 +750,7 @@ impl<P: Operation> Planned<P, P::Request> {
         if let (Some(estimate), Some(written)) = (&self.estimate, self.written()) {
             crate::api::learn_write(&written.root, estimate, started.elapsed(), ctx);
         }
-        let clones: Vec<&CloneTarget> = self.copied().collect();
+        let clones: Vec<&CloneTarget> = copied(&self.clones).collect();
         if let Some(written) = self.written().filter(|_| !clones.is_empty()) {
             crate::api::copy_onto_clones(&written.root, &clones, vault, ctx);
         }

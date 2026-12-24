@@ -516,7 +516,9 @@ pub fn plan(source: &Source<'_>, target: &Device, target_tree: &FileTree, opts: 
     // A library of another export copied over a drive of one is one `undo` takes back (see
     // `copy_export`).
     let leaves = target.state().and_then(|s| s.export_id).is_some_and(|now| source.export_id() != Some(now));
-    if target.has_export() && leaves {
+    // `leaves` first: `has_export` builds the database's path, which a sync within one export,
+    // as nearly every sync is, then never pays for.
+    if leaves && target.has_export() {
         plan.undo_copy = Some(crate::undo_copy::needed_bytes(target, plan.replaced()));
     }
     if let Some(free) = plan.free_space {

@@ -1176,7 +1176,7 @@ pub(super) fn plan_provision(
             let id = src.state().and_then(|s| s.export_id);
             let export = id.map(|id| vault.export_by_id(id)).transpose()?;
             replaces =
-                target.as_ref().map(|d| super::replacing(Some(vault), d, id, || src.library())).transpose()?.flatten();
+                target.as_ref().map(|d| super::replacing(Some(vault), d, id, &|| src.library())).transpose()?.flatten();
             steps.push(match export.flatten() {
                 Some(l) => format!("make it another copy of {:?}, from {}", l.name, src.name()),
                 None => format!("copy {}'s export onto it", src.name()),
@@ -1206,8 +1206,11 @@ pub(super) fn plan_provision(
             let snap = vault.load_info(&head)?;
             let written =
                 || Ok(crate::doctor::Databases::from_snapshot(vault, &vault.load_snapshot(&head)?)?.primary().clone());
-            replaces =
-                target.as_ref().map(|d| super::replacing(Some(vault), d, Some(lib.id), written)).transpose()?.flatten();
+            replaces = target
+                .as_ref()
+                .map(|d| super::replacing(Some(vault), d, Some(lib.id), &written))
+                .transpose()?
+                .flatten();
             steps.push(format!(
                 "write {:?}'s latest snapshot ({}, {} tracks) onto it",
                 lib.name, snap.short_id, snap.summary.tracks

@@ -65,7 +65,7 @@ pub(crate) fn replacing(
     vault: Option<&Vault>,
     target: &Device,
     becomes: Option<Uuid>,
-    written: impl FnOnce() -> Result<Library>,
+    written: &dyn Fn() -> Result<Library>,
 ) -> Result<Option<Replaced>> {
     let (Some(vault), Some(now)) = (vault, target.state().and_then(|s| s.export_id)) else { return Ok(None) };
     if !target.has_export() || Some(now) == becomes {

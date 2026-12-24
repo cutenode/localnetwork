@@ -626,7 +626,7 @@ pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview
             .line("the drives already hold the same export"));
     };
     let (plan, _) = sync::plan_drive_to_drive(&src, &dst, &req.options(), ctx)?;
-    let replaces = replacing(registry().as_ref(), &dst, src.state().and_then(|s| s.export_id), || src.library())?;
+    let replaces = replacing(registry().as_ref(), &dst, src.state().and_then(|s| s.export_id), &|| src.library())?;
     // Applying copies this way round, as confirmed.
     let pinned = SyncRequest {
         left: src.root().display().to_string(),
@@ -1178,7 +1178,7 @@ pub fn push_plan(vault: &Vault, req: &PushRequest, ctx: &Ctx<'_>) -> Result<Plan
     let snap = sync::resolve_push_snapshot(vault, &d, &opts)?;
     let plan = sync::plan_push(vault, &snap, &d, &opts, ctx)?;
     let written = || Ok(crate::doctor::Databases::from_snapshot(vault, &snap)?.primary().clone());
-    let replaces = replacing(Some(vault), &d, Some(snap.export_id), written)?;
+    let replaces = replacing(Some(vault), &d, Some(snap.export_id), &written)?;
     let pinned = PushRequest { drive: d.root().display().to_string(), snapshot: Some(snap.id.to_hex()), ..req.clone() };
     let info = snap.info();
     let summary =
