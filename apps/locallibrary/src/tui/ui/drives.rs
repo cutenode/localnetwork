@@ -96,9 +96,9 @@ pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static
             (icons::FORK.get(), "diverged from the vault".to_string(), None, theme::current().critical)
         }
         (Some(Relation::Damaged), _) => {
-            let name = s.drive.name.as_deref().unwrap_or(&s.drive.volume_name);
+            let name = crate::render::drive_word(&s.drive);
             let verify =
-                hints.then(|| locallibrary::command_line::locallibrary(&["drive", "verify", name, "--repair"]));
+                hints.then(|| locallibrary::command_line::locallibrary(&["drive", "verify", &name, "--repair"]));
             (icons::CROSS.get(), "damaged".to_string(), verify, theme::current().critical)
         }
         (Some(other), _) => ("?", format!("{other:?}").to_lowercase(), None, theme::current().dim),

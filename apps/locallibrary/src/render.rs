@@ -59,6 +59,17 @@ fn interrupted(p: &locallibrary::device::PendingOp) -> String {
     format!("{}: {}", p.describe(), p.remedy())
 }
 
+/// The word that means drive `d` in a command line: its name, or its id where the name holds a
+/// control character, which a hint mustn't print (anyone can name a stick).
+pub(crate) fn drive_word(d: &DeviceInfo) -> String {
+    let name = d.name.as_deref().unwrap_or(&d.volume_name);
+    match (printable(name), d.id) {
+        (std::borrow::Cow::Borrowed(_), _) => name.to_string(),
+        (_, Some(id)) => id.to_string(),
+        (shown, None) => shown.into_owned(),
+    }
+}
+
 /// Where a mounted drive stands against the vault, in a few words.
 pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
     match (s.relation, &s.error) {
@@ -76,8 +87,8 @@ pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
         (Some(Relation::LeftNewer), _) => style("behind the vault (locallibrary export push)").yellow().to_string(),
         (Some(Relation::Diverged), _) => style("diverged from the vault").red().to_string(),
         (Some(Relation::Damaged), _) => {
-            let name = s.drive.name.as_deref().unwrap_or(&s.drive.volume_name);
-            let verify = locallibrary::command_line::locallibrary(&["drive", "verify", name, "--repair"]);
+            let verify =
+                locallibrary::command_line::locallibrary(&["drive", "verify", &drive_word(&s.drive), "--repair"]);
             style(format!("damaged ({verify})")).red().to_string()
         }
         (Some(other), _) => format!("{other:?}").to_lowercase(),
@@ -530,7 +541,7 @@ pub fn playlist_tree(lib: &Library) {
 }
 
 fn relation_line(c: &Comparison) -> String {
-    let (l, r) = (&c.left.label, &c.right.label);
+    let (l, r) = (printable(&c.left.label), printable(&c.right.label));
     match c.relation {
         Relation::Identical => format!("{l} and {r} are identical"),
         Relation::LeftNewer => format!("{} is newer than {r}", style(l).bold()),
@@ -541,7 +552,7 @@ fn relation_line(c: &Comparison) -> String {
         Relation::Damaged => {
             let d = c.damage.as_ref().expect("a damaged comparison says what's damaged");
             let files = output::plural(d.files().count(), "damaged or missing audio file");
-            format!("{} has {files} that {} has intact", style(&d.drive).bold(), d.intact)
+            format!("{} has {files} that {} has intact", style(printable(&d.drive)).bold(), printable(&d.intact))
         }
     }
 }
@@ -562,7 +573,7 @@ pub fn comparison(c: &Comparison) {
         }
         say!(
             "  {:<16} {} tracks, {} playlists{}{}",
-            side.label,
+            printable(&side.label),
             side.tracks,
             side.playlists,
             side.exported_at.map(|t| format!(", exported {}", local_time(t, "%Y-%m-%d %H:%M"))).unwrap_or_default(),
@@ -573,15 +584,15 @@ pub fn comparison(c: &Comparison) {
         say!("{}", style("Evidence").bold());
         for e in &c.evidence {
             let favors = match e.favors {
-                Favors::Left => format!(" (favours {})", c.left.label),
-                Favors::Right => format!(" (favours {})", c.right.label),
+                Favors::Left => format!(" (favors {})", printable(&c.left.label)),
+                Favors::Right => format!(" (favors {})", printable(&c.right.label)),
                 Favors::Neither => String::new(),
             };
-            say!("  • {}{}", e.detail, dim(favors));
+            say!("  • {}{}", printable(&e.detail), dim(favors));
         }
     }
     if let Some(d) = &c.damage {
-        say!("{}", style(format!("Damaged on {}", d.drive)).bold());
+        say!("{}", style(format!("Damaged on {}", printable(&d.drive))).bold());
         for (label, files) in [("missing", &d.missing), ("cut short", &d.cut_short)] {
             if !files.is_empty() {
                 say!("  {label} ({}):", files.len());
@@ -719,7 +730,7 @@ pub fn merge_plan(p: &MergePlan) {
 fn capped(lines: &[String], n: usize) {
     let shown = crate::output::cap(n);
     for l in lines.iter().take(shown) {
-        say!("    {l}");
+        say!("    {}", printable(l));
     }
     if lines.len() > shown {
         say!("    {}", dim(format!("... and {} more", lines.len() - shown)));

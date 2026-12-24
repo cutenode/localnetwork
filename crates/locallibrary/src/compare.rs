@@ -351,7 +351,8 @@ pub fn compare(left: &Side, right: &Side) -> Comparison {
     let (mut relation, mut confidence) = match &damage {
         Some(d) => {
             let favors = if d.left { Favors::Right } else { Favors::Left };
-            let detail = format!("{} {}; {} holds them intact", d.drive, d.describe(), d.intact);
+            let them = if d.files().count() == 1 { "it" } else { "them" };
+            let detail = format!("{} {}; {} holds {them} intact", d.drive, d.describe(), d.intact);
             evidence.push(self::evidence("audio", favors, detail, 0));
             (Relation::Damaged, Confidence::High)
         }

@@ -17,7 +17,7 @@ fn comparisons_say_which_drive_is_newer_and_what_to_do() {
     let newer = env.ok(&["diff", "A", "B", "--summary"]);
     assert!(newer.starts_with("A is newer than B [high confidence]"), "{newer}");
     assert!(line(&newer, "  A ").contains("2 tracks, 1 playlists, exported "), "{newer}");
-    assert!(newer.contains("Evidence\n  • A previously held B's current state (favours A)"), "{newer}");
+    assert!(newer.contains("Evidence\n  • A previously held B's current state (favors A)"), "{newer}");
     assert!(newer.contains("~ tracks (1):\n    Loopmasters - Demo Track 1 (rating)"), "{newer}");
     assert!(newer.contains("+ playlists (1):\n    Warmup"), "{newer}");
     assert!(newer.ends_with("run `locallibrary sync` with the same two drives to update the older one\n"));
@@ -72,6 +72,31 @@ fn a_drive_with_audio_lost_is_damaged_not_newer() {
     let repaired = env.ok(&["--yes", "drive", "verify", "B", "--repair"]);
     let status = env.ok(&["status"]);
     assert!(line(&status, "B ").contains("up to date"), "{repaired}\n{status}");
+}
+
+/// A stick's volume name and paths are anyone's to write: what `diff` and `status` say of a
+/// damaged one prints no control character from either, and the repair hint names it by its id.
+/// Unix only: Windows file names, and so these test drives' names, can't hold them.
+#[cfg(unix)]
+#[test]
+fn a_damaged_drive_named_with_escapes_prints_none_of_them() {
+    let env = Env::new();
+    let b = env.blank("B\x1b]0;owned\x07\x1b[2J");
+    let a = env.demo("A");
+    std::fs::write(a.join("Contents/Loopmasters/UnknownAlbum/x\x1b[2Jy.mp3"), vec![7; 4096]).unwrap();
+    env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
+    env.ok(&["pull", "Main"]);
+    env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
+    let id = line(&env.ok(&["drive", "info", path(&b)]), "  id ").split_whitespace().last().unwrap().to_string();
+    std::fs::remove_file(b.join("Contents/Loopmasters/UnknownAlbum/x\x1b[2Jy.mp3")).unwrap();
+
+    let said = env.ok(&["diff", "Main", path(&b), "--summary"]);
+    let status = env.ok(&["status"]);
+    for out in [&said, &status] {
+        assert!(!out.chars().any(|c| c.is_control() && c != '\n'), "{out:?}");
+    }
+    assert!(said.contains("Damaged on B\n  missing (1):\n    Contents/Loopmasters/UnknownAlbum/xy.mp3\n"), "{said}");
+    assert!(status.contains(&format!("damaged (locallibrary drive verify {id} --repair)")), "{status}");
 }
 
 /// A plan says what it would copy, and applying it what it did; several drives are each planned.
