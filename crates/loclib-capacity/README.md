@@ -71,7 +71,7 @@ What the crate does about that:
   error rather than a new file, and it needs write access: without it, the error says
   administrator rights are needed.
 - The first region (the partition table and the boot sector) is zeroed and flushed before any
-  pattern is written. A probe that stops part way (cancelled, an I/O error, the drive pulled out)
+  pattern is written. A probe that stops part way (canceled, an I/O error, the drive pulled out)
   leaves a disk that no longer mounts, rather than the old volume mounting with damaged files.
 - A disk smaller than one region isn't written at all.
 - Every region ends at or before the size given, is aligned to the sector size (at least 512

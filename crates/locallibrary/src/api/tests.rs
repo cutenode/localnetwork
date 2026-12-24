@@ -127,7 +127,7 @@ fn a_disk_to_erase_is_named_by_an_adopted_drive_never_a_label() {
     let dir = tempfile::tempdir().unwrap();
     crate::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
     let path = |name: &str| device::dunce_canonicalize(&dir.path().join(name));
-    // An external disk labelled Backup; the drive adopted as "Backup" isn't plugged in.
+    // An external disk labeled Backup; the drive adopted as "Backup" isn't plugged in.
     std::fs::create_dir(dir.path().join("Backup")).unwrap();
     let err = resolve("Backup", false, false).unwrap_err();
     assert!(err.to_string().contains("is the label of the volume at"), "{err}");

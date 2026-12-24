@@ -2,7 +2,7 @@
 //! contact.
 //!
 //! Players show the Device Name set in rekordbox, not the volume label; a CDJ-3000 shows "NO
-//! DEVICE NAME" until one is set. With identical drives in two players, the name and colour are
+//! DEVICE NAME" until one is set. With identical drives in two players, the name and color are
 //! how DJs tell them apart over Pro DJ Link. rekordbox keeps them in two places on the drive:
 //!
 //! * OneLibrary's `property` table (`deviceName`, `backGroundColorType`), which the newer

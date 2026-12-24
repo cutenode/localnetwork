@@ -1131,7 +1131,7 @@ impl Fixture {
         f
     }
 
-    /// Plans building the drive from what the source reads in `chosen`, analysing what it lacks
+    /// Plans building the drive from what the source reads in `chosen`, analyzing what it lacks
     /// first when `run`.
     fn build_analysing(
         &self,
