@@ -200,7 +200,7 @@
 	<div class="container-page mt-6"><p class="notice notice-info">Your dashboard has a Promoter section now, starting with <a class="link" href="/dashboard/promoter">Book DJs</a>.</p></div>
 {/if}
 
-<!-- At a glance comes first in the page, so a phone shows it before the tabs; a wide screen puts it atop the side column. -->
+<!-- Booking comes first in the page, so a phone shows it before the tabs; a wide screen puts it atop the side column. -->
 <div class="container-page grid gap-x-16 gap-y-8 pt-2 pb-16 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr]">
 	{#if glance}
 		<!-- Its heading sits in a band as tall as the tabs', so both columns start on one line. -->
