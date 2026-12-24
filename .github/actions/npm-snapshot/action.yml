@@ -7,6 +7,15 @@ description: >-
   (https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph-data).
   Needs `contents: write`.
 
+inputs:
+  sha:
+    description: >-
+      The commit the lockfile in place belongs to, when it isn't the one checked out (with `ref`).
+    default: ''
+  ref:
+    description: The branch that commit is on, as refs/heads/<branch> (with `sha`).
+    default: ''
+
 runs:
   using: composite
   steps:
@@ -33,6 +42,8 @@ runs:
         detectorsFilter: Pnpm
         fail-on-empty: true
         correlator: pnpm-lock
+        snapshot-sha: ${{ inputs.sha }}
+        snapshot-ref: ${{ inputs.ref }}
     # The steps after this one get the lockfile as it was committed.
     - if: always()
       shell: bash

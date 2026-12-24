@@ -13,6 +13,8 @@ name: Dependency review
 #
 # The review compares the snapshot of the pull request's base commit, so main needs one for every
 # commit: ci.yml's changes job submits it on each push, under the same correlator (`pnpm-lock`).
+# A stacked pull request's base is another pull request's branch, whose commit has a snapshot only
+# if that pull request's own review ran on it, so the job submits the base commit's lockfile too.
 #
 # ci.yml calls it on pull requests that change what the dependency graph reads (its
 # dependency_review paths), so a review that fails holds up the merge through "CI passed".
@@ -51,6 +53,26 @@ jobs:
             /pnpm-workspace.yaml
             /.github/actions/npm-snapshot/
           sparse-checkout-cone-mode: false
+      # A stacked pull request's base commit gets no snapshot from ci.yml, and with none the review
+      # counted every npm package as added: "The number of snapshots compared for the base SHA (0)
+      # and the head SHA (1) do not match." So its lockfile takes the head's place for one snapshot,
+      # and npm-snapshot puts the head's back after.
+      - if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.base.ref != github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/pnpm-lock.yaml?ref=$BASE_SHA" \
+            > pnpm-lock.yaml
+      - if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.base.ref != github.event.repository.default_branch
+        uses: ./.github/actions/npm-snapshot
+        with:
+          sha: ${{ github.event.pull_request.base.sha }}
+          ref: refs/heads/${{ github.event.pull_request.base.ref }}
       # Before the review, in the same job, so the snapshot is there when the review asks for it
       # (https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review).
       - if: github.event.pull_request.head.repo.full_name == github.repository
@@ -136,12 +158,18 @@ jobs:
             pkg:npm/robust-predicates,
             pkg:npm/sentry
       # A failed review's report, which pr-artifacts.yml shows on the pull request's Artifacts tab,
-      # a fork's pull request's too.
-      - if: failure() && steps.review.outcome == 'failure'
+      # a fork's pull request's too. A report over 1 MiB the action writes to summary.md and uploads
+      # itself, under the same name. The runner evaluates a step's env before its `if`, and an
+      # expression's result over 10 MiB (5M characters) fails the step, which a whole npm tree's
+      # report did after a review that passed. So the env reads the report only for a step that runs.
+      - id: report
+        if: failure() && steps.review.outcome == 'failure' && hashFiles('summary.md') == ''
         env:
-          REPORT: ${{ steps.review.outputs.comment-content }}
+          REPORT: >-
+            ${{ steps.review.outcome == 'failure' && hashFiles('summary.md') == '' &&
+            steps.review.outputs.comment-content || '' }}
         run: printf '%s\n' "$REPORT" > "$RUNNER_TEMP/dependency-review.md"
-      - if: failure() && steps.review.outcome == 'failure'
+      - if: failure() && steps.report.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-review-summary
