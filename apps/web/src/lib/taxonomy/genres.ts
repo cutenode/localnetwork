@@ -7,8 +7,8 @@ export type GenreFamily = {
 	id: string;
 	label: string;
 	genres: string[];
-	/** Families that share audiences, scored as loosely related. */
-	near?: string[];
+	/** Families that share audiences, scored as loosely related and suggested together. */
+	near: string[];
 };
 
 export const GENRE_FAMILIES: GenreFamily[] = [
@@ -152,6 +152,49 @@ export const GENRE_FAMILIES: GenreFamily[] = [
 ];
 
 export const KNOWN_GENRES: string[] = GENRE_FAMILIES.flatMap((family) => family.genres).sort();
+
+/** Each known genre's family, in taxonomy order. */
+export const FAMILY_OF: ReadonlyMap<string, GenreFamily> = new Map(
+	GENRE_FAMILIES.flatMap((family) => family.genres.map((genre) => [genre, family]))
+);
+
+/**
+ * Up to `count` known genres holding `query`, normalized so an alias finds its genre, leaving out `picked`. The ones
+ * it sits nearest the start of come first, then A to Z, so an exact match leads.
+ */
+export function findGenres(
+	query: string,
+	picked: readonly string[],
+	count = 8
+): { genre: string; family: GenreFamily }[] {
+	const wanted = normalizeGenre(query);
+
+	return [...FAMILY_OF]
+		.filter(([genre]) => genre.includes(wanted) && !picked.includes(genre))
+		.sort(([a], [b]) => a.indexOf(wanted) - b.indexOf(wanted) || a.localeCompare(b))
+		.slice(0, count)
+		.map(([genre, family]) => ({ genre, family }));
+}
+
+/**
+ * Up to `count` genres that go with `picked`: the rest of the picked genres' families, then their near families, each
+ * in taxonomy order, leaving out what's picked. Free-form genres have no family, so they add nothing.
+ */
+export function relatedGenres(picked: readonly string[], count = 6): string[] {
+	const families = picked.flatMap((genre) => FAMILY_OF.get(genre) ?? []);
+	const own = new Set(families.map((family) => family.id));
+	const near = new Set(families.flatMap((family) => family.near));
+
+	const order = [
+		...GENRE_FAMILIES.filter((family) => own.has(family.id)),
+		...GENRE_FAMILIES.filter((family) => near.has(family.id) && !own.has(family.id))
+	];
+
+	return order
+		.flatMap((family) => family.genres)
+		.filter((genre) => !picked.includes(genre))
+		.slice(0, count);
+}
 
 /** A Map, so a genre like `constructor` can't resolve to an `Object.prototype` member. */
 export const GENRE_ALIASES: ReadonlyMap<string, string> = new Map([

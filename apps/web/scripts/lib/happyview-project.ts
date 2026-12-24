@@ -64,7 +64,7 @@ function copyLexicons(project: string, rootDid: string): void {
  * (src/lib/taxonomy/), so the two can't drift and a change ships in the same deploy as the code that reads it.
  */
 function writeTaxonomy(project: string): void {
-	const families = GENRE_FAMILIES.map(({ id, genres, near = [] }) => ({ id, genres, near }));
+	const families = GENRE_FAMILIES.map(({ id, genres, near }) => ({ id, genres, near }));
 
 	writeFileSync(
 		join(project, 'src/lib/taxonomy.ts'),

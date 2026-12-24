@@ -110,7 +110,7 @@ describe('DiffTable', () => {
 
 describe('GenreInput', () => {
 	it('turns typed genres into normalized chips and a hidden value', async () => {
-		await render(GenreInput, { value: 'House' });
+		await render(GenreInput, { label: 'Genres', value: 'House' });
 		await expect.element(page.getByText('house')).toBeInTheDocument();
 		await page.getByRole('combobox').fill('DnB');
 		await userEvent.keyboard('{Enter}');

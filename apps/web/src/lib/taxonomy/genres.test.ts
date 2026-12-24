@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KNOWN_GENRES, normalizeGenre, normalizeGenres } from './genres';
+import { FAMILY_OF, KNOWN_GENRES, findGenres, normalizeGenre, normalizeGenres, relatedGenres } from './genres';
 
 describe('normalizeGenre', () => {
 	it('lowercases, trims, collapses whitespace, and applies aliases', () => {
@@ -25,5 +25,37 @@ describe('normalizeGenre', () => {
 describe('KNOWN_GENRES', () => {
 	it('has unique known genres', () => {
 		expect(new Set(KNOWN_GENRES).size).toBe(KNOWN_GENRES.length);
+	});
+});
+
+describe('findGenres', () => {
+	it('finds genres holding the query, nearest the start first, then A to Z', () => {
+		expect(findGenres('dub', []).map(({ genre }) => genre)).toEqual(['dub', 'dub techno', 'dubstep']);
+		expect(findGenres('tech', ['techno'], 3).map(({ genre }) => genre)).toEqual([
+			'tech house',
+			'dub techno',
+			'afro tech'
+		]);
+	});
+
+	it('finds a genre by its alias, with its family, and leaves out what is picked', () => {
+		expect(findGenres('DnB', ['minimal drum and bass'])).toEqual([
+			{ genre: 'drum and bass', family: FAMILY_OF.get('drum and bass') }
+		]);
+		expect(findGenres('lovers rock', [])).toEqual([]);
+	});
+});
+
+describe('relatedGenres', () => {
+	it('suggests the rest of the picked families, then the families near them, in taxonomy order', () => {
+		expect(relatedGenres(['schranz'], 3)).toEqual(['techno', 'minimal', 'hard techno']);
+		expect(
+			relatedGenres(['jungle', 'liquid', 'neurofunk', 'jump up', 'minimal drum and bass', 'drum and bass'], 2)
+		).toEqual(['uk garage', '2-step']);
+	});
+
+	it('suggests six by default and nothing for genres of their own', () => {
+		expect(relatedGenres(['house'])).toHaveLength(6);
+		expect(relatedGenres(['lovers rock'])).toEqual([]);
 	});
 });

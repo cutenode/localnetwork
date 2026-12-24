@@ -20,7 +20,7 @@
 	 */
 	let { values = {}, sets }: { values?: ProfileFormValues; sets?: Promise<DjSetView[] | null> } = $props();
 
-	const fields = $derived(formFields<ProfileFormValues>({ ...values, setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
+	const fields = $derived(formFields({ ...values, genres: values.genres ?? '', setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
 
 	// Mix rows have stable keys: each holds a file input, which must stay with its own mix.
 	let nextMixKey = 0;
@@ -45,8 +45,6 @@
 	let fees = $state<(FeeFormRow & { key: number })[]>(initialFees());
 
 	let mixes = $state<(Mix & { key: number })[]>(initialMixes());
-
-	const v = (key: string) => String(values[key] ?? '');
 </script>
 
 <FormSection title="Sound" description="How promoters find you: a one-line pitch and the genres you play.">
@@ -54,13 +52,9 @@
 		<label class="label" for="tagline">Tagline</label>
 		<input id="tagline" class="input" name="tagline" bind:value={fields.tagline} maxlength="140" placeholder="Hypnotic, rolling techno for late rooms" />
 	</div>
-	<div>
-		<label class="label" for="genres">Genres</label>
-		<GenreInput value={v('genres')} />
-		<p class="hint">Up to 12. Pick from suggestions so promoters searching for related sounds find you too.</p>
-	</div>
+	<GenreInput label="Genres" bind:value={fields.genres} />
 	<CardColorsField name={values.name ?? ''} saved={values.cardColors}>
-		{#snippet preview(colors)}<PerformerCard name={values.name ?? ''} kind="DJ" city={values.city ?? ''} tags={v('genres').split(',').map((genre) => genre.trim()).filter(Boolean)} avatar={null} {colors} />{/snippet}
+		{#snippet preview(colors)}<PerformerCard name={values.name ?? ''} kind="DJ" city={values.city ?? ''} tags={fields.genres.split(',').map((genre) => genre.trim()).filter(Boolean)} avatar={null} {colors} />{/snippet}
 	</CardColorsField>
 </FormSection>
 
