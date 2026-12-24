@@ -11,7 +11,7 @@ name: locallibrary CI
 # The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
 # locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main and runs
-# the CLI's properties that a group's macOS shards leave out.
+# the CLI's properties that a group's macOS job leaves out.
 on:
   workflow_call:
     inputs:
@@ -1059,34 +1059,44 @@ jobs:
           name: locallibrary_tests
 
   # clippy, the doctests and the tests on macOS and Windows, without coverage (Linux's holds the
-  # thresholds). The tests run in two shards. clippy and the doctests are a Windows job of their own
-  # (`lint`), and ride with macOS's first shard, where they take two minutes: two jobs a group leave
-  # the plan's 5 macOS runners room for the two groups the queue builds at once. fmt doesn't depend
-  # on the OS, so only Linux runs it. A job that can't get a runner (#88 waited for a macOS runner
-  # GitHub never gave it) holds up only itself. A group's macOS shards leave out the CLI's
-  # properties (`props_cli_*`), about 5 of their 34 minutes in run 46826455568 (LOC-1234): they
-  # compare the CLI's human output with its JSON, which nothing only macOS does changes, so Linux and
-  # Windows run them in every group, and locallibrary-cache.yml runs them on macOS nightly.
+  # thresholds). Windows runs the tests in two shards, and clippy and the doctests in a job of their
+  # own (`lint`). macOS runs all of it in one job (`all`): GitHub is often short of arm64 runners,
+  # and a group failed whenever one of its two macOS shards never got one, 7 groups in one afternoon
+  # (LOC-1818). One job costs wall time instead: in six groups before that, the first shard took 35
+  # to 51 minutes and the second's tests, past the cold build both shards did, 13 to 17 more, so
+  # about 50 to 64 minutes. fmt doesn't depend on the OS, so only Linux runs it. A job that can't get
+  # a runner (#88 waited for a macOS runner GitHub never gave it) holds up only itself. A group's
+  # macOS job leaves out the CLI's properties (`props_cli_*`), about 5 of a shard's 34 minutes in
+  # run 46826455568 (LOC-1234): they compare the CLI's human output with its JSON, which nothing only
+  # macOS does changes, so Linux and Windows run them in every group, and locallibrary-cache.yml
+  # runs them on macOS nightly.
   other-os:
     if: inputs.windows || inputs.macos
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.windows && inputs.macos && '["macos-latest", "windows-latest"]' || inputs.macos && '["macos-latest"]' || '["windows-latest"]') }}
-        part: [1, 2, lint]
+        part: [1, 2, lint, all]
         exclude:
           - os: macos-latest
+            part: 1
+          - os: macos-latest
+            part: 2
+          - os: macos-latest
             part: lint
+          - os: windows-latest
+            part: all
     runs-on: ${{ matrix.os }}
     # One Windows job of it all took 57 minutes in run 45622612913 with a warm cache, 40 of them
-    # building and running the tests; half of the tests still need room for a cold cache.
+    # building and running the tests; half of the tests still need room for a cold cache. macOS's
+    # one job builds cold every time, in about 50 to 64 minutes (see above).
     timeout-minutes: 90
     env:
       LOCALLIBRARY_REQUIRE_SQLCIPHER: 1
-      # Keep the number of shards in step with the matrix.
-      SHARD: ${{ matrix.part }}/2
+      # Keep the number of Windows shards in step with the matrix.
+      SHARD: ${{ matrix.part == 'all' && '1/1' || format('{0}/2', matrix.part) }}
       # Whether this job runs clippy and the doctests.
-      LINT: ${{ matrix.part == 'lint' || (matrix.os == 'macos-latest' && matrix.part == 1) }}
+      LINT: ${{ matrix.part == 'lint' || matrix.part == 'all' }}
       # The tests this job runs (see above).
       TESTS: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'not test(/^props_cli_/)' || 'all()' }}
     steps:

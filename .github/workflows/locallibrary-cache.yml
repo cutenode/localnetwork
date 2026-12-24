@@ -6,7 +6,7 @@ name: locallibrary cache
 # merge queue group too. release-budgets' release builds, and the apt packages every workflow
 # installs, are warmed here too, and the run then deletes main's superseded caches and fails when the
 # repository's caches near GitHub's 10 GB, past which it drops the least recently used. It also runs
-# the CLI's properties on macOS, which a merge queue group's macOS shards leave out (LOC-1234).
+# the CLI's properties on macOS, which a merge queue group's macOS job leaves out (LOC-1234).
 on:
   schedule:
     - cron: "37 3 * * *"
@@ -133,7 +133,7 @@ jobs:
         with:
           out: ${{ runner.temp }}/budgets
 
-  # The CLI's properties on macOS, which a merge queue group's macOS shards leave out
+  # The CLI's properties on macOS, which a merge queue group's macOS job leaves out
   # (locallibrary-ci.yml's other-os). Only the `it` tests that hold them get built.
   props-cli:
     needs: changes
