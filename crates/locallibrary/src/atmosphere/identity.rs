@@ -93,10 +93,10 @@ pub(crate) fn on_stand_in(url: &str) -> bool {
 /// that the document is `did`'s), but reading the document the way signing in does
 /// (`resolve_ident_owned` on a borrowed identifier): `pds_for_did` parses it another way, which
 /// would build a second DID document parser into the binary.
-pub(crate) async fn pds_for(resolver: &Resolver, did: &Did) -> std::result::Result<String, IdentityError> {
+pub(crate) async fn pds_for(resolver: &Resolver, did: &Did) -> std::result::Result<String, Box<IdentityError>> {
     let doc = resolver.resolve_ident_owned(&AtIdentifier::Did(did.borrow())).await?;
     if doc.id.as_str() != did.as_str() {
-        return Err(IdentityError::doc_id_mismatch(did.clone(), doc));
+        return Err(IdentityError::doc_id_mismatch(did.clone(), doc).into());
     }
     let pds = doc.pds_endpoint().ok_or_else(|| IdentityError::missing_pds_endpoint(did.as_str()))?;
     Ok(pds.as_str().to_string())

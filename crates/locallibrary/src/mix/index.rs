@@ -117,10 +117,13 @@ impl Kind for Recordings {
         let duration_secs = f64::from_le_bytes(take(8)?.try_into().ok()?);
         let frames = u32_(take(4)?);
         let n = u32_(take(4)?) as usize;
-        let peaks = take(n.checked_mul(5)?)?.chunks_exact(5).map(|c| Peak { t: u32_(&c[..4]), f: c[4] }).collect();
+        let peaks =
+            take(n.checked_mul(5)?)?.as_chunks::<5>().0.iter().map(|c| Peak { t: u32_(&c[..4]), f: c[4] }).collect();
         let n = u32_(take(4)?) as usize;
         let levels = take(n.checked_mul(16)?)?
-            .chunks_exact(16)
+            .as_chunks::<16>()
+            .0
+            .iter()
             .map(|c| FrameLevels { peak: f32_(&c[..4]), bands: [f32_(&c[4..8]), f32_(&c[8..12]), f32_(&c[12..])] })
             .collect();
         take(1)

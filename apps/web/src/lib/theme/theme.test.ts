@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { contrast } from '#lib/ui/contrast.ts';
+import { contrast } from '@localnetwork/ui/contrast.ts';
 import {
 	completePalette,
 	contrastProblems,

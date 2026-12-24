@@ -1,14 +1,16 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { runSteps, standIns } from './run-steps.ts';
 
-// GitHub's cache API through gh: the paginated list answers with CACHES, one cache a line as `--jq
-// '.actions_caches[]'` prints them, and each delete is recorded, failing with FAIL's message for its id.
+// GitHub's cache API through gh: the paginated list answers with CACHES, in two pages of
+// `{ total_count, actions_caches }` as gh --paginate prints them, and each delete is recorded,
+// failing with FAIL's message for its id.
 const gh = standIns({
 	gh: [
 		'#!/usr/bin/env node',
 		'const args = process.argv.slice(2);',
 		'if (args.includes("--paginate")) {',
-		'  for (const cache of JSON.parse(process.env.CACHES)) process.stdout.write(JSON.stringify(cache) + "\\n");',
+		'  const caches = JSON.parse(process.env.CACHES);',
+		'  for (const page of [caches.slice(0, 3), caches.slice(3)]) process.stdout.write(JSON.stringify({ total_count: caches.length, actions_caches: page }));',
 		'  process.exit(0);',
 		'}',
 		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",

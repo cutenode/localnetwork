@@ -39,6 +39,21 @@ export const changedFiles = (cwd: string): Changed => {
 	return { files: [...new Set(listed.flatMap(({ stdout }) => stdout.split('\0').filter(Boolean)))] };
 };
 
+/**
+ * Whether none of `filters` selects a changed file, for a hook job's `skip`: it passes, and the job skips, for a
+ * push whose files only those filters leave out, such as docs no test reads.
+ */
+export const unchanged = (changed: Changed, filters: string[]): Outcome => {
+	if ('problem' in changed) return { lines: [changed.problem], ok: false };
+
+	const names = filters.join(' or ');
+	const [picked] = picks(changed.files, { [names]: filters });
+
+	return picked === undefined
+		? { lines: [`Nothing ${names} selects changed from origin/main`], ok: true }
+		: { lines: [`${names} selects ${picked.file}`], ok: false };
+};
+
 /** Runs the scripts the changed files call for, the drift check with `body` if given, and says which file picked each one. */
 export const verifyChanged = (changed: Changed, body?: string, scripts: Scripts = SCRIPTS): Outcome => {
 	if ('problem' in changed) return { lines: [changed.problem], ok: false };

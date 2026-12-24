@@ -2,7 +2,7 @@
 	import type { CardColors } from '#lib/types.ts';
 	import { pluralize } from '#lib/format.ts';
 	import { clock } from '#lib/mix/report.ts';
-	import type { Swatch } from '#lib/ui/contrast.ts';
+	import type { Swatch } from '@localnetwork/ui/contrast.ts';
 	import { INK } from '#lib/cover/render.ts';
 	import { type Backdrop, COLS, lookOf, type Paint, ramp, ROWS } from '../pixels.ts';
 	import type { CardBands } from './CardWaveform.svelte';

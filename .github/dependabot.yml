@@ -1,26 +1,35 @@
-# Every day, Dependabot opens one pull request per ecosystem with its patch and minor updates (the
-# `actions`, `cargo` and `npm` groups) and one pull request for each major update, so a major that
-# breaks the build holds up nothing else. Releases less than a week old are left out (`cooldown`),
-# so a compromised release has time to be caught and pulled first.
+# Every day, Dependabot opens or updates up to two pull requests per ecosystem: one with its patch
+# and minor updates (the `actions`, `cargo` and `npm` groups) and one with its majors (the
+# `*-majors` groups), each across every directory the entry lists. While either one is open,
+# Dependabot won't open the other (see below), so a major that breaks the build holds up the other
+# majors and the ecosystem's patch and minor updates. Security updates still come. Fix the major
+# in its pull request, or comment `@dependabot ignore <name> major version` on it: that closes the
+# pull request, and the next run opens a new one without that major. The ignore is kept by GitHub,
+# not this file, and `@dependabot unignore <name>` on a later pull request takes it back. Releases
+# less than a week old are left out (`cooldown`), so a compromised release has time to be caught
+# and pulled first.
 #
 # Each ecosystem has groups of its own rather than joining one multi-ecosystem group: an ecosystem
 # in one gets only that group and no pull request for what it leaves out, so majors would never
-# come (dependabot/dependabot-core#17013). While a group's pull request is open, Dependabot holds
-# back that ecosystem's new majors, and opens them once it's merged
-# (dependabot/dependabot-core#14202).
+# come (dependabot/dependabot-core#17013). While an ecosystem's patch and minor pull request or its
+# majors pull request is open, Dependabot opens none for the other group, and opens it once that
+# one is merged or closed (dependabot/dependabot-core#14202).
 #
 # The workflows pin actions to commits; this keeps the pins current. locallibrary-release.yml's
 # pins are also listed in dist-workspace.toml ([dist.github-action-commits]): update them there
 # too.
 #
 # Cargo (the workspace, and fuzz/ with a lockfile of its own) and npm (the pnpm workspace, and
-# apps/locallibrary/bombadil with an npm lockfile of its own): `increase` raises the requirement in
-# Cargo.toml (`=` pins included) and package.json to the new version along with the lockfile.
-# Dependabot doesn't compare a crate's rust-version with the workspace's, so a bump can need a
-# newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor release as major,
-# but npm counts it as minor, so those come in the npm group even though they can break.
-# tools/policy/dependabot.rego checks that every lockfile's folder and rust-toolchain.toml are
-# listed.
+# apps/locallibrary/bombadil with an npm lockfile of its own): npm's `increase` raises the
+# requirement in package.json to the new version along with the lockfile. Cargo only takes `auto`
+# or `lockfile-only`, and its `auto` raises a Cargo.toml requirement (`=` pins included) only when
+# it doesn't already allow the new version, so a major moves Cargo.toml and a patch or minor moves
+# only Cargo.lock. Dependabot doesn't compare a crate's rust-version with the workspace's, so a
+# bump can need a newer Rust than the MSRV; CI's msrv job catches that. Cargo counts a 0.x minor
+# release as major, so those come in `cargo-majors`, but npm counts it as minor, so those come in
+# the npm group even though they can break. tools/policy/dependabot.rego checks that every
+# lockfile's folder and rust-toolchain.toml are listed, that each versioning-strategy is one its
+# ecosystem takes, and that each grouped ecosystem has a majors group.
 #
 # Docker: the tags and digests apps/web/Dockerfile pins its two images to, a pull request for each.
 # Node's tag names only its major version, which follows .node-version and is changed by hand.
@@ -30,10 +39,11 @@
 # the new clippy and rustfmt.
 #
 # Security updates don't wait for the schedule: they come as soon as an advisory is published,
-# grouped into one pull request per ecosystem by the `*-security` groups. They still pick a version
-# outside the cooldown, while pnpm resolves a transitive package to its newest release, so a fix
-# whose newest release is under a week old fails (dependency_file_not_resolvable) and needs a pull
-# request by hand. So does a pnpm advisory: Dependabot doesn't update `packageManager`.
+# grouped into one pull request per ecosystem by the `*-security` groups (the others, with no
+# `applies-to`, take version updates only). They still pick a version outside the cooldown, while
+# pnpm resolves a transitive package to its newest release, so a fix whose newest release is under
+# a week old fails (dependency_file_not_resolvable) and needs a pull request by hand. So does a
+# pnpm advisory: Dependabot doesn't update `packageManager`.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -50,6 +60,9 @@ updates:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
+      actions-majors:
+        patterns: ["*"]
+        update-types: [major]
   - package-ecosystem: cargo
     directories: ["/", "/fuzz"]
     schedule:
@@ -57,7 +70,7 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 25
-    versioning-strategy: increase
+    versioning-strategy: auto
     groups:
       cargo-security:
         applies-to: security-updates
@@ -65,6 +78,9 @@ updates:
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
+      cargo-majors:
+        patterns: ["*"]
+        update-types: [major]
   - package-ecosystem: npm
     directories: ["/", "/apps/locallibrary/bombadil"]
     schedule:
@@ -74,14 +90,18 @@ updates:
     open-pull-requests-limit: 25
     versioning-strategy: increase
     # apps/web pins @atproto to the spaces alpha (its README says why), so only a newer alpha
-    # build is offered, never a release.
+    # build is offered, never a release. A prerelease sorts below its release, so `>=0.0.0` leaves
+    # out 0.0.0 itself (@atproto/lex and @atproto/lex-resolver published one in 2025) and lets
+    # newer 0.0.0-* builds through.
     ignore:
       - dependency-name: "@atproto/*"
-        versions: [">=0.0.1"]
+        versions: [">=0.0.0"]
       - dependency-name: "@atproto-labs/*"
-        versions: [">=0.0.1"]
+        versions: [">=0.0.0"]
     # pnpm-workspace.yaml names these at exact versions (allowBuilds, trustPolicyExclude), which
-    # Dependabot can't update, so a bump of any of them comes on its own to fix by hand.
+    # Dependabot can't update, so a bump of any of them comes on its own to fix by hand. One with an
+    # install script fails the install until the new version is approved, and tools/policy/pnpm.rego
+    # fails on each entry still naming the old version.
     groups:
       pnpm-pinned-security:
         applies-to: security-updates
@@ -94,6 +114,9 @@ updates:
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
+      npm-majors:
+        patterns: ["*"]
+        update-types: [major]
   - package-ecosystem: docker
     directory: /apps/web
     schedule:

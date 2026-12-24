@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorScheme } from './color-scheme.ts';
+import { colorScheme } from '@localnetwork/ui/color-scheme.ts';
 
 describe('colorScheme', () => {
 	it('is Dark for everyone while Light is off, whatever the cookie says', () => {

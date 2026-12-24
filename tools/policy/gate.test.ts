@@ -1,3 +1,6 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Context, type Step, load, runSteps, standIns } from './run-steps.ts';
@@ -13,15 +16,16 @@ const RUN_ID = '50941334574';
 
 const HEAD_SHA = '4272687a43c6780666a7d4a60a07904bc315eff4';
 
-// gh records its arguments in CALLS. Asked for the workflow's runs on the commit, it says whether a
-// newer one exists (NEWER); asked to force-cancel, it fails, as a fork's token does, so the step
-// goes on without waiting for a cancel that never comes.
+// gh records its arguments in CALLS. Asked for the workflow's runs on the commit, it answers with this
+// run, and a newer one when NEWER is true; asked to force-cancel, it fails, as a fork's token does, so
+// the step goes on without waiting for a cancel that never comes.
 const bin = standIns({
 	gh: [
 		'#!/usr/bin/env node',
 		'const args = process.argv.slice(2);',
 		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
-		`if (args[1] === "repos/cutenode/localnetwork/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request") process.stdout.write(process.env.NEWER + "\\n");`,
+		`const runs = [{ id: ${RUN_ID} }, ...(process.env.NEWER === "true" ? [{ id: ${RUN_ID} + 1 }] : [])];`,
+		`if (/^repos\\/cutenode\\/localnetwork\\/actions\\/workflows\\/(ci|pr-issue)\\.yml\\/runs\\?head_sha=${HEAD_SHA}&event=pull_request$/.test(args[1])) process.stdout.write(JSON.stringify({ workflow_runs: runs }));`,
 		'else process.exit(1);',
 		''
 	].join('\n')
@@ -29,12 +33,27 @@ const bin = standIns({
 
 afterAll(bin.remove);
 
+const repo = resolve(import.meta.dirname, '../..');
+
 beforeEach(bin.reset);
 
 const FORCE_CANCEL = ['api', '-X', 'POST', `repos/cutenode/localnetwork/actions/runs/${RUN_ID}/force-cancel`];
 
-/** Whether `job`'s steps pass, as the runner runs them, with `needs` and the rest of `context`. */
-function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
+/**
+ * What `job`'s steps print when they fail, as the runner runs them with `needs` and the rest of
+ * `context`, or undefined when they pass. They run from a folder with only what the job's checkout
+ * holds: its sparse paths, each a file or a folder whole.
+ */
+function failure(job: Gate, needs: Needs, context: Context = {}, newer = false) {
+	const start = process.cwd();
+	const tree = mkdtempSync(join(tmpdir(), 'gate-checkout-'));
+
+	for (const path of String(job.steps[0].with?.['sparse-checkout']).trim().split('\n')) {
+		cpSync(join(repo, path), join(tree, path), { recursive: true });
+	}
+
+	process.chdir(tree);
+
 	try {
 		runSteps(
 			job.steps,
@@ -50,9 +69,13 @@ function passes(job: Gate, needs: Needs, context: Context = {}, newer = false) {
 			}
 		);
 
-		return true;
-	} catch {
-		return false;
+		return undefined;
+	} catch (error) {
+		// execFileSync's error for a step that exits nonzero carries what the step printed.
+		return error instanceof Error && 'stdout' in error ? String(error.stdout) : '';
+	} finally {
+		process.chdir(start);
+		rmSync(tree, { recursive: true, force: true });
 	}
 }
 
@@ -71,8 +94,8 @@ describe("ci.yml's CI passed", () => {
 		'prune-caches': { result: 'skipped' }
 	} satisfies Needs;
 
-	const ci = (needs: Needs, work: Record<string, string> = WORK, context: Context = {}, newer = false) =>
-		passes(
+	const errors = (needs: Needs, work: Record<string, string> = WORK, context: Context = {}, newer = false) =>
+		failure(
 			job,
 			needs,
 			{
@@ -82,6 +105,8 @@ describe("ci.yml's CI passed", () => {
 			},
 			newer
 		);
+
+	const ci = (...args: Parameters<typeof errors>) => errors(...args) === undefined;
 
 	// Under `!cancelled()`, a job GitHub cancelled on its own turned `cancelled()` true for the rest
 	// of the run, and the check came out skipped, which the ruleset counts as passing (LOC-1668).
@@ -93,13 +118,29 @@ describe("ci.yml's CI passed", () => {
 		expect(ci(PASSED)).toBe(true);
 	});
 
-	// Run 50941334574: its macOS job got no runner and Windows failed, and the group merged.
-	it.each(['failure', 'cancelled'])('fails when a call ended %s', (result) => {
-		expect(ci({ ...PASSED, locallibrary: { result } })).toBe(false);
+	// Run 50941334574: its macOS job got no runner and Windows failed, and the group merged. Runs
+	// 51117773431 and 51180645727: a call whose macOS job GitHub cancelled ended `abandoned`, which
+	// GitHub's docs don't list, and those groups merged too (LOC-1703). The runner's own results
+	// include more than the docs, so a result nobody has seen yet fails as well.
+	it.each(['failure', 'cancelled', 'abandoned', 'succeededWithIssues', '', 'Success'])(
+		'fails when a call ended %j',
+		(result) => {
+			expect(ci({ ...PASSED, locallibrary: { result } })).toBe(false);
+		}
+	);
+
+	it('names the result it failed on', () => {
+		const output = errors({ ...PASSED, locallibrary: { result: 'abandoned' } });
+
+		expect(output).toContain('::error title=Not passed::locallibrary ended abandoned.');
 	});
 
 	it('fails when a call with work to do was skipped', () => {
 		expect(ci({ ...PASSED, locallibrary: { result: 'skipped' } })).toBe(false);
+	});
+
+	it('passes a call skipped with nothing to do', () => {
+		expect(ci({ ...PASSED, locallibrary: { result: 'skipped' } }, { ...WORK, locallibrary: 'false' })).toBe(true);
 	});
 
 	// A job's id has `-` where its changes output has `_`.
@@ -134,8 +175,10 @@ describe("ci.yml's CI passed", () => {
 			expect(bin.calls()).not.toContainEqual(FORCE_CANCEL);
 		});
 
-		it('fails, and cancels nothing, when a job failed without being cancelled', () => {
-			expect(ci({ ...PASSED, locallibrary: { result: 'failure' } }, WORK, PULL_REQUEST, true)).toBe(false);
+		// A newer run's cancel leaves this one's calls `cancelled` (run 51091923585), so `abandoned`
+		// means GitHub dropped a job on its own, and the check stays red.
+		it.each(['failure', 'abandoned'])('fails, and cancels nothing, when a call ended %s', (result) => {
+			expect(ci({ ...PASSED, locallibrary: { result } }, WORK, PULL_REQUEST, true)).toBe(false);
 			expect(bin.calls()).toEqual([]);
 		});
 	});
@@ -158,7 +201,7 @@ describe("pr-issue.yml's PR issue passed", () => {
 	};
 
 	const issue = (result: string, event: string, user: string) =>
-		passes(job, { issue: { result } }, { [expression]: evaluated(event, user) });
+		failure(job, { issue: { result } }, { [expression]: evaluated(event, user) }) === undefined;
 
 	it('always runs, so it never ends skipped', () => {
 		expect(job.if).toBe('always()');
@@ -171,8 +214,21 @@ describe("pr-issue.yml's PR issue passed", () => {
 		['skipped', 'merge_group', 'User', true],
 		['skipped', 'pull_request', 'User', false],
 		['failure', 'pull_request', 'User', false],
-		['cancelled', 'pull_request', 'User', false]
+		['cancelled', 'pull_request', 'User', false],
+		['abandoned', 'pull_request', 'User', false]
 	])('with the issue job %s on a %s by a %s, passes: %s', (result, event, user, passed) => {
 		expect(issue(result, event, user)).toBe(passed);
+	});
+
+	// LOC-1527, as in ci.yml's: a newer run on the same commit reports its own check.
+	it('cancels itself when a newer run on the same commit cancelled the issue job', () => {
+		const context = {
+			[expression]: evaluated('pull_request', 'User'),
+			'github.event_name': 'pull_request',
+			'github.workflow_ref': 'cutenode/localnetwork/.github/workflows/pr-issue.yml@refs/pull/1256/merge'
+		};
+
+		expect(failure(job, { issue: { result: 'cancelled' } }, context, true)).toBeDefined();
+		expect(bin.calls()).toContainEqual(FORCE_CANCEL);
 	});
 });

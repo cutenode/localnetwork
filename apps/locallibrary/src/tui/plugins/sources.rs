@@ -74,7 +74,15 @@ impl App {
         let replace = take(REPLACE) == Some(Value::Bool(true));
         let export = CollectionExportOptions { replace, ..CollectionExportOptions::default() };
         let drive = root.display().to_string();
-        let req = SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export };
+        let req = SourceExport {
+            plugin: plugin.into(),
+            source: source.into(),
+            options,
+            folders,
+            drive,
+            analyze: false,
+            export,
+        };
         let vault_root = self.vault_root.clone();
         self.plan(root, move |ctx| {
             let vault = Vault::open(&vault_root).ok();

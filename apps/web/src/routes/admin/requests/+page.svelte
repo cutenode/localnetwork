@@ -2,7 +2,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import RequestTable from '#lib/components/RequestTable.svelte';
 	import { accountLabel } from '#lib/format.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

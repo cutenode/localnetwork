@@ -14,11 +14,17 @@ process.env.VERIFY_PASSES = join(dir, 'passes');
 
 describe('crateSteps', () => {
 	it("runs each of cargo's steps on the crate alone", () => {
-		const cargo = crateSteps('locallibrary-plugin-discogs').filter((step) => /^cargo (fmt|clippy|nextest)/.test(step));
+		const cargo = crateSteps('locallibrary-plugin-discogs').filter((step) => /\bcargo (fmt|clippy|nextest)/.test(step));
 
 		expect(cargo).toHaveLength(3);
 
 		for (const step of cargo) expect(step).toContain(' -p locallibrary-plugin-discogs ');
+	});
+
+	it("holds its clippy to the branch's own lines, as the full run does", () => {
+		expect(crateSteps('x')).toContain(
+			'node tools/clippy/cli.ts cargo clippy -p x --all-targets --locked -- -D warnings'
+		);
 	});
 
 	it('adds the workspace-wide checks that build nothing', () => {
@@ -38,7 +44,9 @@ describe('verifyCrate', () => {
 		expect(ok).toBe(true);
 		expect(lines).toContain('verify:rust --package: every step passed');
 		expect(lines).toContain('The full `pnpm verify:rust` also runs:');
-		expect(lines).toContain('  cargo clippy --workspace --all-targets --locked -- -D warnings');
+		expect(lines).toContain(
+			'  node tools/clippy/cli.ts cargo clippy --workspace --all-targets --locked -- -D warnings'
+		);
 		expect(lines).not.toContain('  cargo shear');
 	});
 

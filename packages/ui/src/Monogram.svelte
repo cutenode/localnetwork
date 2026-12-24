@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { initials } from '#lib/format.ts';
-	import { monogramSwatch } from './monogram.ts';
+	import { initials, monogramSwatch } from './monogram.ts';
 
 	/**
 	 * A name's initials on one of the track colours, the stand-in wherever there's no photo. `transition` is its

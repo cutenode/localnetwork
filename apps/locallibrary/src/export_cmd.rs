@@ -181,15 +181,14 @@ fn run(
     };
     let vault = crate::diff_cmd::existing_vault(vault)?;
     let report = api::export_playlist(vault.as_ref(), &req, ctx)?;
-    out.done(&report, |r| {
+    Ok(out.done(&report, |r| {
         if r.files.is_empty() {
             ok("no playlists there; nothing written");
         }
         for f in &r.files {
             ok(format!("wrote {} ({}, {} tracks)", f.path.display(), f.name, f.tracks));
         }
-    });
-    Ok(ExitCode::SUCCESS)
+    }))
 }
 
 /// What `--format` names: one of locallibrary's own (none: from the file name), or a plugin's.
