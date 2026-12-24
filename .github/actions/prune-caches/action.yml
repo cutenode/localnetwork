@@ -5,10 +5,11 @@ description: >-
   newest cache whose key matches up to it. So once main's lockfile changes, or main gets a new commit
   for CodeQL, the cache saved before it is never read again, but it held its space until GitHub
   evicted it (LOC-1314, LOC-1499). rust-cache puts a hash of the toolchain and env before the
-  lockfile's, and CodeQL its version before the commit, so a toolchain bump or a CodeQL release
+  lockfile's, and CodeQL puts its version before the commit, so a toolchain bump or a CodeQL release
   replaces a cache the same way: a key's hashes and version numbers are left out when comparing
-  (LOC-1797). A cache already gone (another run's prune got there first) counts as deleted. Needs
-  `actions: write`.
+  (LOC-1797). That holds only while each key is saved on main under one toolchain and env: two jobs
+  saving the same shared-key with different env would each delete the other's cache. A cache
+  already gone (another run's prune got there first) counts as deleted. Needs `actions: write`.
 
 runs:
   using: composite
