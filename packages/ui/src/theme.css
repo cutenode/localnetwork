@@ -114,6 +114,28 @@
 	}
 }
 
+/*
+ * A site's own accent (site.ts): an element with `data-site` and siteStyle's custom properties takes the current
+ * mode's accent and ink from them, with a faint wash of the accent over the page. On a site that's the page's root.
+ * A story that draws several sites at once puts the mode's class on each site's element too, since the modes match
+ * on the element itself.
+ */
+[data-site] {
+	--color-accent: var(--site-accent-dark);
+	--color-acc-ink: var(--site-ink-dark);
+	--color-acc-soft: color-mix(in oklab, var(--color-accent) 16%, var(--color-bg));
+
+	@variant light {
+		--color-accent: var(--site-accent-light);
+		--color-acc-ink: var(--site-ink-light);
+	}
+
+	@variant green {
+		--color-accent: var(--site-accent-green);
+		--color-acc-ink: var(--site-ink-green);
+	}
+}
+
 /* View transition names (routes/layout.css) count only while a transition runs. A named element is drawn on its own
    layer, and Chromium draws the text on a layer without a background in grayscale instead of the sharper subpixel
    antialiasing the rest of the page gets. */

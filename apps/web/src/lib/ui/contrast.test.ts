@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
 import { contrast, onColour, stepToward } from '@localnetwork/ui/contrast.ts';
+import { sites } from '@localnetwork/ui/site.ts';
 
 /** The repository's root, for the files these tests read. */
 const repo = join(import.meta.dirname, '../../../../..');
@@ -175,21 +176,22 @@ const over = (hex: string, alpha: number, surface: string) =>
 		.map((v) => v.toString(16).padStart(2, '0'))
 		.join('')}`;
 
+// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
+const css = readFileSync(join(repo, 'packages/ui/src/theme.css'), 'utf8');
+
+const block = css.slice(css.indexOf('@variant green {'));
+
+const green = Object.fromEntries(
+	[...block.slice(0, block.indexOf('}')).matchAll(/--color-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, hex]) => [
+		name,
+		hex
+	])
+);
+
+/** Green's surfaces, darkest to lightest. */
+const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
+
 describe('the green palette', () => {
-	// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
-	const css = readFileSync(join(repo, 'packages/ui/src/theme.css'), 'utf8');
-
-	const block = css.slice(css.indexOf('@variant green {'));
-
-	const green = Object.fromEntries(
-		[...block.slice(0, block.indexOf('}')).matchAll(/--color-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, hex]) => [
-			name,
-			hex
-		])
-	);
-
-	const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
-
 	/** Each color as Green draws it: its own value where it has one, Dark's otherwise. */
 	const named = (prefix: string, set: Record<string, string>) =>
 		Object.entries(set).map(([name, hex]) => [`${prefix}-${name}`, green[`${prefix}-${name}`] ?? hex] as const);
@@ -255,3 +257,21 @@ function hue(hex: string) {
 
 	return (sector * 60 + 360) % 360;
 }
+
+describe("a site's accent", () => {
+	// The accent is the site's links, focus rings and primary buttons, so it reads as text on every surface of its mode,
+	// and its ink reads on it, as the website's own accent does.
+	const grounds = { dark: Object.values(surfaces.dark), light: Object.values(surfaces.light), green: ground };
+
+	test('reads at 4.5:1 or better on every surface, with its ink at 4.5:1 or better on it, in every mode', () => {
+		for (const site of sites) {
+			for (const mode of ['dark', 'light', 'green'] as const) {
+				const { accent, ink } = site.accent[mode];
+
+				for (const surface of grounds[mode])
+					expect(contrast(accent, surface), `${site.name} ${mode} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+				expect(contrast(ink, accent), `${site.name} ${mode} ink`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+});
