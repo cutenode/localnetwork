@@ -1062,7 +1062,7 @@ jobs:
   # thresholds). Windows runs the tests in two shards, and clippy and the doctests in a job of their
   # own (`lint`). macOS runs all of it in one job (`all`): GitHub is often short of arm64 runners,
   # and a group failed whenever one of its two macOS shards never got one, 7 groups in one afternoon
-  # (LOC-1818). One job costs wall time instead: in six groups before that, the first shard took 35
+  # (LOC-1818). One job costs wall time instead: in six groups before that, the first shard took 34
   # to 51 minutes and the second's tests, past the cold build both shards did, 13 to 17 more, so
   # about 50 to 64 minutes. fmt doesn't depend on the OS, so only Linux runs it. A job that can't get
   # a runner (#88 waited for a macOS runner GitHub never gave it) holds up only itself. A group's
