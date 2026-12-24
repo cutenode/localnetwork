@@ -17,6 +17,17 @@ fn a_typo_in_place_of_a_drive_names_the_command_meant() {
     assert!(err.contains("no recording or command \"qxport\"; did you mean `locallibrary mix export`?"), "{err}");
 }
 
+/// A typo near a hidden command offers only the visible ones: `plugin serve` is hidden, though
+/// `vault serve` isn't.
+#[test]
+fn a_typo_never_suggests_a_hidden_command() {
+    let env = Env::new();
+    let err = env.fails(2, &["plugin", "qemove"]);
+    assert!(err.contains("'remove'") && !err.contains("serve"), "{err}");
+    let r = env.run(&["--json", "plugin", "qemove"]);
+    assert!(r.code == 2 && r.out.contains("remove") && !r.out.contains("serve"), "{}", r.out);
+}
+
 #[cfg(feature = "tui")]
 #[test]
 fn the_player_needs_a_terminal() {

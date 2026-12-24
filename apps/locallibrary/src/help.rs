@@ -19,23 +19,56 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Other", &["account", "plugin", "bug", "completions", "help"]),
 ];
 
-/// A usage error's "did you mean", with hidden names left out.
+/// A usage error's "did you mean", with hidden commands and flags left out. clap suggests every
+/// name the command it stopped at has, hidden ones too, so each is checked against that command:
+/// `plugin serve` is hidden even though `vault serve` isn't.
 pub fn tidy_suggestions(e: clap::Error, cmd: &Command) -> clap::Error {
     use clap::error::{ContextKind, ContextValue};
-    let Some(ContextValue::Strings(names)) = e.get(ContextKind::SuggestedSubcommand) else { return e };
-    let mut visible = Vec::new();
-    visible_names(cmd, &mut visible);
-    let kept: Vec<String> = names.iter().filter(|n| visible.contains(n)).cloned().collect();
+    let Some(path) = stopped_at(&e, cmd) else { return e };
+    let at = path.last().expect("the path starts at the top");
+    let shown = |name: &String| {
+        at.get_subcommands()
+            .any(|s| !s.is_hide_set() && (s.get_name() == name || s.get_visible_aliases().any(|a| a == name)))
+    };
+    // A flag may be a global one from a command above.
+    let hidden_flag = |flag: &str| {
+        let long = flag.trim_start_matches('-');
+        path.iter().flat_map(|c| c.get_arguments()).any(|a| {
+            a.is_hide_set()
+                && (a.get_long() == Some(long) || a.get_all_aliases().is_some_and(|all| all.contains(&long)))
+        })
+    };
     let mut fresh = clap::Error::new(e.kind()).with_cmd(cmd);
     for (kind, value) in e.context() {
-        if kind != ContextKind::SuggestedSubcommand {
-            fresh.insert(kind, value.clone());
-        }
-    }
-    if !kept.is_empty() {
-        fresh.insert(ContextKind::SuggestedSubcommand, ContextValue::Strings(kept));
+        let value = match (kind, value) {
+            (ContextKind::SuggestedSubcommand, ContextValue::Strings(names)) => {
+                let kept: Vec<String> = names.iter().filter(|n| shown(n)).cloned().collect();
+                if kept.is_empty() {
+                    continue;
+                }
+                ContextValue::Strings(kept)
+            }
+            (ContextKind::SuggestedArg, ContextValue::String(flag)) if hidden_flag(flag) => continue,
+            _ => value.clone(),
+        };
+        fresh.insert(kind, value);
     }
     fresh
+}
+
+/// The commands from the top down to the one clap stopped at, read from the usage line it gave
+/// (`Usage: locallibrary plugin [OPTIONS] <COMMAND>`): every word after the name, up to the first
+/// argument.
+fn stopped_at<'a>(e: &clap::Error, cmd: &'a Command) -> Option<Vec<&'a Command>> {
+    use clap::error::{ContextKind, ContextValue};
+    let Some(ContextValue::StyledStr(usage)) = e.get(ContextKind::Usage) else { return None };
+    let usage = usage.to_string();
+    let words = usage.lines().next()?.split_whitespace().skip(2);
+    let mut path = vec![cmd];
+    for word in words.take_while(|w| !w.starts_with(['[', '<', '-'])) {
+        path.push(path.last()?.find_subcommand(word)?);
+    }
+    Some(path)
 }
 
 /// A group run with a drive (`drive Main` is `drive info Main`) takes a mistyped subcommand for
@@ -65,15 +98,6 @@ pub fn similar_subcommand(group: &str, word: &str) -> Option<String> {
     let group = cmd.find_subcommand(group)?;
     let names = group.get_subcommands().filter(|s| !s.is_hide_set()).map(|s| s.get_name());
     locallibrary::query::nearest(word, names).map(str::to_string)
-}
-
-/// The names and visible aliases of every command that isn't hidden, at every level.
-fn visible_names(cmd: &Command, out: &mut Vec<String>) {
-    for sc in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
-        out.push(sc.get_name().to_string());
-        out.extend(sc.get_visible_aliases().map(str::to_string));
-        visible_names(sc, out);
-    }
 }
 
 /// The command line `locallibrary` parses: [`crate::Cli`] and what plugins add, with the

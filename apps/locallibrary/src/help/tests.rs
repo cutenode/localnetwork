@@ -153,35 +153,82 @@ fn prop_suggestions_for_a_subcommand_are_real_subcommands(tc: hegel::TestCase) {
     }
 }
 
-/// A mistyped top-level command is a usage error whose suggestions, once tidied, are only
-/// visible commands, each once.
-#[hegel::test(test_cases = 100)]
+/// A mistyped command, at any level, is a usage error whose suggestions, once tidied, are only
+/// visible subcommands of the command it was typed after, each once. Hidden ones are drawn too:
+/// a slip of `plugin serve` is what offered it.
+#[hegel::test(test_cases = 200)]
 fn prop_suggestions_for_a_command_are_visible(tc: hegel::TestCase) {
     use clap::error::{ContextKind, ContextValue};
     use hegel::generators as gs;
+    fn groups(cmd: &Command, path: Vec<String>, out: &mut Vec<Vec<String>>) {
+        if cmd.has_subcommands() {
+            out.push(path.clone());
+        }
+        // Not clap's `help`, which names every command again.
+        for sc in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+            groups(sc, [path.clone(), vec![sc.get_name().to_string()]].concat(), out);
+        }
+    }
     // Built once: it's the slow part.
-    static COMMAND: std::sync::OnceLock<Command> = std::sync::OnceLock::new();
-    let cmd = COMMAND.get_or_init(command);
-    let names: Vec<String> = cmd.get_subcommands().map(|s| s.get_name().to_string()).collect();
-    let name = &tc.draw(gs::sampled_from(&names[..]));
-    let word = typo(&tc, name);
+    static COMMAND: std::sync::OnceLock<(Command, Vec<Vec<String>>)> = std::sync::OnceLock::new();
+    let (cmd, all) = COMMAND.get_or_init(|| {
+        let cmd = command();
+        let mut all = Vec::new();
+        groups(&cmd, Vec::new(), &mut all);
+        (cmd, all)
+    });
+    let path = tc.draw(gs::sampled_from(&all[..]));
+    let group = path.iter().fold(cmd, |c, name| c.find_subcommand(name).expect("drawn from the tree"));
+    let names: Vec<String> = group.get_subcommands().map(|s| s.get_name().to_string()).collect();
+    let word = typo(&tc, &tc.draw(gs::sampled_from(&names[..])));
     // A slip that spells a command (swapping two letters that are the same) isn't one.
-    if cmd.find_subcommand(&word).is_some() {
+    if group.find_subcommand(&word).is_some() {
         return;
     }
-    let e = cmd.clone().try_get_matches_from(["locallibrary", word.as_str()]).expect_err(&word);
+    let args = [vec!["locallibrary".to_string()], path.clone(), vec![word.clone()]].concat();
+    let e = match cmd.clone().try_get_matches_from(&args) {
+        // A group that takes a drive took the word for one.
+        Ok(_) => return,
+        Err(e) if e.kind() != clap::error::ErrorKind::InvalidSubcommand => {
+            assert!(!path.is_empty(), "{args:?}: {e}");
+            return;
+        }
+        Err(e) => e,
+    };
+    let at: Vec<&str> = stopped_at(&e, cmd).expect("a usage line").iter().skip(1).map(|c| c.get_name()).collect();
+    assert_eq!(at, path, "{args:?}");
     let tidied = tidy_suggestions(e, cmd);
-    assert_eq!(tidied.kind(), clap::error::ErrorKind::InvalidSubcommand, "{word:?}");
-    let mut visible = Vec::new();
-    visible_names(cmd, &mut visible);
+    assert_eq!(tidied.kind(), clap::error::ErrorKind::InvalidSubcommand, "{args:?}");
     if let Some(ContextValue::Strings(kept)) = tidied.get(ContextKind::SuggestedSubcommand) {
         assert!(!kept.is_empty());
         for s in kept {
-            assert!(visible.contains(s), "{word:?}: {s:?} is hidden");
-            assert_eq!(kept.iter().filter(|k| *k == s).count(), 1, "{word:?}: {kept:?}");
+            let sc = group.get_subcommands().find(|c| c.get_name() == s || c.get_visible_aliases().any(|a| a == s));
+            assert!(sc.is_some_and(|c| !c.is_hide_set()), "{args:?}: {s:?} isn't a visible subcommand");
+            assert_eq!(kept.iter().filter(|k| *k == s).count(), 1, "{args:?}: {kept:?}");
         }
     }
     assert_eq!(tidied.get(ContextKind::InvalidSubcommand), Some(&ContextValue::String(word.clone())));
+}
+
+/// `plugin qemove` is a slip of `remove`, and of the hidden `serve`: only `remove` is offered,
+/// though `vault serve` is visible. A slip of the hidden `--key` offers nothing.
+#[test]
+fn a_hidden_command_or_flag_is_never_suggested() {
+    let cmd = command();
+    let said = |args: &[&str]| {
+        let e = cmd.clone().try_get_matches_from(args).expect_err("a slip");
+        tidy_suggestions(e, &cmd).render().to_string()
+    };
+    let plugin = said(&["locallibrary", "plugin", "qemove"]);
+    assert!(plugin.contains("'remove'") && !plugin.contains("serve"), "{plugin}");
+    // Close to the hidden one alone: no "did you mean" at all.
+    let alone = said(&["locallibrary", "plugin", "serbe"]);
+    assert!(alone.contains("'serbe'") && !alone.contains("serve") && !alone.contains("similar"), "{alone}");
+    let key = said(&["locallibrary", "collection", "--kez"]);
+    assert!(key.contains("'--kez'") && !key.contains("--key"), "{key}");
+    // A visible one still is.
+    let db = said(&["locallibrary", "collection", "--dbb"]);
+    assert!(db.contains("'--db'"), "{db}");
 }
 
 /// What might show the top-level help gets the groups it lists; anything else skips building them.
