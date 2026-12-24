@@ -189,6 +189,25 @@ fn the_rows_path_on_this_computer_falls_back_to_the_share_folder() {
     assert_eq!(local, format!("{}{PATH}", share.display()));
 }
 
+/// A track's `ImagePath`, or the root the row's path starts from, kept as other than text refuses
+/// the write: master.db as it was and no cover folder left.
+#[test]
+fn values_kept_as_other_than_text() {
+    for (column, sql) in [
+        ("ImagePath", "UPDATE djmdContent SET ImagePath = x'00' WHERE ID = '205356547'"),
+        ("str_1", "UPDATE agentRegistry SET str_1 = x'00' WHERE registry_id = 'SyncAnalysisDataRootPath'"),
+    ] {
+        let f = coverless();
+        f.exec(sql);
+        let lib = Lib::new(&f, false);
+        let before = lib.bytes();
+        let e = write(&lib.target, |e| e.add_artwork(EMPTY, &files())).unwrap_err();
+        assert!(matches!(&e, Error::Parse { message, .. } if message.contains(column)), "{column}: {e}");
+        assert_eq!(lib.bytes(), before, "{column}");
+        assert!(!folder(&lib).exists(), "{column}");
+    }
+}
+
 /// A share folder the cover can't go in (or be looked for in) refuses the write, master.db as it was.
 #[cfg(unix)]
 #[test]
@@ -245,8 +264,15 @@ fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
     let bytes = || tc.draw(gs::binary().min_size(1).max_size(32));
     let files = ArtworkFiles { full: bytes(), medium: bytes(), small: bytes() };
     let track = tc.draw(gs::sampled_from(vec![EMPTY, TRACK]));
-    let collection =
-        tc.draw(gs::sampled_from(vec!["rekordbox's", "UUID", "contentFile table", "already lists", "no root"]));
+    let collection = tc.draw(gs::sampled_from(vec![
+        "rekordbox's",
+        "UUID",
+        "contentFile table",
+        "already lists",
+        "no root",
+        "ImagePath",
+        "str_1",
+    ]));
     let f = match collection {
         "contentFile table" => writable(),
         _ => coverless(),
@@ -258,6 +284,8 @@ fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
             PATH.replace('/', "%2F")
         )),
         "no root" => f.exec("DELETE FROM agentRegistry WHERE registry_id = 'SyncAnalysisDataRootPath'"),
+        "ImagePath" => f.exec("UPDATE djmdContent SET ImagePath = x'00' WHERE ID = '205356547'"),
+        "str_1" => f.exec("UPDATE agentRegistry SET str_1 = x'00' WHERE registry_id = 'SyncAnalysisDataRootPath'"),
         _ => {}
     }
     let mut lib = Lib::new(&f, tc.draw(gs::booleans()));
@@ -304,6 +332,7 @@ fn prop_a_cover_is_saved_whole_or_leaves_everything_as_it_was(tc: TestCase) {
                 || state == "another's" && why.contains("holding another cover")
         }
         Error::Io { source, .. } => locked.is_some() && source.kind() == std::io::ErrorKind::PermissionDenied,
+        Error::Parse { message, .. } => ["ImagePath", "str_1"].contains(&collection) && message.contains(collection),
         _ => false,
     };
     match written {
