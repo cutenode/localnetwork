@@ -1371,8 +1371,8 @@ fn drive_log(l: &DriveLog) {
 }
 
 /// Each export, a line saying how its clones stand together, then a line for each clone (those
-/// not plugged in too); the drives of no export last.
-pub fn fleet_status(s: &api::FleetStatus) {
+/// not plugged in too); the drives of no export last. `vault` names the vault (`None`: the default).
+pub fn fleet_status(s: &api::FleetStatus, vault: &Option<PathBuf>) {
     let in_library = |root: &PathBuf| s.exports.iter().any(|l| l.mounted.contains(root));
     let loose: Vec<&api::FleetDrive> = s.mounted.iter().filter(|d| !in_library(&d.status.drive.root)).collect();
     let loose_away: Vec<&KnownDrive> = s.offline.iter().filter(|k| k.export.is_none()).collect();
@@ -1448,7 +1448,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
         ));
     }
     let unsaved = s.mounted.iter().any(|d| d.status.relation == Some(Relation::RightNewer));
-    if unsaved && !crate::autostart::installed() && crate::autostart::path().is_some() {
+    if unsaved && !crate::autostart::installed(vault) && crate::autostart::supported() {
         output::hint("`locallibrary watch --install` saves drives into the vault as they're plugged in");
     }
 }

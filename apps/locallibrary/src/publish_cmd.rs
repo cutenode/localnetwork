@@ -104,8 +104,9 @@ fn publish_flow(
         return Ok(unchanged(out, &p, what));
     }
     // In its last days, signing in again is offered first.
-    if account.due_soon() {
-        warn(format!("{}: {}", account.name(), crate::account_cmd::again(&account)));
+    let now = loclib_model::timestamp::now();
+    if account.due_soon(now) {
+        warn(format!("{}: {}", account.name(), crate::account_cmd::again(&account, now)));
         if !out.yes && at_a_terminal() && says_yes(out, "Sign in again now?") {
             sign_in_again(Run { root, dry_run, browser, out, ctx }, &account, &[])?;
             p = plan()?;

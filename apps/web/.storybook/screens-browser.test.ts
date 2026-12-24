@@ -30,8 +30,9 @@ describe('on an arm64 machine', () => {
 		vi.resetModules();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-		const { default: setup, PINNED } = await import('./screens-browser.ts');
-		const here = fileURLToPath(new URL('screens-browser.ts', import.meta.url));
+		const { PINNED } = await import('./screens-browser.ts');
+		const { default: setup } = await import('./screens-browser.setup.ts');
+		const here = fileURLToPath(new URL('screens-browser.setup.ts', import.meta.url));
 
 		expect(PINNED).toBe(false);
 		await expect(

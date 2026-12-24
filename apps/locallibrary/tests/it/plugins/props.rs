@@ -1501,7 +1501,7 @@ fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
                         2,
                     ),
                     2 => (&["analyze", "USB", "--plugin", "nope"], "not found: plugin \"nope\"".into(), 1),
-                    _ => (&["analyze", "USB", "--plugin", "coverart"], "the coverart plugin has no analyzer".into(), 2),
+                    _ => (&["analyze", "USB", "--plugin", "discogs"], "the discogs plugin has no analyzer".into(), 2),
                 };
                 assert!(env.fails(code, args).contains(&says));
             }

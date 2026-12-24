@@ -1,5 +1,5 @@
 //! What analyzers work out for a track that isn't a column (feature `analysis`): a beat grid,
-//! phrases and a waveform. Kept beside their fields and keyed the same way (see
+//! phrases, a waveform and a cover. Kept beside their fields and keyed the same way (see
 //! [`super::FieldStore`]), in `<vault>/cache/overlay/<plugin>/<analyzer>/<version>/`. Only
 //! drawn, where a track's drive has none, unless they're written to its analysis files
 //! (`plugins.apply_analysis`); each part from the analyzer chosen for it, if one is (see
@@ -25,15 +25,17 @@ pub struct Overlay {
     pub phrases: Option<SongStructure>,
     /// At [`crate::anlz::DETAIL_RATE`] columns a second.
     pub waveform: Option<Bands>,
+    /// A square JPEG ([`crate::artwork::cover_jpeg`]).
+    pub cover: Option<Vec<u8>>,
 }
 
 impl Overlay {
     pub fn is_empty(&self) -> bool {
-        self.beats.is_none() && self.phrases.is_none() && self.waveform.is_none()
+        self.beats.is_none() && self.phrases.is_none() && self.waveform.is_none() && self.cover.is_none()
     }
 }
 
-/// [`Overlay`] as its files hold it: the waveform packed, in base64.
+/// [`Overlay`] as its files hold it: the waveform packed and the cover, each in base64.
 #[derive(Serialize, Deserialize)]
 struct Stored {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,6 +44,8 @@ struct Stored {
     phrases: Option<SongStructure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waveform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
 }
 
 impl Kind for Overlay {
@@ -54,7 +58,8 @@ impl Kind for Overlay {
 
     fn encode(o: &Overlay) -> Vec<u8> {
         let waveform = o.waveform.as_ref().map(|b| BASE64_STANDARD.encode(b.pack()));
-        let stored = Stored { beats: o.beats.clone(), phrases: o.phrases.clone(), waveform };
+        let cover = o.cover.as_ref().map(|c| BASE64_STANDARD.encode(c));
+        let stored = Stored { beats: o.beats.clone(), phrases: o.phrases.clone(), waveform, cover };
         serde_json::to_vec(&stored).expect("an overlay serialises")
     }
 
@@ -64,7 +69,11 @@ impl Kind for Overlay {
             Some(text) => Some(Bands::unpack(&BASE64_STANDARD.decode(text).ok()?)?),
             None => None,
         };
-        Some(Overlay { beats: s.beats, phrases: s.phrases, waveform })
+        let cover = match s.cover {
+            Some(text) => Some(BASE64_STANDARD.decode(text).ok()?),
+            None => None,
+        };
+        Some(Overlay { beats: s.beats, phrases: s.phrases, waveform, cover })
     }
 }
 
@@ -122,6 +131,9 @@ impl OverlayStore {
                 if shown.overlay.waveform.is_none() && o.waveform.is_some() && reads(AnalysisPart::Waveform) {
                     (shown.overlay.waveform, shown.waveform_from) = (o.waveform.clone(), from());
                 }
+                if shown.overlay.cover.is_none() && o.cover.is_some() && reads(AnalysisPart::Cover) {
+                    (shown.overlay.cover, shown.cover_from) = (o.cover.clone(), from());
+                }
             }
         }
         shown
@@ -137,9 +149,11 @@ pub struct Shown {
     /// The grid of the analyzer the phrases are from, whose beats they count.
     pub phrases_grid: Option<Vec<Beat>>,
     pub waveform_from: Option<Analyzer>,
+    pub cover_from: Option<Analyzer>,
 }
 
-/// What [`Shown::fill`] put in of the grid and waveforms, for the player to mark as an analyzer's.
+/// What an analyzer put in, for the player to mark as an analyzer's: the grid and waveforms
+/// [`Shown::fill`] put in, and the cover the player shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Filled {
     pub grid: bool,
@@ -147,6 +161,8 @@ pub struct Filled {
     pub preview: bool,
     /// The zoomed view's.
     pub detail: bool,
+    /// The cover: never [`Shown::fill`]'s, as the player picks what it shows.
+    pub cover: bool,
 }
 
 impl Shown {
@@ -169,6 +185,6 @@ impl Shown {
         if detail {
             a.detail = Some(bands.waveform(Some(DETAIL_RATE)));
         }
-        Filled { grid, preview, detail }
+        Filled { grid, preview, detail, cover: false }
     }
 }

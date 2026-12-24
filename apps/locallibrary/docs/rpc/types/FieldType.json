@@ -39,6 +39,11 @@
       "type": "string",
       "const": "waveform",
       "description": "A waveform in three bands, in a blob (feature `analysis`)."
+    },
+    {
+      "type": "string",
+      "const": "cover",
+      "description": "A cover, an image in a blob (feature `analysis`)."
     }
   ],
   "description": "A field's type, as the manifest declares it: what its values are."

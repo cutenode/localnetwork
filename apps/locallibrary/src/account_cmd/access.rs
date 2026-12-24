@@ -148,10 +148,11 @@ fn signing_out_soon(
 ) -> Result<()> {
     // Without asking the keychain: one that lost its tokens is signed out, which `ask` resolves.
     let accounts = plugins.kept_accounts(vault)?;
+    let now = loclib_model::timestamp::now();
     for x in plugins.accesses(vault, Some(plugin), None)?.into_iter().filter(|x| x.default) {
         let used = accounts.iter().find(|a| a.plugin == x.account.plugin && a.subject == x.account.subject);
-        let Some((a, at)) = used.filter(|a| a.due_soon()).and_then(|a| Some((a, a.signs_out?))) else { continue };
-        warn(format!("the {} {}", called(plugins, a), signing_out(at)));
+        let Some((a, at)) = used.filter(|a| a.due_soon(now)).and_then(|a| Some((a, a.signs_out?))) else { continue };
+        warn(format!("the {} {}", called(plugins, a), signing_out(at, now)));
         if !asking || !out.confirm("Sign in again now?") {
             continue;
         }
