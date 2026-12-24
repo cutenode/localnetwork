@@ -76,7 +76,7 @@
 	<div class="flex flex-col gap-4">
 		<!-- Words on a rule the column's width. On a phone the row runs out to the screen's edges and scrolls, its end fading.
 		     The fade is fixed to the box, so the end padding is as wide as it, and the last tab clears it once scrolled to. -->
-		<div role="tablist" aria-label="Profile" class="-mx-4 flex gap-6 overflow-x-auto ps-4 pe-12 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] mask-r-from-[calc(100%-3rem)] sm:mx-0 sm:gap-8 sm:px-0 sm:mask-none">
+		<div role="tablist" aria-label="Profile" class="-mx-4 flex gap-6 overflow-x-auto px-4 pe-12 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] mask-r-from-[calc(100%-3rem)] sm:mx-0 sm:gap-8 sm:px-0 sm:mask-none">
 			{#each tabs as tab (tab.id)}
 				{@const selected = tab === current}
 				<a
