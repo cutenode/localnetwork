@@ -4699,7 +4699,6 @@ dependencies = [
  "blake3",
  "chrono",
  "directories",
- "dunce",
  "getrandom 0.3.4",
  "hegeltest",
  "indexmap",

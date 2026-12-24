@@ -159,9 +159,9 @@ impl Edit<'_> {
 
 /// `dir`, a folder on this computer, as rekordbox spells one in its collection (`FolderPath`'s
 /// `C:/Users/me/...` on Windows): `/` between names, and without the `\\?\` a canonical Windows
-/// path starts with.
+/// path starts with ([`paths::without_verbatim_prefix`]).
 pub(super) fn rekordbox_path(dir: &Path) -> String {
-    dunce::simplified(dir).to_string_lossy().replace('\\', "/")
+    paths::without_verbatim_prefix(dir.to_path_buf()).to_string_lossy().replace('\\', "/")
 }
 
 /// Writes `files` into the cover folder `dir`, answering what it made. A folder that's there
