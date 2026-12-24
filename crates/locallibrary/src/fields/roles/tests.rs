@@ -1,8 +1,6 @@
 use std::fs;
 use std::path::Path;
 
-use filetime::FileTime;
-
 use super::*;
 use crate::model::Library;
 use crate::plugin::AnalysisPart;
@@ -108,7 +106,7 @@ fn values_are_read_by_role() {
     let audio = |name: &str| {
         let path = drive.join("Contents").join(name);
         fs::write(&path, name).unwrap();
-        filetime::set_file_mtime(&path, FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+        crate::fsutil::set_mtime(&path, 1_790_000_000).unwrap();
         path
     };
     let fields = FieldStore::in_vault(&vault);
@@ -197,7 +195,7 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
     fs::create_dir_all(drive.join("Contents")).unwrap();
     let a = drive.join("Contents/a.mp3");
     fs::write(&a, "a").unwrap();
-    filetime::set_file_mtime(&a, FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+    crate::fsutil::set_mtime(&a, 1_790_000_000).unwrap();
     let kept: [(&str, &str, &str, FieldValue); 3] = [
         ("sound", "tkl", "key", FieldValue::String("8A".into())),
         ("other", "keys", "camelot", FieldValue::String("9A".into())),

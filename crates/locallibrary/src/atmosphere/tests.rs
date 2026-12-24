@@ -307,7 +307,7 @@ fn a_saved_session_keeps_its_secrets_apart_and_signing_out_removes_it() {
     assert_eq!(back.token_set.access_token.as_str(), "access-token");
     let info = status(root).unwrap().unwrap();
     assert_eq!((info.did.as_str(), info.storage), ("did:plc:abc", Storage::File));
-    assert_eq!(info.days_left(), SESSION_LIMIT_DAYS - 1);
+    assert_eq!(info.sign_in_again_by - info.signed_in_at, chrono::Duration::days(SESSION_LIMIT_DAYS));
 
     // Another account replaces the first, secrets and all, and keeps its own.
     block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(

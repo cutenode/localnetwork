@@ -798,9 +798,11 @@ fn prop_checking_and_signing_out_agree_with_a_model(tc: TestCase) {
         assert_eq!(status.last_handle, last_handle);
         assert_eq!(atmosphere::last_handle(root), last_handle);
         assert_eq!(root.join(session_store::SECRETS_FILE).exists(), account.is_some(), "secrets only while signed in");
+        // Due the whole limit after signing in. The days left drop by one only once a millisecond has
+        // passed, so counting them is `prop_days_left_and_expiry_agree_with_the_due_date`'s job.
         if let Some(a) = &account {
-            let expected = Some(SESSION_LIMIT_DAYS - 1);
-            assert_eq!(atmosphere::status(root).unwrap().map(|i| i.days_left()), expected, "{a:?}");
+            let info = atmosphere::status(root).unwrap().unwrap();
+            assert_eq!(info.sign_in_again_by - info.signed_in_at, chrono::Duration::days(SESSION_LIMIT_DAYS), "{a:?}");
         }
     }
 }
