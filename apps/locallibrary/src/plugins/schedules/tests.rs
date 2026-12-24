@@ -5,6 +5,7 @@ use locallibrary::error::Reason;
 use locallibrary::flags::keys::REKORDBOX_BACKUP;
 
 use super::*;
+use crate::scheduler::{Recorded, scheduler_on_this_thread};
 
 fn strings(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -600,4 +601,21 @@ fn a_relative_vault_is_scheduled_by_its_absolute_path() {
     let service = std::fs::read_to_string(home.join(format!(".config/systemd/user/{}.service", job.id))).unwrap();
     let vault = autostart::systemd_quoted(&absolute.display().to_string());
     assert!(service.contains(&format!("\"--vault\" {vault} ")), "{service}");
+}
+
+/// While `$LOCALLIBRARY_VOLUMES` hides this machine's drives, no schedule goes on the scheduler:
+/// it's refused, saying why, the scheduler is asked nothing and the schedule stays off.
+#[cfg(feature = "account")]
+#[test]
+fn no_schedule_goes_on_while_drives_are_hidden() {
+    let dir = tempfile::tempdir().unwrap();
+    let (set, vault, _) = rekordbox_schedule(dir.path());
+    scheduler_on_this_thread(Some(Recorded { os: "linux", home: dir.path().join("home"), ..Recorded::default() }));
+    locallibrary::testing::volumes_on_this_thread(Some(Vec::new()));
+    let e = set(true).unwrap_err().to_string();
+    locallibrary::testing::volumes_on_this_thread(None);
+    assert!(e.contains("LOCALLIBRARY_VOLUMES is set"), "{e}");
+    assert_eq!(scheduler_on_this_thread(None).unwrap().commands, Vec::<Vec<String>>::new());
+    let settings = crate::plugins::host().unwrap().settings("rekordbox-backup", Some(&vault)).unwrap();
+    assert_eq!(settings["schedules.backup"], false);
 }

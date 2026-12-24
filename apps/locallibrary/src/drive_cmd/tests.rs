@@ -104,8 +104,8 @@ fn prop_a_drives_notes_say_what_else_to_know(tc: TestCase) {
         false => Vec::new(),
     };
     let status = FleetStatus { mounted: drives, offline: Vec::new(), duplicates, exports: vec![library] };
-    fleet_status(&status);
-    fleet_status(&FleetStatus::default());
+    fleet_status(&status, &None);
+    fleet_status(&FleetStatus::default(), &None);
 }
 
 /// Every kind of space is named, and no two alike; a space report shows each part of it: the

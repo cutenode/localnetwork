@@ -2,9 +2,10 @@ import { cdp } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { loadFonts } from '#lib/testing/fonts.ts';
+import '../../routes/layout.css';
 import Cover from './Cover.svelte';
 import RowCover from './RowCover.svelte';
-import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
+import { COVER_STYLES, coverStill, defaultCover, drawCover, groundOf, seedFor, type CoverSpec } from './render.ts';
 
 beforeEach(loadFonts);
 
@@ -94,6 +95,16 @@ describe('Cover', () => {
 		expect(canvas).toHaveAttribute('aria-hidden', 'true');
 		expect(canvas).toHaveClass('aspect-square');
 		expect(read(canvas).some((v, i) => i % 4 !== 3 && v > 0)).toBe(true);
+	});
+
+	it("waits on the first seed's ground, not the page's color", async () => {
+		const { container } = await render(Cover, { cover: { style: 'glow', seed: 0 }, class: 'w-40' });
+		const probe = document.createElement('div');
+		probe.style.color = groundOf({ style: 'glow', seed: 0 });
+		document.body.append(probe);
+		onTestFinished(() => probe.remove());
+
+		expect(getComputedStyle(container.querySelector('canvas')!).backgroundColor).toBe(getComputedStyle(probe).color);
 	});
 
 	it("draws the Text style in whatever face the theme's --font-mono names", async () => {

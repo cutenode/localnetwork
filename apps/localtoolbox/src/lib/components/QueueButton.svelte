@@ -49,7 +49,7 @@
          thing in words. -->
     <span
       class="grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-fg px-1 font-mono
-             text-[10px] leading-none font-semibold text-fg-inverse"
+             text-micro leading-none font-semibold text-fg-inverse"
       aria-hidden="true"
     >
       {queue.count}

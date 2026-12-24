@@ -2010,9 +2010,12 @@ fn display(tc: &TestCase, kind: FieldType) -> FieldDisplay {
         FieldType::Number | FieldType::Integer => {
             vec![FieldFormat::Duration, FieldFormat::Db, FieldFormat::Percent, FieldFormat::Meter]
         }
-        FieldType::Boolean | FieldType::Strings | FieldType::Beats | FieldType::Phrases | FieldType::Waveform => {
-            Vec::new()
-        }
+        FieldType::Boolean
+        | FieldType::Strings
+        | FieldType::Beats
+        | FieldType::Phrases
+        | FieldType::Waveform
+        | FieldType::Cover => Vec::new(),
     };
     let format = match formats.is_empty() {
         true => None,
@@ -2108,6 +2111,7 @@ fn manifest(tc: &TestCase) -> Manifest {
         FieldType::Beats,
         FieldType::Phrases,
         FieldType::Waveform,
+        FieldType::Cover,
     ];
     let fields = tc.draw(gs::vecs(gs::from_regex(DRAWN_NAME)).min_size(n).max_size(n * 3).unique(true));
     let mut fields = fields.into_iter();
@@ -2860,7 +2864,8 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
         "structured twice" => {
             add(c, "analyzers", 1);
             let i = index(tc, c.analyzers.len());
-            let kind = tc.draw(gs::sampled_from(vec![FieldType::Beats, FieldType::Phrases, FieldType::Waveform]));
+            let kinds = vec![FieldType::Beats, FieldType::Phrases, FieldType::Waveform, FieldType::Cover];
+            let kind = tc.draw(gs::sampled_from(kinds));
             let fields = &mut c.analyzers[i].fields;
             // Longer than any drawn name, so none of the analyzers' fields.
             fields.insert("added-structured-1".into(), kind);
@@ -3373,6 +3378,11 @@ fn prop_structured_values_fit_their_type_alone(tc: TestCase) {
                 crate::Output::Waveform(crate::WaveformBlob { blob: "w.bands".into(), columns_per_sec: rate })
             }),
         ),
+        (
+            FieldType::Cover,
+            FieldValue::cover("c.jpg"),
+            Some(crate::Output::Cover(crate::CoverBlob { blob: "c.jpg".into() })),
+        ),
     ];
     let all = [
         FieldType::Number,
@@ -3383,6 +3393,7 @@ fn prop_structured_values_fit_their_type_alone(tc: TestCase) {
         FieldType::Beats,
         FieldType::Phrases,
         FieldType::Waveform,
+        FieldType::Cover,
     ];
     for (own, value, output) in given {
         let json = serde_json::to_string(&value).unwrap();
