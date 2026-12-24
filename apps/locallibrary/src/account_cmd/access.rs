@@ -23,6 +23,10 @@ use crate::output::{Output, dim, heading, ok, warn};
 use crate::plugin_cmd::choose::{answer, interactive};
 use crate::plugins;
 
+json_output! {
+    "plugin access" => Vec<Access> | crate::output::Envelope<(), Access>,
+}
+
 /// What `plugin access PLUGIN` changes, at most one of: the account made its default, the one its
 /// access is taken away from, or the one it's given access to, with the scopes it can do without
 /// that it's given besides.

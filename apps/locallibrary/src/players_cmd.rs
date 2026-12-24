@@ -14,6 +14,14 @@ use locallibrary::progress::Ctx;
 
 use crate::output::{self, Outcome, Output, dim, heading, ok};
 
+json_output! {
+    "players" => RememberedPlayers,
+    "players show" => RememberedPlayers,
+    "players set" => output::Envelope<Planned<PlayersPlan>, RememberedPlayers>,
+    "players clear" => output::Envelope<Planned<PlayersPlan>, RememberedPlayers>,
+    "players models" => Vec<Model> | Model,
+}
+
 #[derive(Args)]
 pub struct PlayersArgs {
     #[command(subcommand)]

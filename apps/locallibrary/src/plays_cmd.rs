@@ -25,6 +25,15 @@ use crate::export_cmd::{Chosen, FormatArg, PathsArg, Written};
 use crate::output::{Output, dim, heading, ok, warn};
 use loclib_plugin::ExportSource;
 
+json_output! {
+    "plays" => crate::edit_cmd::Edited | HistoryList | Reads<Histories>,
+    "plays lists" => crate::edit_cmd::Edited | HistoryList | Reads<Histories>,
+    "plays stats" => PlayStats,
+    "plays export" => crate::output::Envelope<(), api::ExportReport>
+        | crate::output::Envelope<locallibrary::op::Planned<locallibrary::plugin::PluginExport>, loclib_plugin::Exported>,
+    "plays import" => crate::output::Envelope<(), locallibrary::sets::ImportedSession>,
+}
+
 /// `plays`: with a drive and no subcommand, its sessions.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]

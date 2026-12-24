@@ -26,6 +26,13 @@ use serde_json::{Value, json};
 use crate::browser::BrowserArgs;
 use crate::output::{Outcome, Output, dim, envelope, heading, ok, plural, print_json, warn};
 
+json_output! {
+    "playlist publish" => crate::output::Envelope<PlannedPublish, api::Published>,
+    "playlist unpublish" => crate::output::Envelope<api::PlannedUnpublish, api::Unpublished>,
+    "settings publish" => crate::output::Envelope<PlannedPublish, api::Published>,
+    "settings unpublish" => crate::output::Envelope<api::PlannedUnpublish, api::Unpublished>,
+}
+
 fn root(vault: &Option<PathBuf>) -> PathBuf {
     vault.clone().unwrap_or_else(Vault::default_root)
 }

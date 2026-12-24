@@ -13,6 +13,10 @@ use crate::jobs_cmd::usage;
 use crate::output::{self, Output, dim};
 use crate::plugins::checks::Checks;
 
+json_output! {
+    "plugin checks" => Checks | output::Envelope<output::OneStep, Checks>,
+}
+
 /// What `plugin checks` was asked to change.
 pub(super) struct Change {
     pub check: Option<String>,

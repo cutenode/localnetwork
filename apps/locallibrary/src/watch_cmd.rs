@@ -20,6 +20,11 @@ use crate::autostart;
 use crate::output::{Output, dim, ok, with_schema};
 use crate::plugins;
 
+json_output! {
+    "watch" => WatchEvent | WatchAction | Notice | crate::output::Envelope<(), WatchInstalled>
+        | crate::output::Envelope<(), WatchUninstalled>,
+}
+
 /// What `watch --install` did (and `setup`, offering it): where the agent was written, and what
 /// it runs.
 #[derive(Serialize, schemars::JsonSchema)]

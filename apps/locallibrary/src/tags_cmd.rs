@@ -13,6 +13,19 @@ use locallibrary::tags::{MyTags, Source, TagPlan, TagReport};
 use crate::SelectArgs;
 use crate::output::{Outcome, Output, dim, ok, warn};
 
+json_output! {
+    "tags" => crate::each_drive::Reads<MyTags>,
+    "tags list" => crate::each_drive::Reads<MyTags>,
+    "tags add" => Edited,
+    "tags delete" => Edited,
+    "tags rename" => Edited,
+    "tags untag" => Edited,
+}
+
+/// What a My Tags edit prints with `--json`.
+#[cfg(test)]
+type Edited = crate::output::Envelope<locallibrary::op::Planned<TagPlan>, TagReport>;
+
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct TagsArgs {

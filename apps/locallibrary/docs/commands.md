@@ -261,8 +261,9 @@ With `--json`, every command prints one JSON document on stdout, and every docum
 `watch --json` too) has `"schema": 2`, the version of these shapes (raised only by a change that
 would break a script). An object has it as a key; a list is printed as `{"schema": 2, "result":
 [...]}`. `locallibrary --json --version` prints `{"schema", "version", "commit", "protocol"}`, the
-last being the sidecar's. A command
-that writes prints the same envelope whatever it does:
+last being the sidecar's. [cli.schema.json](cli.schema.json) is the JSON Schema of what each
+command prints, by its words (`drive info`), and of the error and the version. A command that
+writes prints the same envelope whatever it does:
 
 ```json
 { "schema": 2, "plan": { ... }, "report": { ... }, "applied": true, "outcome": "applied" }
@@ -279,16 +280,16 @@ fsck`, `vault verify`, `plugin check`) prints its report with `outcome` added, `
 it found nothing (`drive fsck` still says `applied`); `drive verify --repair` prints the
 check as the plan and the repair as the report. Reads print what they read: an object (`status` is
 always `{mounted, offline, duplicates, exports}`, `export log` is `{exports: {<name>:
-[snapshots]}}`) or an list. The shape depends only on the command line: an read given an drive or
-export prints what it read, and one given none prints an list, one `{"drive", "root", "result",
+[snapshots]}}`) or a list. The shape depends only on the command line: a read given a drive or
+export prints what it read, and one given none prints a list, one `{"drive", "root", "result",
 "error"}` for each export or drive mounted, even when only one is (an export under its name, with
 its lead clone's `root`; each of `doctor`'s reports with its `outcome`); `error` is the error, as
-below, for an drive that couldn't be read, and `null` otherwise. An error is `{"schema": 2, "error":
+below, for a drive that couldn't be read, and `null` otherwise. An error is `{"schema": 2, "error":
 {"kind", "reason", "fields", "actions", "message"}, "outcome": "error"}` (`"cancelled"` after
 Ctrl-C), with the sidecar's error kinds (`not_found`, `conflict`, `stale_plan`...; `usage`, with exit
-status 2, for an command line that doesn't say enough, such as which drive or tracks, or that can't
-be read, such as an filter, an sort order or an `--dev-plugin`; `invalid` for one asking for something
-that can't be done) and the sidecar's `reason`, `fields` and `actions` (see [Building an GUI](sidecar.md)); without `--json`, the actions are printed as
+status 2, for a command line that doesn't say enough, such as which drive or tracks, or that can't
+be read, such as a filter, a sort order or a `--dev-plugin`; `invalid` for one asking for something
+that can't be done) and the sidecar's `reason`, `fields` and `actions` (see [Building a GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
 
 Every instant is RFC 3339 in UTC to the millisecond (`2026-12-16T12:34:56.789Z`), in the sidecar's
