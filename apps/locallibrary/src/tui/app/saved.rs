@@ -11,7 +11,7 @@ use crate::tui::deck::{BandMode, END_WARNING};
 use crate::tui::icons::IconSet;
 use crate::tui::keys::{KeyPalette, Notation};
 use crate::tui::queue_picks::QueuePick;
-use crate::tui::state::{self, Saved, SavedQueue, SavedQueuePick};
+use crate::tui::state::{self, Saved, SavedPlay, SavedQueue, SavedQueuePick};
 use crate::tui::terminal::Answers;
 use crate::tui::theme::Tier;
 
@@ -46,6 +46,9 @@ impl App {
         if let Some(p) = s.queue_playing.as_ref().filter(|_| self.now.is_none()) {
             self.queue_picks.playing = Some(queue_pick(p));
             self.resume = Some(Duration::from_millis(s.queue_at_ms));
+        }
+        if let Some(p) = &s.play {
+            self.heard = Listen { file: p.file.clone(), started: p.started, ..Listen::default() };
         }
         if let Some(v) = s.vis.as_deref().and_then(Vis::from_name) {
             self.vis = v;
@@ -123,6 +126,8 @@ impl App {
             },
             fill: self.fill,
             queue: self.saved_queue().or_else(|| self.restore_queue.clone()),
+            play: (!self.heard.file.is_empty())
+                .then(|| SavedPlay { file: self.heard.file.clone(), started: self.heard.started }),
         }
     }
 

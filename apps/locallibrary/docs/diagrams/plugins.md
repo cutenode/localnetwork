@@ -197,6 +197,7 @@ The limits the host keeps. Your system doesn't enforce them: a plugin runs as yo
 ```mermaid
 flowchart LR
     plugin["Plugin process"] -->|"reads its capabilities allow"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
+    plugin -->|"an analyzer's, of the drive collection"| handed["The tracks of rekordbox's collection<br/>it was handed, by tracks.get"]
     plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook<br/>or below a folder its settings chose"]
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
     plugin -->|"atmosphere/put_record,<br/>upload_blob"| record["Records of the types its atmosphere:write:<br/>capabilities name, and files they link to,<br/>in the DJ account, each record you confirm"]
@@ -210,7 +211,7 @@ flowchart LR
     plugin -.->|"no way through the host"| tokens["Tokens, keys, secret settings"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/capabilities.rs`](../../../../crates/loclib-plugin/src/capabilities.rs)
+Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/collection_library.rs`](../../../../crates/locallibrary/src/plugin/collection_library.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/capabilities.rs`](../../../../crates/loclib-plugin/src/capabilities.rs)
 
 ## A plugin's net/fetch
 
@@ -278,7 +279,7 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 ```mermaid
 flowchart TD
     tracks["analyze: the drive's tracks"] --> each{"Each track"}
-    collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>No drive given, library reads refused"] --> each
+    collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>Drive collection: the tracks handed read there<br/>with tracks.get, other library reads refused"] --> each
     palette["The player's palette<br/>or a drive's e menu"] -->|"the playing, selected<br/>or marked tracks"| tracks
     palette -->|"all unanalyzed: those with<br/>no key or no BPM"| tracks
     palette -->|"reanalyze all: every one, again"| again["Over what was kept"] --> ask

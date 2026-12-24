@@ -4,7 +4,7 @@ import type { Site } from '../site.ts';
 export default {
 	name: 'prty.dev',
 	url: 'https://prty.dev',
-	blurb: 'The lexicons every site writes',
+	blurb: "The lexicons localnetwork's tools write",
 	bars: [4, 8, 12, 16, 20],
 	accent: {
 		dark: { accent: '#f78fd1', ink: '#0a0a0f' },

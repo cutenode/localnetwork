@@ -49,6 +49,7 @@ mod blobs;
 mod callbacks;
 mod checks;
 mod collection;
+mod collection_library;
 mod commands;
 mod destinations;
 mod events;
