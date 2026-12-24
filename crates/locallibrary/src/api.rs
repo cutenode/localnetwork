@@ -912,8 +912,8 @@ pub(crate) fn many_planned(
         match &p.plan {
             Some(plan) if !plan.is_noop() => {
                 summary.extend(sync_summary(&source.name(), &t.name(), plan));
-                warnings.extend(plan.warnings.iter().cloned());
-                destructive |= !plan.deletes.is_empty();
+                warnings.extend(p.replaces.iter().map(Replaced::warning).chain(plan.warnings.iter().cloned()));
+                destructive |= !plan.deletes.is_empty() || p.replaces.is_some();
                 noop = false;
             }
             _ => summary.push(format!("{} already matches {}", t.name(), source.name())),

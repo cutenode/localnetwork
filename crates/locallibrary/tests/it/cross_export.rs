@@ -147,6 +147,44 @@ fn pushing_or_provisioning_another_export_says_what_the_drive_loses() {
     assert!(plan.warnings.contains(&"Other already holds a rekordbox library; it will be replaced".to_string()));
 }
 
+/// A sync of several drives copies onto a drive moved to another export since it was last in
+/// sync, as its lineage says it's behind: that target's plan says what the drive loses, and the
+/// whole plan is destructive, as a pair sync's is.
+#[test]
+fn a_sync_of_several_drives_onto_another_exports_drive_says_what_it_loses() {
+    let h = home();
+    let ctx = Ctx::silent();
+    let pull =
+        api::PullRequest { drive: path(&h.sd), export: Some("Away".into()), new_export: true, ..Default::default() };
+    api::pull(&h.vault, &pull, &ctx).unwrap();
+    assert_ne!(export_of(&h.sd), export_of(&h.main));
+    common::apply(&h.main, &[Edit::CreatePlaylist { path: "Tonight".into(), folder: false }]);
+    let req = api::SyncManyRequest { drives: vec![path(&h.main), path(&h.backup), path(&h.sd)], ..Default::default() };
+    let plan = api::sync_many_plan(&req, &ctx).unwrap();
+    assert_eq!(plan.source_name, "Main");
+    let sd = plan.targets.iter().find(|t| t.target.as_deref() == Some(h.sd.as_path())).unwrap();
+    let replaces = sd.replaces.clone().expect("SD leaves Away");
+    assert_eq!((replaces.becomes.as_str(), replaces.others.as_slice()), ("Home", &[][..]));
+    assert!(plan.warnings.contains(&replaces.warning()), "{:?}", plan.warnings);
+    assert!(plan.destructive);
+}
+
+/// A library the vault has no export of, copied over a drive of one: the drive becomes a copy of
+/// another library.
+#[test]
+fn a_sync_from_a_drive_of_no_export_says_the_drive_becomes_another_library() {
+    let h = home();
+    let other = away(&h);
+    let loose = common::demo_drive(h.main.parent().unwrap(), "Loose");
+    let mut req = common::sync_pair(&loose, &other);
+    req.direction = api::Direction::LeftToRight;
+    let plan = api::sync_plan(&req, &Ctx::silent()).unwrap();
+    let replaces = plan.replaces.clone().expect("Other leaves Away");
+    assert_eq!(replaces.becomes, "another library");
+    let said = replaces.warning();
+    assert!(said.contains(" It will lose Afterhours and become a copy of another library. "), "{said}");
+}
+
 /// A drive of an export with other drives says so, and no note follows.
 #[test]
 fn an_export_with_other_drives_isnt_left_without_one() {

@@ -188,7 +188,7 @@ pub struct SyncPlan {
     pub cluster_size: u64,
     /// Whether the copies fit in the free space (deletes happen last).
     pub fits: bool,
-    /// The space the undo copy of what it replaces takes, when it copies a library of another
+    /// The bytes the undo copy of what it replaces takes, when it copies a library of another
     /// export over the target's: that's taken first, so `undo` gets the drive's library back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo_copy: Option<u64>,

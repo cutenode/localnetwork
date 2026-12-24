@@ -76,8 +76,8 @@ pub struct UndoPlan {
     /// Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it
     /// back is refused unless forced.
     pub missing_audio: Vec<String>,
-    /// The export the drive is a drive of again, by name, when a library of another was copied
-    /// over it since: applying it copies it onto none of that one's clones.
+    /// The export the drive goes back to, by name, when a library of another export was copied
+    /// over it since. Applying it copies onto none of the clones of the export it leaves.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejoins: Option<String>,
     /// The export the drive is a drive of again (`Some(None)`: of none), when that isn't the one

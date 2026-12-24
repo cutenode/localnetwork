@@ -353,16 +353,20 @@ impl Output {
     }
 
     /// [`Output::decide`], but a write that makes a drive a drive of another export (`replaces`)
-    /// asks for the drive's name typed, as erasing a disk does ([`Output::confirm_typed`]).
-    pub fn decide_replacing(
+    /// asks for the drive's name typed, as erasing a disk does ([`Output::confirm_typed`]). With
+    /// several such drives it asks for each in turn, so `erase`, one name, can't confirm them all.
+    pub fn decide_replacing<'a>(
         &self,
-        replaces: Option<&api::Replaced>,
+        replaces: impl IntoIterator<Item = &'a api::Replaced>,
         dry_run: bool,
         erase: Option<&str>,
         question: &str,
     ) -> Option<Outcome> {
-        let Some(r) = replaces.filter(|_| !dry_run) else { return self.decide(dry_run, question) };
-        self.confirm_typed(&format!("Type {:?} to go ahead:", r.drive), &r.drive, erase)
+        let mut replaces = replaces.into_iter().peekable();
+        if dry_run || replaces.peek().is_none() {
+            return self.decide(dry_run, question);
+        }
+        replaces.find_map(|r| self.confirm_typed(&format!("Type {:?} to go ahead:", r.drive), &r.drive, erase))
     }
 
     pub fn progress(&self) -> CliProgress {

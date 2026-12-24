@@ -37,8 +37,8 @@ dist = true
 # What cargo-shear can't see used. The plugins are linked through the table build.rs writes
 # (src/plugins.rs includes it from OUT_DIR). The test plugin comes in by #[path] from
 # crates/locallibrary/src/bin/test-plugin and uses loclib-progress, and the tests compile
-# crates/locallibrary/tests/support/ the same way (tests/it/main.rs), which uses jacquard-oauth,
-# oauth2 and tokio. crossterm comes in only to turn on its use-dev-tty feature for ratatui's copy.
+# crates/locallibrary/tests/support/ the same way (tests/it/main.rs), which uses oauth2 and tokio.
+# crossterm comes in only to turn on its use-dev-tty feature for ratatui's copy.
 [package.metadata.cargo-shear]
 ignored = [
     "locallibrary-plugin-archive",
@@ -56,7 +56,6 @@ ignored = [
     "locallibrary-plugin-tracklist",
     "locallibrary-plugin-youtube",
     "loclib-progress",
-    "jacquard-oauth",
     "oauth2",
     "tokio",
     "crossterm",

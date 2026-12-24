@@ -417,9 +417,14 @@ fn prop_changes_keep_the_contract_and_the_library_readable(tc: TestCase) {
         flags.extend(self::flags(&tc));
         let (args, r, json) = run_checked(&tc, &fx, flags, words);
         // `--yes` answers every question but one asking for a drive's name typed, as copying
-        // another export over a drive does: that takes `--erase`, as formatting does.
+        // another export over a drive does (onto any of a sync's several targets too): that takes
+        // `--erase`, as formatting does.
+        let replaces = |plan: &serde_json::Value| {
+            let targets = plan["targets"].as_array().map_or(&[][..], Vec::as_slice);
+            !plan["replaces"].is_null() || targets.iter().any(|t| !t["replaces"].is_null())
+        };
         let typed = r.err.contains("or pass --erase")
-            || json.as_ref().is_some_and(|v| !v["plan"]["replaces"].is_null() && v["outcome"] == "not_confirmed");
+            || json.as_ref().is_some_and(|v| replaces(&v["plan"]) && v["outcome"] == "not_confirmed");
         if let Some(v) = &json
             && let Some(applied) = v.get("applied")
         {

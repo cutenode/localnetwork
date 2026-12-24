@@ -69,7 +69,7 @@
       ],
       "format": "uint64",
       "minimum": 0,
-      "description": "The space the undo copy of what it replaces takes, when it copies a library of another\nexport over the target's: that's taken first, so `undo` gets the drive's library back."
+      "description": "The bytes the undo copy of what it replaces takes, when it copies a library of another\nexport over the target's: that's taken first, so `undo` gets the drive's library back."
     },
     "warnings": {
       "type": "array",

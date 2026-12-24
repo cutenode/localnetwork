@@ -57,7 +57,7 @@
       "items": {
         "type": "string"
       },
-      "description": "The mounted clones of the export the drive it writes leaves for another, by name: nothing\nis copied onto them."
+      "description": "The mounted clones of the export the drive leaves, by name, when the write makes it a drive\nof another export. Nothing is copied onto them."
     },
     "estimate": {
       "anyOf": [

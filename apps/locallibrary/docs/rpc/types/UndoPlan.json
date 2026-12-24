@@ -61,7 +61,7 @@
         "string",
         "null"
       ],
-      "description": "The export the drive is a drive of again, by name, when a library of another was copied\nover it since: applying it copies it onto none of that one's clones."
+      "description": "The export the drive goes back to, by name, when a library of another export was copied\nover it since. Applying it copies onto none of the clones of the export it leaves."
     }
   },
   "required": [

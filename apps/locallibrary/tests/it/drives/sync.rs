@@ -99,6 +99,32 @@ fn a_write_from_another_export_asks_for_the_drive_name_typed() {
     }
 }
 
+/// A sync of several drives asks for the name typed of one it makes a drive of another export,
+/// as a sync of two does: here one moved to its own export since Main was copied onto it.
+#[test]
+fn a_sync_of_several_drives_from_another_export_asks_for_the_drive_name_typed() {
+    let env = Env::new();
+    env.pulled("Main");
+    let (b, away) = (env.blank("B"), env.blank("Away"));
+    for target in [&b, &away] {
+        env.ok(&["--yes", "sync", "--from", "Main", path(target)]);
+    }
+    env.ok(&["--yes", "drive", "adopt", path(&away), "--name", "Away"]);
+    env.ok(&["pull", "Away", "--export", "Away", "--new-export"]);
+    env.ok(&["--yes", "playlist", "new", "Main", "Warmup", "--track", "1"]);
+    let sync = ["--yes", "sync", "Main", path(&b), "Away"];
+    let before = Env::files_in(&away);
+    let r = env.run(&sync);
+    assert_eq!(r.code, 3, "{}\n{}", r.out, r.err);
+    assert!(r.out.contains("Away holds Away, its only drive. It will become a copy of Main."), "{}", r.out);
+    assert!(r.err.contains("not confirmed: type the name in a terminal, or pass --erase \"Away\""), "{}", r.err);
+    assert_eq!(Env::files_in(&away), before);
+
+    let r = env.run(&[&sync[..], &["--erase", "Away"]].concat());
+    assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
+    assert!(r.out.contains("! Away now has no drive."), "{}", r.out);
+}
+
 /// Merging another drive in, converting between the databases and cleaning out demo samples:
 /// each shows its plan, does it, and says how to undo it.
 /// For any My Tags on the demo drive's tracks (each tag on any of its two tracks): merging it

@@ -270,6 +270,9 @@ that writes prints the same envelope whatever it does:
 
 `plan` is what it planned (the same object the sidecar's `*.plan` returns, with `clones` when it's
 copied onto other drives of the export: each `{name, root}`, and `left_alone` saying why one isn't;
+`untouched_clones` when it moves the drive to another export and copies onto none; `replaces` when
+a sync, push or provision makes a drive a drive of another export, which `--yes` alone leaves
+`not_confirmed` until `--erase NAME` gives the name;
 `{"summary": [...]}` for a change made in one step, such as `drive role`; `null` for one that
 doesn't ask, such as `pull` or a new file `library export` writes), and `report` what applying it did
 (`null` when it wasn't applied; a list, one entry per drive, for `sync` with several drives and
@@ -300,9 +303,10 @@ size + modification time), `--keep-extra` (don't delete audio and other files th
 database files it lacks still go, and the drive still compares as holding the source's export),
 `--delete-first` (free space before copying when the target is nearly full; the drive holds no
 export until the new databases are in) and `--eject` (eject
-the drives afterwards). One that makes a drive a drive of another export (as `provision` onto a
-drive of another export can too) keeps an undo copy first, says what the drive loses, and asks for
-its name typed, as formatting does (`--erase NAME` for scripts).
+the drives afterwards). A sync or push that makes a drive a drive of another export keeps an undo
+copy first, says which playlists the drive loses, and asks for the drive's name typed, as `drive
+format` does. So does `provision` onto a drive of another export. `--yes` doesn't skip typing it.
+In a script, `--erase NAME` gives it, for one such drive at a time.
 
 ### Typical workflows
 

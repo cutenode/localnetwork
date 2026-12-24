@@ -24,8 +24,8 @@ pub struct Replaced {
     pub becomes: String,
     /// The playlists on it the library written lacks.
     pub loses: Vec<String>,
-    /// The export's other drives, by name, plugged in or not: none, and the write leaves it with no
-    /// drive.
+    /// The export's other drives, by name, plugged in or not. Empty when the write leaves the export
+    /// with no drive.
     pub others: Vec<String>,
     /// The vault's latest snapshot of the export, by short id.
     pub snapshot: Option<String>,
@@ -58,9 +58,9 @@ impl Replaced {
     }
 }
 
-/// What writing the library `written` reads, of export `becomes`, over `target`'s takes from it, when that
-/// makes it a drive of another export; `None` when it holds no library, is a drive of no export the
-/// vault knows (one being set up, or never saved), or stays in its export.
+/// What writing `written`, a library of export `becomes`, over `target` takes from it, when that
+/// makes the drive a drive of another export. `None` when it holds no library, is a drive of no
+/// export the vault knows (one being set up, or never saved), or stays in its export.
 pub(crate) fn replacing(
     vault: Option<&Vault>,
     target: &Device,

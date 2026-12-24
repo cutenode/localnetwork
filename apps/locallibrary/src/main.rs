@@ -1856,10 +1856,9 @@ pub(crate) fn many_targets(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let pending: usize = previews
-        .iter()
-        .map(|p| p.targets.iter().filter(|t| t.plan.as_ref().is_some_and(|p| !p.is_noop())).count())
-        .sum();
+    let writes = || previews.iter().flat_map(|p| &p.targets).filter(|t| t.plan.as_ref().is_some_and(|p| !p.is_noop()));
+    let pending = writes().count();
+    let replaces = || writes().filter_map(|t| t.replaces.as_ref());
     if !out.json {
         for preview in &previews {
             output::heading(&format!("{} is the newest", preview.source_name));
@@ -1870,6 +1869,7 @@ pub(crate) fn many_targets(
                 }
             }
         }
+        replaces().for_each(|r| output::warn(r.warning()));
     }
     let shown = match previews.as_slice() {
         [one] => serde_json::to_value(one)?,
@@ -1878,7 +1878,9 @@ pub(crate) fn many_targets(
     if pending == 0 {
         return Ok(out.not_applied(&shown, if left_out { Outcome::Partial } else { Outcome::NothingToDo }));
     }
-    if let Some(o) = out.decide(f.dry_run, &format!("Update {pending} drive(s)?")) {
+    if let Some(o) =
+        out.decide_replacing(replaces(), f.dry_run, f.erase.as_deref(), &format!("Update {pending} drive(s)?"))
+    {
         return Ok(out.not_applied(&shown, o));
     }
     let vault = open_vault(vault_path).ok();
@@ -1890,14 +1892,13 @@ pub(crate) fn many_targets(
     let outcome = if failed { Outcome::Partial } else { Outcome::Applied };
     let code = out.applied(&shown, &results, outcome, || {
         drive_cmd::target_results(&results);
+        let written =
+            || writes().filter(|t| results.iter().any(|r| r.report.is_some() && Some(&r.target) == t.target.as_ref()));
         // Drives back from a set were saved before they were overwritten.
-        let saved = previews
-            .iter()
-            .flat_map(|p| &p.targets)
-            .filter(|t| results.iter().any(|r| r.report.is_some() && Some(&r.target) == t.target.as_ref()));
         hints::new_sessions(
-            saved.filter_map(|t| t.after_set.as_ref()).map(|g| g.back_from_set.history_lists.len()).sum(),
+            written().filter_map(|t| t.after_set.as_ref()).map(|g| g.back_from_set.history_lists.len()).sum(),
         );
+        written().for_each(|t| output::left_without(t.replaces.as_ref()));
     });
     if f.eject {
         let mut all: Vec<String> = previews.iter().map(|p| p.source.display().to_string()).collect();

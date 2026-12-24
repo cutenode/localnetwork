@@ -415,7 +415,7 @@ fn measure(root: &Path, probes: &[Probe], databases: Option<Hash>) -> Hash {
 
 /// An operation's plan, ready to be confirmed and applied (see the module docs).
 ///
-/// It serialises as the plan's own fields with these added: `plan_id`, `operation`, `summary`,
+/// It serializes as the plan's own fields with these added: `plan_id`, `operation`, `summary`,
 /// `warnings` (every warning, the plan's own included), `destructive`, `noop`, `drives` (each
 /// `{root, name, writes, drive}`), `clones` and `untouched_clones` (when it has any) and `planned_at`.
 #[derive(Debug)]
@@ -592,7 +592,7 @@ impl<P, R> Planned<P, R> {
     }
 
     /// "Backup and SD aren't touched": the clones of the export the drive it writes leaves, if any
-    /// (see [`Self::leaving_for`]).
+    /// (see `Self::leaving_for`).
     pub fn untouched_line(&self) -> Option<String> {
         let names: Vec<&str> = self.untouched_clones.iter().map(String::as_str).collect();
         let verb = if names.len() == 1 { "isn't" } else { "aren't" };
@@ -775,8 +775,8 @@ pub struct PlanFields<'a> {
     /// those `left_alone`.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub clones: &'a [CloneTarget],
-    /// The mounted clones of the export the drive it writes leaves for another, by name: nothing
-    /// is copied onto them.
+    /// The mounted clones of the export the drive leaves, by name, when the write makes it a drive
+    /// of another export. Nothing is copied onto them.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub untouched_clones: &'a [String],
     /// How long writing it to its drive will take, for a write big enough to matter.
