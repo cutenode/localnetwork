@@ -19,6 +19,6 @@ and each component or module by its file:
 
 The theme's `@source` has Tailwind generate the classes these components use, so a site needs no `@source` of its own for them.
 
-The package has no tests or stories of its own. The website's are its tests: the stories and tests in [`apps/web/src/lib/ui/`](../../apps/web/src/lib/ui/) draw every component, and the website's screenshot tests check how they look ([README: Design system](../../apps/web/README.md#design-system)). `pnpm lint` in `apps/web` fails on a component here that no story imports.
+The package has no tests or stories of its own. The website's are its tests: the stories and tests in [`apps/web/src/lib/ui/`](../../apps/web/src/lib/ui/) draw every component, and the website's screenshot tests check how they look ([Design system: Screenshots](../../apps/web/docs/design-system.md#screenshots)). `pnpm lint` in `apps/web` fails on a component here that no story imports.
 
 From this folder, `pnpm verify` checks the formatting, the lint and the types.
