@@ -10,6 +10,10 @@ use locallibrary::upgrade::{UpgradeOptions, UpgradePlan};
 
 use crate::output::{self, Outcome, Output, bytes, dim, warn};
 
+json_output! {
+    "track upgrade" => output::Envelope<locallibrary::op::Planned<UpgradePlan>, locallibrary::edit::EditReport>,
+}
+
 pub fn run(drive: String, options: UpgradeOptions, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let folders = options.folders.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
     let req = api::UpgradeRequest { drive: drive.clone(), options: UpgradeOptions { folders, ..options } };

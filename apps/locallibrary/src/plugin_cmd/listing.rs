@@ -20,6 +20,12 @@ use crate::plugins::params::{self, cell};
 use crate::plugins::providers::Providers;
 use crate::plugins::{self, Described, Listed, Secrets, Settings};
 
+json_output! {
+    "plugin settings" => Settings | output::Envelope<output::OneStep, Settings>,
+    "plugin roles" => Vec<RoleChoice> | output::Envelope<output::OneStep, Vec<RoleChoice>>,
+    "plugin providers" => Providers | output::Envelope<output::OneStep, Providers>,
+}
+
 /// `name`s of a kind (`command`), in a phrase: `commands echo, titles`.
 fn named(what: &str, names: &[String]) -> Option<String> {
     let s = if names.len() == 1 { "" } else { "s" };

@@ -20,6 +20,51 @@ use locallibrary::query::TrackSelector;
 use crate::output::{self, Outcome, Output, bytes, dim, warn};
 use crate::{EXPORT_OR_DRIVE_HELP, SelectArgs, render};
 
+json_output! {
+    "playlist" => crate::each_drive::Reads<Vec<locallibrary::Playlist>>,
+    "playlist ls" => crate::each_drive::Reads<Vec<locallibrary::Playlist>>,
+    "playlist add" => Edited,
+    "playlist dedupe" => Edited,
+    "playlist delete" => Edited,
+    "playlist fill" => Edited,
+    "playlist move" => Edited,
+    "playlist new" => Edited,
+    "playlist order" => Edited,
+    "playlist remove" => Edited,
+    "playlist rename" => Edited,
+    "playlist reorder" => Edited,
+    "playlist sort" => Edited,
+    "playlist unfiled" => Edited,
+    "track" => Vec<ShownTrack<'static>>,
+    "track show" => Vec<ShownTrack<'static>>,
+    "track set" => Edited,
+    "track rm" => Edited,
+    "track replace" => Edited,
+    "track dedupe" => Edited,
+    "track fetch" => Edited,
+    "track matches" => Vec<api::HarmonicMatch>,
+    "smart" => locallibrary::smart::SmartPlaylists,
+    "smart list" => locallibrary::smart::SmartPlaylists,
+    "smart add" => output::Envelope<output::OneStep, locallibrary::smart::SmartPlaylists>,
+    "smart rm" => output::Envelope<output::OneStep, locallibrary::smart::SmartPlaylists>,
+    "smart apply" => output::Envelope<
+        Vec<Planned<EditPlan>>,
+        Vec<crate::each_drive::DriveWritten<EditReport>>,
+    >,
+    "edits" => crate::each_drive::Reads<Vec<locallibrary::edit::journal::JournalEntry>>,
+    "edits list" => crate::each_drive::Reads<Vec<locallibrary::edit::journal::JournalEntry>>,
+    "edits replay" => Edited,
+    "edits clear" => output::Envelope<Planned<api::ClearEditsPlan>, api::ClearedEdits>,
+    "pack" => output::Envelope<
+        Planned<locallibrary::pack::PackPlan, locallibrary::pack::PackOptions>,
+        locallibrary::pack::PackReport,
+    >,
+}
+
+/// What an edit planned and applied with [`confirm_and_apply`] prints with `--json`.
+#[cfg(test)]
+pub(crate) type Edited = output::Envelope<Planned<EditPlan>, EditReport>;
+
 #[derive(Args)]
 pub struct DryRun {
     /// Show the plan without changing anything

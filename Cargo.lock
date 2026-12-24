@@ -4047,6 +4047,7 @@ dependencies = [
  "image",
  "indexmap",
  "indicatif",
+ "inventory",
  "jacquard-oauth",
  "jsonschema",
  "libc",

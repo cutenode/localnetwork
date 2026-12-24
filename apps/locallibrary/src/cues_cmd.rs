@@ -16,6 +16,21 @@ use locallibrary::progress::Ctx;
 use crate::SelectArgs;
 use crate::output::{Outcome, Output, dim, heading, ok, warn};
 
+json_output! {
+    "cues" => Vec<TrackCues>,
+    "cues list" => Vec<TrackCues>,
+    "cues auto" => Edited,
+    "cues color" => Edited,
+    "cues copy" => Edited,
+    "cues rename" => Edited,
+    "cues rm" => Edited,
+    "cues set" => Edited,
+}
+
+/// What a cue edit prints with `--json`.
+#[cfg(test)]
+type Edited = crate::output::Envelope<locallibrary::op::Planned<CuePlan>, CueReport>;
+
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct CuesArgs {

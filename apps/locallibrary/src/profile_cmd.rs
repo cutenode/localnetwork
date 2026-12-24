@@ -19,6 +19,32 @@ use locallibrary::progress::Ctx;
 use crate::open_vault;
 use crate::output::{BLOCKS, Output, bar, dim, fit, heading, ok, opt_pct, pct, plural, thousands, warn};
 
+json_output! {
+    "profile" => ProfileView,
+    "profile show" => ProfileView,
+    "profile export" => profile::ProfileDocument | crate::output::Envelope<(), DocumentWritten>,
+    "profile sections" => Vec<SectionRow>,
+    "profile prefs" => ProfilePrefs,
+    "profile include" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile exclude" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile default-sections" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile pin" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile unpin" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile hide" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile unhide" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile alias" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile collab" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile headline" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile precision" => crate::output::Envelope<(), ProfilePrefs>,
+    "profile reset" => crate::output::Envelope<(), ProfilePrefs>,
+}
+
+#[cfg(feature = "account")]
+json_output! {
+    "profile publish" => crate::output::Envelope<api::PlannedPublish, api::Published>,
+    "profile unpublish" => crate::output::Envelope<api::PlannedUnpublish, api::Unpublished>,
+}
+
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct ProfileArgs {

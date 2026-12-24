@@ -19,6 +19,12 @@ use loclib_plugin::ExportSource;
 
 use crate::output::{self, Output, clock, dim};
 
+json_output! {
+    "mix" => IndexReport | Vec<MixReport>,
+    "mix export" => Vec<MixReport>
+        | output::Envelope<locallibrary::op::Planned<locallibrary::plugin::PluginExport>, loclib_plugin::Exported>,
+}
+
 /// `mix`: identifies recordings and shows them; `mix export` writes them out.
 #[derive(Args)]
 #[command(

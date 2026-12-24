@@ -16,6 +16,17 @@ use locallibrary::progress::Ctx;
 use crate::output::{self, Outcome, Output, dim};
 use crate::{DRIVE_HELP, SyncFlags, render};
 
+json_output! {
+    "export" => Vec<ExportListing> | ExportLog,
+    "export ls" => Vec<ExportListing>,
+    "export log" => ExportLog,
+    "export push" => output::Envelope<
+        locallibrary::op::Planned<api::PushPreview, api::PushRequest>,
+        locallibrary::sync::SyncReport,
+    >,
+    "export rename" => output::Envelope<output::OneStep, locallibrary::vault::ExportRecord>,
+}
+
 /// `export`: with no subcommand, the exports; with an export, its snapshot history.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]

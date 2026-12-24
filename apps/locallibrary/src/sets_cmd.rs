@@ -23,6 +23,34 @@ use loclib_plugin::{ExportFrom, ExportSource};
 use crate::jobs_cmd::usage;
 use crate::output::{Envelope, Outcome, Output, clock, dim, duration, fit, heading, ok, plural, warn};
 
+json_output! {
+    "sets" => Vec<Set>,
+    "sets list" => Vec<Set>,
+    "sets show" => Set,
+    "sets new" => Envelope<(), api::SetChange>,
+    "sets edit" => Envelope<(), api::SetChange>,
+    "sets delete" => Envelope<crate::output::OneStep, Set>,
+    "sets suggest" => api::Suggestions | Envelope<(), Vec<String>>,
+    "sets export" => api::SetExportReport
+        | Envelope<(), api::SetExportReport>
+        | Envelope<Planned<locallibrary::plugin::PluginExport>, loclib_plugin::Exported>,
+    "sets played" => Vec<Appearance>,
+    "sets playlist" => Envelope<Planned<locallibrary::edit::EditPlan>, locallibrary::edit::EditReport>,
+}
+
+#[cfg(feature = "account")]
+json_output! {
+    "sets publish" => Envelope<api::PlannedPublish, api::Published>
+        | Envelope<Planned<SetPublish>, SetPublished>
+        | PublishedTo<'static>,
+    "sets share" => Shared,
+}
+
+#[cfg(not(feature = "account"))]
+json_output! {
+    "sets publish" => Envelope<Planned<SetPublish>, SetPublished> | PublishedTo<'static>,
+}
+
 /// `sets`: with no subcommand, the list.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]

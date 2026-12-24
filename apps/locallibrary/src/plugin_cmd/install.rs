@@ -12,6 +12,11 @@ use serde::Serialize;
 use crate::output::{Outcome, Output, dim, ok, summary};
 use crate::plugins::{self, CapabilityInfo, install};
 
+json_output! {
+    "plugin install" => crate::output::Envelope<Plan, Installed>,
+    "plugin remove" => crate::output::Envelope<crate::output::OneStep, Removed>,
+}
+
 /// What every install says first: nobody has checked what the plugin does.
 const NOT_REVIEWED: &str =
     "nobody has reviewed this plugin: it runs as you, outside any sandbox, and can do anything you can";

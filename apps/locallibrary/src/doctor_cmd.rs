@@ -19,6 +19,12 @@ use crate::each_drive::{self, Reads};
 use crate::output::{self, Checked, Outcome, Output, bytes, cap, dim, heading, ok, warn};
 use crate::plugins;
 
+json_output! {
+    "doctor" => Reads<Checked<DoctorReport>>
+        | output::Envelope<locallibrary::op::Planned<OrphanPlan>, locallibrary::doctor::OrphanCleanReport>
+        | crate::edit_cmd::Edited,
+}
+
 #[derive(Args)]
 #[command(after_long_help = "Examples:
   locallibrary doctor

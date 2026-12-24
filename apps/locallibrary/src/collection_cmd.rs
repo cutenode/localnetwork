@@ -22,6 +22,30 @@ use loclib_rekordbox_db::masterdb::CollectionInfo;
 
 use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, warn};
 
+json_output! {
+    "collection" => CollectionInfo,
+    "collection info" => CollectionInfo,
+    "collection tracks" => Vec<locallibrary::Track>,
+    "collection playlists" => Vec<locallibrary::Playlist>,
+    "collection export" => output::Envelope<
+        Planned<CollectionExportPlan, CollectionExportOptions>,
+        locallibrary::collection_export::CollectionExportReport,
+    >,
+    "collection repair" => output::Envelope<Planned<locallibrary::collection_write::CollectionRepairPlan>, CollectionWrite>,
+    "collection apply" => output::Envelope<Planned<locallibrary::collection_write::CollectionFlushPlan>, CollectionWrite>,
+    "collection undo" => output::Envelope<
+        Planned<locallibrary::collection_write::CollectionUndoPlan>,
+        CollectionUndoReport,
+    >,
+    "collection restore" => output::Envelope<
+        Planned<locallibrary::collection_write::CollectionRestorePlan>,
+        CollectionRestoreReport,
+    >,
+    "collection staged" => Vec<locallibrary::collection_write::Staged>,
+    "collection drop" => String,
+    "collection diff" => api::DriveDiff,
+}
+
 #[derive(Args)]
 #[command(
     after_help = "Reads rekordbox 6/7's master.db (~/Library/Pioneer/rekordbox on macOS, %APPDATA%\\Pioneer\\rekordbox \

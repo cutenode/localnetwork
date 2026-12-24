@@ -11,6 +11,10 @@ use locallibrary::relocate::{Candidate, RelocateOptions, RelocatePlan};
 
 use crate::output::{self, Outcome, Output, bytes, cap, dim, warn};
 
+json_output! {
+    "track relocate" => output::Envelope<locallibrary::op::Planned<RelocatePlan>, locallibrary::edit::EditReport>,
+}
+
 pub fn run(drive: String, folders: Vec<PathBuf>, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let folders = folders.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
     let req = api::RelocateRequest { drive: drive.clone(), options: RelocateOptions { folders } };
