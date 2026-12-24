@@ -145,8 +145,9 @@ fn explained(errors: &[ValidationError<'_>], depth: usize, out: &mut String) {
     }
 }
 
-/// Where what `args` printed on stdout (`out`) breaks the schema, if they asked for `--json`, with
-/// the commands of the plugins in `manifests` too.
+/// Fails the test when what `args` printed on stdout (`out`) breaks the schema, if they asked for
+/// `--json`, with the commands of the plugins in `manifests` too. A failed command's document is
+/// checked against `error`, and a command the schema doesn't know isn't checked.
 pub fn check(args: &[&str], out: &str, manifests: &[PathBuf]) {
     let help = args.iter().any(|a| matches!(*a, "help" | "--help" | "-h"));
     if !args.contains(&"--json") || help {
@@ -165,7 +166,8 @@ pub fn check(args: &[&str], out: &str, manifests: &[PathBuf]) {
         assert!(
             errors.is_empty(),
             "{args:?} printed a document {FILE} doesn't describe at {checked}:\n{errors}{doc:#}\n\
-             Say what it prints with `json_output!`, then write the file again (see src/cli_schema.rs)"
+             Say what it prints with `json_output!` (src/cli_schema.rs), then write the file again with \
+             tools/regen/cli-schema.sh"
         );
     }
 }
