@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
-import { contrast, onColour, stepToward } from './contrast.ts';
+import { contrast, onColour, stepToward } from '@localnetwork/ui/contrast.ts';
+
+/** The repository's root, for the files these tests read. */
+const repo = join(import.meta.dirname, '../../../../..');
 
 /** The website's surfaces in each palette (packages/tokens/theme.css), darkest to lightest in Dark. */
 const surfaces = {
@@ -59,16 +62,17 @@ describe('the light palette', () => {
 	});
 
 	test('every text use of a band reads at 4.5:1 or better on every surface', () => {
-		// Each file under src that writes in a band.
-		const src = join(import.meta.dirname, '../..');
-
-		const uses = readdirSync(src, { recursive: true, withFileTypes: true })
-			// Files only: each stories file's screenshots sit in a folder named like it.
-			.filter((entry) => entry.isFile() && /\.(svelte|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts'))
-			.map((entry) => join(entry.parentPath, entry.name))
+		// Each file of the site and the design system that writes in a band.
+		const uses = [join(repo, 'apps/web/src'), join(repo, 'packages/ui/src')]
+			.flatMap((dir) =>
+				readdirSync(dir, { recursive: true, withFileTypes: true })
+					// Files only: each stories file's screenshots sit in a folder named like it.
+					.filter((entry) => entry.isFile() && /\.(svelte|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts'))
+					.map((entry) => join(entry.parentPath, entry.name))
+			)
 			.flatMap((file) =>
 				[...readFileSync(file, 'utf8').matchAll(/text-band-([a-z]+)/g)].map(
-					([, band]) => `${relative(src, file)} ${band}`
+					([, band]) => `${relative(repo, file)} ${band}`
 				)
 			)
 			.sort();
@@ -76,10 +80,10 @@ describe('the light palette', () => {
 		// Eyebrow's tones, and SideMark's DJs side (its mark, the /for door's name, the crumb). A new use joins this list
 		// once it reads on every surface.
 		expect(uses).toEqual([
-			'lib/components/landing/SideMark.svelte low',
-			'lib/ui/Eyebrow.svelte high',
-			'lib/ui/Eyebrow.svelte low',
-			'lib/ui/Eyebrow.svelte mid'
+			'apps/web/src/lib/components/landing/SideMark.svelte low',
+			'packages/ui/src/Eyebrow.svelte high',
+			'packages/ui/src/Eyebrow.svelte low',
+			'packages/ui/src/Eyebrow.svelte mid'
 		]);
 
 		for (const [band, hex] of Object.entries(colors.bandsLight)) {
@@ -173,7 +177,7 @@ const over = (hex: string, alpha: number, surface: string) =>
 
 describe('the green palette', () => {
 	// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
-	const css = readFileSync(join(import.meta.dirname, 'theme.css'), 'utf8');
+	const css = readFileSync(join(repo, 'packages/ui/src/theme.css'), 'utf8');
 
 	const block = css.slice(css.indexOf('@variant green {'));
 

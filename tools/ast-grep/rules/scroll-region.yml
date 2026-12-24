@@ -5,11 +5,12 @@ id: scroll-region
 language: Html
 severity: error
 message: A focusable scroll box is made by hand here.
-note: Use `ScrollRegion` from '#lib/ui/ScrollRegion.svelte', like `<ScrollRegion label="Changes">`.
+note: Use `ScrollRegion` from '@localnetwork/ui/ScrollRegion.svelte', like `<ScrollRegion label="Changes">`.
 files:
   - 'apps/web/**/*.svelte'
+  - 'packages/ui/**/*.svelte'
 ignores:
-  - 'apps/web/src/lib/ui/ScrollRegion.svelte'
+  - 'packages/ui/src/ScrollRegion.svelte'
 rule:
   kind: comment
   regex: 'svelte-ignore[^>]*\ba11y_no_noninteractive_tabindex\b'

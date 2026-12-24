@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, WebSessions } from '#lib/server/auth/session.ts';
 import { CRAWLER_HEAD } from '#lib/server/crawler-head.ts';
 import { PREVIEW_COOKIE, PREVIEW_MS, sealPreview } from '#lib/server/flags/preview.ts';
-import { COLOR_SCHEME_COOKIE } from '#lib/color-scheme.ts';
+import { COLOR_SCHEME_COOKIE } from '@localnetwork/ui/color-scheme.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';

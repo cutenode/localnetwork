@@ -1,14 +1,14 @@
 # Design system
 
-`src/lib/ui/` holds the design system the site is built on. It's the Style lab's palette: cool ink surfaces and one accent, aqua in Dark and violet in Light, with `acc-ink` on it, plus the DJ-data colors. There are four typefaces: Onest for words, Archivo Expanded for page titles, Dela Gothic One for headings and JetBrains Mono for data.
+`packages/ui/` holds the design system the site is built on. It's the Style lab's palette: cool ink surfaces and one accent, aqua in Dark and violet in Light, with `acc-ink` on it, plus the DJ-data colors. There are four typefaces: Onest for words, Archivo Expanded for page titles, Dela Gothic One for headings and JetBrains Mono for data.
 
-The tokens live in `packages/tokens/theme.css`, which localtoolbox shares. `src/lib/ui/theme.css` adds the fonts and Tailwind plugins on top. The shared tokens have no mono font, so the site's comes from there too. `packages/tokens/data-colors.css` is generated from `packages/tokens/colors.json`, and a test fails when it's stale and says how to regenerate it.
+The tokens live in `packages/tokens/theme.css`, which localtoolbox shares. `packages/ui/src/theme.css` adds the fonts and Tailwind plugins on top. The shared tokens have no mono font, so the site's comes from there too. `packages/tokens/data-colors.css` is generated from `packages/tokens/colors.json`, and a test fails when it's stale and says how to regenerate it.
 
 `pnpm storybook` opens Storybook at localhost:6006.
 
 ## Stories
 
-Each component has stories beside it. `pnpm lint` fails on a component in `src/lib/` that no story imports, unless `.storybook/story-exemptions.json` lists it with a reason.
+The site imports its components and its mode switch as `@localnetwork/ui/<file>`. Their stories and tests are the site's, in `src/lib/ui/`, and every other component has stories beside it. `pnpm lint` fails on a component in `src/lib/` or `packages/ui/` that no story imports, unless `.storybook/story-exemptions.json` lists it with a reason.
 
 - A story picks its width from `src/lib/testing/viewports.ts`: phone, tablet, desktop, or wide for a 160 column terminal.
 - `test:storybook` draws every story again at the phone width, except those tagged `desktop-only`. At that width a story fails when its page scrolls sideways, and the failure names the element that sticks out.
@@ -40,6 +40,6 @@ Three checks cover the Terminal stories. `pnpm lint` fails on a capture no story
 
 `src/routes/layout.css` imports the theme for the whole site. The shared classes (`btn-primary`, `input`, `card`, `chip`, `table-base` and the rest) live in the shared theme, so a plain form button and the `Button` component draw the same way.
 
-Light mode and printed pages switch the same tokens to light values. With the `lightMode` flag on, a page follows the system's light or dark setting unless the footer's Colors button picked one. The pick is kept in the `ln_color_scheme` cookie, so the server writes the mode onto `<html>` before the first paint (`src/lib/color-scheme.ts`). With the flag off every page is Dark. localtoolbox's light theme uses the same values.
+Light mode and printed pages switch the same tokens to light values. With the `lightMode` flag on, a page follows the system's light or dark setting unless the footer's Colors button picked one. The pick is kept in the `ln_color_scheme` cookie, so the server writes the mode onto `<html>` before the first paint (`packages/ui/src/color-scheme.ts`). With the flag off every page is Dark. localtoolbox's light theme uses the same values.
 
 Moving between pages is a view transition (`src/lib/page-transitions.ts`, styled in `src/routes/layout.css`). The old page leaves and the new one rises in under a header that holds still. A DJ's card opens into their profile's header and closes back into it, its photo and name growing into place. Only the card being opened is named. Under reduced motion pages swap at once.

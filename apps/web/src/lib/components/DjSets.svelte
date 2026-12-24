@@ -6,8 +6,8 @@
 	import { type PlayerSource, type PlayerTrack, playable } from '#lib/mix/source.ts';
 	import { trackArtists } from '#lib/supports.ts';
 	import { labelFor, SET_KINDS } from '#lib/taxonomy/options.ts';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
-	import Tag from '#lib/ui/Tag.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import SetPlayer from './mix/SetPlayer.svelte';
 	import ArtistLinks from './supports/ArtistLinks.svelte';
 	import MusicBrainzLink from './supports/MusicBrainzLink.svelte';

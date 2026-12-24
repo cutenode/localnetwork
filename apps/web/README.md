@@ -158,7 +158,7 @@ project.inlang/                 The inlang project Paraglide compiles the catalo
 scripts/                        The dev network, lexicon publishing, seed data, backups, and the other package scripts
 scripts/lib/                    Their shared code: the local HappyView container and the Jetstream stand-in
 src/lib/                        Shared code: matching, the genre taxonomy, geo, formatting, components
-src/lib/ui/                     The design system: theme tokens, components and their stories
+src/lib/ui/                     The design system's stories and tests (its theme and components are packages/ui)
 src/lib/components/edit/        Edit mode
 src/lib/tools/                  One entry per tool, with its guides bundled from apps/<tool>/
 src/lib/tui/                    locallibrary's terminal widgets as stories

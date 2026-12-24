@@ -3,9 +3,9 @@
 	import HotCues from '#lib/components/tools/HotCues.svelte';
 	import { WithGuides } from '#lib/components/tools/index.ts';
 	import type { InstallGuide } from '#lib/tools/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
-	import CodeBlock from '#lib/ui/CodeBlock.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

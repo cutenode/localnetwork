@@ -2,7 +2,8 @@ name: Web CI
 
 # The web app (apps/web), which ci.yml calls when it, the lint and format config it shares, the
 # pnpm workspace around it, or what its Docker image copies in from outside apps/web changes: the
-# shared tokens, and the tools' READMEs and docs for their pages (see .dockerignore).
+# shared tokens, the design system (packages/ui), and the tools' READMEs and docs for their pages
+# (see .dockerignore).
 on:
   workflow_call:
     inputs:
@@ -100,6 +101,16 @@ jobs:
       # the catalog are ast-grep's no-raw-text, in repo-checks.yml.
       - run: pnpm i18n:check
       - run: pnpm check
+      # The design system the site is built on (packages/ui), whose tests are the site's.
+      - name: Design system format
+        working-directory: packages/ui
+        run: pnpm format:check
+      - name: Design system lint
+        working-directory: packages/ui
+        run: pnpm lint
+      - name: Design system types
+        working-directory: packages/ui
+        run: pnpm check
       # No --with-deps, here or below: the runner has the libraries Chromium needs, and the fonts it
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium

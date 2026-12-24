@@ -170,4 +170,3 @@ keep their desktop layout: the frame widens by the sidebar and its gap. -->
 		</div>
 	</dialog>
 {/if}
-

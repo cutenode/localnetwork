@@ -1,4 +1,4 @@
-import { contrast } from '#lib/ui/contrast.ts';
+import { contrast } from '@localnetwork/ui/contrast.ts';
 
 /*
  * An owner's look for their pages as theme code carries it: colors by role for dark and light, a display font and

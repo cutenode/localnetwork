@@ -42,6 +42,16 @@ describe('storyCoverage', () => {
 		expect(storyCoverage(root)).toEqual([]);
 	});
 
+	it("checks a package's components, named as the stories import them", () => {
+		write('ui/Button.svelte');
+		write('ui/Tag.svelte');
+		write('src/lib/Buttons.stories.svelte', `import Button from '@kit/ui/Button.svelte';`);
+
+		expect(storyCoverage(root, { '@kit/ui': join(root, 'ui') })).toEqual([
+			'@kit/ui/Tag.svelte: no story imports it; add one, or an exemption with why'
+		]);
+	});
+
 	it('fails a component no story imports', () => {
 		write('src/lib/components/Card.svelte');
 		write('src/lib/components/Card.stories.svelte', `// Card.svelte is only named in a comment`);

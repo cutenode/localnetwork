@@ -5,7 +5,7 @@
 	import { SHOWS_ON } from '#lib/flags/shows-on.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { formatShowDate } from '#lib/format.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

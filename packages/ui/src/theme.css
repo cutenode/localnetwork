@@ -1,14 +1,16 @@
 /*
- * The site's design system: the shared Local Network theme (packages/tokens/theme.css), with the
- * fonts it names and the form and prose plugins the site's pages use.
+ * The design system every localnetwork site is built on: the shared theme (packages/tokens/theme.css), with the
+ * fonts it names and the form and prose plugins the pages use. Its @source has Tailwind generate the classes this
+ * package's components use, which an app's own scan doesn't reach.
  *
  * Import after `@import 'tailwindcss'`.
  */
+@source '.';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 @import './fonts.css';
 @import '@fontsource-variable/jetbrains-mono';
-@import '../../../../../packages/tokens/theme.css';
+@import '../../tokens/theme.css';
 
 /* The shared tokens have no mono font. The site sets data in JetBrains Mono, as the Style lab does: times, BPM, keys,
    counts and stats, code and identifiers, keys to press, and hot cues (LOC-1297). */

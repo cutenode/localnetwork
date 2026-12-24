@@ -1,7 +1,7 @@
 /**
  * The page's color mode, written as a class on <html> by the server hook so the first paint is already right.
  * `auto` follows the system's light or dark setting (packages/tokens/theme.css's `light` variant), `dark`, `light` and
- * `green` (src/lib/ui/theme.css) are a visitor's pick, kept in a cookie. While the `lightMode` flag is off every page
+ * `green` (theme.css) are a visitor's pick, kept in a cookie. While the `lightMode` flag is off every page
  * is `dark`.
  */
 export const COLOR_SCHEMES = ['auto', 'dark', 'light', 'green'] as const;

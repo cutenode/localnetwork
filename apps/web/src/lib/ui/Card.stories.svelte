@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import Card from './Card.svelte';
-	import Monogram from './Monogram.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Card',

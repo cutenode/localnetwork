@@ -192,7 +192,8 @@ const ALONE = [
 // the group takes with Lucide's icons.
 const SHARED_MODULE_SIZE = 4096;
 
-const LIB = /[\\/]src[\\/]lib[\\/]/;
+// Ours: src/lib, and the design system's (packages/ui).
+const LIB = /[\\/](?:src[\\/]lib|packages[\\/]ui[\\/]src)[\\/]/;
 
 const PARAGLIDE_RUNTIME = /[\\/]src[\\/]lib[\\/]paraglide[\\/]runtime\.js$/;
 
@@ -354,8 +355,12 @@ export default defineConfig({
 		],
 		coverage: {
 			provider: 'v8',
+			// For packages/ui, outside this folder.
+			allowExternal: true,
 			include: [
 				'src/lib/**/*.{ts,svelte}',
+				// The design system, whose tests and stories are the site's (packages/ui).
+				'../../packages/ui/src/**/*.{ts,svelte}',
 				// The HappyView project's scripts, which the server tests run through FakeHappyView.
 				'happyview/src/**/*.ts',
 				'src/routes/**/+*.server.ts',
