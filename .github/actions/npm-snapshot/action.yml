@@ -1,7 +1,7 @@
 name: npm snapshot
 description: >-
-  Submits pnpm-lock.yaml's packages to the dependency graph for the commit checked out, under the
-  `pnpm-lock` correlator, so main's snapshots (ci.yml) and a pull request's (dependency-review.yml)
+  Submits pnpm-lock.yaml's packages to the dependency graph for the commit checked out, or for
+  `sha` when the lockfile in place is another commit's, under the `pnpm-lock` correlator, so main's snapshots (ci.yml) and a pull request's (dependency-review.yml)
   have the same manifests. The graph reads the lockfile itself too, but reports dev packages
   as runtime, and a submitted manifest takes the place of the graph's own reading of the same path
   (https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph-data).
