@@ -270,7 +270,7 @@ fn roles_and_parts_are_named_alike() {
     assert_eq!("key".parse::<RoleOrPart>(), Ok(RoleOrPart::Role(Role::Key)));
     let e = "wave".parse::<RoleOrPart>().unwrap_err();
     assert!(
-        e.starts_with("\"wave\" isn't a role: one of key, bpm,") && e.ends_with(", grid, phrases, waveform"),
+        e.starts_with("\"wave\" isn't a role: one of key, bpm,") && e.ends_with(", grid, phrases, waveform, cover"),
         "{e}"
     );
     for r in RoleOrPart::all() {

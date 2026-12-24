@@ -2,13 +2,13 @@
 
 `packages/ui/` holds the design system the site is built on. It's the Style lab's palette: cool ink surfaces and one accent, aqua in Dark and violet in Light, with `acc-ink` on it, plus the DJ-data colors. There are four typefaces: Onest for words, Archivo Expanded for page titles, Dela Gothic One for headings and JetBrains Mono for data.
 
-The tokens live in `packages/tokens/theme.css`, which localtoolbox shares. `packages/ui/src/theme.css` adds the fonts and Tailwind plugins on top. The shared tokens have no mono font, so the site's comes from there too. `packages/tokens/data-colors.css` is generated from `packages/tokens/colors.json`, and a test fails when it's stale and says how to regenerate it.
+The tokens live in `packages/tokens/theme.css`, which localtoolbox shares. `packages/ui/src/theme.css` adds the fonts and Tailwind plugins on top. `packages/tokens/data-colors.css` is generated from `packages/tokens/colors.json`, and a test fails when it's stale and says how to regenerate it.
 
 `pnpm storybook` opens Storybook at localhost:6006.
 
 ## Stories
 
-The site imports its components and its mode switch as `@localnetwork/ui/<file>`. Their stories and tests are the site's, in `src/lib/ui/`, and every other component has stories beside it. `pnpm lint` fails on a component in `src/lib/` or `packages/ui/` that no story imports, unless `.storybook/story-exemptions.json` lists it with a reason.
+The site imports its components and its mode switch as `@localnetwork/ui/<file>`, and every color, font and font size it sets comes from the design system's tokens: ast-grep's `design-tokens-only` and `design-tokens-only-css` rules fail on one set by hand in a component or a style sheet under `apps/`. They can't see a value built in a script, and each rule names the files it skips and why. The site's header and footer are the network frame every localnetwork site shares ([packages/ui/README.md](../../../packages/ui/README.md#the-network-frame)). Their stories and tests are the site's, in `src/lib/ui/`, and every other component has stories beside it. `pnpm lint` fails on a component in `src/lib/` or `packages/ui/` that no story imports, unless `.storybook/story-exemptions.json` lists it with a reason.
 
 - A story picks its width from `src/lib/testing/viewports.ts`: phone, tablet, desktop, or wide for a 160 column terminal.
 - `test:storybook` draws every story again at the phone width, except those tagged `desktop-only`. At that width a story fails when its page scrolls sideways, and the failure names the element that sticks out.
@@ -23,7 +23,7 @@ The [README](../README.md#screenshots) says how screenshots are compared and how
 
 - Stories see a fixed date, in UTC and en-US, with animations stopped. All but the TUI's also run with reduced motion.
 - The comparison is exact, apart from pixels pixelmatch takes for antialiasing.
-- The Chromium that draws them is the one `.storybook/screens-browser.ts` runs from Playwright's Docker image. On a machine that isn't x64, Docker would emulate that browser, and it drew some stories a few pixels off from CI's, so the run skips the comparison and prints a `Stories:` line saying why. Set `SCREENS_BROWSER` to a Playwright `run-server`'s address on an x64 machine to compare anyway.
+- The Chromium that draws them is the one `.storybook/screens-browser.setup.ts` runs from Playwright's Docker image. On a machine that isn't x64, Docker would emulate that browser, and it drew some stories a few pixels off from CI's, so the run skips the comparison and prints a `Stories:` line saying why. Set `SCREENS_BROWSER` to a Playwright `run-server`'s address on an x64 machine to compare anyway.
 - On a pull request, `pr-artifacts.yml` puts the stories CI found different, and the ones a redraw changed, side by side on the Artifacts tab. That tab is a GitHub feature preview each viewer turns on.
 - A story that can't look the same twice (a clock, random data, video) is tagged `no-screenshot`. `pnpm lint` fails on the tag without a comment beside it saying why.
 

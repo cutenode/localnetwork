@@ -237,7 +237,7 @@ fn analyze_alone_stays_on_this_computer() {
     let root = analysed(&env, true);
     let r = env.run(&["analyze", path(&root)]);
     assert_eq!(r.code, 0, "{}", r.err);
-    let said = "left out what goes online (musicbrainz, echo): name it to run it, as in --plugin musicbrainz";
+    let said = "left out what goes online (coverart, musicbrainz, echo): name it to run it, as in --plugin coverart";
     assert!(r.err.contains(said), "{}", r.err);
     assert!(r.out.contains("(sound)") && !r.out.contains("(echo)"), "{}", r.out);
     let out = env.ok(&["analyze", path(&root), "--plugin", "echo"]);

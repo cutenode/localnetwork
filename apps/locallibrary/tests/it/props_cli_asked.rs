@@ -115,12 +115,6 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
     let flags = tc.draw(gs::vecs(gs::booleans()).min_size(FLAGS).max_size(FLAGS));
     let answers = tc.draw(gs::vecs(gs::integers::<u8>()).min_size(40).max_size(40));
     let fx = build(State::from_flags(&flags));
-    // Installed already, so setup never offers to install it (which would start it).
-    let agent = match cfg!(target_os = "macos") {
-        true => fx.home("Library/LaunchAgents/local.locallibrary.watch.plist"),
-        false => fx.home(".config/systemd/user/locallibrary-watch.service"),
-    };
-    crate::props_cli_human::write(&agent, "");
     // Now and then a computer with only A plugged in, or with no vault yet.
     match answers[0] % 3 {
         1 => std::fs::rename(fx.volumes.join("Club"), fx.home("club-drive")).unwrap(),

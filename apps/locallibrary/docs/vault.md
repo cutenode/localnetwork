@@ -63,14 +63,17 @@ locallibrary watch --install --no-sync-group   # only pull
 locallibrary watch --uninstall                 # stop it
 ```
 
-On macOS that's a launchd agent, `~/Library/LaunchAgents/local.locallibrary.watch.plist`, logging
-to `~/Library/Logs/locallibrary-watch.log`; on Linux a systemd user service,
-`~/.config/systemd/user/locallibrary-watch.service` (`journalctl --user -u locallibrary-watch`
-shows the log). It runs the `locallibrary` you installed it with, with `--vault` and `--settle`
-when you gave them, so install it again after moving the binary. On macOS it runs the copy drive
-writes run from (see [drives](drives.md)), so its writes leave no `._*` files, and makes that copy
-again each time it starts after an upgrade. Installing again replaces it,
-options and all. `status` reminds you of it when a drive holds changes the vault lacks.
+Each vault gets an agent of its own, named by a short hash of the vault's folder (`ID` below), so
+installing one for a second vault leaves the first one's running. On macOS that's a launchd agent,
+`~/Library/LaunchAgents/local.locallibrary.watch.ID.plist`, logging to
+`~/Library/Logs/locallibrary-watch-ID.log`; on Linux a systemd user service,
+`~/.config/systemd/user/locallibrary-watch-ID.service`
+(`journalctl --user -u locallibrary-watch-ID` shows the log). `watch --install` says where the
+log is. It runs the `locallibrary` you installed it with, with `--vault` and `--settle` when you
+gave them, so install it again after moving the binary. On macOS it runs the copy drive writes run
+from (see [drives](drives.md)), so its writes leave no `._*` files, and makes that copy again each
+time it starts after an upgrade. Installing again replaces that vault's agent, options and all.
+`status` reminds you of it when a drive holds changes the vault lacks.
 
 macOS may ask to let `locallibrary` read removable volumes; if drives are never looked at, check
 System Settings > Privacy & Security > Files & Folders. On Windows, a Task Scheduler task that runs
