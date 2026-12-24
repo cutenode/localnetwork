@@ -256,7 +256,7 @@ Pull requests, merge queue groups and pushes to `main` run one workflow, `ci.yml
 
 1. A `changes` job runs [dorny/paths-filter](https://github.com/dorny/paths-filter) over each tool's files, with one output per tool. A tool's files include the shared ones it depends on: the lockfile, `.node-version`, the lint and format configs, and its workflow.
 2. A job per tool calls its workflow, `<tool>-ci.yml`, when the tool's output is true.
-3. A `passed` job named "CI passed" fails when any call failed or was cancelled, was skipped while its output was true, or the pull request was a draft, and passes otherwise (`.github/actions/gate`).
+3. A `passed` job named "CI passed" passes only when every call succeeded or was skipped while its output was false, and the pull request isn't a draft. Any other result fails it (`.github/actions/gate`).
 
 What each part compares and counts:
 
@@ -279,6 +279,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 - `permissions: contents: read` unless a job needs more, and `persist-credentials: false` on checkout;
 - Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile` with the store cache only main saves), never setup-node's `cache: pnpm`;
 - a concurrency group per ref that cancels superseded runs, except in a workflow `ci.yml` calls. `ci.yml`'s own cancels the run a new push to a pull request supersedes. On `main` a run finishes, since what it saves is what pull requests restore.
+- a runner label in a job's name, typed or a matrix value GitHub adds, is the runner the job runs on: the label `runs-on` names, or a value of the matrix key `runs-on` reads (`tools/policy/runners.rego`). A `runs-on` expression that can pick another runner fails the check.
 
 #### What runs where
 
