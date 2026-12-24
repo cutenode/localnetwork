@@ -89,7 +89,7 @@
 				</div>
 				{#if data.asks.length}<p id="asks" class="hint m-0">{data.asks.join(' ')}</p>{/if}
 			</div>
-			<div><label class="label" for="genres">Sound of the night</label><GenreInput value={v.genres ?? ''} /></div>
+			<GenreInput label="Sound of the night" value={v.genres ?? ''} />
 			<div>
 				<label class="label" for="message">Message</label>
 				<textarea id="message" name="message" class="input min-h-36" required maxlength="2000" placeholder="Tell them about the night, the crowd, and what you'd like from them." bind:value={fields.message}></textarea>

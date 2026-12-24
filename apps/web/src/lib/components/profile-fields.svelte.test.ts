@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { posted, renderInForm } from '#lib/testing/forms.ts';
@@ -95,6 +95,17 @@ describe('PerformerFields', () => {
 			highlights: ['Resident at Distillery'],
 			lookingFor: ['Warm-up slots']
 		});
+	});
+
+	it('shows the genres in the field on the card preview as they change', async () => {
+		const { form } = await renderInForm(PerformerFields, { values: { name: 'Neon', genres: 'techno' } });
+
+		await page.getByRole('combobox', { name: 'Genres' }).fill('jungle');
+		await userEvent.keyboard('{Enter}');
+
+		expect(posted(form, 'genres')).toEqual({ genres: ['techno, jungle'] });
+		// The tag in the field, and the one on the card.
+		await expect.poll(() => page.getByText('jungle', { exact: true }).elements()).toHaveLength(2);
 	});
 
 	it('turns off the distance, and posts none, while open to international bookings', async () => {

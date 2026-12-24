@@ -72,10 +72,7 @@
 					{#each [10, 25, 50, 100, 250, 500] as km (km)}<option value={km} selected={c.radiusKm === km}>{km} km</option>{/each}
 				</select>
 			</div>
-			<div>
-				<label class="label" for="genres">Sound</label>
-				<GenreInput value={c.genres.join(', ')} placeholder="What should the night sound like?" />
-			</div>
+			<GenreInput label="Sound" value={c.genres.join(', ')} placeholder="What should the night sound like?" />
 			<div class="grid grid-cols-2 gap-3">
 				<div class="min-w-0">
 					<label class="label" for="budget">Budget</label>

@@ -2,9 +2,11 @@ import { cidForLex } from '@atproto/lex-cbor';
 import { type JsonObject, jsonToLex } from '@atproto/lex-json';
 import { CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
 import { ADDRESS } from '#lib/places.ts';
-import { KNOWN_GENRES } from '#lib/taxonomy/genres.ts';
+import { FAMILY_OF } from '#lib/taxonomy/genres.ts';
 import { cityKey } from '../services/city-points';
 import type { SeededRecord } from './happyview';
+
+const KNOWN_GENRES = [...FAMILY_OF.keys()].sort();
 
 export const BERLIN = { latE6: 52_520_000, lngE6: 13_405_000 };
 

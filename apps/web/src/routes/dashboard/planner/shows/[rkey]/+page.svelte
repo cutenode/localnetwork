@@ -73,7 +73,7 @@
 				<div><label class="label" for="budgetTier">Budget</label><select id="budgetTier" name="budgetTier" class="input"><option value="">Not set</option>{#each FEE_TIERS as o (o.value)}<option value={o.value} selected={v.budgetTier === o.value}>{o.label}</option>{/each}</select></div>
 				<div><label class="label" for="setType">Main slot</label><select id="setType" name="setType" class="input"><option value="">Not set</option>{#each SET_TYPES as o (o.value)}<option value={o.value} selected={v.setType === o.value}>{o.label}</option>{/each}</select></div>
 			</div>
-			<div><label class="label" for="genres">Sound</label><GenreInput value={v.genres ?? ''} /></div>
+			<GenreInput label="Sound" value={v.genres ?? ''} />
 			<div><label class="label" for="notes">Notes</label><textarea id="notes" name="notes" class="input min-h-24 py-2.5" maxlength="2000" bind:value={fields.notes}></textarea></div>
 		</Card>
 		<Card as="section" class="flex flex-col gap-4 sm:p-6">

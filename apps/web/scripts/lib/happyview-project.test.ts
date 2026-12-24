@@ -91,7 +91,7 @@ describe('writeProject', () => {
 
 		const taxonomy = await import(pathToFileURL(join(project, 'src/lib/taxonomy.ts')).href);
 		expect(taxonomy).toMatchObject({
-			GENRE_FAMILIES: GENRE_FAMILIES.map(({ id, genres, near = [] }) => ({ id, genres, near })),
+			GENRE_FAMILIES: GENRE_FAMILIES.map(({ id, genres, near }) => ({ id, genres, near })),
 			GENRE_ALIASES: Object.fromEntries(GENRE_ALIASES),
 			FEE_TIERS: FEE_TIER_ORDER
 		});

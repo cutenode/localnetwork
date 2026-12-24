@@ -81,10 +81,7 @@
 						{#each [10, 25, 50, 100, 250, 500, 2000] as km (km)}<option value={km} selected={f.radiusKm === km}>{km} km</option>{/each}
 					</select>
 				</div>
-				<div>
-					<label class="label" for="genres">Genres</label>
-					<GenreInput value={f.genres.join(', ')} placeholder="Any genre" />
-				</div>
+				<GenreInput label="Genres" value={f.genres.join(', ')} placeholder="Any genre" />
 				<fieldset class="border-0 p-0">
 					<legend class="label">Fee tier</legend>
 					{@render chips('fee', FEE_TIERS, 'feeTiers')}
