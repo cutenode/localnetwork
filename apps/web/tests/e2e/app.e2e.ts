@@ -571,9 +571,10 @@ test.describe('signed in', () => {
 		page,
 		browser
 	}) => {
-		// The seed lists neon.test. Staff's Manage link on their profile goes to the listing, which takes them out.
+		// The seed lists neon.test. Staff's Manage link, in their profile's menu, goes to the listing, which takes them out.
 		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
 		await hydrated(page);
+		await page.getByLabel('More', { exact: true }).click();
 		await page.getByRole('link', { name: 'Manage' }).click();
 		await expect(page.getByText(/Listed in Find DJs since/)).toBeVisible();
 		await expectAccessible(page);
@@ -671,6 +672,9 @@ test.describe('signed in', () => {
 		await signOut(page);
 
 		await signIn(page, 'pat.test', 'pat-pass', '/@neon.test');
+		// Their menu has Save, but no Manage.
+		await page.getByLabel('More', { exact: true }).click();
+		await expect(page.getByRole('button', { name: /to your planner$/ })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
 		await expect(page.getByRole('region', { name: 'Edit this page' })).toHaveCount(0);
 		// The staff console turns non-staff away before any of its pages load.
@@ -928,8 +932,10 @@ test.describe('signed in', () => {
 		await page.getByRole('link', { name: 'Kestrel', exact: true }).click();
 		await expect(page).toHaveURL(/\/@kestrel\.test$/);
 		await hydrated(page);
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+		// Save is in the menu beside the page's buttons.
+		await page.getByLabel('More', { exact: true }).click();
+		await page.getByRole('button', { name: 'Save to your planner' }).click();
+		await expect(page.getByRole('button', { name: 'Saved to your planner' })).toBeVisible();
 		await expectAccessible(page);
 
 		await page.goto('/dashboard/planner');

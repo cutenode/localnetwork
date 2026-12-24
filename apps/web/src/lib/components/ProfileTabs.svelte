@@ -73,8 +73,10 @@
 </script>
 
 {#if current && tabs.length > 1}
-	<div class="flex flex-col gap-6">
-		<div role="tablist" aria-label="Profile" class="flex max-w-full self-start overflow-x-auto rounded-lg border border-line bg-card p-1">
+	<div class="flex flex-col gap-4">
+		<!-- Words on a rule the column's width. On a phone the row runs out to the screen's edges and scrolls, its end fading.
+		     The fade is fixed to the box, so the end padding is as wide as it, and the last tab clears it once scrolled to. -->
+		<div role="tablist" aria-label="Profile" class="-mx-4 flex gap-6 overflow-x-auto px-4 pe-12 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] mask-r-from-[calc(100%-3rem)] sm:mx-0 sm:gap-8 sm:px-0 sm:mask-none">
 			{#each tabs as tab (tab.id)}
 				{@const selected = tab === current}
 				<a
@@ -87,7 +89,7 @@
 					data-sveltekit-replacestate
 					data-sveltekit-reset="false"
 					{onkeydown}
-					class="flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3.5 text-small text-muted no-underline transition-colors hover:text-fg aria-selected:bg-well aria-selected:font-medium aria-selected:text-fg">{tab.label}</a
+					class="flex min-h-9 shrink-0 items-end pb-2.5 whitespace-nowrap text-body font-semibold text-muted no-underline transition-colors hover:text-fg focus-visible:-outline-offset-2 aria-selected:text-fg aria-selected:shadow-[inset_0_-2px_0_var(--color-accent)]">{tab.label}</a
 				>
 			{/each}
 		</div>

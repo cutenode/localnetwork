@@ -173,6 +173,16 @@ export function placeLabel(location: RecordLocation | undefined): string {
 	return [locality, region === locality ? undefined : region, country].filter(Boolean).join(', ');
 }
 
+/**
+ * A count in three or four characters, for a button that holds it beside a word: 999, 5.6K, 48K, 1.2M. It keeps one
+ * decimal only while the count is a single digit of its unit, so the button doesn't grow with it.
+ */
+export function shortCount(count: number): string {
+	const digits = count < 1e4 || (count >= 1e6 && count < 1e7) ? 1 : 0;
+
+	return new Intl.NumberFormat(languageOf(), { notation: 'compact', maximumFractionDigits: digits }).format(count);
+}
+
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
 	return `${count.toLocaleString(languageOf())} ${count === 1 ? singular : plural}`;
 }

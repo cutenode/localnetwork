@@ -19,6 +19,7 @@
           - "apps/web/src/lib/performers.*"
           - "apps/web/src/lib/form-values.*"
           - "apps/web/src/lib/profile-tabs/**"
+          - "apps/web/src/lib/profile-header.*"
           - "apps/web/src/lib/server/services/dj.*"
           - "apps/web/src/lib/server/services/sets.*"
           - "apps/web/src/lib/server/services/shows.*"

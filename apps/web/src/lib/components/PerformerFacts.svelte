@@ -31,12 +31,13 @@
 </script>
 
 {#if facts.length}
-	<dl class="flex flex-col">
+	<!-- A term and its value side by side, with no rules between them. -->
+	<dl class="flex flex-col gap-3">
 		{#each facts as fact (fact.term)}
-			<div class="flex flex-col gap-0.5 border-b border-line py-2.5 first:pt-0 last:border-b-0 last:pb-0">
-				<dt class="section-title">{fact.term}</dt>
-				{#each [fact.value].flat() as line, index (index)}<dd class="text-small">{line}</dd>{/each}
-				{#if fact.note}<dd class="text-label text-muted">{fact.note}</dd>{/if}
+			<div class="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-1">
+				<dt class="text-muted">{fact.term}</dt>
+				{#each [fact.value].flat() as line, index (index)}<dd class="col-start-2">{line}</dd>{/each}
+				{#if fact.note}<dd class="col-start-2 text-small text-muted">{fact.note}</dd>{/if}
 			</div>
 		{/each}
 	</dl>

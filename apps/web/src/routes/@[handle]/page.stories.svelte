@@ -125,6 +125,39 @@
 	/** Neon's page once they play as Nightshift, which heads it and names their cards. */
 	const aliased = { ...data(fan, followState(13)), profile: neonProfile({ ...profile.record, alias: 'Nightshift' }), name: 'Nightshift' };
 
+	/** A profile at the long end of everything: a long name and tagline, and the most genres a profile can have. */
+	const long = {
+		...data(fan, followState(48230), true),
+		name: 'The Hypnotic Frequency Collective',
+		profile: neonProfile({
+			...profile.record,
+			basics: { ...profile.record.basics, name: 'The Hypnotic Frequency Collective' },
+			performer: {
+				tagline: 'Long, patient sets of deep, hypnotic and dubby techno, from warm-up to the last record at sunrise',
+				genres: ['techno', 'hypnotic techno', 'dub techno', 'electro', 'ambient', 'deep house', 'minimal', 'acid', 'breakbeat', 'IDM', 'leftfield', 'drum and bass']
+			}
+		})
+	};
+
+	/** A name of middling length in wide letters, which fits on one line on a phone at a little under the largest size. */
+	const middling = {
+		...data(null, followState(1204)),
+		name: 'Ada Lovelace',
+		profile: neonProfile({ ...profile.record, basics: { ...profile.record.basics, name: 'Ada Lovelace' } })
+	};
+
+	/** Neon with a tagline near the 140 a profile can have: more than two lines beside a phone's picture. */
+	const longTagline = {
+		...data(null, followState(1204)),
+		profile: neonProfile({
+			...profile.record,
+			performer: {
+				...profile.record.performer,
+				tagline: 'Long, patient sets of deep, hypnotic and dubby techno, from warm-up to the last record at sunrise, in rooms that let a night run long.'
+			}
+		})
+	};
+
 	/** Neon's page with the booking facts a promoter checks first, which lead the page on a phone. */
 	const withFacts = {
 		...data(fan, followState(13), true),
@@ -152,7 +185,7 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(await canvas.findByRole('link', { name: 'Follow 1,204 followers' })).toHaveAttribute('href', '/login?next=%2F%40neon.test%23follow');
+		await expect(await canvas.findByRole('link', { name: 'Follow 1.2K followers' })).toHaveAttribute('href', '/login?next=%2F%40neon.test%23follow');
 	}}
 >
 	{@render page(data(null, followState(1204)))}
@@ -200,7 +233,7 @@
 	globals={phone}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		const glance = canvas.getByRole('heading', { name: 'At a glance' });
+		const glance = canvas.getByRole('heading', { name: 'Booking' });
 		// The tabs join once what streams in (sets, press kits, shows) arrives, after the first render.
 		const tabs = await canvas.findByRole('tablist');
 		// On a phone the facts a promoter books on come before everything under the tabs.
@@ -212,7 +245,81 @@
 
 <Story name="Booking facts beside the tabs on a wide screen" asChild>{@render page(withFacts)}</Story>
 
-<Story name="Listed DJ, saved to the planner" asChild>{@render page(data(fan, followState(13), true, true))}</Story>
+<Story
+	name="Listed DJ, saved to the planner"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// Save is in the menu beside Send inquiry, with anything else the page can do.
+		await userEvent.click(canvas.getByLabelText('More'));
+		await expect(canvas.getByRole('button', { name: 'Saved to your planner' })).toBeVisible();
+	}}
+>
+	{@render page(data(fan, followState(13), true, true))}
+</Story>
+
+<!-- desktop-only: one row of genres is a laptop's; the phone story after it checks the two rows a phone gets. -->
+<Story
+	name="Long name, tagline and genres"
+	asChild
+	tags={['desktop-only']}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// The name keeps to one line beside the picture, and the genres to one row, then a chip for the rest.
+		await expect(await canvas.findByRole('button', { name: '+7 genres' })).toBeVisible();
+		await expect(canvas.queryByRole('link', { name: 'drum and bass' })).toBeNull();
+	}}
+>
+	{@render page(long)}
+</Story>
+
+<Story
+	name="Long name, tagline and genres on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		// On a phone the genres get two rows; the chip after them shows the rest, and focus moves to the first it showed.
+		await userEvent.click(await canvas.findByRole('button', { name: '+6 genres' }));
+		await expect(canvas.getByRole('link', { name: 'drum and bass' })).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'minimal' })).toHaveFocus();
+	}}
+>
+	{@render page(long)}
+</Story>
+
+<Story
+	name="Middling name on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const name = within(canvasElement).getByRole('heading', { level: 1, name: 'Ada Lovelace' });
+		// Measured: fitName's size is on the name's own style.
+		await waitFor(() => expect(name.style.fontSize).not.toBe(''));
+		const fitted = name.getBoundingClientRect().height;
+		const size = name.style.fontSize;
+		// As the page draws it before it's measured, the name already takes the height it ends at, so nothing under it moves.
+		name.style.fontSize = '';
+		const first = name.getBoundingClientRect().height;
+		name.style.fontSize = size;
+		await expect(Math.abs(first - fitted)).toBeLessThan(2);
+	}}
+>
+	{@render page(middling)}
+</Story>
+
+<Story
+	name="Long tagline on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const tagline = within(canvasElement).getByText(/^Long, patient sets/);
+		// Too long for two lines beside the picture, it goes under it, all of it shown.
+		await waitFor(() => expect(tagline.scrollHeight).toBeLessThanOrEqual(tagline.clientHeight));
+	}}
+>
+	{@render page(longTagline)}
+</Story>
 
 <Story name="Listed DJ, saved, on a phone" asChild globals={phone}>{@render page(data(fan, followState(13), true, true))}</Story>
 
