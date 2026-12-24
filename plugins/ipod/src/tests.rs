@@ -151,7 +151,19 @@ fn prop_pages_hold_each_song_once(tc: TestCase) {
     let songs: Vec<S> = (0..n).map(|i| s(i, &long, &format!(":iPod_Control:Music:F{:02}:{i}.mp3", i % 50))).collect();
     ipod(dir.path(), &songs, &[P { name: "all".into(), songs: (0..n).collect(), ..P::default() }]);
     let scratch = tempfile::tempdir().unwrap();
-    let pages = pages(json!({}), &[dir.path()], Some(scratch.path())).unwrap();
+    // A scratch folder that isn't there takes pages that fit in a message, and refuses one that
+    // doesn't, naming the file it couldn't write.
+    let gone = tc.draw(gs::booleans());
+    let folder = if gone { scratch.path().join("gone") } else { scratch.path().to_path_buf() };
+    let pages = match pages(json!({}), &[dir.path()], Some(&folder)) {
+        Err(e) if gone => {
+            assert!(long.len() == 5000 && n as usize >= PER_PAGE / 2, "{n} songs of {}: {e:?}", long.len());
+            assert!(e.message.contains(&folder.join("page.json").display().to_string()), "{e:?}");
+            return;
+        }
+        pages => pages.unwrap(),
+    };
+    assert!(!gone || long.len() == 1 || (n as usize) < PER_PAGE, "{n} long songs spilled nowhere");
     assert_eq!(pages.len(), (n as usize).div_ceil(PER_PAGE).max(1));
     let paths: Vec<PathBuf> = pages.iter().flat_map(|p| p.tracks.iter().map(|t| t.path.clone())).collect();
     let want: Vec<PathBuf> = songs
