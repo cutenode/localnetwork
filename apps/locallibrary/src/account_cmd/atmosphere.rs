@@ -13,10 +13,11 @@ use locallibrary::Vault;
 use locallibrary::api::{self, AccountInfo, AccountStatus, Client, Storage};
 use locallibrary::atmosphere;
 use locallibrary::local_time;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 
 use crate::browser::BrowserArgs;
-use crate::output::{Output, dim, heading, ok, warn};
+use crate::output::{Output, dim, heading, ok, ok_styled, warn};
 
 #[derive(Subcommand)]
 pub(super) enum AccountCommand {
@@ -177,7 +178,7 @@ fn login(args: LoginArgs, root: &std::path::Path, out: Output, ctx: &Ctx<'_>) ->
     };
     let info = sign_in(root, &req, args.browser, out, ctx)?;
     Ok(out.done(&info, |i| {
-        ok(format!("Signed in with your Atmosphere account as {}", style(i.name()).bold()));
+        ok_styled(format!("Signed in with your Atmosphere account as {}", style(printable(&i.name())).bold()));
         render_details(i);
     }))
 }
@@ -284,7 +285,11 @@ pub fn sign_in_again(
 ) -> Result<AccountInfo> {
     let info = sign_in(root, &again_request(account, more), browser, out, ctx)?;
     if !out.json {
-        ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
+        ok_styled(format!(
+            "Signed in again as {}, allowing {}",
+            style(printable(&info.name())).bold(),
+            printable(allowing)
+        ));
     }
     Ok(info)
 }

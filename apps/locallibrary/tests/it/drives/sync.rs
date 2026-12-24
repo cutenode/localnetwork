@@ -100,7 +100,9 @@ fn a_write_from_another_export_asks_for_the_drive_name_typed() {
 }
 
 /// A sync of several drives asks for the name typed of one it makes a drive of another export,
-/// as a sync of two does: here one moved to its own export since Main was copied onto it.
+/// as a sync of two does: here one moved to its own export since Main was copied onto it. The
+/// name comes from the drive, so its warning prints it without the escape sequence it holds.
+/// Regression: `output::warn` printed the drive's name raw, clearing the screen.
 #[test]
 fn a_sync_of_several_drives_from_another_export_asks_for_the_drive_name_typed() {
     let env = Env::new();
@@ -109,18 +111,20 @@ fn a_sync_of_several_drives_from_another_export_asks_for_the_drive_name_typed() 
     for target in [&b, &away] {
         env.ok(&["--yes", "sync", "--from", "Main", path(target)]);
     }
-    env.ok(&["--yes", "drive", "adopt", path(&away), "--name", "Away"]);
-    env.ok(&["pull", "Away", "--export", "Away", "--new-export"]);
+    let name = "Aw\u{1b}[2Jay";
+    locallibrary::device::Device::open(&away).unwrap().adopt(Some(name)).unwrap();
+    env.ok(&["pull", path(&away), "--export", "Away", "--new-export"]);
     env.ok(&["--yes", "playlist", "new", "Main", "Warmup", "--track", "1"]);
-    let sync = ["--yes", "sync", "Main", path(&b), "Away"];
+    let sync = ["--yes", "sync", "Main", path(&b), path(&away)];
     let before = Env::files_in(&away);
     let r = env.run(&sync);
     assert_eq!(r.code, 3, "{}\n{}", r.out, r.err);
-    assert!(r.out.contains("Away holds Away, its only drive. It will become a copy of Main."), "{}", r.out);
-    assert!(r.err.contains("not confirmed: type the name in a terminal, or pass --erase \"Away\""), "{}", r.err);
+    assert!(r.out.contains("Away holds Away, its only drive. It will become a copy of Main."), "{:?}", r.out);
+    assert!(!r.out.contains('\u{1b}') && !r.err.contains('\u{1b}'), "{:?}\n{:?}", r.out, r.err);
+    assert!(r.err.contains("not confirmed: type the name in a terminal, or pass --erase"), "{}", r.err);
     assert_eq!(Env::files_in(&away), before);
 
-    let r = env.run(&[&sync[..], &["--erase", "Away"]].concat());
+    let r = env.run(&[&sync[..], &["--erase", name]].concat());
     assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
     assert!(r.out.contains("! Away now has no drive."), "{}", r.out);
 }

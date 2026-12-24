@@ -18,7 +18,7 @@ use locallibrary::vault::SnapshotInfo;
 use locallibrary::{Library, Track};
 
 use crate::each_drive::DriveRead;
-use crate::output::{self, bytes, dim, duration, heading, ok, warn};
+use crate::output::{self, bytes, dim, duration, heading, heading_styled, ok, warn};
 
 /// The drives, under the export each is a clone of, those of none last.
 pub fn drives(list: &[ListedDrive]) {
@@ -886,7 +886,7 @@ pub fn profile(p: &SettingsProfile) {
         say!("  {k:<28} {v}");
     }
     for (id, o) in &p.drives {
-        heading(&format!("{} {}", if o.name.is_empty() { "drive" } else { &o.name }, dim(id)));
+        heading_styled(format!("{} {}", printable(if o.name.is_empty() { "drive" } else { &o.name }), dim(id)));
         for (k, v) in &o.values {
             say!("  {k:<28} {v}");
         }

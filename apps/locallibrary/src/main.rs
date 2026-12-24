@@ -64,6 +64,7 @@ use locallibrary::Vault;
 use locallibrary::api::{self, Direction, TrackSelector};
 use locallibrary::format::Filesystem;
 use locallibrary::merge::{MatchMode, MergeOptions, PlaylistMode};
+use locallibrary::printable::printable;
 use locallibrary::progress::{CancelToken, Ctx};
 
 use crate::output::{Outcome, Output};
@@ -1211,9 +1212,11 @@ fn failed(e: &anyhow::Error, json: bool) -> ExitCode {
     if json {
         print_error(kind, library.map(locallibrary::Error::detail).unwrap_or_default(), &message);
     } else {
+        // Printable line by line: a message can list what it means on lines of their own.
+        let message = message.lines().map(printable).collect::<Vec<_>>().join("\n");
         eprintln!("{} {message}", console::style("error:").red().bold());
         for hint in library.map(hints::hints).unwrap_or_default() {
-            eprintln!("  {} {hint}", console::style("hint:").dim());
+            eprintln!("  {} {}", console::style("hint:").dim(), printable(&hint));
         }
     }
     match kind {
@@ -1946,7 +1949,7 @@ fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: 
                 || Ok(api::settings_set(&open_vault(vault_path)?, &req)?),
                 |_| {
                     for s in &set {
-                        output::ok(format!("{s} {}", output::dim(&scope)));
+                        output::ok_styled(format!("{} {}", printable(s), output::dim(printable(&scope))));
                     }
                     crate::output::hint("Run `locallibrary settings apply` to write the profile to your drives.");
                 },
