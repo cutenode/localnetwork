@@ -1,7 +1,7 @@
 /*
  * The Local Network design system, shared by the website and localtoolbox: the Style lab's palette
- * (LOC-1195). Cool ink neutrals, one accent, and the DJ-data colours (waveform bands, phrases, track
- * colours), which data-colors.css generates from colors.json.
+ * (LOC-1195). Cool ink neutrals, one accent, and the DJ-data colors (waveform bands, phrases, track
+ * colors), which data-colors.css generates from colors.json.
  *
  * The lab's names are the main set: bg, card, line, fg, muted, accent with acc-ink and acc-soft, and
  * art. A few steps between them stay for what a real page layers: sunken, raised and well surfaces,
@@ -132,7 +132,7 @@
  * The same tokens with light values: printed pages (a press kit saved as PDF), a page whose root has
  * the `light` class (localtoolbox's light theme, or a website visitor who picked Light), and one whose
  * root has `auto` while the system asks for light (the website's default once Light ships). The DJ-data
- * colours stay as they are, apart from the bands, phrases, cue defaults, hot cue labels, track aqua,
+ * colors stay as they are, apart from the bands, phrases, cue defaults, hot cue labels, track aqua,
  * good, warning, critical and the playhead, which have light values of their own in data-colors.css.
  */
 @custom-variant light {
