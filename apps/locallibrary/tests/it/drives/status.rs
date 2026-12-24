@@ -58,7 +58,9 @@ fn drives_are_described_in_words() {
     let info = env.ok(&["drive", "info", "Empty"]);
     assert!(info.contains("\n  export      blank (locallibrary provision Empty --like Main)\n"), "{info}");
     assert!(info.contains("\n  id          none yet\n"), "{info}");
-    assert_eq!(env.ok(&["drive", "Empty"]), info, "drive NAME is drive info NAME");
+    // Each run reads the disk's free space, which can change between them.
+    let without_space = |s: &str| s.lines().filter(|l| !l.starts_with("  space ")).collect::<Vec<_>>().join("\n");
+    assert_eq!(without_space(&env.ok(&["drive", "Empty"])), without_space(&info), "drive NAME is drive info NAME");
     // With no vault there's no library to copy: it's only blank.
     let elsewhere = env.outside("no vault");
     let alone = env.ok(&["--vault", path(&elsewhere), "drive", "Empty"]);
