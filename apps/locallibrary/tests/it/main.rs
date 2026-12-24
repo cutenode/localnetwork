@@ -25,6 +25,7 @@ mod session;
 mod account;
 mod bug;
 mod cli;
+mod cli_schema;
 mod collection;
 mod command_line;
 mod commands;
