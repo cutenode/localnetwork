@@ -1,7 +1,7 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import TeamPressKits from '#lib/components/epk/TeamPressKits.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

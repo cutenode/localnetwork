@@ -3,7 +3,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import HandleInput from '#lib/components/HandleInput.svelte';
 	import VerificationTable from '#lib/components/VerificationTable.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

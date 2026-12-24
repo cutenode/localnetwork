@@ -84,14 +84,9 @@ fn setup_asks_for_the_library_name_and_not_the_drives() {
     let env = Env::ascii();
     let main = env.demo("REKORDBOX");
     copy_dir(&main, &env.volumes.join("BACKUP"));
-    // A home of its own where `watch --install` is done already, so setup doesn't offer it.
+    // A home of its own. Setup never offers `watch --install` here, as `LOCALLIBRARY_VOLUMES` is set.
     let home = env.vault.with_file_name("home");
-    let agent = match cfg!(target_os = "macos") {
-        true => home.join("Library/LaunchAgents/local.locallibrary.watch.plist"),
-        false => home.join(".config/systemd/user/locallibrary-watch.service"),
-    };
-    std::fs::create_dir_all(agent.parent().unwrap()).unwrap();
-    std::fs::write(&agent, "").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
     // What setup asked, answering each question in turn.
     let asked = |args: &[&str], answers: &[&str]| {
         let (mut keyboard, stdin) = crate::support::terminal();
@@ -138,6 +133,7 @@ fn setup_asks_for_the_library_name_and_not_the_drives() {
         ],
     );
     assert!(!err.contains("Name for /"), "{err}");
+    assert!(!err.contains("Save drives into the vault"), "{err}");
     let exports = env.json(&["export", "ls"])["result"].clone();
     assert_eq!(exports[0]["name"], "My export", "{exports}");
     let drives = env.json(&["drive", "ls", "--known"])["result"].clone();

@@ -3,7 +3,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { claimTerms } from '#lib/requests.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

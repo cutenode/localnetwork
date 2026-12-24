@@ -13,6 +13,8 @@ mod panes;
 mod player;
 mod playing;
 mod saved;
+#[cfg(feature = "account")]
+mod teal;
 
 pub(super) use background::*;
 pub(super) use chrome::*;
@@ -355,8 +357,8 @@ pub struct App {
     pub covers: super::art::Covers,
     /// What's been played since the player started, by file path: dimmed in the library.
     pub played_tracks: FxHashSet<String>,
-    /// How long the play with this id has been heard for.
-    heard: (u64, Duration),
+    /// The play of the track playing, and how long it's been heard for.
+    heard: Listen,
     pub transitions: super::transitions::Transitions,
     /// What's kept of the playing track's waveforms between frames.
     pub waves: super::ui::DeckWaves,
@@ -609,7 +611,7 @@ impl App {
             sixel: false,
             covers: Default::default(),
             played_tracks: FxHashSet::default(),
-            heard: (0, Duration::ZERO),
+            heard: Listen::default(),
             transitions: Default::default(),
             waves: Default::default(),
             late_answers: LateAnswers::default(),

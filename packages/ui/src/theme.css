@@ -1,0 +1,155 @@
+/*
+ * The design system every localnetwork site is built on: the shared theme (packages/tokens/theme.css), with the
+ * fonts it names and the form and prose plugins the pages use. Its @source has Tailwind generate the classes this
+ * package's components use, which an app's own scan doesn't reach.
+ *
+ * Import after `@import 'tailwindcss'`.
+ */
+@source '.';
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+@import './fonts.css';
+@import '@fontsource-variable/jetbrains-mono';
+@import '../../tokens/theme.css';
+
+@theme {
+	/* A lit hot cue pad: rekordbox's neon green with dark ink, the same in both modes, since a fill reads where a neon line or text on a light page wouldn't. */
+	--color-cue-hot-pad: #28e214;
+	--color-cue-hot-pad-ink: #0a0a0f;
+	/* A date's weekday (DateBlock): the chorus pink, but for Green, whose chorus sits beside its pink accent and reads as a link. */
+	--color-weekday: var(--color-phrase-chorus);
+	/* What a cover shows while its canvas draws: the first seed's ground (lib/cover/render.ts), so a cover never flashes the page's color. */
+	--color-cover-ground: #14061f;
+	/* Where a panel sticks as the page scrolls: under the sticky site header (4rem and its border), with 1.5rem to spare.
+	   `top-below-header` (LOC-1406). */
+	--spacing-below-header: 5.5rem;
+}
+
+/*
+ * A link to a DJ, an artist or a track: the color of the text around it, with a quiet underline that brightens on
+ * hover. `link` stays for links inside prose, which read as links first.
+ */
+@utility entity-link {
+	@apply underline decoration-line-strong underline-offset-4 hover:text-fg hover:decoration-fg-subtle;
+}
+
+/*
+ * A block cursor in the accent after the title of a place on the site (Find DJs, Shows, Your network, Inbox), the Style
+ * lab's terminal detail (LOC-1299). A page about one thing, a DJ, an event, a venue or a booking, goes without: its
+ * title is a name, and so does a page that only reports a state (an error, an email link). It's drawn, not text, so a
+ * screen reader passes over it. It blinks four times, 4.4 s, and ends lit: blinking past 5 s would need a way to stop
+ * it (WCAG 2.2.2). It holds still under reduced motion and stays off paper.
+ */
+@utility title-cursor {
+	&::after {
+		content: '';
+		display: inline-block;
+		width: 0.45em;
+		height: 0.8em;
+		margin-inline-start: 0.12em;
+		vertical-align: -0.04em;
+		background: var(--color-accent);
+		animation: title-cursor 1.1s steps(1) 4;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		&::after {
+			animation: none;
+		}
+	}
+	@media print {
+		&::after {
+			display: none;
+		}
+	}
+}
+
+@keyframes title-cursor {
+	50% {
+		opacity: 0;
+	}
+}
+
+/*
+ * Green, the Style lab's third mode (LOC-1373): its forest ground with a pink accent, on a page whose root has the
+ * `green` class. A mid-dark ground, so it keeps Dark's data colors but for those that don't stand out on it: each of
+ * those is lightened toward white just far enough to read, text at 4.5:1 and marks at 3:1, on every surface
+ * (contrast.test.ts checks).
+ */
+@custom-variant green {
+	&:where(.green) {
+		@slot;
+	}
+}
+
+:root {
+	@variant green {
+		color-scheme: dark;
+		--color-bg: #123d24;
+		--color-sunken: #0f3720;
+		--color-card: #17462a;
+		--color-raised: #1b4f30;
+		--color-well: #1f5535;
+		--color-line: #245838;
+		--color-line-strong: #2f6b47;
+		--color-fg: #ecfff4;
+		--color-fg-soft: #cdeedb;
+		--color-muted: #a9dcbd;
+		--color-fg-subtle: #9bd2b0;
+		--color-fg-inverse: #123d24;
+		--color-accent: #ff9eca;
+		--color-acc-ink: #0a0a0f;
+		--color-acc-soft: #33483a;
+		--color-art: #0f3720;
+		--color-band-low: #96bff1;
+		--color-band-mid: #ecae95;
+		--color-phrase-intro: #7897ee;
+		--color-phrase-chorus: #f5a4c3;
+		--color-track-aqua: #37ccde;
+		--color-phrase-outro: #a68ae7;
+		--color-phrase-unknown: #9999a6;
+		--color-cue-memory: #f07474;
+		--color-critical: #ffa4a4;
+		--color-weekday: var(--color-track-aqua);
+	}
+}
+
+/*
+ * A site's own accent (site.ts): an element with `data-site` and siteStyle's custom properties takes the current
+ * mode's accent and ink from them, with a faint wash of the accent over the page. On a site that's the page's root.
+ * A story that draws several sites at once puts the mode's class on each site's element too, since the modes match
+ * on the element itself.
+ */
+[data-site] {
+	--color-accent: var(--site-accent-dark);
+	--color-acc-ink: var(--site-ink-dark);
+	--color-acc-soft: color-mix(in oklab, var(--color-accent) 16%, var(--color-bg));
+
+	@variant light {
+		--color-accent: var(--site-accent-light);
+		--color-acc-ink: var(--site-ink-light);
+	}
+
+	@variant green {
+		--color-accent: var(--site-accent-green);
+		--color-acc-ink: var(--site-ink-green);
+	}
+}
+
+/* View transition names (routes/layout.css) count only while a transition runs. A named element is drawn on its own
+   layer, and Chromium draws the text on a layer without a background in grayscale instead of the sharper subpixel
+   antialiasing the rest of the page gets. */
+:root:not(:active-view-transition) * {
+	view-transition-name: none !important;
+}
+
+/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn, a transition of type `theme`):
+   the old page holds still under it, without the browser's own cross-fade. The whole page is one picture for it, so the
+   parts a navigation moves on their own (routes/layout.css) are swept with the rest. */
+:root:active-view-transition-type(theme)::view-transition-old(root),
+:root:active-view-transition-type(theme)::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+:root:active-view-transition-type(theme) * {
+	view-transition-name: none !important;
+}

@@ -5,9 +5,9 @@
 	import Capture from '#lib/components/tools/Capture.svelte';
 	import { pluralize } from '#lib/format.ts';
 	import { performerSummary } from '#lib/performers.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Section from '#lib/ui/Section.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Section from '@localnetwork/ui/Section.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

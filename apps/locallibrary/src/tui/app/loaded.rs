@@ -468,9 +468,12 @@ pub(super) fn track_info(
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
     let vault = Vault::open(vault_root).ok().filter(|_| !analyzers.is_empty());
     // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
-    let filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
+    let mut analyzed_cover = None;
+    let mut filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
         let chosen = roles::parts_chosen(Some(vault));
-        OverlayStore::in_vault(vault).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
+        let mut shown = OverlayStore::in_vault(vault).first(audio, &analyzers, &chosen, true);
+        analyzed_cover = shown.overlay.cover.take();
+        shown.fill(&mut analysis)
     });
     let key = (Camelot::parse(&track.key).is_none())
         .then(|| {
@@ -482,13 +485,19 @@ pub(super) fn track_info(
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| Art::decode(&b));
     // A track rekordbox's collection hasn't saved a cover for yet (added, not yet analysed): its
-    // file's own, as rekordbox shows it. Not on a drive: players read only its artwork files, so a
-    // track there without one shows none (`art missing` lists it). One the collection lists no
-    // cover for is handed back to be saved there.
-    let embedded = audio.as_ref().filter(|_| saved.is_none() && root == collection_root());
+    // file's own, as rekordbox shows it, else the one an analyzer worked out, as analysing it in
+    // rekordbox would give it one, marked as an analyzer's: the collection hasn't got it. Not on a
+    // drive: players read only its artwork files, so a track there without one shows none (`art
+    // missing` lists it). A file's own cover the collection lists none for is handed back to be
+    // saved there; an analyzer's isn't.
+    let in_collection = root == collection_root();
+    let embedded = audio.as_ref().filter(|_| saved.is_none() && in_collection);
     let embedded = embedded.and_then(|a| artwork::read_embedded(a).ok().flatten());
-    let art = saved.or_else(|| Art::decode(embedded.as_deref()?));
-    let cover = embedded.filter(|_| art.is_some() && track.artwork_path.is_none());
+    let own = saved.or_else(|| Art::decode(embedded.as_deref()?));
+    let cover = embedded.filter(|_| own.is_some() && track.artwork_path.is_none());
+    let analyzed = own.is_none().then(|| Art::decode(&analyzed_cover.filter(|_| in_collection)?)).flatten();
+    filled.cover = analyzed.is_some();
+    let art = own.or(analyzed);
     let playlists = library.as_deref().map(|lib| playlists_of(lib, track)).unwrap_or_default();
     let matches = library.map(|lib| Matches::find(lib, root.to_path_buf(), track, 40));
     let kinds = device.as_ref().map(|d| anlz::load_waves(d, track)).unwrap_or_default();

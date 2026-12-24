@@ -95,6 +95,10 @@ pub enum Msg {
     /// Signing in to (or out of) the Atmosphere account.
     #[cfg(feature = "account")]
     Account(crate::tui::account::AccountEvent),
+    /// A listen's teal.fm play, of the track so named: written (`true`), not (plays are off, say),
+    /// or why it couldn't be.
+    #[cfg(feature = "account")]
+    Teal(String, Result<bool, String>),
     /// News from the keys' worker threads.
     #[cfg(feature = "account")]
     Keys(crate::tui::keybinds::KeysEvent),
@@ -204,6 +208,19 @@ pub(in crate::tui) fn worker(
 /// How long a track plays before the library counts it as played.
 const HEARD: Duration = Duration::from_secs(30);
 
+/// A play of the track playing: the one with this id, or carried on by it (see
+/// [`App::same_play`]).
+#[derive(Debug, Clone, Default)]
+pub(super) struct Listen {
+    pub(super) id: u64,
+    /// The track's file path.
+    pub(super) file: String,
+    /// When it started: teal.fm keys a play by it, so writing it again writes nothing.
+    pub(super) started: chrono::DateTime<chrono::Utc>,
+    /// How long it's been heard for.
+    pub(super) heard: Duration,
+}
+
 impl App {
     /// Run `job` in the background (see [`worker`]); should it panic, the UI says so.
     pub(in crate::tui) fn spawn(&self, job: impl FnOnce() -> Msg + Send + 'static) {
@@ -312,17 +329,31 @@ impl App {
     }
 
     /// A track counts as played once it's been heard for a while, so looking through a queue
-    /// marks nothing. Seeks don't count, and it's time that counts, not how far in it got.
+    /// marks nothing. Seeks don't count, and it's time that counts, not how far in it got. Heard
+    /// long enough for teal.fm, it's a play there too (see `teal_listened`).
     fn hear(&mut self, prev: f64, pos_ms: f64) {
         let Some(now) = &self.now else { return };
-        if self.heard.0 != now.id {
-            self.heard = (now.id, Duration::ZERO);
+        if self.heard.id != now.id {
+            let (file, started) = (now.track.file_path.clone(), loclib_model::timestamp::now());
+            self.heard = Listen { id: now.id, file, started, heard: Duration::ZERO };
         }
+        #[cfg(feature = "account")]
+        let before = self.heard.heard;
         if pos_ms > prev && pos_ms - prev < 500.0 {
-            self.heard.1 += Duration::from_secs_f64((pos_ms - prev) / 1000.0);
+            self.heard.heard += Duration::from_secs_f64((pos_ms - prev) / 1000.0);
         }
-        if self.heard.1 >= HEARD && !self.played_tracks.contains(&now.track.file_path) {
+        if self.heard.heard >= HEARD && !self.played_tracks.contains(&now.track.file_path) {
             self.played_tracks.insert(now.track.file_path.clone());
+        }
+        #[cfg(feature = "account")]
+        self.teal_listened(before);
+    }
+
+    /// The track playing now carries on the play `was` of the same track (its output reopened,
+    /// or the last run's track played on with), so it's still one play.
+    pub(super) fn same_play(&mut self, was: Listen) {
+        if let Some(now) = self.now.as_ref().filter(|n| n.track.file_path == was.file) {
+            self.heard = Listen { id: now.id, ..was };
         }
     }
 
@@ -567,6 +598,8 @@ impl App {
             Msg::Profile(generation, r) => self.profile.loaded(generation, *r),
             #[cfg(feature = "account")]
             Msg::Account(e) => crate::tui::account::on_event(self, e),
+            #[cfg(feature = "account")]
+            Msg::Teal(name, r) => self.teal_written(name, r),
             #[cfg(feature = "account")]
             Msg::Keys(e) => self.on_keys_event(e),
             Msg::Mix(generation, r) => crate::tui::mix::loaded(self, generation, *r),

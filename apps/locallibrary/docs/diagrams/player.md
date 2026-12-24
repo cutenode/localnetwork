@@ -354,12 +354,13 @@ flowchart TD
     playhead --> heard["Where it's heard: the count<br/>less what's still to play"]
     clock --> heard
     heard --> ui["UI: clock, waveforms, cue flashes,<br/>a new loop"]
+    heard -->|"heard long enough,<br/>with teal.fm plays on"| teal["One teal.fm play of it,<br/>written in the background"]
     playhead -->|"jumps that keep the beat"| ui
     tap -->|"the latest samples, each tick"| analyzer["loclib-waveform's analyzer:<br/>spectrum bands, scope trace"]
     analyzer --> vis["Visualisers"]
 ```
 
-Source: [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/audio/output.rs`](../../src/tui/audio/output.rs), [`src/tui/audio/device.rs`](../../src/tui/audio/device.rs), [`src/tui/deck.rs`](../../src/tui/deck.rs), [`crates/loclib-waveform/src/analyzer.rs`](../../../../crates/loclib-waveform/src/analyzer.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/ui/player.rs`](../../src/tui/ui/player.rs)
+Source: [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/audio/output.rs`](../../src/tui/audio/output.rs), [`src/tui/audio/device.rs`](../../src/tui/audio/device.rs), [`src/tui/deck.rs`](../../src/tui/deck.rs), [`crates/loclib-waveform/src/analyzer.rs`](../../../../crates/loclib-waveform/src/analyzer.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/app/teal.rs`](../../src/tui/app/teal.rs), [`src/tui/ui/player.rs`](../../src/tui/ui/player.rs)
 
 ## The queue
 
@@ -535,7 +536,7 @@ flowchart TD
     has -->|"a vault"| tui["tui.json in the vault"]
     has -->|"no vault yet"| beside["VAULT-player/tui.json,<br/>in a folder beside it"]
     has -->|"inside the open drive (not rekordbox's<br/>collection, open at /), or its file can't be read"| none["Not saved"]
-    tui --> where["Where it was: drive, list, view, volume, open panels,<br/>output, player mode, the queue and its picks, recordings and folders opened,<br/>queue and place, the version that last showed the intro"]
+    tui --> where["Where it was: drive, list, view, volume, open panels,<br/>output, player mode, the queue and its picks, recordings and folders opened,<br/>queue and place, the play it was on (for teal.fm),<br/>the version that last showed the intro"]
     beside --> where
     tui --> prefs["Preferences: theme, colour tier, icons, sort, search scope,<br/>columns, visualiser, playback modes, key notation and colours,<br/>waveform bands, end warning, cover art, hints, recent commands"]
     beside --> prefs

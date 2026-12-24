@@ -1,11 +1,20 @@
 name: npm snapshot
 description: >-
-  Submits pnpm-lock.yaml's packages to the dependency graph for the commit checked out, under the
-  `pnpm-lock` correlator, so main's snapshots (ci.yml) and a pull request's (dependency-review.yml)
+  Submits pnpm-lock.yaml's packages to the dependency graph for the commit checked out, or for
+  `sha` when the lockfile in place is another commit's, under the `pnpm-lock` correlator, so main's snapshots (ci.yml) and a pull request's (dependency-review.yml)
   have the same manifests. The graph reads the lockfile itself too, but reports dev packages
   as runtime, and a submitted manifest takes the place of the graph's own reading of the same path
   (https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph-data).
   Needs `contents: write`.
+
+inputs:
+  sha:
+    description: >-
+      The commit the lockfile in place belongs to, when it isn't the one checked out (with `ref`).
+    default: ''
+  ref:
+    description: The branch that commit is on, as refs/heads/<branch> (with `sha`).
+    default: ''
 
 runs:
   using: composite
@@ -33,6 +42,8 @@ runs:
         detectorsFilter: Pnpm
         fail-on-empty: true
         correlator: pnpm-lock
+        snapshot-sha: ${{ inputs.sha }}
+        snapshot-ref: ${{ inputs.ref }}
     # The steps after this one get the lockfile as it was committed.
     - if: always()
       shell: bash

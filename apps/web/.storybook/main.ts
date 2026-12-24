@@ -5,6 +5,9 @@ const config: StorybookConfig = {
 	stories: ['../src/**/*.mdx', '../src/**/*.stories.svelte'],
 	addons: ['@storybook/addon-vitest', '@storybook/addon-a11y', '@storybook/addon-docs'],
 	framework: '@storybook/sveltekit',
+	// No usage reports: every story test run started a detached process to send them, in a process group of its own
+	// that stopping the run's group doesn't reach (LOC-1706).
+	core: { disableTelemetry: true },
 	// Tags that only steer the tests, so they stay out of the sidebar's filter menu. `tui`: a terminal widget, screenshotted
 	// as the terminal alone (vite.config.ts). `desktop-only`: not drawn again at a phone's width, with why beside it.
 	// `no-screenshot`: never compared with a saved screenshot (screens.setup.ts), with why beside it.

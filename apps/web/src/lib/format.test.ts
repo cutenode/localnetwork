@@ -6,8 +6,6 @@ import {
 	feeSummary,
 	formatDate,
 	formatShowDate,
-	hueFor,
-	initials,
 	kindLabel,
 	nightLabel,
 	ownProfileUrl,
@@ -85,14 +83,6 @@ describe('format helpers', () => {
 		expect(placeLabel(undefined)).toBe('');
 		expect(pluralize(1, 'set')).toBe('1 set');
 		expect(pluralize(1200, 'city', 'cities')).toBe('1,200 cities');
-	});
-
-	it('derives initials and stable hues', () => {
-		expect(initials('Neon Tide')).toBe('NT');
-		expect(initials('saffron')).toBe('SA');
-		expect(initials('!!!')).toBe('?');
-		expect(hueFor('abc')).toBe(hueFor('abc'));
-		expect(hueFor('abc')).toBeGreaterThanOrEqual(0);
 	});
 
 	it('labels a set by its title, else its venue, else as untitled', () => {

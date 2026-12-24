@@ -2,8 +2,8 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import HeroHeadline from '#lib/components/HeroHeadline.svelte';
 	import { light } from '#lib/testing/light.ts';
-	import Eyebrow from './Eyebrow.svelte';
-	import SectionHeader from './SectionHeader.svelte';
+	import Eyebrow from '@localnetwork/ui/Eyebrow.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Section header',

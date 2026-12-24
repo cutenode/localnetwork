@@ -75,11 +75,12 @@ needs.
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
   this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers (a track
-  rekordbox hasn't saved a cover for yet shows the one in its file, as rekordbox does, and the
-  player saves that cover into the collection: see **Cover art** below). It takes cue
-  edits (the hot cue pads, or `cues ... collection`), and saves the covers described below: cue
-  edits are written to `master.db` once rekordbox and its agent have both quit, over a backup
-  kept in the vault. Made while either runs, they wait in the vault and show on the deck at
+  rekordbox hasn't saved a cover for yet shows the one in its file, as rekordbox does, else the
+  cover from the analyzer `plugin roles cover` picks, marked `~`; the player saves a file's cover
+  into the collection: see **Cover art** below). It takes cue edits (the hot cue pads, or
+  `cues ... collection`), and saves the covers described below: cue edits are written to
+  `master.db` once rekordbox and its agent have both quit, over a backup kept in the vault. Made
+  while either runs, they wait in the vault and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
   them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
   them once that's confirmed. A track
@@ -297,10 +298,12 @@ needs.
 - **Cover art**: the terminal's own graphics where it has them (kitty, iTerm2 or sixel), in half
   blocks everywhere else, and a record for a track with none. On a drive the cover is the drive's
   artwork, the one players show, so a track the export left without (`art missing` lists it) shows
-  the record even when its file holds a cover. On rekordbox's collection, a track with no saved
-  cover shows its file's, and the player saves it into the collection the way rekordbox does on
-  analyzing the track (its artwork files in rekordbox's `share` folder, and the track's
-  `ImagePath`), so your next export shows it, and rekordbox should too (not yet seen with
+  the record even when its file holds a cover or an analyzer worked one out. On rekordbox's
+  collection, a track with no saved cover shows its file's, else an analyzer's (`plugin roles
+  cover`), with a dim `~` at its foot: rekordbox hasn't got it. The player saves a file's cover
+  (not an analyzer's) into the collection the way rekordbox does on analyzing the track (its
+  artwork files in rekordbox's `share` folder, and the track's `ImagePath`), so your next export
+  shows it, and rekordbox should too (not yet seen with
   rekordbox itself). It's one write of `master.db` under the same rules as a key's: a backup in
   the vault first, and refused while rekordbox or its agent runs or Cloud Library Sync is on. It's
   tried again the next time the player starts. `u` doesn't take it back. To take one back, turn it

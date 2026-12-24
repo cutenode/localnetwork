@@ -1,14 +1,16 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { runSteps, standIns } from './run-steps.ts';
 
-// GitHub's cache API through gh: the paginated list answers with CACHES, one cache a line as `--jq
-// '.actions_caches[]'` prints them, and each delete is recorded, failing with FAIL's message for its id.
+// GitHub's cache API through gh: the paginated list answers with CACHES, in two pages of
+// `{ total_count, actions_caches }` as gh --paginate prints them, and each delete is recorded,
+// failing with FAIL's message for its id.
 const gh = standIns({
 	gh: [
 		'#!/usr/bin/env node',
 		'const args = process.argv.slice(2);',
 		'if (args.includes("--paginate")) {',
-		'  for (const cache of JSON.parse(process.env.CACHES)) process.stdout.write(JSON.stringify(cache) + "\\n");',
+		'  const caches = JSON.parse(process.env.CACHES);',
+		'  for (const page of [caches.slice(0, 3), caches.slice(3)]) process.stdout.write(JSON.stringify({ total_count: caches.length, actions_caches: page }));',
 		'  process.exit(0);',
 		'}',
 		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
@@ -45,10 +47,25 @@ const CACHES = [
 	cache(7, 'hegel-2-49412334710', '2026-12-14T23:59:01Z')
 ];
 
-const prune = (fail: Record<number, string> = {}) =>
+// main's caches on 2026-12-24. rust-cache's key has two hashes: the toolchain and env's, then the
+// lockfile's. The bump to Rust 1.100.1 (#1282) changed the first, so the caches built before it never
+// matched again and filled the repository past 10 GB (LOC-1797). A CodeQL release changes its
+// version the same way.
+const REPLACED_VERSIONS = [
+	cache(1, 'v0-rust-build-Linux-x64-014d55e7-c21eb257', '2026-12-22T22:56:00Z'),
+	cache(2, 'v0-rust-release-budgets-Linux-x64-014d55e7-c21eb257', '2026-12-23T11:22:00Z'),
+	cache(3, 'v0-rust-build-Linux-x64-384145ca-c6f7d700', '2026-12-23T22:13:47Z'),
+	cache(4, 'v0-rust-release-budgets-Linux-x64-384145ca-c6f7d700', '2026-12-24T12:39:17Z'),
+	cache(5, 'v0-rust-other-os-Windows_NT-x64-4e21f2c4-c6f7d700', '2026-12-24T11:54:03Z'),
+	cache(6, 'codeql-trap-1-2.27.7-javascript-4f8d67ef146e0657ae18d5076138de3beebf9368', '2026-12-24T12:42:30Z'),
+	cache(7, 'codeql-trap-1-2.28.0-javascript-602d33b0daafd0f01d5ecc9c64332b80906a6ab8', '2026-12-24T14:30:00Z'),
+	cache(8, 'codeql-trap-1-2.28.0-rust-602d33b0daafd0f01d5ecc9c64332b80906a6ab8', '2026-12-24T14:31:00Z')
+];
+
+const prune = (fail: Record<number, string> = {}, caches = CACHES) =>
 	runSteps(
 		[{ uses: './.github/actions/prune-caches' }],
-		{ ...gh.env, CACHES: JSON.stringify(CACHES), FAIL: JSON.stringify(fail) },
+		{ ...gh.env, CACHES: JSON.stringify(caches), FAIL: JSON.stringify(fail) },
 		{ 'github.repository': 'cutenode/localnetwork', 'github.token': 'token' }
 	);
 
@@ -61,6 +78,16 @@ describe("pruning main's replaced caches", () => {
 		expect(deleted()).toEqual([
 			'repos/cutenode/localnetwork/actions/caches/3',
 			'repos/cutenode/localnetwork/actions/caches/1'
+		]);
+	});
+
+	it('deletes a cache whose toolchain or CodeQL version a newer one replaced', () => {
+		prune({}, REPLACED_VERSIONS);
+
+		expect(deleted()).toEqual([
+			'repos/cutenode/localnetwork/actions/caches/6',
+			'repos/cutenode/localnetwork/actions/caches/1',
+			'repos/cutenode/localnetwork/actions/caches/2'
 		]);
 	});
 

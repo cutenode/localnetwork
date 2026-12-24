@@ -2,7 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
-import { contrast, onColour, stepToward } from './contrast.ts';
+import { contrast, onColour, stepToward } from '@localnetwork/ui/contrast.ts';
+import { sites } from '@localnetwork/ui/site.ts';
+
+/** The repository's root, for the files these tests read. */
+const repo = join(import.meta.dirname, '../../../../..');
 
 /** The website's surfaces in each palette (packages/tokens/theme.css), darkest to lightest in Dark. */
 const surfaces = {
@@ -59,16 +63,17 @@ describe('the light palette', () => {
 	});
 
 	test('every text use of a band reads at 4.5:1 or better on every surface', () => {
-		// Each file under src that writes in a band.
-		const src = join(import.meta.dirname, '../..');
-
-		const uses = readdirSync(src, { recursive: true, withFileTypes: true })
-			// Files only: each stories file's screenshots sit in a folder named like it.
-			.filter((entry) => entry.isFile() && /\.(svelte|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts'))
-			.map((entry) => join(entry.parentPath, entry.name))
+		// Each file of the site and the design system that writes in a band.
+		const uses = [join(repo, 'apps/web/src'), join(repo, 'packages/ui/src')]
+			.flatMap((dir) =>
+				readdirSync(dir, { recursive: true, withFileTypes: true })
+					// Files only: each stories file's screenshots sit in a folder named like it.
+					.filter((entry) => entry.isFile() && /\.(svelte|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts'))
+					.map((entry) => join(entry.parentPath, entry.name))
+			)
 			.flatMap((file) =>
 				[...readFileSync(file, 'utf8').matchAll(/text-band-([a-z]+)/g)].map(
-					([, band]) => `${relative(src, file)} ${band}`
+					([, band]) => `${relative(repo, file)} ${band}`
 				)
 			)
 			.sort();
@@ -76,10 +81,10 @@ describe('the light palette', () => {
 		// Eyebrow's tones, and SideMark's DJs side (its mark, the /for door's name, the crumb). A new use joins this list
 		// once it reads on every surface.
 		expect(uses).toEqual([
-			'lib/components/landing/SideMark.svelte low',
-			'lib/ui/Eyebrow.svelte high',
-			'lib/ui/Eyebrow.svelte low',
-			'lib/ui/Eyebrow.svelte mid'
+			'apps/web/src/lib/components/landing/SideMark.svelte low',
+			'packages/ui/src/Eyebrow.svelte high',
+			'packages/ui/src/Eyebrow.svelte low',
+			'packages/ui/src/Eyebrow.svelte mid'
 		]);
 
 		for (const [band, hex] of Object.entries(colors.bandsLight)) {
@@ -171,21 +176,22 @@ const over = (hex: string, alpha: number, surface: string) =>
 		.map((v) => v.toString(16).padStart(2, '0'))
 		.join('')}`;
 
+// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
+const css = readFileSync(join(repo, 'packages/ui/src/theme.css'), 'utf8');
+
+const block = css.slice(css.indexOf('@variant green {'));
+
+const green = Object.fromEntries(
+	[...block.slice(0, block.indexOf('}')).matchAll(/--color-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, hex]) => [
+		name,
+		hex
+	])
+);
+
+/** Green's surfaces, darkest to lightest. */
+const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
+
 describe('the green palette', () => {
-	// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
-	const css = readFileSync(join(import.meta.dirname, 'theme.css'), 'utf8');
-
-	const block = css.slice(css.indexOf('@variant green {'));
-
-	const green = Object.fromEntries(
-		[...block.slice(0, block.indexOf('}')).matchAll(/--color-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, hex]) => [
-			name,
-			hex
-		])
-	);
-
-	const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
-
 	/** Each color as Green draws it: its own value where it has one, Dark's otherwise. */
 	const named = (prefix: string, set: Record<string, string>) =>
 		Object.entries(set).map(([name, hex]) => [`${prefix}-${name}`, green[`${prefix}-${name}`] ?? hex] as const);
@@ -251,3 +257,21 @@ function hue(hex: string) {
 
 	return (sector * 60 + 360) % 360;
 }
+
+describe("a site's accent", () => {
+	// The accent is the site's links, focus rings and primary buttons, so it reads as text on every surface of its mode,
+	// and its ink reads on it, as the website's own accent does.
+	const grounds = { dark: Object.values(surfaces.dark), light: Object.values(surfaces.light), green: ground };
+
+	test('reads at 4.5:1 or better on every surface, with its ink at 4.5:1 or better on it, in every mode', () => {
+		for (const site of sites) {
+			for (const mode of ['dark', 'light', 'green'] as const) {
+				const { accent, ink } = site.accent[mode];
+
+				for (const surface of grounds[mode])
+					expect(contrast(accent, surface), `${site.name} ${mode} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+				expect(contrast(ink, accent), `${site.name} ${mode} ink`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+});

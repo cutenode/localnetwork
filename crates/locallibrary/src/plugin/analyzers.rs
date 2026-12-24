@@ -1,8 +1,8 @@
 //! Plugins' analyzers (`track/analyze`): each track's audio file is handed to the plugin (read
 //! only), a few at a time, and the fields it answers, once they're of the types the analyzer
 //! declares, are kept in the [`crate::fields`] vault for the analyzer's version; its beat grid,
-//! phrases and waveform (feature `analysis`) in the [`crate::fields::overlay`] vault beside it,
-//! the waveform read from the file its answer names in the request's scratch folder. Measured
+//! phrases, waveform and cover (feature `analysis`) in the [`crate::fields::overlay`] vault beside
+//! it, the waveform and cover read from the files its answer names in the request's scratch folder. Measured
 //! for a report instead ([`Plugins::measure`]), nothing is kept, and the audio files may be on no
 //! drive.
 
@@ -16,6 +16,7 @@ use indexmap::IndexMap;
 
 use loclib_plugin::{Analysis, AnalyzeTrack, Context, FieldType, Output, Track, method};
 use loclib_rekordbox_db::masterdb::CloudFolders;
+use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -90,8 +91,9 @@ impl Plugins {
 
     /// [`Plugins::analyze`] on the tracks of rekordbox's collection on this computer (`master.db`
     /// as `collection` names it): its audio files are where it says, wherever that is on this
-    /// computer, and its analysis files in rekordbox's `share` folder. The plugin is given no
-    /// drive, and its reads of a library are refused meanwhile, as for files on no drive
+    /// computer, and its analysis files in rekordbox's `share` folder. The plugin's context names
+    /// the drive [`loclib_plugin::COLLECTION`], which it reads the tracks it was handed from
+    /// meanwhile, with `tracks.get`; its other reads of a library are refused, as for files on no drive
     /// ([`Audio::Files`]). What it works out is kept by audio file, as a drive's is, so a drive
     /// holding the same file reads it too.
     pub fn analyze_collection(
@@ -168,17 +170,20 @@ impl Plugins {
             On::Drive(drive) => Some(drive.to_string()),
             On::Collection(_) | On::Files(_) => None,
         };
-        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
-        let (device, library, _loose) = match on {
+        let (mut context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
+        let (device, library, stored, _loose) = match on {
             On::Drive(_) => {
                 let device = device.expect("a drive was named");
                 let library = device.library()?;
-                (device, library, None)
+                (device, library, None, None)
             }
-            // Its files are full paths on this computer, which its root reads as they are.
+            // Its files are full paths on this computer, which its root reads as they are. The
+            // plugin reads the tracks it's handed (their tags, say) as the drive `collection`.
             On::Collection(c) => {
-                let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(true)))
+                let collection = api::open_collection(c)?;
+                let library = collection.library_from_root(&CloudFolders::this_computer());
+                context.drive = Some(loclib_plugin::COLLECTION.into());
+                (Device::open(Path::new("/"))?, library, Some(collection.library), None)
             }
             // Full paths too, read the same way.
             On::Files(files) => {
@@ -191,7 +196,7 @@ impl Plugins {
                     tracks: files.iter().enumerate().map(track).collect(),
                     ..crate::model::Library::default()
                 };
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(false)))
+                (Device::open(Path::new("/"))?, library, None, Some(slot.plugin.hand_loose(None)))
             }
         };
         let selected = match tracks {
@@ -215,6 +220,7 @@ impl Plugins {
                 Some(track) => todo.push(track),
             }
         }
+        let _handed = stored.map(|s| slot.plugin.hand_loose(Some(Arc::new(as_read(s, &todo)))));
         let analyzed = AtomicUsize::new(0);
         let failures = Mutex::new(Vec::new());
         let keep = |i: usize, answer: Result<(Fields, Overlay)>| -> Result<()> {
@@ -285,7 +291,7 @@ impl Plugins {
                     let name = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                     Ok(Track { id: 0, file_path: name, audio_path: f.clone(), analyze_path: None })
                 };
-                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(false)))
+                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(None)))
             }
         };
         let todo: Vec<Track> = handed.iter().flatten().cloned().collect();
@@ -298,6 +304,18 @@ impl Plugins {
         slot.analyze_each(analyzer, declared, &context, &todo, vault, ctx, &put)?;
         Ok(measured.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
+}
+
+/// The tracks of rekordbox's collection (`stored`, as `master.db` has them) `handed` to its plugin,
+/// as it reads them: each one's file as it was handed (the audio file on this computer), its
+/// analysis file and artwork as stored, in the `share` folder, which says nothing of where that is.
+fn as_read(stored: crate::model::Library, handed: &[Track]) -> crate::model::Library {
+    let files: FxHashMap<u32, &str> = handed.iter().map(|t| (t.id, t.file_path.as_str())).collect();
+    let as_handed = |mut t: crate::model::Track| {
+        t.file_path = (*files.get(&t.id)?).to_owned();
+        Some(t)
+    };
+    crate::model::Library { tracks: stored.tracks.into_iter().filter_map(as_handed).collect(), ..Default::default() }
 }
 
 /// The track `t` as an analyzer is handed it, if its audio file is on `device`.
@@ -381,7 +399,8 @@ impl Slot {
 
     /// An analyzer's structured fields as the overlay vault keeps them (of the types `declared`
     /// says, checked already): its waveform read from `scratch` and put at 150 columns a second,
-    /// its beat grid one the analysis files can hold. Null ones are left out.
+    /// its cover read from `scratch` and made a square JPEG, its beat grid one the analysis files
+    /// can hold. Null ones are left out.
     fn overlay(
         &self,
         structured: &Fields,
@@ -411,6 +430,15 @@ impl Slot {
                     let bands = anlz::at_detail_rate(&bands, w.columns_per_sec)
                         .map_err(|e| self.misbehaved(format!("its {name}: {e}")))?;
                     o.waveform = Some(bands);
+                }
+                Some(Output::Cover(c)) => {
+                    let mut bytes = Vec::new();
+                    let read =
+                        scratch.blob(&c.blob).and_then(|mut f| f.read_to_end(&mut bytes).map_err(|e| e.to_string()));
+                    read.map_err(|why| self.misbehaved(format!("its {name}: {why}")))?;
+                    let jpeg = crate::artwork::cover_jpeg(&bytes)
+                        .map_err(|e| self.misbehaved(format!("its {name} isn't an image locallibrary reads: {e}")))?;
+                    o.cover = Some(jpeg);
                 }
             }
         }

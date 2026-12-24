@@ -6,8 +6,8 @@
 	import { largeText } from '#lib/testing/text-size.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import type { Viewer } from '#lib/types.ts';
-	import ModeSwitch from './ModeSwitch.svelte';
-	import SiteHeader from './SiteHeader.svelte';
+	import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
+	import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 
 	const viewer = (handle: string, isStaff: boolean): Viewer => ({ did: `did:plc:${handle}`, handle: `${handle}.test`, roles: isStaff ? ['moderator'] : [], isAdmin: false, isStaff, spacesCapable: true });
 

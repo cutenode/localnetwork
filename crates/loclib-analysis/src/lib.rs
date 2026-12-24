@@ -10,6 +10,8 @@ mod estimate;
 mod grid;
 #[cfg(feature = "dsp")]
 mod loudness;
+#[cfg(feature = "dsp")]
+pub mod phrases;
 pub mod tempo;
 #[cfg(feature = "dsp")]
 mod waveform;
@@ -17,14 +19,13 @@ mod waveform;
 // What the `dsp` feature adds: `analyze` and what it measures.
 #[cfg(feature = "dsp")]
 pub use {
-    estimate::Estimate,
+    estimate::{Estimate, RATE},
     grid::Grid,
     loudness::Loudness,
     waveform::{COLUMNS_PER_SEC, Waveform},
 };
 #[cfg(feature = "dsp")]
 use {
-    estimate::RATE,
     loclib_audio::{self as audio, Damaged, Resampler},
     loclib_progress::Ctx,
     serde::{Deserialize, Serialize},

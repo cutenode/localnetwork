@@ -161,10 +161,18 @@ verified(keys, dir) if {
 	spelled(k, dir) in verify_commands
 }
 
-spelled(k, "") := object.get(spelling, k, k)
+spelled(k, "") := object.get(spelling, k, k) if not through_clippy_tool(k)
+
+# A laptop runs CI's clippy through tools/clippy, which holds it to the lines the branch changes.
+spelled(k, "") := sprintf("node tools/clippy/cli.ts %s", [k]) if through_clippy_tool(k)
 
 # A step's working directory, or its job's, as npm's --prefix.
 spelled(k, dir) := sprintf("%s --prefix %s", [k, dir]) if dir != ""
+
+through_clippy_tool(k) if {
+	startswith(k, "cargo clippy ")
+	not spelling[k]
+}
 
 # lefthook.yml formats and lints staged files and checks and tests before a push, per app and per
 # package.
@@ -180,6 +188,9 @@ hook_exceptions := {
 	# Its disk-image tests failed pushes and hung them for hours; CI's atstore job runs them on
 	# every pull request that touches it.
 	"packages/atstore/": {"pre-push": {"pnpm test"}},
+	# The design system has no tests of its own: the website's tests and stories are its tests, and
+	# the website's pre-push job runs them when packages/ui changes.
+	"packages/ui/": {"pre-push": {"pnpm test"}},
 }
 
 deny contains msg if {
@@ -234,6 +245,9 @@ ci_only("tools/{ci-filters,outcome}.ts")
 
 ci_only("tools/pr-meta/{pr-meta,commands,cli}.ts")
 
+# The helpers CI's steps call GitHub's API through.
+ci_only("tools/{gh-api,pull-request}.sh")
+
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 
 # A job with no glob runs on every push.
@@ -253,6 +267,12 @@ deny contains msg if {
 deny contains msg if {
 	not lib.file("lefthook.yml").lefthook
 	msg := "lefthook.yml: set `lefthook: pnpm exec lefthook`, so every worktree's hooks run its own lefthook"
+}
+
+# A failed pre-push job ends the push, rather than the hook going on to the minutes-long jobs after it.
+deny contains msg if {
+	not lib.file("lefthook.yml")["pre-push"].piped
+	msg := "lefthook.yml: set pre-push's `piped: true`, so the first failed job ends the hook"
 }
 
 hook_runs(hook, dir, tool) if {

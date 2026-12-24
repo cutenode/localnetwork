@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { keysPlayed, parseCamelot, playColor, type Camelot, type MixReport } from '#lib/mix/report.ts';
-	import { onColour } from '#lib/ui/contrast.ts';
+	import { onColour } from '@localnetwork/ui/contrast.ts';
 
 	let { report, selected = $bindable(null) }: { report: MixReport; selected?: number | null } = $props();
 

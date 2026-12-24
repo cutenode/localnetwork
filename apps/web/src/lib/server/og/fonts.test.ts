@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import web from '../../../../package.json' with { type: 'json' };
 import { baseFonts, cardFiles, cjkFonts, ranges } from './fonts';
 
 it('reads a unicode-range as inclusive ranges', () => {
@@ -43,6 +44,14 @@ describe('cardFiles', () => {
 
 		expect(new Set(files).size).toBe(files.length);
 		expect(() => files.map((file) => resolve(file))).not.toThrow();
+	});
+
+	// The Docker image ships only the website's own dependencies (`pnpm deploy`), so a file from a package the site gets
+	// through another workspace package, like packages/ui's fonts, resolves here but is missing there.
+	it("names files only from the website's own dependencies", async () => {
+		const packages = new Set((await cardFiles()).map((file) => file.split('/').slice(0, 2).join('/')));
+
+		expect([...packages].filter((name) => !(name in web.dependencies))).toEqual([]);
 	});
 
 	it('names the file of every font a card is drawn with, and what picks the fonts', async () => {

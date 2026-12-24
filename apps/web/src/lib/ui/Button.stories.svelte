@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import Button from './Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Button',

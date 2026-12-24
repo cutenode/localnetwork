@@ -173,27 +173,6 @@ export function placeLabel(location: RecordLocation | undefined): string {
 	return [locality, region === locality ? undefined : region, country].filter(Boolean).join(', ');
 }
 
-export function initials(name: string): string {
-	const parts = name
-		.replace(/[^\p{L}\p{N}\s]/gu, ' ')
-		.trim()
-		.split(/\s+/)
-		.filter(Boolean);
-
-	if (parts.length === 0) return '?';
-
-	return (parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[1][0]).toUpperCase();
-}
-
-/** A stable hue per string, for avatar fallbacks. */
-export function hueFor(value: string): number {
-	let hash = 0;
-
-	for (const char of value) hash = (hash * 31 + char.codePointAt(0)!) % 360;
-
-	return hash;
-}
-
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
 	return `${count.toLocaleString(languageOf())} ${count === 1 ? singular : plural}`;
 }

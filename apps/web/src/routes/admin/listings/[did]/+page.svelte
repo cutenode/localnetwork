@@ -5,8 +5,8 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { accountLabel, formatDate, profileHref, timeAgo } from '#lib/format.ts';
 	import { reviewHref } from '#lib/requests.ts';
-	import Card from '#lib/ui/Card.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
