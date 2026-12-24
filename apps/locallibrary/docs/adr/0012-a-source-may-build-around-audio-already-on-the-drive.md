@@ -24,9 +24,9 @@ track leaves its file in place. A source build gets the same footing, under thes
 - **Read, never written.** Audio in place is never written, moved, renamed or deleted by a build,
   by a later build, or by any edit: it belongs to whatever put it there (iTunes, for an iPod). It
   stays inside the rule that nothing outside `PIONEER/`, `Contents/` and locallibrary's own
-  `.locallibrary/` is written ([How it works](../how-it-works.md#safety)). Tags, cues and grids an edit changes go in the
-  databases and analysis files, never in the audio. Deleting the track removes it from the
-  library and leaves the file.
+  `.locallibrary/` is written ([How it works](../how-it-works.md#safety)). Tags, cues and grids
+  an edit changes go in the databases and analysis files, never in the audio. Deleting the track
+  removes it from the library and leaves the file.
 - **Checked as it's planned, and again before it's written.** The plan hashes each file it keeps
   in place, and the build checks every one against its size and hash before the databases are
   swapped in. If one changed or went since the plan (an iTunes sync, say), the build is refused as
