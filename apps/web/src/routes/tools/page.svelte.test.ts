@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -559,13 +560,17 @@ describe('/tools/[tool] with a command for each kind of computer', () => {
 
 	it('stops saying Copied when the next copy is refused', async () => {
 		vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
-		// Held, so only the refusal can take Copied away.
+		// Held, so only the refusal can take Copied away: the second copy is from the keyboard and the check is one lookup,
+		// as a click() or expect.element advances fake timers for as long as it runs.
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
 		await renderReady();
 		await install.getByRole('button', { name: 'Copy' }).click();
-		await install.getByRole('button', { name: 'Copied' }).click();
-		await expect.element(install.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+		install.getByRole('button', { name: 'Copied' }).element().focus();
+		await userEvent.keyboard('{Enter}');
+		flushSync();
+
+		expect(install.getByRole('button', { name: 'Copy' }).query()).not.toBeNull();
 	});
 
 	it('moves between the commands with the arrow keys, and takes the next command after', async () => {
