@@ -5,7 +5,6 @@
 //! again. What's registered is this computer's alone, wherever the setting is kept, and the
 //! vault's own: two vaults each turning one on register two.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
@@ -16,6 +15,7 @@ use loclib_plugin::Schedule;
 use serde_json::Value;
 
 use crate::autostart;
+use crate::scheduler::Scheduler;
 
 /// Sets one of a plugin's settings, as [`Plugins::set_setting`] does. A schedule's switch also
 /// registers the schedule with this computer's scheduler, or takes it off, and is put back as it
@@ -39,6 +39,7 @@ pub fn set_setting(
     }
     if turning_on {
         plugins.held_back(plugin, vault)?;
+        crate::scheduler::allowed().map_err(|e| Error::Invalid(format!("{e:#}")))?;
     }
     // Absolute, as a scheduled run starts in the scheduler's folder, not this one, and turning it off
     // from another folder names the same job.
@@ -63,90 +64,6 @@ pub fn set_setting(
     })
 }
 
-/// A scheduler as this thread's tests have it: the OS it's taken for, the home folder, executable
-/// (as the OS names it), copy drive writes run from (macOS's, see `autostart::program`), user id a
-/// launchd job names and user a Task Scheduler task runs as, and each command it was given (the
-/// program first), recorded instead of run, failing those with the argument `refuses`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Recorded {
-    pub os: &'static str,
-    pub home: PathBuf,
-    pub exe: PathBuf,
-    pub copy: Option<PathBuf>,
-    pub uid: u32,
-    pub user: String,
-    pub commands: Vec<Vec<String>>,
-    pub refuses: Option<&'static str>,
-}
-
-thread_local! {
-    static THREAD_SCHEDULER: RefCell<Option<Recorded>> = const { RefCell::new(None) };
-}
-
-/// Schedules turned on or off from this thread go to `recorded`, which records the scheduler's
-/// commands instead of running them (`None`: this computer's scheduler, run). Answers what the
-/// one before it recorded.
-#[cfg(test)]
-pub fn scheduler_on_this_thread(recorded: Option<Recorded>) -> Option<Recorded> {
-    THREAD_SCHEDULER.with(|s| std::mem::replace(&mut *s.borrow_mut(), recorded))
-}
-
-/// Where a job is registered, and with what.
-struct Scheduler {
-    os: &'static str,
-    home: PathBuf,
-    /// What a job starts, before its own arguments.
-    program: Vec<String>,
-    uid: u32,
-    /// Who a Task Scheduler task runs as (`DOMAIN\user`): the user turning it on.
-    user: String,
-    /// systemd's folder of user units.
-    systemd: PathBuf,
-}
-
-impl Scheduler {
-    /// This thread's: a recording one, or this computer's.
-    fn here() -> anyhow::Result<Scheduler> {
-        if let Some(r) = THREAD_SCHEDULER.with(|s| s.borrow().clone()) {
-            let (systemd, exe) = (r.home.join(".config/systemd/user"), autostart::lasting(&r.exe));
-            let program = autostart::program(&exe, r.copy.as_deref());
-            return Ok(Scheduler { os: r.os, home: r.home, program, uid: r.uid, user: r.user, systemd });
-        }
-        let home = std::env::home_dir().context("no home folder")?;
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
-        // Task Scheduler's alone names a user.
-        #[cfg(windows)]
-        let user = windows_user()?;
-        #[cfg(not(windows))]
-        let user = String::new();
-        Ok(Scheduler {
-            os: std::env::consts::OS,
-            program: autostart::agent_program()?,
-            // launchd's alone names the user.
-            uid: if cfg!(unix) { autostart::uid() } else { 0 },
-            user,
-            systemd: config.join("systemd/user"),
-            home,
-        })
-    }
-
-    /// Runs `program` with `args`, or records it.
-    fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<()> {
-        let command = || std::iter::once(program).chain(args.iter().copied()).map(String::from).collect();
-        let recorded = THREAD_SCHEDULER.with(|s| {
-            s.borrow_mut().as_mut().map(|r| {
-                r.commands.push(command());
-                r.refuses.is_some_and(|refused| args.contains(&refused))
-            })
-        });
-        match recorded {
-            Some(false) => Ok(()),
-            Some(true) => anyhow::bail!("`{program}` refused"),
-            None => autostart::run(program, args),
-        }
-    }
-}
-
 /// One schedule as this computer's scheduler has it.
 struct Job {
     /// What it's known by there: `locallibrary.schedule.PLUGIN.NAME.VAULT`, as each scheduler
@@ -160,9 +77,8 @@ struct Job {
 
 impl Job {
     fn new(plugin: &str, schedule: &Schedule, vault: &Path) -> Job {
-        let hash = blake3::hash(vault.as_os_str().as_encoded_bytes()).to_hex();
         Job {
-            id: format!("locallibrary.schedule.{plugin}.{}.{}", schedule.name, &hash[..8]),
+            id: format!("locallibrary.schedule.{plugin}.{}.{}", schedule.name, autostart::vault_id(vault)),
             every_hours: schedule.every_hours,
             title: schedule.title.clone(),
             args: args(vault, plugin, &schedule.command),
@@ -170,7 +86,7 @@ impl Job {
     }
 
     fn register(&self, s: &Scheduler) -> anyhow::Result<()> {
-        let command: Vec<String> = s.program.iter().chain(&self.args).cloned().collect();
+        let command: Vec<String> = s.program()?.into_iter().chain(self.args.iter().cloned()).collect();
         match s.os {
             "windows" => {
                 let create = schtasks_create(&self.task(), &command, self.every_hours, &s.user);
@@ -328,17 +244,6 @@ fn schtasks_create(task: &str, command: &[String], hours: u32, user: &str) -> Ve
     ["/Create", "/F", "/TN", task, "/SC", every, "/MO", &modifier, "/TR", &run, "/RU", user, "/NP"]
         .map(String::from)
         .into()
-}
-
-/// Who's running this, as Task Scheduler names a user: `DOMAIN\user`, or the name alone without a
-/// domain.
-#[cfg(windows)]
-fn windows_user() -> anyhow::Result<String> {
-    let user = std::env::var("USERNAME").context("USERNAME isn't set, so who to run the task as isn't known")?;
-    Ok(match std::env::var("USERDOMAIN") {
-        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
-        _ => user,
-    })
 }
 
 /// `s` as one argument of a Windows command line: in quotes when it's empty or has whitespace or

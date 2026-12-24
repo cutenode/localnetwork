@@ -2,6 +2,7 @@
 //! agent on macOS, a systemd user service on Linux) written into a home folder of the test's own,
 //! with `launchctl` and `systemctl` stand-ins that note what they're asked and fail when told to.
 //! The real launchd and systemd are never reached: the stand-ins are the only programs on `PATH`.
+//! Installing runs without `LOCALLIBRARY_VOLUMES`, which it refuses, and looks at no drive.
 
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
@@ -13,8 +14,10 @@ use serde_json::Value;
 
 use crate::support::{Env, Run, path, set_mode};
 
-const LABEL: &str = "local.locallibrary.watch";
-const UNIT: &str = "locallibrary-watch.service";
+/// The short name `watch --install` gives the agent of the vault at `vault`.
+fn vault_id(vault: &Path) -> String {
+    blake3::hash(path(vault).as_bytes()).to_hex()[..8].to_string()
+}
 
 /// The service manager's command line tool on this system.
 const TOOL: &str = if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" };
@@ -56,12 +59,14 @@ impl Tools {
     }
 }
 
-/// Where the agent's definition goes, for a home `home` and (on Linux) `XDG_CONFIG_HOME` `config`.
-fn definition(home: &Path, config: Option<&Path>) -> PathBuf {
+/// Where the definition of the agent of the vault `id` names goes, for a home `home` and (on
+/// Linux) `XDG_CONFIG_HOME` `config`.
+fn definition(home: &Path, config: Option<&Path>, id: &str) -> PathBuf {
     if cfg!(target_os = "macos") {
-        return home.join("Library/LaunchAgents").join(format!("{LABEL}.plist"));
+        return home.join(format!("Library/LaunchAgents/local.locallibrary.watch.{id}.plist"));
     }
-    config.map_or_else(|| home.join(".config"), Path::to_path_buf).join("systemd/user").join(UNIT)
+    let config = config.map_or_else(|| home.join(".config"), Path::to_path_buf);
+    config.join(format!("systemd/user/locallibrary-watch-{id}.service"))
 }
 
 /// The arguments the agent runs `locallibrary` with, read back out of its definition.
@@ -76,6 +81,19 @@ fn agent_arguments(text: &str) -> Vec<String> {
     }
     let line = text.lines().find_map(|l| l.strip_prefix("ExecStart=")).unwrap();
     line.split("\" \"").map(|w| w.trim_matches('"').to_string()).skip(1).collect()
+}
+
+/// What `watch --install` prints, without `--json`, once the agent of the vault `id` names is
+/// running for a home `home`: that drives are saved, where it logs, and how to stop it.
+fn installed_message(home: &Path, id: &str) -> String {
+    let log = match cfg!(target_os = "macos") {
+        true => path(&home.join(format!("Library/Logs/locallibrary-watch-{id}.log"))).to_string(),
+        false => format!("journalctl --user -u locallibrary-watch-{id}.service"),
+    };
+    format!(
+        "✓ Drives are now saved into the vault as they're plugged in, whenever you're logged in\n  log: \
+         {log}; `locallibrary watch --uninstall` stops it\n"
+    )
 }
 
 /// What `watch --install` and `--uninstall` ask the service manager, in order: the verbs.
@@ -97,10 +115,12 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
     let home = fx.outside("home");
     std::fs::create_dir(&home).unwrap();
     let config = tc.draw(gs::booleans()).then(|| fx.outside("config"));
-    let file = definition(&home, config.as_deref());
+    let id = vault_id(&fx.vault);
+    let file = definition(&home, config.as_deref(), &id);
     let run = |args: &[&str]| -> Run {
         let mut c = fx.command();
-        c.env("HOME", &home).env("PATH", &tools.bin).env_remove("XDG_CONFIG_HOME").args(args);
+        c.env("HOME", &home).env("PATH", &tools.bin).env_remove("XDG_CONFIG_HOME").env_remove("LOCALLIBRARY_VOLUMES");
+        c.args(args);
         if let Some(config) = &config {
             c.env("XDG_CONFIG_HOME", config);
         }
@@ -202,7 +222,7 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
         if cfg!(target_os = "macos") {
             let target = calls[1].rsplit(' ').next().unwrap();
             assert_eq!(target, path(&file), "{said}");
-            assert!(calls[0].ends_with(&format!("/{LABEL}")), "{said}");
+            assert!(calls[0].ends_with(&format!("/local.locallibrary.watch.{id}")), "{said}");
         }
         match json {
             true => {
@@ -210,43 +230,56 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
                 assert_eq!(v["report"]["installed"], path(&file), "{said}");
                 assert_eq!(v["report"]["command"], serde_json::json!(want), "{said}");
             }
-            false => {
-                let log = match cfg!(target_os = "macos") {
-                    true => path(&home.join("Library/Logs/locallibrary-watch.log")).to_string(),
-                    false => format!("journalctl --user -u {UNIT}"),
-                };
-                let expected = format!(
-                    "✓ Drives are now saved into the vault as they're plugged in, whenever you're logged in\n  log: \
-                     {log}; `locallibrary watch --uninstall` stops it\n"
-                );
-                assert_eq!(r.out, expected, "{said}");
-            }
+            false => assert_eq!(r.out, installed_message(&home, &id), "{said}"),
         }
     }
 }
 
-/// `setup --watch` ends by installing the login agent, running `watch --pull --sync-group` on this
-/// vault, and so doesn't list `watch --install` among the commands to use next.
+/// Printed rather than as JSON, with the service manager taking every step, `watch --install`
+/// says where the agent logs and how to stop it. The property above draws this case only now and
+/// then.
 #[test]
-fn setup_installs_the_login_agent_when_asked() {
+fn installing_says_where_the_agent_logs() {
     let fx = Env::new();
     let tools = Tools::new(&fx);
     std::fs::write(&tools.fail, "").unwrap();
     let home = fx.outside("home");
     std::fs::create_dir(&home).unwrap();
-    fx.drive("Main");
-    let out = fx
-        .command()
-        .env("HOME", &home)
-        .env("PATH", &tools.bin)
-        .env_remove("XDG_CONFIG_HOME")
-        .args(["--yes", "setup", "--export", "Main", "--no-settings", "--watch"])
-        .output()
-        .unwrap();
-    let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert!(out.status.success(), "{said}");
-    let text = std::fs::read_to_string(definition(&home, None)).unwrap_or_else(|e| panic!("{e}: {said}"));
-    assert_eq!(agent_arguments(&text), ["--vault", path(&fx.vault), "watch", "--pull", "--sync-group"], "{text}");
-    assert!(said.contains("✓ Drives are now saved into the vault as they're plugged in"), "{said}");
-    assert!(!said.contains("locallibrary watch --install"), "{said}");
+    let mut command = fx.command();
+    command.env("HOME", &home).env("PATH", &tools.bin).env_remove("XDG_CONFIG_HOME").env_remove("LOCALLIBRARY_VOLUMES");
+    let out = command.args(["watch", "--install"]).output().unwrap();
+    let (stdout, stderr) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+    let id = vault_id(&fx.vault);
+    assert_eq!(stdout, installed_message(&home, &id), "{stderr}");
+    assert!(definition(&home, None, &id).exists(), "{stdout}");
+}
+
+/// While `LOCALLIBRARY_VOLUMES` hides this machine's drives, the login agent isn't installed: the
+/// service manager would run it without the switch, on the machine's own drives. `watch --install`
+/// is refused, as is `setup --watch` before it changes anything, and neither asks the service
+/// manager anything or writes a definition.
+#[test]
+fn the_login_agent_isnt_installed_while_drives_are_hidden() {
+    let fx = Env::new();
+    let tools = Tools::new(&fx);
+    std::fs::write(&tools.fail, "").unwrap();
+    let home = fx.outside("home");
+    std::fs::create_dir(&home).unwrap();
+    let drive = fx.drive("Main");
+    let before = Env::files_in(&drive);
+    for args in [&["watch", "--install"][..], &["--yes", "setup", "--export", "Main", "--no-settings", "--watch"]] {
+        let mut command = fx.command();
+        command.env("HOME", &home).env("PATH", &tools.bin).env_remove("XDG_CONFIG_HOME");
+        let out = command.args(args).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {err}");
+        assert!(err.contains("LOCALLIBRARY_VOLUMES is set, which hides this machine's drives"), "{args:?}: {err}");
+        assert_eq!(tools.take(), Vec::<String>::new(), "{args:?}");
+        for dir in ["Library/LaunchAgents", ".config/systemd"] {
+            assert!(!home.join(dir).exists(), "{args:?}: {dir}");
+        }
+    }
+    assert!(!fx.vault.exists());
+    assert_eq!(Env::files_in(&drive), before);
 }

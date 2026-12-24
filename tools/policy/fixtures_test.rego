@@ -83,7 +83,7 @@ repo := [
 			]}},
 			{"run": "git diff HEAD --check -- {staged_files}"},
 		]},
-		"pre-push": {"jobs": [
+		"pre-push": {"piped": true, "jobs": [
 			{"root": "apps/site/", "run": "pnpm check"}, {"root": "apps/site/", "run": "pnpm test"},
 			{"root": "packages/kit/", "run": "pnpm check"}, {"root": "packages/kit/", "run": "pnpm test"},
 		]},

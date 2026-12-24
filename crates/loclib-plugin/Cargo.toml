@@ -19,6 +19,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 httpdate = "1.0.3"
+image = { workspace = true, optional = true }
 indexmap.workspace = true
 jsonschema.workspace = true
 loclib-model = { workspace = true, features = ["schemars"] }
@@ -38,6 +39,8 @@ url = "2.5"
 # `test_util`: a fake host to test a plugin against over the protocol.
 # Unstable public API: it changes with the tests that use it, outside semver.
 test-util = ["dep:tempfile"]
+# `image`: `decode_image`, decoding an image as the host decodes a plugin's.
+image = ["dep:image"]
 
 [dev-dependencies]
 criterion.workspace = true

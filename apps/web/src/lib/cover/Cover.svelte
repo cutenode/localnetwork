@@ -104,5 +104,5 @@
 	data-cover={cover.style}
 	{onpointermove}
 	{onpointerleave}
-	class={['block w-full bg-[#14061f]', { header: 'aspect-3/2', thumbnail: 'aspect-square', banner: 'aspect-4/3 sm:aspect-3/1' }[kind], extra]}
+	class={['block w-full bg-cover-ground', { header: 'aspect-3/2', thumbnail: 'aspect-square', banner: 'aspect-4/3 sm:aspect-3/1' }[kind], extra]}
 ></canvas>
