@@ -301,19 +301,30 @@ fn rekordbox_settings(dir: &Path, log: Option<&str>) {
     unsafe { std::env::set_var("LOCALLIBRARY_REKORDBOX_SETTINGS", dir.join("Pioneer")) };
 }
 
-/// A pad on a collection track sets its hot cue as `cues set collection` does: drawn at once,
-/// then written to `master.db`, with rekordbox and its agent closed (as this test says they are,
-/// whatever runs here), and kept as the collection's cues, for the track played again. `del` and
-/// the pad delete it from both, and `u` takes it back from the collection.
-#[test]
-fn a_pad_sets_a_hot_cue_on_the_collection() {
+/// [`TRACK`] playing from the collection, with rekordbox and its agent closed (as this test says
+/// they are, whatever runs here) and Cloud Library Sync off: cue edits are written at once.
+fn writing_with_rekordbox_closed() -> (App, tempfile::TempDir, PathBuf) {
     let (mut app, dir, db) = opened_with(Vec::new());
     let log = "[261126T012209.793-0600] I/main\n  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n\
                [261126T012213.828-0600] I/sync mode: null => standalone\n";
     rekordbox_settings(dir.path(), Some(log));
     loclib_rekordbox_db::masterdb::files::test_running(Default::default());
     playing(&mut app);
-    let on_deck = |app: &App| app.now.as_ref().unwrap().analysis.cues.iter().any(|c| c.hot_cue == Some(7));
+    (app, dir, db)
+}
+
+/// Whether the deck shows hot cue H.
+fn on_deck(app: &App) -> bool {
+    app.now.as_ref().unwrap().analysis.cues.iter().any(|c| c.hot_cue == Some(7))
+}
+
+/// A pad on a collection track sets its hot cue as `cues set collection` does: drawn at once,
+/// then written to `master.db`, with rekordbox and its agent closed (as this test says they are,
+/// whatever runs here), and kept as the collection's cues, for the track played again. `del` and
+/// the pad delete it from both, and `u` takes it back from the collection.
+#[test]
+fn a_pad_sets_a_hot_cue_on_the_collection() {
+    let (mut app, _dir, db) = writing_with_rekordbox_closed();
     press(&mut app, "8");
     assert!(on_deck(&app), "drawn at once");
     wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
@@ -335,6 +346,47 @@ fn a_pad_sets_a_hot_cue_on_the_collection() {
     assert_eq!(undo, collection_root());
     app.undo_on(undo);
     assert_eq!(confirming(&mut app).0, "collection.undo");
+}
+
+/// `u` on a pad's hot cue takes it out of `master.db` and off the deck: the collection is read
+/// again, and the playing track's cues with it.
+#[test]
+fn undoing_a_pad_on_the_collection_takes_it_off_the_deck() {
+    let (mut app, _dir, db) = writing_with_rekordbox_closed();
+    press(&mut app, "8");
+    wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+    assert!(on_deck(&app) && at_1_1_s(&db));
+    app.undo_on(collection_root());
+    assert_eq!(confirming(&mut app).0, "collection.undo");
+    say_yes(&mut app);
+    assert!(!at_1_1_s(&db) && !kept(&app), "taken out of master.db");
+    assert!(!on_deck(&app), "and off the deck");
+}
+
+/// The collection read asked for last, held back from the app until a test hands it over.
+fn read_held(app: &mut App) -> Msg {
+    loop {
+        match app.rx.recv_timeout(std::time::Duration::from_secs(60)).expect("the collection is read") {
+            Msg::Library(load, root, read) if load == app.load => return Msg::Library(load, root, read),
+            msg => app.handle_msg(msg),
+        }
+    }
+}
+
+/// A pad's hot cue written while the collection is read stays on the deck and in the collection's
+/// cues: the read begun before it was written, landing after, doesn't take it away.
+#[test]
+fn a_pad_written_while_the_collection_is_read_stays_on_the_deck() {
+    let (mut app, _dir, db) = writing_with_rekordbox_closed();
+    app.load_collection();
+    let read = read_held(&mut app);
+    press(&mut app, "8");
+    wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+    assert!(at_1_1_s(&db), "written to master.db");
+    app.handle_msg(read);
+    wait(&mut app, read_back);
+    assert!(on_deck(&app), "on the deck");
+    assert!(kept(&app), "in the collection's cues, for the track played again");
 }
 
 /// Whether the open collection's cues for [`TRACK`] have hot cue H.
