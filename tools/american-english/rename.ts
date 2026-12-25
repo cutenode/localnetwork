@@ -218,5 +218,5 @@ if (want('docs')) {
 	edit('knip.jsonc', / The fourth is run by hand for\n\s*\/\/ LOC-1770 \(its header says how\)\./, '');
 	edit('knip.jsonc', /,\n\s*"tools\/american-english\/rename.ts"/, '');
 	edit('knip.jsonc', / So is typos, which tools\/american-english runs\./, '');
-	edit('knip.jsonc', /,\n\s*"typos"(?=\n\s*\])/, '');
+	edit('knip.jsonc', /,\s*"typos"(?=\s*\])/, '');
 }

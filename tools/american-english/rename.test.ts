@@ -135,6 +135,7 @@ describe('the docs layer', () => {
 			].join('\n')
 		);
 		file('tools/american-english/rename.ts', '');
+		file('knip.jsonc', readFileSync(join(import.meta.dirname, '../../knip.jsonc'), 'utf8'));
 		execFileSync('git', ['add', '.'], { cwd: repo });
 
 		const { status } = rename('docs');
@@ -144,6 +145,8 @@ describe('the docs layer', () => {
 			'# typos config.\n[files]\nextend-exclude = [\n    "vendor/",\n]\n[default]\nlocale = "en-us"\n'
 		);
 		expect(existsSync(join(repo, 'tools/american-english'))).toBe(false);
+		// The repository's own knip.jsonc, so the layer's edits fail here once its comments or lists move.
+		expect(read('knip.jsonc')).not.toMatch(/american-english|LOC-1770|typos/);
 	});
 });
 
