@@ -190,8 +190,10 @@ impl Desk {
                 // A folder's time can stay the same within a file system's resolution: each change
                 // gets a time of its own, as it would a while later.
                 self.saved += 1;
-                let at = filetime::FileTime::from_unix_time(1_700_000_000 + self.saved as i64, 0);
-                filetime::set_file_mtime(&dir, at).unwrap();
+                let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 + self.saved);
+                // A folder: std sets its time on every platform, and tests build only with the pinned Rust.
+                #[allow(clippy::incompatible_msrv)]
+                std::fs::set_times(&dir, std::fs::FileTimes::new().set_modified(at)).unwrap();
                 vec![WatchEvent::VaultChanged { root: self.vault.clone(), changed: vec!["snapshots"] }]
             }
             Step::UnplugAll => {
