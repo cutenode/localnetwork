@@ -107,6 +107,7 @@ export class TestNetwork {
 			GEOCODER: 'none',
 			PHOTON_URL: 'none',
 			ACTOR_SEARCH: 'none',
+			MODERATION_LABELER: 'none',
 			AUDIT_MAX_ATTEMPTS: '3',
 			USERINPUT_SPACE: userinputSpace.uri,
 			FLAG_OVERRIDES: options.flags ?? ''

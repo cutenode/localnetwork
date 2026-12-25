@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { silentLogger } from '../logger';
-import { type AccountStatus, AccountStatuses, repoStatusLookup } from './account-status';
+import { type AccountStatus, AccountStatuses, repoStatusLookup, withTakedowns } from './account-status';
 import type { ResolvedIdentity } from './identity';
+import { liftedLabel, takedownLabel } from '../testing/labels';
 import { writtenLog } from '../testing/written-log';
+import { takedownLookup } from './takedown-labels';
 
 const MARA = 'did:plc:mara';
 
@@ -271,6 +273,42 @@ function movedAccount(did: string, before: Response) {
 		}
 	};
 }
+
+describe('withTakedowns', () => {
+	const PROFILE = `at://${MARA}/computer.localnetwork.profile/self`;
+
+	/** Mara's status, as her PDS says (`pds`) and the moderation labeler's `labels` on her account or profile have it. */
+	const statusOf = (pds: AccountStatus, labels: ReturnType<typeof takedownLabel>[]) =>
+		withTakedowns(
+			async () => pds,
+			takedownLookup(async (subjects) => labels.filter((label) => subjects.includes(label.uri))),
+			(did) => [did, PROFILE]
+		)(MARA);
+
+	it('should read an account its PDS calls active as taken down while a takedown is on it or its profile', async () => {
+		expect(await statusOf('active', [takedownLabel(MARA)])).toBe('takendown');
+		expect(await statusOf('active', [takedownLabel(PROFILE)])).toBe('takendown');
+		expect(await statusOf('active', [takedownLabel(MARA, { val: '!suspend' })])).toBe('suspended');
+	});
+
+	it('should read it as its PDS says once the takedown is lifted, or when the PDS already hides it', async () => {
+		expect(await statusOf('active', [takedownLabel(MARA), liftedLabel(MARA)])).toBe('active');
+		expect(await statusOf('active', [])).toBe('active');
+		expect(await statusOf('deleted', [takedownLabel(MARA)])).toBe('deleted');
+	});
+
+	it("should fail when the labeler can't be asked, so the account stays as it was last seen", async () => {
+		const down = withTakedowns(
+			async () => 'active',
+			async () => {
+				throw new Error('labeler down');
+			},
+			(did) => [did]
+		);
+
+		await expect(down(MARA)).rejects.toThrow('labeler down');
+	});
+});
 
 /**
  * AccountStatuses over `pds` (an account it lacks can't be asked), with the directory's accounts being the ones in it
