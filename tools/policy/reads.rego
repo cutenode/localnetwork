@@ -1,21 +1,22 @@
-# Every file a project's code reads from outside its folder is in the paths filter of a job that
-# runs that code (.github/NEW_PROJECT.md, "CI"). The filters are the gated workflows' (workflows.rego).
+# Every file a project's code reads from outside its folder, and every file but code it reads from
+# inside it, is in the paths filter of a job that runs that code (.github/NEW_PROJECT.md, "CI"). The filters are the gated workflows' (workflows.rego).
 package reads
 
 import data.lib
 import data.workflows
 
 # The filters whose jobs run the code in each folder: its tests, and what embeds or type-checks it.
-# A file's folder is the longest of these it's in.
+# A file's folder is the longest of these it's in. The Rust code's tests run for the Markdown they
+# read too (locallibrary_md), and the crates' docs, their READMEs, compile for locallibrary_readmes.
 readers := {
-	"apps/locallibrary/": {"locallibrary"},
+	"apps/locallibrary/": {"locallibrary", "locallibrary_md"},
 	# Bombadil's specs run weekly (locallibrary-scheduled.yml); pull requests only type-check them,
 	# which reads nothing from outside its folder.
 	"apps/locallibrary/bombadil/": set(),
-	"crates/": {"locallibrary"},
-	"plugins/": {"locallibrary"},
-	"vendor/": {"locallibrary"},
-	"fuzz/": {"locallibrary"},
+	"crates/": {"locallibrary", "locallibrary_md", "locallibrary_readmes"},
+	"plugins/": {"locallibrary", "locallibrary_md"},
+	"vendor/": {"locallibrary", "locallibrary_md"},
+	"fuzz/": {"locallibrary", "locallibrary_md"},
 	"apps/web/": {"web", "web_docs"},
 	"apps/localtoolbox/": {"localtoolbox"},
 	"packages/atstore/": {"atstore"},
@@ -32,8 +33,8 @@ reader(file) := folder if {
 }
 
 # A file a project's code reads from outside its folder (include_str!, a test reading an issue form
-# or another app's JSON, the docs a page bundles) changes what its checks see, so its filter has it,
-# even where the file belongs to another tool.
+# or another app's JSON, the docs a page bundles), or a doc of its own a test reads, changes what its
+# checks see, so its filter has it, even where the file belongs to another tool.
 deny contains msg if {
 	some read in lib.reads
 	not reader(read.from)

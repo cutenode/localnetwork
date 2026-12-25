@@ -102,14 +102,60 @@ describe("the mix report's filter", () => {
 	});
 });
 
+/** A composite action, as the walk below reads it. */
+type Action = { runs: { steps?: { uses?: string; run?: string; with?: Record<string, string> }[] } };
+
+// A path a step names from the repository's root, with the workspace's prefix taken off.
+const WORKSPACE = /\$\{?GITHUB_WORKSPACE\}?\/|\$\{\{\s*github\.workspace\s*\}\}\//g;
+
+/** The files `steps` run from the repository: what their scripts and inputs name, and the local actions they use, with theirs. */
+function stepFiles(steps: Action['runs']['steps'] = []): string[] {
+	return steps.flatMap((each) => {
+		const words =
+			JSON.stringify([each.run, each.with])
+				.replace(WORKSPACE, '')
+				.match(/[\w.@/-]+/g) ?? [];
+
+		const named = words.filter((word) => tree.files.has(word));
+		const action = each.uses?.startsWith('./') ? `${each.uses.slice(2)}/action.yml` : undefined;
+
+		if (action === undefined) return named;
+
+		// SAFETY: a local action of the repository's, whose shape tools/policy/workflows.rego checks.
+		const { runs } = parse(readFileSync(action, 'utf8')) as Action;
+
+		return [...named, action, ...stepFiles(runs.steps)];
+	});
+}
+
+// The website's e2e, Lighthouse and Docker jobs run what the pages load (the reach step's walk), and
+// the local actions their steps use, with the tools those run. Each of those files outside the app
+// starts each job: `pnpm happyview:pull` and the pull-image action pull with tools/docker. The
+// guides' and flags' text is the docs job's and the flags step's, so for those it's which there are.
+describe("the website's page jobs' filters", () => {
+	// SAFETY: web-ci.yml is the repository's own workflow, and tools/policy/workflows.rego checks its shape.
+	const { jobs } = parse(readFileSync('.github/workflows/web-ci.yml', 'utf8')) as {
+		jobs: Record<string, { steps?: Action['runs']['steps'] }>;
+	};
+
+	it.each(WEB_PAGES)('start %s for every file outside the app its job runs', (name) => {
+		const run = loaded(tree, stepFiles(jobs[name.slice('web_'.length)]?.steps));
+		const files = [...new Set([...PAGES, ...run])].filter((file) => !file.startsWith(`${WEB}/`));
+		const status = (file: string) => (/\.md$|^flags\/catalog\//.test(file) ? 'added' : 'modified');
+
+		expect(run).toContain('.github/actions/web-install/action.yml');
+		expect(files.filter((file) => !takes(filters[name] ?? [], [[status(file), file]]))).toEqual([]);
+	});
+});
+
 // For a change to only ci.yml's web_docs paths, web-ci.yml's docs job runs the tests of the files it names and of
 // everything that imports one (`vitest related`). So the filter has every doc the web app reads and nothing it doesn't,
-// and the job names every file that reads one, as tools/reads/reads.ts finds them.
+// and the job names every file that reads one, as tools/reads/reads.ts finds them outside apps/web.
 describe("web's docs filter", () => {
 	const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).trim().split('\n');
 
-	const webReads = reads(tracked, (file) => readFileSync(file, 'utf8')).filter(({ from }) =>
-		from.startsWith(`${WEB}/`)
+	const webReads = reads(tracked, (file) => readFileSync(file, 'utf8')).filter(
+		({ from, path }) => from.startsWith(`${WEB}/`) && !path.startsWith(`${WEB}/`)
 	);
 
 	const isWebDoc = (path: string) => takes(filters.web_docs ?? [], modified(path));
