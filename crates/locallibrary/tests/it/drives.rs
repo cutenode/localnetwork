@@ -311,8 +311,8 @@ fn scrub_without_a_vault_uses_the_drives_own_records_and_a_sibling() {
     // Wait out FAT's racy window so the records count.
     let audio = first_audio(&b);
     let path = paths::to_fs(b.root(), &audio);
-    let old = filetime::FileTime::from_unix_time(filetime::FileTime::now().unix_seconds() - 60, 0);
-    filetime::set_file_mtime(&path, old).unwrap();
+    let old = loclib_model::timestamp::now().timestamp() - 60;
+    locallibrary::fsutil::set_mtime(&path, old).unwrap();
     let r0 = scrub::scrub(&b, None, &[], &ScrubOptions::default(), &ctx()).unwrap();
     assert!(r0.is_clean());
 

@@ -316,7 +316,35 @@ test_modified_needs_no_renamed if {
 	count(workflows.deny) == 0 with input as with_files_filter("modified") with workflows.reports as reports
 }
 
-with_codeql_filter(globs) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\ncodeql_rust:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}]))
+codeql_ci(name, globs) := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\n%s:\n%s", [name, concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}])
+
+with_codeql_filter(globs) := with_ci(codeql_ci("codeql_rust", globs))
+
+# The fixture with the codeql_* filter `name` of `globs`, which tracks `files`.
+with_codeql_tracked(name, globs, files) := array.concat(
+	[f | some f in with_ci(codeql_ci(name, globs)); f.path != "/scratch/tracked-files.json"],
+	[{"path": "/scratch/tracked-files.json", "contents": {"files": files}}],
+)
+
+test_codeql_filter_without_what_its_extractor_reads if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_javascript", ["**/*.ts", ".github/codeql/**", ".github/workflows/codeql.yml"], ["package.json", "apps/site/tsconfig.node.json", "apps/site/src/app.ts", "apps/site/package-lock.json"])
+	{msg | some msg in denied; contains(msg, "extractor")} == {
+		"package.json: add it to the codeql_javascript paths filter; CodeQL's extractor reads it",
+		"apps/site/tsconfig.node.json: add it to the codeql_javascript paths filter; CodeQL's extractor reads it",
+	}
+}
+
+test_codeql_rust_filter_without_the_toolchain if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_rust", ["**/*.rs", ".github/codeql/**", ".github/workflows/codeql.yml"], ["rust-toolchain.toml", ".cargo/mutants.toml"])
+	{msg | some msg in denied; contains(msg, "extractor")} == {"rust-toolchain.toml: add it to the codeql_rust paths filter; CodeQL's extractor reads it"}
+}
+
+test_codeql_filter_with_what_its_extractor_reads if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_rust", ["**/*.rs", "rust-toolchain.toml", ".cargo/config.toml", ".github/codeql/**", ".github/workflows/codeql.yml"], ["rust-toolchain.toml", ".cargo/config.toml"])
+	every msg in denied {
+		not contains(msg, "codeql_rust")
+	}
+}
 
 test_codeql_filter_without_its_workflow if {
 	".github/workflows/codeql.yml: add it to the codeql_rust paths filter; CodeQL's results change with it" in workflows.deny with input as with_codeql_filter(["**/*.rs", ".github/codeql/**"])

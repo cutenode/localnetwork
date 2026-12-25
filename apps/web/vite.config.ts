@@ -248,6 +248,9 @@ export default defineConfig({
 		// The message functions and locale runtime in src/lib/paraglide, from messages/ (project.inlang/paraglide.config.ts).
 		paraglideVitePlugin({ project: './project.inlang' }),
 		tailwindcss(),
+		// The e2e tests' dev server (playwright.config.ts) takes the tools' captures as committed files: vite-imagetools'
+		// dev server encodes a capture again on every request, which took up to 3.7 s each on CI (LOC-1598).
+		process.env.CAPTURES === 'committed' && captures(),
 		// `?enhanced` images: AVIF and WebP at each width, with their size set so nothing shifts as they load.
 		enhancedImages(),
 		sveltekit({
@@ -448,8 +451,8 @@ export default defineConfig({
 				test: { name: 'docker', environment: 'node', include: ['tests/docker.test.ts'] }
 			},
 			storybookProject('storybook', { tags: { exclude: ['tui'] } }),
-			// Every story again at a phone's width, unless it's tagged `desktop-only` (with why beside it). A story
-			// that pins its own width keeps it.
+			// Every story again at a phone's width, unless it's tagged `desktop-only`: one that pins a wider width (the
+			// story-desktop-only ast-grep rule), which would only be drawn again, or one with why beside it (LOC-1870).
 			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only', 'tui'] } }),
 			// The TUI's stories (tagged `tui`), each screenshotted as its terminal, without reduced motion, which would keep a
 			// moving one's player from starting (src/lib/tui/Cast.svelte). Wide enough for a 160 column widget whole, so

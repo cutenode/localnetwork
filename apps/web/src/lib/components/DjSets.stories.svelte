@@ -11,10 +11,10 @@
 	const { Story } = defineMeta({ title: 'Mixes/DJ sets', component: DjSets, tags: ['autodocs'], args: { sets, handle } });
 </script>
 
-<Story name="Sets" globals={desktop} />
+<Story name="Sets" globals={desktop} tags={['desktop-only']} />
 
 <!-- On the set's own page, where its name doesn't link. -->
-<Story name="On its page" args={{ sets: sets.slice(0, 1), link: false }} globals={desktop} />
+<Story name="On its page" args={{ sets: sets.slice(0, 1), link: false }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Phone" globals={phone} />
 
@@ -22,6 +22,7 @@
 <Story
 	name="Tracklist open"
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		await userEvent.click(within(canvasElement).getAllByText('Tracklist')[0]);
 		await expect(canvasElement.querySelector('details')).toHaveAttribute('open');

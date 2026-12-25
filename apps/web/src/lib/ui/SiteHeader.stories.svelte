@@ -37,13 +37,13 @@
 	};
 </script>
 
-<Story name="Signed out" args={{ current: '/match' }} globals={desktop} />
+<Story name="Signed out" args={{ current: '/match' }} globals={desktop} tags={['desktop-only']} />
 
-<Story name="Signed in" args={{ ...member, current: '/dashboard/bookings' }} globals={desktop} />
+<Story name="Signed in" args={{ ...member, current: '/dashboard/bookings' }} globals={desktop} tags={['desktop-only']} />
 
-<Story name="Signed in, account menu open" args={member} globals={desktop} play={openAccount} />
+<Story name="Signed in, account menu open" args={member} globals={desktop} tags={['desktop-only']} play={openAccount} />
 
-<Story name="Staff with requests waiting" args={{ ...staff, current: '/admin' }} globals={desktop} play={openAccount} />
+<Story name="Staff with requests waiting" args={{ ...staff, current: '/admin' }} globals={desktop} tags={['desktop-only']} play={openAccount} />
 
 <Story name="Phone" globals={phone} />
 
@@ -57,7 +57,7 @@
 a phone. -->
 {#snippet modes()}<ModeSwitch scheme="dark" label="Colors" labels={{ auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' }} onpick={() => undefined} />{/snippet}
 
-<Story name="Signed in, with color modes" globals={desktop} asChild><SiteHeader {...member} current="/dashboard/bookings" {modes} /></Story>
+<Story name="Signed in, with color modes" globals={desktop} tags={['desktop-only']} asChild><SiteHeader {...member} current="/dashboard/bookings" {modes} /></Story>
 
 <!-- The Colors row is as tall as the menu's other rows. -->
 <Story
@@ -72,6 +72,6 @@ a phone. -->
 ><SiteHeader {...member} open {modes} modesLabel="Colors" /></Story>
 
 <!-- With text at 200% the bar folds into the menu sooner, and on a phone the logo keeps only its mark. -->
-<Story name="Signed in, text at 200%" globals={desktop} asChild beforeEach={largeText} play={fits}><SiteHeader {...staff} current="/dashboard/bookings" {modes} /></Story>
+<Story name="Signed in, text at 200%" globals={desktop} tags={['desktop-only']} asChild beforeEach={largeText} play={fits}><SiteHeader {...staff} current="/dashboard/bookings" {modes} /></Story>
 
 <Story name="Phone, menu open, text at 200%" globals={phone} asChild beforeEach={largeText} play={fits}><SiteHeader {...staff} open {modes} modesLabel="Colors" /></Story>

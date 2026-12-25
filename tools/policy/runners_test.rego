@@ -7,12 +7,17 @@ path := ".github/workflows/build.yml"
 
 workflow(job) := {"true": ["push"], "jobs": {"build": job}}
 
-# locallibrary-ci.yml's other-os: `other-os (macos-latest, 1)` runs on macos-latest.
+# locallibrary-ci.yml's other-os: `other-os (macos-latest, all)` runs on macos-latest.
 other_os := {
 	"strategy": {"matrix": {
 		"os": "${{ fromJSON(inputs.windows && inputs.macos && '[\"macos-latest\", \"windows-latest\"]' || '[\"windows-latest\"]') }}",
-		"part": [1, 2, "lint"],
-		"exclude": [{"os": "macos-latest", "part": "lint"}],
+		"part": [1, 2, "lint", "all"],
+		"exclude": [
+			{"os": "macos-latest", "part": 1},
+			{"os": "macos-latest", "part": 2},
+			{"os": "macos-latest", "part": "lint"},
+			{"os": "windows-latest", "part": "all"},
+		],
 	}},
 	"runs-on": "${{ matrix.os }}",
 }
@@ -37,7 +42,7 @@ test_names_the_runner_it_runs_on if {
 	}
 }
 
-# #1359's runs-on: a group's `other-os (macos-latest, 1)` would run on macos-15-intel.
+# #1359's runs-on: a group's macOS `other-os` job would run on macos-15-intel.
 test_name_says_another_runner if {
 	lying := object.union(other_os, {"runs-on": "${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}"})
 	runners.deny == {

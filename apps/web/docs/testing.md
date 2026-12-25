@@ -8,24 +8,24 @@ The git hooks (lefthook, in the root `lefthook.yml`) format and lint staged file
 
 The [README](../README.md#test-and-check) has the everyday scripts: `verify`, `check`, `lint`, `format`, `test`, `test:integration`, `test:storybook`, `test:e2e` and `test:coverage`. These are the rest.
 
-| Script                              | What it does                                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| `pnpm dev:network` / `pnpm dev:app` | `pnpm dev` without the dev server / only the dev server, which reads `.env.local`            |
-| `pnpm generate`                     | The generated files the app reads. `pnpm install` runs it too                                |
-| `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                     |
-| `pnpm storybook`                    | The design system in Storybook, at localhost:6006 (`pnpm build-storybook` for a static copy) |
-| `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](translation.md))                       |
-| `pnpm -w knip`                      | Unused files, exports and dependencies across the repo (the root `knip.jsonc`)               |
-| `pnpm test:repeat`                  | The unit tests twice over, to catch state one test leaves for the next                       |
-| `pnpm test:build`                   | The production build, checked for sourcemaps and measured against the client bundle budgets  |
-| `pnpm test:lighthouse`              | Lighthouse CI on the production build ([Lighthouse](#lighthouse))                            |
-| `pnpm test:lighthouse:full`         | Lighthouse on every page, phone and desktop, against its history                             |
-| `pnpm fuzz`                         | Jazzer.js on the byte parsers, 30 seconds a target ([Fuzzing](#fuzzing))                     |
-| `pnpm fixtures:captures`            | Encodes the tools' captures for the stories ([Design system](design-system.md#stories))      |
-| `pnpm screenshots:pull <run id>`    | Puts the screenshots a CI run drew in place ([Screenshots](design-system.md#screenshots))    |
-| `pnpm lexicons:install`             | Installs other authorities' lexicons from the network, as `lexicons/network.json` pins them  |
-| `pnpm lexicons:update`              | Moves those pins to what their authorities publish now                                       |
-| `pnpm lexicons:types`               | Writes types from the lexicons to `src/lib/lexicons` (git-ignored)                           |
+| Script                              | What it does                                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:network` / `pnpm dev:app` | `pnpm dev` without the dev server / only the dev server, which reads `.env.local`                         |
+| `pnpm generate`                     | The generated files the app reads. `pnpm install` runs it too                                             |
+| `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                  |
+| `pnpm storybook`                    | The design system in Storybook, at localhost:6006 (`pnpm build-storybook` for a static copy)              |
+| `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](translation.md))                                    |
+| `pnpm -w knip`                      | Unused files, exports and dependencies across the repo (the root `knip.jsonc`)                            |
+| `pnpm test:repeat`                  | The unit tests twice over, to catch state one test leaves for the next                                    |
+| `pnpm test:build`                   | The production build, checked for sourcemaps and measured against the client bundle budgets               |
+| `pnpm test:lighthouse`              | Lighthouse CI on the production build ([Lighthouse](#lighthouse))                                         |
+| `pnpm test:lighthouse:full`         | Lighthouse on every page, phone and desktop, against its history                                          |
+| `pnpm fuzz`                         | Jazzer.js on the byte parsers, 30 seconds a target ([Fuzzing](#fuzzing))                                  |
+| `pnpm fixtures:captures`            | Encodes the tools' captures for the stories and the e2e tests ([Design system](design-system.md#stories)) |
+| `pnpm screenshots:pull <run id>`    | Puts the screenshots a CI run drew in place ([Screenshots](design-system.md#screenshots))                 |
+| `pnpm lexicons:install`             | Installs other authorities' lexicons from the network, as `lexicons/network.json` pins them               |
+| `pnpm lexicons:update`              | Moves those pins to what their authorities publish now                                                    |
+| `pnpm lexicons:types`               | Writes types from the lexicons to `src/lib/lexicons` (git-ignored)                                        |
 
 The `happyview:*` scripts are in [The directory](directory.md#checking-the-scripts). `lexicons:publish`, `db:backup`, `db:backups`, `db:restore` and `projects:move` are in [Configuration and deploying](deploying.md).
 
@@ -48,6 +48,8 @@ Component tests load no app CSS, so the reader also reads parts Tailwind would h
 Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each. The weekly run adds Firefox, WebKit and the iPhone. A test that passes only on its retry fails the run (`failOnFlakyTests`).
 
 The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run two checkouts at once, or when something else holds a port, set `E2E_APP_PORT`, `E2E_PLC_PORT` and `E2E_PDS_PORT`.
+
+The e2e dev server takes the tools' captures as the stories do, from the committed files (`CAPTURES=committed` in `playwright.config.ts`), since vite-imagetools' dev server encodes a capture again on every request.
 
 ## Fuzzing
 

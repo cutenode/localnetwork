@@ -21,6 +21,7 @@ use base64::prelude::*;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat};
 use loclib_model::audio::Format;
+use loclib_rekordbox_db::masterdb::write::ArtworkFiles;
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::*;
@@ -47,6 +48,8 @@ use crate::{Error, Result};
 
 pub const THUMB_SIZE: u32 = 80;
 pub const MEDIUM_SIZE: u32 = 240;
+/// The largest side of a cover in rekordbox's collection (`artwork.jpg`).
+pub const COLLECTION_SIZE: u32 = 800;
 /// Size used when embedding into audio files.
 pub const EMBED_SIZE: u32 = 600;
 
@@ -109,16 +112,39 @@ impl Artwork {
 
     /// Square JPEG of `size` x `size`, center-cropped.
     pub fn jpeg(&self, size: u32) -> Result<Vec<u8>> {
-        let img = self.image.resize_to_fill(size, size, FilterType::Lanczos3).to_rgb8();
-        let mut out = Vec::new();
-        let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90);
-        img.write_with_encoder(enc).map_err(|e| Error::Image(e.to_string()))?;
-        Ok(out)
+        encode(&self.image.resize_to_fill(size, size, FilterType::Lanczos3).to_rgb8())
+    }
+
+    /// The cover as rekordbox keeps it in its collection: the image fit within
+    /// [`COLLECTION_SIZE`] (never enlarged), and squares of [`MEDIUM_SIZE`] and [`THUMB_SIZE`] with
+    /// the whole image letterboxed on black.
+    pub fn collection_files(&self) -> Result<ArtworkFiles> {
+        let (w, h) = self.dimensions();
+        let full = match w.max(h) > COLLECTION_SIZE {
+            true => self.image.resize(COLLECTION_SIZE, COLLECTION_SIZE, FilterType::Lanczos3),
+            false => self.image.clone(),
+        };
+        let boxed = |size: u32| {
+            let fit = self.image.resize(size, size, FilterType::Lanczos3).to_rgb8();
+            let mut square = image::RgbImage::new(size, size);
+            let at = |side: u32| i64::from((size - side) / 2);
+            image::imageops::overlay(&mut square, &fit, at(fit.width()), at(fit.height()));
+            encode(&square)
+        };
+        Ok(ArtworkFiles { full: encode(&full.to_rgb8())?, medium: boxed(MEDIUM_SIZE)?, small: boxed(THUMB_SIZE)? })
     }
 
     pub fn dimensions(&self) -> (u32, u32) {
         (self.image.width(), self.image.height())
     }
+}
+
+/// `img` as a JPEG.
+fn encode(img: &image::RgbImage) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90);
+    img.write_with_encoder(enc).map_err(|e| Error::Image(e.to_string()))?;
+    Ok(out)
 }
 
 fn is_audio_path(path: &Path) -> bool {

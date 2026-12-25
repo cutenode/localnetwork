@@ -2,6 +2,7 @@ import PQueue from 'p-queue';
 import { z } from 'zod';
 import type { Logger } from '../logger';
 import type { IdentityResolver } from './identity';
+import type { TakedownLookup } from './takedown-labels';
 
 /**
  * Whether an account's records show on the site. `deactivated`, `takendown`, `suspended` and `deleted` are the
@@ -11,7 +12,7 @@ import type { IdentityResolver } from './identity';
 export type AccountStatus = 'active' | 'deactivated' | 'takendown' | 'suspended' | 'deleted';
 
 /** Asks where an account lives whether it's active. Throws when it can't tell. */
-type StatusLookup = (did: string) => Promise<AccountStatus>;
+export type StatusLookup = (did: string) => Promise<AccountStatus>;
 
 const INACTIVE = new Set<string>(['deactivated', 'takendown', 'suspended', 'deleted']);
 
@@ -73,6 +74,29 @@ export function repoStatusLookup(identity: Pick<IdentityResolver, 'resolve' | 's
 		const current = (await identity.resolve(did, true)).pds;
 
 		return current === pds ? status : statusAt(current, did);
+	};
+}
+
+/**
+ * `lookup`, with an account its PDS calls active read as taken down or suspended while the moderation labeler has a
+ * takedown in force on any of its `subjects` (the account, its profile): an account on a PDS of its own stays active
+ * there after Bluesky takes it down. The labeler is asked only about an active account, and when it can't be, this
+ * throws, so the account stays as it was last seen.
+ */
+export function withTakedowns(
+	lookup: StatusLookup,
+	takedowns: TakedownLookup,
+	subjects: (did: string) => string[]
+): StatusLookup {
+	return async (did) => {
+		const status = await lookup(did);
+
+		if (status !== 'active') return status;
+		const takedown = await takedowns(subjects(did));
+
+		if (!takedown) return status;
+
+		return takedown.val === '!suspend' ? 'suspended' : 'takendown';
 	};
 }
 

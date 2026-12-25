@@ -249,6 +249,58 @@ describe('the commands', () => {
 		});
 	});
 
+	// #1356's merge group: a raise sized on an AMD runner's numbers, judged on an Intel runner
+	// against a base another runner measured, failed by 817 instructions (run 51677869383).
+	describe('remeasure', () => {
+		const release = (metrics: Budget['metrics']): Budget => ({
+			$schema: '../budget.schema.json',
+			job: 'release',
+			metrics
+		});
+
+		const sort = { allowance: 1000, unit: 'instructions', measures: 'tracks --sort.' };
+		const binary = { allowance: 10, unit: 'bytes', measures: 'The release binary.' };
+		const args = (base: string) => ['release', base, 'head', 'raises.md'];
+
+		beforeEach(() => {
+			write('benchmarks/budgets/cli.json', release({ tracks_sort: sort }));
+			mkdirSync('here');
+			write('base/cli.json', { tracks_sort: 100_000 });
+			write('here/cli.json', { tracks_sort: 102_500 });
+		});
+
+		it("measures the base again when only an instruction count is over, and judges against this runner's", () => {
+			write('head/cli.json', { tracks_sort: 103_000 });
+			expect(run(['check', ...args('base')]).ok).toBe(false);
+			expect(run(['remeasure', ...args('base')])).toEqual({
+				lines: ['Over only on instruction counts: cli/tracks_sort'],
+				ok: true
+			});
+			expect(run(['check', ...args('here')]).ok).toBe(true);
+		});
+		it('still fails a count that grew on this runner too', () => {
+			write('head/cli.json', { tracks_sort: 104_000 });
+			expect(run(['remeasure', ...args('base')]).ok).toBe(true);
+			expect(run(['check', ...args('here')]).lines.at(-1)).toMatch(
+				/^cli\/tracks_sort: 1500 instructions more than its base, 500 over/
+			);
+		});
+		it("doesn't when nothing is over", () => {
+			write('head/cli.json', { tracks_sort: 100_500 });
+			expect(run(['remeasure', ...args('base')]).ok).toBe(false);
+		});
+		it("doesn't when a size or an unmeasured count fails too, which no runner settles", () => {
+			write('benchmarks/budgets/cli.json', release({ tracks_sort: sort, binary }));
+			write('base/cli.json', { tracks_sort: 100_000, binary: 1000 });
+			write('head/cli.json', { tracks_sort: 103_000, binary: 1011 });
+			expect(run(['remeasure', ...args('base')]).ok).toBe(false);
+			write('head/cli.json', { binary: 1000 });
+			expect(run(['remeasure', ...args('base')]).ok).toBe(false);
+			rmSync('head/cli.json');
+			expect(run(['remeasure', ...args('base')]).ok).toBe(false);
+		});
+	});
+
 	describe('noise', () => {
 		it("fails a metric whose runs spread over half its allowance, and lists every metric's spread", () => {
 			for (const [runDir, binary] of [
@@ -325,6 +377,7 @@ describe('the commands', () => {
 		[['check', 'pull-request', 'base']],
 		[['check', 'pull-request', 'base', 'head', 'raises.md', '0']],
 		[['check', 'pull-request', 'base', 'head', 'raises.md', '1.5']],
+		[['remeasure', 'release', 'base']],
 		[['raises', 'HEAD']],
 		[['noise', 'pull-request', 'one']],
 		[['other', 'a', 'b']]

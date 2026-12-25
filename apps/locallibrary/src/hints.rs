@@ -80,6 +80,13 @@ fn command(a: &Action) -> Option<String> {
             _ => format!("locallibrary sync {} {}", p("left")?, p("right")?),
         },
         "merge.plan" => format!("locallibrary merge {} {}", p("source")?, p("target")?),
+        "provision.plan" => {
+            let s = |key: &str| a.params.get(key).and_then(Value::as_str).map(String::from);
+            let like = s("like");
+            // `like` copies its drive's export: the export isn't needed then.
+            let export = if like.is_some() { String::new() } else { s("export")? };
+            crate::render::provision(&s("target")?, &api::CopyOf { export, like })
+        }
         "undo.plan" => format!("locallibrary undo {}", p("drive")?),
         "undo.list" => "locallibrary undo --list".into(),
         "drive.role" => {
@@ -164,4 +171,4 @@ fn flags(params: &Map<String, Value>) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

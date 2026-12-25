@@ -338,6 +338,7 @@ impl App {
             .chain(sign_out)
             .chain(super::looks::items())
             .chain(super::choices::items())
+            .chain(super::app::collection_cover_items())
             .chain(edits)
             .chain(self.plugin_items(self.action_drive().as_deref(), &super::plugins::EVERYWHERE));
         let fields = (self.view == View::Library).then(|| self.field_items()).into_iter().flatten();

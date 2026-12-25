@@ -567,7 +567,7 @@ impl Plugins {
         let lacking = |t: &Track| read.files.get(&t.id).is_some_and(|c| Missing::ALL.iter().any(|m| m.of(t, c)));
         if analysers.is_empty() {
             if read.library.tracks.iter().any(lacking) {
-                out.warnings.push("no analyzer works out beat grids, waveforms, keys or BPMs: nothing analysed".into());
+                out.warnings.push("no analyzer is chosen for beat grids, waveforms, keys or BPMs (see `locallibrary plugin roles`): nothing analyzed".into());
             }
             return Ok(out);
         }
@@ -592,7 +592,7 @@ impl Plugins {
                     let todo = files.iter().filter(|f| !kept(f)).count();
                     if todo > 0 {
                         out.summary
-                            .push(format!("analyse {todo} track(s) with {}.{} once confirmed", a.plugin, a.analyzer));
+                            .push(format!("analyze {todo} track(s) with {}.{} once confirmed", a.plugin, a.analyzer));
                     }
                     continue;
                 }
@@ -600,11 +600,11 @@ impl Plugins {
             };
             let done = self.analyze_files(&a.plugin, &a.analyzer, &files, vault, ctx)?;
             if done.analyzed > 0 {
-                out.summary.push(format!("analysed {} track(s) with {}.{}", done.analyzed, a.plugin, a.analyzer));
+                out.summary.push(format!("analyzed {} track(s) with {}.{}", done.analyzed, a.plugin, a.analyzer));
             }
             if done.failed > 0 {
                 out.warnings.push(format!(
-                    "{}.{} couldn't analyse {} track(s); they're built without what it would have worked out",
+                    "{}.{} couldn't analyze {} track(s); they're built without what it would have worked out",
                     a.plugin, a.analyzer, done.failed
                 ));
             }

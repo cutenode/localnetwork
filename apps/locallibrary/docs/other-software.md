@@ -51,10 +51,19 @@ BPM are written there and then, never kept to wait: while rekordbox or its agent
 refused, and a track whose key or BPM rekordbox changed since the plan is held back. A key the
 collection has no row for is left out, with a warning.
 
+The player also saves a cover: a track the collection lists none for (added, not yet analyzed)
+whose file embeds one gets it as rekordbox saves one on analyzing it, in the `share` folder's
+`PIONEER/Artwork/<UUID[..3]>/<UUID[3..]>` (`artwork.jpg` within 800 px, and 240 and 80 px
+squares), with the track's `ImagePath` and the `contentFile` row rekordbox keeps for it. It's
+written there and then like a key, over a backup, and refused while rekordbox or its agent runs.
+`vault collection-covers off` turns it off. With it off, `collection restore` takes one back (its
+files stay in the `share` folder).
+
 `collection` in place of a drive makes `cues set`, `rename`, `color`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
-the vault (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
+the vault (`collection/backups`, the latest 10 of each collection; each cover the player saves is
+a write with a backup of its own, and counts toward those 10). It's laid out as rekordbox lays
 out its own cue edits: the cue rows, the track's cue list (`contentCue`) and its `CueUpdated`,
 stamped from `localUpdateCount`. A cue the edit leaves alone keeps its row. A memory cue's colour
 isn't written yet, and an edit that sets one is refused.

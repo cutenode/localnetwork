@@ -69,34 +69,34 @@ the accent as a swatch, a button and a link. -->
 	</ul>
 {/snippet}
 
-<Story name="Marks and accents" globals={desktop} asChild>{@render proposals('dark')}</Story>
+<Story name="Marks and accents" globals={desktop} tags={['desktop-only']} asChild>{@render proposals('dark')}</Story>
 
-<Story name="Marks and accents, light" globals={desktop} beforeEach={light} asChild>{@render proposals('light')}</Story>
+<Story name="Marks and accents, light" globals={desktop} tags={['desktop-only']} beforeEach={light} asChild>{@render proposals('light')}</Story>
 
-<Story name="Marks and accents, green" globals={desktop} beforeEach={green} asChild>{@render proposals('green')}</Story>
+<Story name="Marks and accents, green" globals={desktop} tags={['desktop-only']} beforeEach={green} asChild>{@render proposals('green')}</Story>
 
-<Story name="Every site" parameters={severalPages} globals={desktop} asChild>{@render everySite()}</Story>
+<Story name="Every site" parameters={severalPages} globals={desktop} tags={['desktop-only']} asChild>{@render everySite()}</Story>
 
-<Story name="Every site, light" parameters={severalPages} globals={desktop} beforeEach={light} asChild>{@render everySite('light')}</Story>
+<Story name="Every site, light" parameters={severalPages} globals={desktop} tags={['desktop-only']} beforeEach={light} asChild>{@render everySite('light')}</Story>
 
 <Story name="Every site on a phone" parameters={severalPages} globals={phone} asChild>{@render everySite()}</Story>
 
 <Story name="Every site on a phone, light" parameters={severalPages} globals={phone} beforeEach={light} asChild>{@render everySite('light')}</Story>
 
-<Story name="Every site, green" parameters={severalPages} globals={desktop} beforeEach={green} asChild>{@render everySite('green')}</Story>
+<Story name="Every site, green" parameters={severalPages} globals={desktop} tags={['desktop-only']} beforeEach={green} asChild>{@render everySite('green')}</Story>
 
-<Story name="localnetwork" globals={desktop} asChild>{@render frame(localnetwork)}</Story>
+<Story name="localnetwork" globals={desktop} tags={['desktop-only']} asChild>{@render frame(localnetwork)}</Story>
 
-<Story name="localparty" globals={desktop} asChild>{@render frame(localparty)}</Story>
+<Story name="localparty" globals={desktop} tags={['desktop-only']} asChild>{@render frame(localparty)}</Story>
 
-<Story name="locallibrary" globals={desktop} asChild>{@render frame(locallibrary)}</Story>
+<Story name="locallibrary" globals={desktop} tags={['desktop-only']} asChild>{@render frame(locallibrary)}</Story>
 
-<Story name="localtoolkit" globals={desktop} asChild>{@render frame(localtoolkit)}</Story>
+<Story name="localtoolkit" globals={desktop} tags={['desktop-only']} asChild>{@render frame(localtoolkit)}</Story>
 
-<Story name="prty.dev" globals={desktop} asChild>{@render frame(prty)}</Story>
+<Story name="prty.dev" globals={desktop} tags={['desktop-only']} asChild>{@render frame(prty)}</Story>
 
 <!-- The switcher lists every site with its mark, the current one marked. -->
-<Story name="Switcher open" globals={desktop} play={openSwitcher} asChild>{@render frame(localparty)}</Story>
+<Story name="Switcher open" globals={desktop} tags={['desktop-only']} play={openSwitcher} asChild>{@render frame(localparty)}</Story>
 
 <!-- On a phone the switcher folds into the menu, after the site's own links. -->
 <Story name="Phone, menu open" globals={phone} play={openMenu} asChild>{@render frame(localparty)}</Story>
