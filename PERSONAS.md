@@ -210,7 +210,7 @@ Anyone signed in with an Atmosphere account, at Bluesky or any other host. The a
 
 **Adds**
 
-- Following profiles and acts (the docs still call acts projects) and seeing their shows ([follows](apps/web/docs/features/fans/follows.md), [shows](apps/web/docs/features/fans/shows.md)). The home page for this is behind `socialHome` ([home page](apps/web/docs/features/fans/social-home.md)).
+- Following profiles and acts and seeing their shows ([follows](apps/web/docs/features/fans/follows.md), [shows](apps/web/docs/features/fans/shows.md)). The home page for this is behind `socialHome` ([home page](apps/web/docs/features/fans/social-home.md)).
 - The dashboard, with the inbox, plans and onboarding ([glossary: Dashboard, Onboarding](GLOSSARY.md#site-areas), [inbox](apps/web/docs/features/dashboard/inbox.md)).
 - Asking to see a press kit's private part, which can be open to anyone signed in ([press kits](apps/web/docs/features/djs/press-kits.md)).
 - Starting a party or adding a venue ([glossary: Party](GLOSSARY.md#people-and-acts), [spaces](apps/web/docs/features/djs/spaces.md)).
@@ -334,10 +334,10 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 | --- | --- |
 | "gig" | show, or the booking that leads to one |
 | "stage name" | alias |
-| "project" | DJ, act or performer (the code and the web README still say project) |
+| "project" | DJ, act or performer |
 | "EPK" | press kit |
 | "played with" | credit |
-| "USB", "stick" | drive |
+| "USB" | drive |
 | "backup" | backup (a whole copy of rekordbox's collection), else snapshot or undo copy |
 | "set prep" | prepare |
 | "basket" | session queue |
@@ -600,7 +600,7 @@ Adds the `member` role in an act's space (a duo, group or collective). Only a DJ
 
 **How they use it**
 
-- An act's page at `/@<handle>`, or `/act/<did>/<name>` without a handle, is planned ([ADR 0022](docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#names-and-addresses)). Acts' pages are still at `/projects/<slug>` ([flags README](flags/README.md)).
+- An act's page at `/@<handle>`, or `/act/<did>/<name>` without a handle, is planned ([ADR 0022](docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#names-and-addresses)). An old `/projects/<slug>` link redirects to the profile of the DJ that project became ([+server.ts](apps/web/src/routes/projects/[slug]/[...rest]/+server.ts)).
 
 **Uses today instead**
 
@@ -927,9 +927,9 @@ Anyone above who reads and works the tools with a screen reader, or with a keybo
 
 - On the website, a skip link goes to the main content ([+layout.svelte](apps/web/src/routes/+layout.svelte)), and single-key shortcuts can be turned off and never fire while typing in a field ([hotkeys.svelte.test.ts](apps/web/src/lib/hotkeys.svelte.test.ts)).
 - Pickers work from the keyboard as comboboxes ([place-picker.svelte.test.ts](apps/web/src/lib/components/place-picker.svelte.test.ts), [venue-picker.svelte.test.ts](apps/web/src/lib/components/venue-picker.svelte.test.ts)), and the set player skips tracks from the keyboard ([set-player.svelte.test.ts](apps/web/src/lib/components/mix/set-player.svelte.test.ts)).
-- A refused save hands focus to the reason ([form-actions.svelte.test.ts](apps/web/src/lib/components/form/form-actions.svelte.test.ts)). In edit mode, View as visitor is an icon button labelled for screen readers ([edit mode](apps/web/docs/edit-mode.md#the-edit-bar)).
+- A refused save hands focus to the reason ([form-actions.svelte.test.ts](apps/web/src/lib/components/form/form-actions.svelte.test.ts)). In edit mode, View as visitor is an icon button labeled for screen readers ([edit mode](apps/web/docs/edit-mode.md#the-edit-bar)).
 - In localtoolbox, focus moves to the heading of the view a click opened ([a11y.test.ts](apps/localtoolbox/test/a11y.test.ts)), and the queue button on a track's cover art shows when it has keyboard focus ([On the SoundCloud page](apps/localtoolbox/docs/reference/page.md#queueing-from-the-page)).
-- In locallibrary, `NO_COLOR` says with reverse video, borders, marks and numbers what colour says otherwise, and `LOCALLIBRARY_REDUCED_MOTION=1` stops the animations ([player](apps/locallibrary/docs/player.md)). Commands take `--ascii`, `--color never` and `--format tsv` or `csv` ([commands](apps/locallibrary/docs/commands.md#output)). The mouse is optional.
+- In locallibrary, `NO_COLOR` says with reverse video, borders, marks and numbers what color says otherwise, and `LOCALLIBRARY_REDUCED_MOTION=1` stops the animations ([player](apps/locallibrary/docs/player.md)). Commands take `--ascii`, `--color never` and `--format tsv` or `csv` ([commands](apps/locallibrary/docs/commands.md#output)). The mouse is optional.
 - Using the player with a screen reader: Not stated in the repo.
 
 **Uses today instead**
@@ -938,7 +938,7 @@ Anyone above who reads and works the tools with a screen reader, or with a keybo
 
 **Worries**
 
-- A control with no name, or a state shown only by colour. The audits check both ([a11y.ts](apps/localtoolbox/test/helpers/a11y.ts), [axe.ts](apps/web/tests/e2e/axe.ts)).
+- A control with no name, or a state shown only by color. The audits check both ([a11y.ts](apps/localtoolbox/test/helpers/a11y.ts), [axe.ts](apps/web/tests/e2e/axe.ts)).
 - Motion they can't stop. Web pages follow reduced motion ([HeroHeadline.svelte.test.ts](apps/web/src/lib/components/HeroHeadline.svelte.test.ts)), and the player needs its own variable ([player](apps/locallibrary/docs/player.md)).
 - Pages no audit reaches. Neither the end-to-end axe run nor Lighthouse opens a party, event or venue page, or the calendar, though their stories run axe ([app.e2e.ts](apps/web/tests/e2e/app.e2e.ts), [pages.json](apps/web/lighthouse/pages.json)).
 
@@ -949,16 +949,16 @@ Anyone above who reads and works the tools with a screen reader, or with a keybo
 **Ask of a change**
 
 - Blocks: Does a web page or story fail axe, or a measured page score under 100 on Lighthouse's accessibility check? Guarded by [axe.ts](apps/web/tests/e2e/axe.ts), [preview.ts](apps/web/.storybook/preview.ts) and [lighthouserc.cjs](apps/web/lighthouserc.cjs).
-- Blocks: Does a localtoolbox panel ship a control with no name, a toggle whose state is only a colour, a tab stop that isn't a control, or something focusable hidden from a screen reader? Guarded by [a11y.ts](apps/localtoolbox/test/helpers/a11y.ts) and [a11y.test.ts](apps/localtoolbox/test/a11y.test.ts).
+- Blocks: Does a localtoolbox panel ship a control with no name, a toggle whose state is only a color, a tab stop that isn't a control, or something focusable hidden from a screen reader? Guarded by [a11y.ts](apps/localtoolbox/test/helpers/a11y.ts) and [a11y.test.ts](apps/localtoolbox/test/a11y.test.ts).
 - Blocks: Does a player action become reachable only by mouse, or drop out of the help and the palette? Guarded by [the keymap's help and palette test](apps/locallibrary/src/tui/keymap/tests.rs) and [its palette name test](apps/locallibrary/src/tui/keymap/tests.rs).
 - Note: Does a single-key web shortcut fire while shortcuts are off, while typing in a field, or with a modifier held? Guarded by [hotkeys.svelte.test.ts's shortcuts-off test](apps/web/src/lib/hotkeys.svelte.test.ts), [its typing test](apps/web/src/lib/hotkeys.svelte.test.ts) and [its modifier test](apps/web/src/lib/hotkeys.svelte.test.ts).
 - Note: Does a refused form, or a newly opened view, leave focus where it was? Guarded by [form-actions.svelte.test.ts](apps/web/src/lib/components/form/form-actions.svelte.test.ts) and [a11y.test.ts](apps/localtoolbox/test/a11y.test.ts).
-- Note: Does the player or a web page say something only in colour or motion when `NO_COLOR` or reduced motion is set? Guarded by [theme tests](apps/locallibrary/src/tui/theme/tests.rs), [ui tests](apps/locallibrary/src/tui/ui/tests.rs) and [mix-motion.svelte.test.ts](apps/web/src/lib/components/mix/mix-motion.svelte.test.ts).
+- Note: Does the player or a web page say something only in color or motion when `NO_COLOR` or reduced motion is set? Guarded by [theme tests](apps/locallibrary/src/tui/theme/tests.rs), [ui tests](apps/locallibrary/src/tui/ui/tests.rs) and [mix-motion.svelte.test.ts](apps/web/src/lib/components/mix/mix-motion.svelte.test.ts).
 
 **Clashes with**
 
 - [Maintainer](#maintainer): pull requests measure four pages with Lighthouse, and the rest are measured weekly, so a regression elsewhere can land first ([Lighthouse](apps/web/docs/testing.md#lighthouse)).
-- [DJ](#dj): localtoolbox's rows are icons and colour so a long list stays short, which is why its accessibility audit exists ([Tests](apps/localtoolbox/README.md#tests)).
+- [DJ](#dj): localtoolbox's rows are icons and color so a long list stays short, which is why its accessibility audit exists ([Tests](apps/localtoolbox/README.md#tests)).
 
 **Leaves alone**
 
@@ -1100,7 +1100,7 @@ All of these are in CONTRIBUTING [Pull requests](.github/CONTRIBUTING.md#pull-re
 
 **Clashes with**
 
-- [Tests, fuzzing and security contributor](#tests-fuzzing-and-security-contributor), who wants every drive write modelled.
+- [Tests, fuzzing and security contributor](#tests-fuzzing-and-security-contributor), who wants every drive write modeled.
 - [Windows-first contributor](#windows-first-contributor), when a drive feature is only ever tried on macOS. locallibrary is developed there, and no Linux or Windows drive has been tried on hardware ([Platforms](apps/locallibrary/docs/install.md#platforms)).
 - [Downstream developer](#downstream-developer), whose apps read the shapes their features change.
 - [Docs and accessibility contributor](#docs-and-accessibility-contributor), who wants the player's docs kept true with each player change ([player](apps/locallibrary/docs/player.md)).
@@ -1260,7 +1260,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 
 **Stake**
 
-- locallibrary on Windows, which is experimental and untested on hardware ([Platforms](apps/locallibrary/docs/install.md#platforms)). Its tests and clippy run on Windows for every pull request that changes locallibrary ([locallibrary-ci.yml](.github/workflows/locallibrary-ci.yml)), and the weekly disk-image tests format and eject a VHD there ([locallibrary-scheduled.yml](.github/workflows/locallibrary-scheduled.yml)). No test runs `drive fsck` or `drive rename --label` on a real disk there.
+- locallibrary on Windows, which is experimental and untested on hardware ([Platforms](apps/locallibrary/docs/install.md#platforms)). Its tests run on Windows in the merge queue, or on a pull request labeled `all-os` or `queue-checks`, and every pull request that changes locallibrary gets clippy for the Windows target ([locallibrary-ci.yml](.github/workflows/locallibrary-ci.yml)). The weekly disk-image tests format and eject a VHD there ([locallibrary-scheduled.yml](.github/workflows/locallibrary-scheduled.yml)). No test runs `drive fsck` or `drive rename --label` on a real disk there.
 
 **Touches**
 
@@ -1341,7 +1341,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 - Blocks: Does it add a retry, a longer timeout or a sleep to get a flaky test passing? Nothing checks this yet.
 - Blocks: Does it read records around HappyView, or fetch a DID document's host with the plain fetch? Guarded by [no-direct-pds-read](tools/ast-grep/rules/no-direct-pds-read.yml), [its Rust rule](tools/ast-grep/rules/no-direct-pds-read.yml), [clippy.toml](clippy.toml) and [no-unguarded-fetch](tools/ast-grep/rules/no-unguarded-fetch.yml).
 - Blocks: Is a `#[hegel::test]` named without `prop_`, or a Rust test module named so CodeQL scans it? Guarded by [hegel-test-name](tools/ast-grep/rules/hegel-test-name.yml) and [test-module-name](tools/ast-grep/rules/test-module-name.yml).
-- Blocks: Does it add a dependency with a known advisory or a licence `deny.toml` doesn't allow, or code with a high security alert? Guarded by [cargo deny](.github/workflows/locallibrary-ci.yml), [dependency review](.github/workflows/ci.yml) and [the code scanning rule](.github/rulesets/protect-main.json).
+- Blocks: Does it add a dependency with a known advisory or a license `deny.toml` doesn't allow, or code with a high security alert? Guarded by [cargo deny](.github/workflows/locallibrary-ci.yml), [dependency review](.github/workflows/ci.yml) and [the code scanning rule](.github/rulesets/protect-main.json).
 - Note: Does a new parser of what a drive, an import or the network hands locallibrary come without a fuzz target, or a new edit without a model test? Nothing checks this yet. [targets.test.ts](tools/fuzz/targets.test.ts) only checks that the targets there name their paths.
 - Note: Does it send booking details, sign-in tokens or a plugin's secret somewhere new, or let a plugin reach more than its capabilities say? Nothing checks this yet.
 

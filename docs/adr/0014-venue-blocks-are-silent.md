@@ -4,7 +4,7 @@ A venue's owners can block a profile, act or party from listing events there, cl
 
 ## Consequences
 
-- The site enforces the block on listings, relationships and booking inquiries. A blocked party's event never shows as confirmed at that venue, and its organisers get no inbox item about the block.
+- The site enforces the block on listings, relationships and booking inquiries. A blocked party's event never shows as confirmed at that venue, and its organizers get no inbox item about the block.
 - On the site, only the venue's people with the block capability and staff see the block list. Staff see blocks in the staff console, so they can tell a silent block from a venue that never answers.
 - A block survives a venue merge. Forgetting a venue's space doesn't take its blocks away.
 
