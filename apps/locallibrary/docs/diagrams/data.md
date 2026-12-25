@@ -176,8 +176,9 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 
 ```mermaid
 flowchart TD
-    tracks["The drive's tracks up to 20 minutes"] --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
-    prints --> index["A hash index for the drive,<br/>kept while under the limit"]
+    drives["--drive, else every mounted export's lead clone<br/>and every drive linked to none"] --> tracks["Their tracks up to 20 minutes"]
+    tracks --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
+    prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those drives,<br/>kept while under the limit"]
     mix["A recording, or an Audacity project"] --> listen["Decoded and fingerprinted"]
     listen --> match["Matcher: where each track sits,<br/>at what speed"]
     index --> match

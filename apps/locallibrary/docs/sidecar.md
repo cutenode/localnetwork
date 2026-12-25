@@ -302,9 +302,11 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   applying. Like every plan it has a `plan_id`: `*.apply {"plan_id": ...}` publishes (or imports)
   exactly what it showed, and fails with `stale_plan` if the record was published again in between
   (or, for My Settings, the settings profile changed). Mixes: `mix.index`, `mix.identify` and
-  `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. `mix.identify`
-  returns the whole `MixReport` (its `sources` list where the tracks were looked for, `{"kind":
-  "drive", "name", "id"}`, and each play's `source` is its index there), plus `audio`: a file a
+  `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. Without
+  `drive`, `mix.identify` looks on every mounted rekordbox drive (an export's lead clone for its
+  clones), and refuses with `not_found` when none of their tracks' audio is there. It returns the
+  whole `MixReport` (its `sources` list where the tracks were looked for, `{"kind": "drive", "name",
+  "id", "export", "tracks", "indexed"}`, and each play's `source` is its index there), plus `audio`: a file a
   browser can play for the mix, the recording or an export next to an Audacity project, `null`
   when there's none; `extras: true` adds each play's overview waveform, hot cues and phrases in
   `extras`, in the order of `plays`, so following along needs no `track.analysis` per track;
@@ -317,7 +319,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   and Local Network export `.mix.json` are there), `mix.reports.get {id, extras?}` (a kept report,
   as `mix.identify` answers) and `mix.reports.html {id, inline?}` (writes the report's interactive
   page next to it and answers its `path`, for a webview; the tracks' waveforms, cues and covers come
-  from the drive in its `sources`, by its identity, when it's mounted; `inline: true` adds the
+  from the drives in its `sources`, by their identity, when they're mounted; `inline: true` adds the
   page itself as `html`).
 - Sets and sessions: `sessions.list {drive?, unassigned?}` (every session on the mounted drives
   and in the vault, newest first, with its `id`, `window {after, before, exact}`, tracks and the

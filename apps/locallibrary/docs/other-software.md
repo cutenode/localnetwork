@@ -255,7 +255,7 @@ A set you played (see [Sets](sets.md)), or the tracklist `mix` found in a record
 as one playlist of its tracks in the order played, in the same formats but rekordbox's: `sets
 export --format` and `mix export --format` take `traktor`, `serato` and `engine` (for rekordbox, `sets
 playlist` puts a set on the drive itself). The files point at the audio
-on a drive, so a set's export needs one (`--drive`; a mix's is the drive `mix` matched it against),
+on a drive, so a set's export needs one (`--drive`; a mix's is the drive `mix` found most of its tracks on),
 and it's written as that drive's export is, with the same options: the playlist, named for the
 day and the title (or the venue), holds the tracks found on the drive by their files, and only
 those tracks go in, with their beat grids and cues where the format carries them. A track played

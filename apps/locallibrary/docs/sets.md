@@ -204,7 +204,7 @@ locallibrary mix "Live at the Warehouse.wav" --drive Home --open
 ```
 
 Give it a recording of a set (WAV, AIFF, MP3, M4A or FLAC, or the Audacity `.aup3`/`.aup4`
-project it was edited in) and it finds which of the drive's tracks it plays, when each comes in
+project it was edited in) and it finds which of your tracks it plays, when each comes in
 and goes out, which part of the track was used, the speed it was played at (the slowest and
 fastest, when the pitch fader was ridden), whether key lock was on, and the key it was heard in. It prints the tracklist and, with `--html` or `--open`, writes a
 self-contained report: the mix's 3-band waveform with each track's lane underneath (the curve in
@@ -236,7 +236,16 @@ a track from fingerprints: heavy effects, very long filtered intros, and speeds 
 searched. A transition shorter than about 20 s often shows a small gap, since a track under heavy
 filtering isn't heard until it's nearly at full volume, so a transition is called a blend only once
 both tracks are heard together for 8 seconds (the report, the TUI, the website and a published
-set's `technique` all agree on that). Matching only looks at one drive's export at a time.
+set's `technique` all agree on that).
+
+Without `--drive`, it looks on every mounted rekordbox drive at once: each export's lead clone
+(the one `sync` would copy from) stands for its other clones, so a track two clones share is
+looked for once. The header says how many tracks came from each (`12 tracks from Home, 3 from
+USB`), and names a drive none could come from because none of its tracks' audio is there
+(`USB: none of its 40 tracks has audio on the drive`). `--drive Home` looks only on Home, and a
+drive named where a recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set
+against the drive open, then every other mounted export. `--json` lists where it looked in
+`sources`, with `tracks` and `indexed` for each, and each play's `source` is its index there.
 
 `locallibrary mix export RECORDING... -o PATH` writes the same report as data
 (`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
