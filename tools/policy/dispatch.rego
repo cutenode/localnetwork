@@ -20,8 +20,8 @@ deny contains msg if {
 
 # .github/actions/sccache's environments, which any branch may run in: sccache-write's branch rule
 # allows only main and merge queue groups, and the token in sccache-read only reads the build cache.
-# It matches only an expression whose fallback is sccache-read, so a run off main never gets
-# sccache-write.
+# It matches only an expression whose fallback is sccache-read, so a pull request's run never
+# gets sccache-write.
 sccache(environment) if regex.match(`^\$\{\{ .+ && 'sccache-write' \|\| 'sccache-read' \}\}$`, environment.name)
 
 # The one expression that picks sccache-write, for main and merge queue groups. A pull request's run
