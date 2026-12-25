@@ -106,7 +106,7 @@ if r.correlation >= REFINE_MIN_CORRELATION {
   MP3, AAC and 48 kHz FLAC. `Alignment::is_precise` says whether it was measured from enough
   peaks (100, about 13 s of the test signal), agreeing over the whole track.
 - `refine`'s offset is within a microsecond of the truth on synthetic copies shifted by
-  fractions of a sample, resampled to 48 kHz, or low-passed and quantised, from an estimate 4 ms
+  fractions of a sample, resampled to 48 kHz, or low-passed and quantized, from an estimate 4 ms
   out. It looks only at the first minute, so an edit later on goes unnoticed.
 - `Found::confidence()` comes from vote density and how continuously the track was heard. It is a
   heuristic score, not a probability.
@@ -124,6 +124,6 @@ if r.correlation >= REFINE_MIN_CORRELATION {
 - Identify tracks it hasn't been given: there's no online lookup.
 - Run in real time. It works on a whole recording.
 
-## Licence
+## License
 
 MIT.

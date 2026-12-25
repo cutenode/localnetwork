@@ -1,12 +1,12 @@
 # loclib-capacity
 
-Catches fake-capacity USB sticks and SD cards before anything is written to them. It was split
+Catches fake-capacity USB drives and SD cards before anything is written to them. It was split
 out of [locallibrary](https://github.com/cutenode/localnetwork/tree/main/apps/locallibrary), which
 runs it before formatting a drive for DJ players.
 
-A fake stick reports a large size (often 1 to 2 TB) and quietly wraps writes past its real
+A fake drive reports a large size (often 1 to 2 TB) and quietly wraps writes past its real
 capacity onto what it already holds, or drops them. A library on it works until it grows past the
-real size, then breaks. In 2023 GRC bought 12 cheap 1 to 2 TB sticks on Amazon; all 12 were fake,
+real size, then breaks. In 2023 GRC bought 12 cheap 1 to 2 TB drives on Amazon; all 12 were fake,
 typically with about 64 GB that worked.
 
 The probe follows [f3probe](https://github.com/AltraMayor/f3)'s idea. It writes a distinct 1 MiB
@@ -24,7 +24,7 @@ use std::io;
 use loclib_capacity::{RawDisk, probe};
 use loclib_progress::Ctx;
 
-/// A stick that keeps the first `.0.len()` bytes and wraps every address past them.
+/// A drive that keeps the first `.0.len()` bytes and wraps every address past them.
 struct Wrapping(Vec<u8>);
 
 impl RawDisk for Wrapping {
@@ -48,8 +48,8 @@ impl RawDisk for Wrapping {
 }
 
 // Claims 8 MiB, keeps 2.
-let mut stick = Wrapping(vec![0; 2 << 20]);
-let report = probe(&mut stick, 8 << 20, 512, &Ctx::silent()).unwrap();
+let mut drive = Wrapping(vec![0; 2 << 20]);
+let report = probe(&mut drive, 8 << 20, 512, &Ctx::silent()).unwrap();
 assert!(report.is_fake());
 assert_eq!(report.works_up_to, Some(2 << 20));
 ```
@@ -71,7 +71,7 @@ What the crate does about that:
   error rather than a new file, and it needs write access: without it, the error says
   administrator rights are needed.
 - The first region (the partition table and the boot sector) is zeroed and flushed before any
-  pattern is written. A probe that stops part way (cancelled, an I/O error, the stick pulled out)
+  pattern is written. A probe that stops part way (canceled, an I/O error, the drive pulled out)
   leaves a disk that no longer mounts, rather than the old volume mounting with damaged files.
 - A disk smaller than one region isn't written at all.
 - Every region ends at or before the size given, is aligned to the sector size (at least 512
@@ -92,7 +92,7 @@ before writing a file system on it afterwards.
 ## Features
 
 - `schemars`: JSON Schema (`schemars::JsonSchema`) for `ProbeReport` and `Alias`. An `Alias`
-  serialises as `[written_at, read_at]`, and its schema names both elements.
+  serializes as `[written_at, read_at]`, and its schema names both elements.
 
 ## What it doesn't do
 
@@ -103,6 +103,6 @@ before writing a file system on it afterwards.
   compress, but timing is up to it.
 - Test in place. There's no mode that keeps what's on the disk.
 
-## Licence
+## License
 
 MIT.

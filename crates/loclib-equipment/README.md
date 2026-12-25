@@ -72,6 +72,6 @@ A test regenerates both files and fails when they're out of date.
   rate and bit depth.
 - Cover models without a USB port, or ones nobody has added yet.
 
-## Licence
+## License
 
 MIT.

@@ -44,7 +44,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   through relays, or `--local` for the local network alone), checking each file's hash; exports
   it lacks are added and ones it has move to the other's newer snapshot. The sidecar has them as
   `vault.serve`, which gives its code and says who connects in `serve` notifications until it's
-  cancelled, and `vault.fetch`.
+  canceled, and `vault.fetch`.
 - **Exporting without rekordbox.** `collection export` writes rekordbox's collection to a drive or
   a folder as rekordbox's Export does (tracks, playlists, analysis, cues, artwork and My Tags), so
   a library can be had without a drive rekordbox exported to; tracks Cloud Library Sync keeps in
@@ -56,7 +56,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   they are now.
 - **Editing on the drive.** Playlists and folders (create, rename, move, delete, fill, sort, order
   for mixing, import), track details (BPM, album artist, ISRC and release date too), ratings and
-  colours, My Tags, hot cues, memory cues and loops, cover art, replacing duplicates and deleting
+  colors, My Tags, hot cues, memory cues and loops, cover art, replacing duplicates and deleting
   tracks, with an undo copy before every change and a journal so `edits replay` can redo them after
   rekordbox exports again. One plan can mix them all, under one undo copy. `undo` takes the last change
   back (run again, the one before) and is refused when the drive changed since (a rekordbox export,
@@ -85,7 +85,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **A second opinion on tempo, key and level.** `doctor --analyze` estimates each track's tempo
   and key from its audio (stratum-dsp, through the new loclib-analysis crate, in the sound
   plugin) and its loudness, keeps the results in the vault, and lists stored tempos that look
-  half, double or 3/2 of the estimate (with which one the library's other tempos favour), stored
+  half, double or 3/2 of the estimate (with which one the library's other tempos favor), stored
   keys heard as a fifth, the relative or the parallel key, and tracks over 0 dBTP, clipped, or
   far from the library's level (a track whose best keys tie has no key estimate, rather than one
   picked at random). `check` warns about those levels from what was measured, and
@@ -134,7 +134,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   players can't play. The old file stays unless `--remove-old`. It's recorded, so `edits replay`
   does it again after rekordbox exports the old row.
 - **Drive management.** A registry of every drive you own (`drive ...`): names, roles, a
-  logbook, copies, recognising a drive after it was reformatted (by its contents, or its disk's
+  logbook, copies, recognizing a drive after it was reformatted (by its contents, or its disk's
   serial number, which on macOS is a USB disk's), `provision`, `eject` and `drive firmware`.
 - **Formatting.** `drive format` writes MBR and FAT32 (or exFAT, HFS+) the way players read it,
   including FAT32 above 32 GB, with an optional capacity check; it has only run on macOS (Linux and
@@ -307,11 +307,11 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   player offers a set's while the set is open, and the sidecar's `plugins.export.plan` takes `set`
   and `mix`.
   A view is a list, a table (its columns tracks, durations, keys or numbers with a unit, or plain),
-  labelled values, text, a tree, a chart, a picture or sections of those, each drawn in the
+  labeled values, text, a tree, a chart, a picture or sections of those, each drawn in the
   player and as plain text on the command line. Panels show what a plugin has to say about a
   track under its details, in the player (asked for once the selection settles, never another
   track's), under `track show`'s details and from the sidecar's `plugins.panel`. A plugin's theme
-  (colours as data) is chosen in the player's palette and kept in `tui.json`, the default drawing
+  (colors as data) is chosen in the player's palette and kept in `tui.json`, the default drawing
   as before; an analyzer says how its fields are shown (a unit, places, a key, a duration,
   decibels, a percentage, a meter, a column's width) in the player's columns and `track show`,
   and a mix's HTML report shows those fields of each track.
@@ -451,7 +451,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   port the browser comes back to, for a service registered with an exact redirect address
   (SoundCloud).
 - **The export is the unit.** Each drive holding an export is a clone of it, and its name doesn't
-  matter much: an export's name works where a drive does (but in commands about one particular
+  matter much: an export's name works where a drive does (except in commands about one particular
   drive) and means its lead clone, the newest of its drives plugged in (the primary when they're
   identical). A change to a library (playlist, track, My Tag, cue and artwork edits, `clean`,
   `convert`, `merge`, `smart apply`, `edits replay`, `doctor --fix-orphans`, `undo`...) is one plan,
@@ -475,7 +475,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **After an export.** `refresh [DRIVE]` (with none, the drive rekordbox exported over recorded
   edits on) puts back what rekordbox's export replaced, in one plan with each step only when
   needed: demo samples out, recorded edits made again, rule-based playlists filled, the name and
-  colour players show (which `drive player` now remembers on the drive) and My Settings; then it
+  color players show (which `drive player` now remembers on the drive) and My Settings; then it
   saves the drive in the vault and, with `--sync`, copies it onto its export's other mounted
   drives. `--then 'PLUGIN.OPERATION KEY=VALUE...'` (repeatable) runs plugins' operations in the
   same plan, before the drive is saved (`operations` over RPC). `status` flags a drive rekordbox exported over recorded edits, and names it in its hint.
@@ -510,7 +510,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   `locallibrary man -o DIR` writes a man page for every command.
 - **Crates for other DJ tools.** Parts of the library that other tools can use without
   locallibrary are crates of their own in `crates/`, each with a README and an example, and
-  JSON Schema behind a `schemars` feature in the ones whose types are serialisable. locallibrary re-exports them
+  JSON Schema behind a `schemars` feature in the ones whose types are serializable. locallibrary re-exports them
   where they used to live (`model`, `harmony`, `progress`, `anlz`, `settings`, `equipment`,
   `format::FsKind`, `import`, `mix`), so the CLI, the RPC contract, the files written
   and the error messages are unchanged.
@@ -518,7 +518,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
     `Event`, `Cancelled`).
   - `loclib-model`: tracks, playlists and the diff between two exports, Camelot keys and mix
     costs, a track's decoded analysis (beat grid, cues, waveforms, phrases, the hot cue palette)
-    and the path keys tracks are matched by, and a theme: every colour DJ data and a player are
+    and the path keys tracks are matched by, and a theme: every color DJ data and a player are
     drawn in, the shared ones by default, set by name.
   - `loclib-equipment`: what each Pioneer DJ / AlphaTheta player, all-in-one system and mixer
     reads (databases, file systems, audio formats), with each value's source, and the same
@@ -543,7 +543,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
     a feature per format, so a build for NML alone needs no SQLite; and reading a `collection.nml`
     back (tracks, markers, playlists, and a beat grid laid out from its grid markers).
   - `loclib-waveform`: the player's ratatui widgets (overview and detail waveforms, cue lane,
-    phrase strip, spectrum, scope, cover art in half blocks), in the colours of a palette the
+    phrase strip, spectrum, scope, cover art in half blocks), in the colors of a palette the
     caller passes, a theme's (`Palette::of`).
   - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.3.0; each family of hooks
     an optional feature named in its handshake), the `locallibrary-plugin.json` manifest (read
@@ -653,11 +653,11 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   that's both is refused.
 - `track dedupe` without `--metadata` never replaces a track that only shares artist, title and
   length with another, and with nothing to replace it reports nothing to do. `playlist import`
-  offers a title-only entry whose length is far off instead of matching it, keeps a track the set
+  offers a title-only entry whose length is far off instead of matching it, and keeps a track the set
   played twice.
 - `clean` is the demos plugin's: its plan is an edit plan (journaled, so `edits replay` makes it
   again after an export), a demo track only OneLibrary lists goes too, and one sharing its audio
-  file with another track stays, said so. `refresh`'s first step runs it. Over RPC it's
+  file with another track stays, and the plan says so. `refresh`'s first step runs it. Over RPC it's
   `plugins.op.plan {plugin: "demos", operation: "clean", context:
   {drive}}` and `plugins.op.apply`. A `delete_tracks` edit removes every row of a track's audio
   file, and may name a track only the drive's other database lists.
@@ -691,16 +691,16 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   nothing uses and caches no version reads any more, and refuses when it can't read a snapshot. `vault copy` refuses, without
   `--force`, a copy that was written to with `--vault` since the last copy, and a change planned
   with `--vault` naming such a copy says so first.
-- `format <name>` takes only an adopted drive's name (or a path or disk identifier), never a
+- `drive format <name>` takes only an adopted drive's name (or a path or disk identifier), never a
   volume label or a folder in the working directory (give `./NAME`), and the typed confirmation is
-  that name or the disk identifier. `format` and
+  that name or the disk identifier. `drive format` and
   `provision --format` refuse archive and retired drives without `--overwrite-archive`, look the
   disk up again just before erasing, and under `sudo` ask for `--vault` when the default vault
   isn't the invoking user's. `--check-capacity` wipes the partition table before testing. `eject`
   refuses a disk that also holds the vault or locallibrary, and names the other volumes it
   unmounts.
 - `LOCALLIBRARY_VOLUMES` is a test switch: it also hides drives the vault knows outside its
-  folders, `drive disks` and `format` refuse while it's set, it lists each volume once without
+  folders, `drive disks` and `drive format` refuse while it's set, it lists each volume once without
   the boot volume, and every command warns when it's set. `LOCALLIBRARY_AUDIO=silent`, another,
   has the player play to no output at all, in real time, so a harness can play tracks unheard.
 - The sidecar refuses relative paths to write to (`art.embed.*` files included), `mix.export`
@@ -748,7 +748,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   `Unplayable`, `CopyReason`, `fleet::Check`, `SpaceKind`, `TidyKind`, `Suggestion`,
   `StepKind` and the import and export formats. A `match` on them needs a `_`
   arm.
-- `pack` keeps the target's own player name and colour instead of stamping the source's on it, a
+- `pack` keeps the target's own player name and color instead of stamping the source's on it, a
   cut-off `sync` or `pack` puts them back when it's finished, and an undone `drive player` stays
   undone through `refresh`. `pack` counts its undo copy in the space check and prints the snapshot it
   saved and its undo copy id without `--json`.
@@ -798,7 +798,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   watcher of the TUI, the sidecar or `watch` looks at the drive at the same moment.
 - A plugin setting or param typed as a whole number (`3`) reads back as one, not as `3.0`.
 - A plugin's log keeps a backslash that follows a window title ended by BEL.
-- Two making the vault at once (the sidecar's workers, or a CLI beside them) make one vault:
+- Two processes making the vault at once (the sidecar's workers, or a CLI beside them) make one vault:
   neither is refused as "not empty", and both get the same vault id.
 - `profile`'s cue statistics count hot cues D to H on tracks that weren't played in a set too.
 - Matching two tracks by their sound hears the last few seconds of a copy a few milliseconds
@@ -831,7 +831,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   looks, the player goes on past it at once. It showed it as playing until then, and `n` pressed
   in that moment skipped the track after it.
 - The HTML mix report's light theme draws its up, verse, chorus, down and bridge phrase strips,
-  and hot cues and loops without a colour of their own, in darker colours that stand out at 3:1
+  and hot cues and loops without a color of their own, in darker colors that stand out at 3:1
   (they were 1.7 to 2.3:1); dark mode is unchanged.
 
 ### Security

@@ -2,8 +2,9 @@
 
 locallibrary is the CLI in this folder plus the library crates in the repository's `crates/` and
 `vendor/` and the plugins it ships in `plugins/`, one Cargo workspace whose root is the
-repository root. Paths below that start with `crates/`, `vendor/`, `plugins/` or `.github/` are
-from there; the rest are from this folder.
+repository root. Paths below that start with `src/`, `tests/`, `docs/`, `bombadil/` or `changes/`,
+and this folder's `README.md`, `CHANGELOG.md` and `build.rs`, are from this folder; the rest are
+from the repository root.
 
 ```bash
 cargo nextest run --workspace --locked   # unit + integration tests against real rekordbox export fixtures
@@ -15,11 +16,11 @@ cargo doc-strict                         # the docs, with rustdoc's warnings as 
 
 The tests read the Lexicons other authorities publish from `lexicons/network/`, which `pnpm install`
 fills (`pnpm --filter localnetwork lexicons:install` again after `lexicons/network.json` changes).
-Run the tests with nextest, as CI does: `.config/nextest.toml` gives each test its timeout and
-the wall-clock budget tests the whole machine, which plain `cargo test` ignores. `pnpm verify:rust`
-runs all five and the rest of CI's lint job. CI expects them to pass, and the builds without the
-default features to build and pass
-their tests too (see [Install](docs/install.md#install) for the features; CI tests them weekly):
+Run the tests with nextest, as CI does: `.config/nextest.toml` gives each test its timeout, and
+gives the wall-clock budget tests the whole machine, both of which plain `cargo test` ignores.
+`pnpm verify:rust` runs all five and the rest of CI's lint job. CI expects all five to pass. The
+builds without the default features have to build and pass their tests too (CI tests them weekly;
+[Install](docs/install.md#install) lists the features):
 
 ```bash
 cargo nextest run -p locallibrary-core --no-default-features --locked
@@ -54,7 +55,7 @@ adding one is adding its folder.
 `rust-toolchain.toml` pins the Rust that CI and release builds use (with clippy, rustfmt
 and llvm-tools), and rustup installs it the first time cargo runs in the checkout. A Rust that
 doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with
-CI's. The oldest Rust locallibrary supports (its MSRV) is `rust-version` in Cargo.toml, 1.97;
+CI's. The oldest Rust locallibrary supports (its MSRV) is `rust-version` in the root `Cargo.toml`, 1.97;
 check it with `cargo +1.97 check --workspace --locked`. Change either on purpose: bump the pin in
 a commit of its own, fixing what the newer clippy finds, and raise `rust-version` together with
 the msrv job in `locallibrary-ci.yml`.
@@ -69,12 +70,12 @@ skips Windows when the pull request passed it on the same files:
 
 | Job | What it runs |
 | --- | --- |
-| `lint` | `cargo fmt --check`, clippy, and the doctests (`cargo test --doc`; nextest doesn't run them) |
+| `lint` | `cargo fmt --check`, `cargo shear` (unused dependencies), clippy, the doctests (`cargo test --doc`; nextest doesn't run them) and the docs build with warnings denied |
 | `build` | `cargo llvm-cov nextest-archive`: every test, built once with coverage, packed for the shards |
 | `test` | 3 shards, each running a third of the tests from that archive under [cargo-nextest](https://nexte.st) |
 | `coverage` | merges the shards' profiles and fails below the thresholds `cargo coverage` uses (see Coverage); the totals go to the run summary and the pull request's Artifacts tab |
 | `hegel` | the Hegel property tests alone from the same archive, against the same thresholds (`cargo hegel-coverage`); its totals sit beside the whole suite's |
-| `other-os` | on macOS and Windows, without coverage: `cargo nextest run`, clippy and the doctests. Windows runs the tests in 2 shards and clippy and the doctests in a third job. macOS runs all three in one job, since GitHub often has too few macOS runners for two. A merge queue group's macOS job leaves out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
+| `other-os` | on macOS and Windows, without coverage: `cargo nextest run`, clippy and the doctests. Windows runs the tests in 2 shards and clippy and the doctests in a third job; macOS runs all three in one job. A merge queue group's macOS job leaves out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
 | `fuzz-targets` | on pull requests that change what the fuzz targets reach: which of them (see Fuzzing) |
 | `fuzz` | each of those targets for a minute |
 | `fuzz-coverage` | the same targets' coverage: the kept corpus replayed, against `main`'s last weekly numbers |
@@ -95,11 +96,11 @@ each OS:
 
 The rest don't depend on the OS, so they run once, on Linux:
 
-- clippy on the CLI without its default features, without the ALSA headers;
+- clippy on the library and the CLI without their default features, without the ALSA headers;
 - the MSRV check, and the docs build with warnings denied;
 - [cargo-deny](https://embarkstudios.github.io/cargo-deny/) with `deny.toml`: RustSec advisories
   (each ignored one says why), banned crates (OpenSSL: TLS goes through rustls) and crate
-  sources, and that every shipped dependency's licence is one `deny.toml` allows;
+  sources, and that every shipped dependency's license is one `deny.toml` allows;
 - on pull requests that change a `loclib-*` crate,
   [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) against the branch the
   pull request merges into. Breaking changes to a crate's public API don't fail it: the run's
@@ -124,8 +125,8 @@ branch from the Actions tab (locallibrary scheduled, Run workflow):
   their diffs in each shard's `mutants.out` artifact; once `FAIL_ON_SURVIVORS` is on in
   `locallibrary-scheduled.yml`, a missed one fails the run too. Kill it with a test, or, when
   no test can tell it from the code (an equivalent mutant), add it to `exclude_re` in
-  `.cargo/mutants.toml` with the reason above it (a deleted field that makes no difference, which that
-  doesn't leave out, can go from the code). Timeouts alone don't fail it. The next runs try the ones
+  `.cargo/mutants.toml` with the reason above it. A deleted field that makes no
+  difference, which `exclude_re` doesn't leave out, can go from the code. Timeouts alone don't fail it. The next runs try the ones
   the open issue lists again, wherever their lines have moved to (`tools/mutants/survivors.ts`), so it
   closes only when none survive.
   `cargo mutants -p loclib-progress` runs it locally;
@@ -145,8 +146,8 @@ branch (Actions, locallibrary benchmarks, Run workflow), it reports each benchma
 against `main`'s last run. A weekly run skips them when nothing they build from changed, and a
 failed one opens an issue as the scheduled suites do.
 
-Actions are pinned to commits, and Dependabot proposes updates to them and to `Cargo.lock` once a
-month.
+Actions are pinned to commits. Dependabot checks daily for updates to them and to `Cargo.lock`,
+proposing a version once it's a week old.
 
 The library's integration tests are one test binary, `crates/locallibrary/tests/it/` (a module
 for each area: `edit`, `sync`, `props_pdb`..., with an area's submodules in a folder of its name,
@@ -166,10 +167,9 @@ never among the machine's mount points or where the vault last saw them outside 
 and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refuse to run. Nothing
 goes on the machine's scheduler either, which would run locallibrary without the switch:
 `watch --install`, `setup --watch` and turning a plugin's schedule on refuse, and `setup` doesn't
-offer the login agent. Every command warns when it's set. Tests sharing a process name their
-folders for their own thread (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
+offer the login agent. Every command warns when it's set. `LOCALLIBRARY_AUDIO=silent` is another: the
 player plays through no device, reading what plays as fast as one would and dropping it, so the
-playhead and visualisers move with nothing heard (the AT Store screenshots, `pnpm atstore` at the
+playhead and visualizers move with nothing heard (the AT Store screenshots, `pnpm atstore` at the
 repository root, play tracks this way).
 
 ```bash
@@ -319,7 +319,7 @@ example. They run with `cargo test` like any other test. The bigger ones are mod
 sequences of edits to `export.pdb`, `exportExt.pdb`, OneLibrary cue rows, analysis files, whole
 drives (plan, apply, undo) and the vault, checked after every step against an in-memory model and,
 where it can, rekordcrate's independent parser. `props_sync` does the same for sync, push, pack
-and merge, with the DJ's own files around the library and runs cancelled, or cut off as by a pulled
+and merge, with the DJ's own files around the library and runs canceled, or cut off as by a pulled
 plug, at any progress checkpoint. The CLI's own, in `apps/locallibrary/tests/it/props_cli.rs` and
 `props_rpc.rs`, run the built binary: every command with random arguments and flags against the
 output contract, commands without `--yes` against the files they mustn't touch, edits against a
@@ -351,7 +351,7 @@ rather than by drawn index: they shrink better, and an index drawn up to a hard-
 reaches what's added past it. `pnpm exec ast-grep scan` refuses one (CI runs it in
 `repo-checks.yml`).
 
-CI derandomises the runs, seeding each test from its name, so every pull request tries the same
+CI derandomizes the runs, seeding each test from its name, so every pull request tries the same
 inputs and a renamed test tries new ones. The scheduled workflow's `hegel` job runs the Hegel
 tests over and over for 40 minutes a shard on fresh ones, and caches the failing examples it finds
 for the next week's run.
@@ -507,8 +507,6 @@ readable by the versions before it, or say plainly that it needs a newer one. Fo
 3. **The default flips many releases later**, once the versions that can't read it are old enough
    to stop caring about. Until then the new form is opt in.
 
-A few things to keep in mind:
-
 - A snapshot's id hashes its `FileEntry` list (`Snapshot::compute_id`). A new `FileEntry` field
   must be left out of the JSON when it has its default (`skip_serializing_if`). Otherwise every
   snapshot saved before it gets a new id and `vault verify` calls them all damaged.
@@ -526,7 +524,7 @@ A few things to keep in mind:
 [dist](https://axodotdev.github.io/cargo-dist/) builds releases (`dist-workspace.toml` at the
 repository root, `.github/workflows/locallibrary-release.yml`) when a version tag is pushed:
 
-1. Move the lines in each file in `changes/` but its README under the same heading in
+1. Move the lines in each file in `changes/` except its README under the same heading in
    Unreleased in `CHANGELOG.md`, and delete those files. Then rename "Unreleased" to the version
    and date (`## [0.2.0] - 2026-11-02`) and start a new "Unreleased" above it. The GitHub Release
    takes its notes from that section.
@@ -593,11 +591,11 @@ configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`,
 `allow-dirty` removed for the run) and carry the additions over. Upgrading dist also takes the new
 version and its archives' checksums in `.github/actions/install-dist/action.yml`.
 
-Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licences of the crates the binary
+Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licenses of the crates the binary
 is built from, among them the vendored rekordbox-pdb's (loclib-pdb), which `template.pdb` is under too. The
 build jobs write it with `cargo notices` ([cargo-about](https://github.com/EmbarkStudios/cargo-about),
 set up in the root's `about.toml` and `about.hbs`) before dist builds, and the Homebrew formula
-installs it in `share/locallibrary`. `about.toml` accepts the licences `deny.toml` allows, which
+installs it in `share/locallibrary`. `about.toml` accepts the licenses `deny.toml` allows, which
 `pnpm policy` checks, and `locallibrary-ci.yml`'s deny job writes the notices on pull requests
 that change the lockfile or their configuration. To see what it writes, run `cargo install
 --locked cargo-about` and then `cargo notices`, which writes `THIRD-PARTY-NOTICES.md` at the root.

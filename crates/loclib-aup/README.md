@@ -48,7 +48,7 @@ println!("{title}: {:.0} s at {} Hz, peak {loudest:.2}", format.duration_secs, f
 A project is whatever file it's handed, so it opens it read-only and hardened with
 [loclib-sqlcipher](https://github.com/cutenode/localnetwork/tree/main/crates/loclib-sqlcipher)'s
 `untrusted::distrust`: SQL in the schema can only call functions without side effects, and a view,
-which Audacity never makes, is refused, since one standing in for a table could loop for ever when
+which Audacity never makes, is refused, since one standing in for a table could loop forever when
 read. A damaged document is an error naming the file (`Error::Parse`), never a panic: elements
 nested more than 64 deep and sample rates outside 1 Hz to 1 MHz are refused. Rendering checks the
 `Ctx` for cancellation.
@@ -78,6 +78,6 @@ The file format is [Audacity](https://www.audacityteam.org)'s: the tables its pr
 and the binary XML its project serializer writes. This crate isn't part of Audacity or affiliated
 with it.
 
-## Licence
+## License
 
 MIT.

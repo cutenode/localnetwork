@@ -57,7 +57,7 @@ assert_eq!(&boot[510..], [0x55, 0xAA]);
 - Nothing is written outside the volume: `[start, start + total_sectors * sector_size)`.
 - The reserved area is zeroed first, so no older file system's boot record survives (exFAT keeps a
   backup in sectors 12 to 23).
-- The boot sector goes last. A format that stops part way (cancelled through the `Ctx`, or the
+- The boot sector goes last. A format that stops part way (canceled through the `Ctx`, or the
   device failing) never leaves something that looks like a valid volume.
 - Progress comes as `Event::Bytes` in `Phase::Format`, adding up to `Layout::bytes_written`.
 
@@ -88,6 +88,6 @@ nothing.
 - Make GPT or APM partition tables. Players need MBR.
 - Check, repair or eject a drive. loclib-disk does that.
 
-## Licence
+## License
 
 MIT.

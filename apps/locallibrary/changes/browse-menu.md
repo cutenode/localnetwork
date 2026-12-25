@@ -1,7 +1,7 @@
 ### Changed
 
 - **The sidebar opens on Browse.** It's a CDJ's top menu: All tracks (shown as a drive opens),
-  the playlists, and the drive by artist, album, genre, key, BPM, rating, colour, date added,
+  the playlists, and the drive by artist, album, genre, key, BPM, rating, color, date added,
   My Tags, sets, history and problems, each with its count. `enter` lists what's in one, a folder
   of playlists the same, a folder at a time, and the sidebar's title says where it is
   (`Browse › Artist`). `esc` in the sidebar goes back a step; "browse the drive" in the palette,

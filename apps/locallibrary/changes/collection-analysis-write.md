@@ -1,8 +1,8 @@
 ### Changed
 
-- **A waveform written to a drive keeps rekordbox's colour overview.** `set_analysis` and
-  `analyze --apply waveform` took a track whose files hold rekordbox's colour overview (`PWV4`) or
-  3-band gains (`PWVC`) to be one they can't write, and every track rekordbox analyses has them.
+- **A waveform written to a drive keeps rekordbox's color overview.** `set_analysis` and
+  `analyze --apply waveform` took a track whose files hold rekordbox's color overview (`PWV4`) or
+  3-band gains (`PWVC`) to be one they can't write, and every track rekordbox analyzes has them.
   Both are kept now, and the 3-band waveforms are written at the levels rekordbox's had, so the
   gains still fit them.
 

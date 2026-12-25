@@ -52,6 +52,6 @@ or `ControlFlow::Break`, a `decode_until` sink by breaking.
 - Read tags or artwork.
 - Play audio, or decode in real time from a device.
 
-## Licence
+## License
 
 MIT.
