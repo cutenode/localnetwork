@@ -63,7 +63,7 @@ console = "0.16"
 directories = "6"
 fs4 = "1"
 getrandom = "0.3"
-hmac = "0.12"
+hmac = "0.13"
 # Atmosphere account sign-in (AT Protocol OAuth). Pinned: the jacquard crates make breaking
 # changes between minor versions.
 jacquard-api = { version = "=0.12.2", default-features = false, features = ["com_atproto", "std"] }
