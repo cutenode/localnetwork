@@ -1213,11 +1213,17 @@ enum Opened {
 /// (taken out when it's dropped).
 #[hegel::test_helper]
 fn somewhere(tc: &TestCase) -> (Opened, App, Option<Plugged>, tempfile::TempDir) {
-    plugins_once();
     let at = tc.draw(gs::sampled_from(&[Opened::Nowhere, Opened::Plugged, Opened::Plugged, Opened::Folder][..]));
+    let (app, drive, vault) = opened(at);
+    (at, app, drive, vault)
+}
+
+/// The library shown with a drive as `at` says, its vault in a folder of its own, and the drive.
+fn opened(at: Opened) -> (App, Option<Plugged>, tempfile::TempDir) {
+    plugins_once();
     let (mut app, vault) = blank(Screen::Library);
     if at == Opened::Nowhere {
-        return (at, app, None, vault);
+        return (app, None, vault);
     }
     let drive = plugged();
     let vault_root = app.vault_root.clone();
@@ -1226,7 +1232,7 @@ fn somewhere(tc: &TestCase) -> (Opened, App, Option<Plugged>, tempfile::TempDir)
     if at == Opened::Folder {
         app.extra_roots.push(drive.0.clone());
     }
-    (at, app, Some(drive), vault)
+    (app, Some(drive), vault)
 }
 
 /// Whether the palette's entry for `act` is a plugin's.
@@ -1410,6 +1416,35 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
     }
 }
 
+/// Every analyzer entry of the palette, chosen in any order on a drive plugged in or a folder
+/// opened by path, does what it says: echo's analyzer runs on the selected track, on those not
+/// analyzed yet (none: rekordbox analyzed the demo drive's) or on all of them again, and writing
+/// an analyzer's keys and BPMs asks in a form first. (The test of every plugin entry above picks
+/// a few entries at random, and which it picks changes whenever the palette's entries do.)
+#[hegel::test(test_cases = 4)]
+fn prop_every_analyzer_entry_does_what_it_says(tc: TestCase) {
+    let at = tc.draw(gs::sampled_from(&[Opened::Plugged, Opened::Folder][..]));
+    let (mut app, drive, _vault) = opened(at);
+    press(&mut app, ":");
+    let mut left: Vec<Act> =
+        palette(&app).1.into_iter().filter(|a| matches!(a, Act::Analyze("echo", ..) | Act::ApplyFields(..))).collect();
+    press(&mut app, "\u{1b}");
+    for over in [Over::Picked, Over::New, Over::All] {
+        assert!(left.iter().any(|a| matches!(a, Act::Analyze(_, _, o) if *o == over)), "echo's {over:?}");
+    }
+    assert!(left.iter().any(|a| matches!(a, Act::ApplyFields(..))), "an analyzer's keys and BPMs to write");
+    while !left.is_empty() {
+        let act = left.remove(tc.draw(gs::integers::<usize>().max_value(left.len() - 1)));
+        press(&mut app, ":");
+        let i = palette(&app).1.iter().position(|a| *a == act).unwrap();
+        move_to(&mut app, i);
+        let columns = app.field_columns.clone();
+        key(&mut app, KeyCode::Enter);
+        chosen(&mut app, act, &columns, drive.as_ref());
+        assert!(app.modal.is_none() && app.job.is_none(), "{act:?}: back where it started");
+    }
+}
+
 /// Whatever themes are chosen from the palette, in any order, the player draws in the last one
 /// chosen (its accent on screen, no other's), says so, and keeps it for next time; the default
 /// too.
@@ -1488,6 +1523,11 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             let a = m.contributes.analyzers.iter().find(|x| x.name == a).unwrap();
             let fields = ["fields", "overwrite", "min_confidence"].map(String::from).to_vec();
             assert_eq!(form_open(app), (format!("Write from {}", named(&a.title)), fields));
+            // Both of its key and BPM, to start with.
+            let roles: Vec<&str> =
+                [Role::Key, Role::Bpm].iter().filter(|r| a.roles.contains_key(*r)).map(|r| r.name()).collect();
+            let Some(Modal::Form(f)) = &app.modal else { unreachable!() };
+            assert_eq!(f.fields[0].text, roles.join(", "));
             press(app, "\u{1b}");
         }
         Act::Export(p, f, _) => {
