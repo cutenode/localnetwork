@@ -599,7 +599,7 @@ impl Device {
         let dir = self.state_dir();
         match std::fs::create_dir(&dir) {
             Ok(()) => Ok(dir),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(dir),
             Err(e) => Err(self.or_gone(Error::Io { path: dir, source: e })),
         }
     }
