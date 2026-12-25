@@ -725,16 +725,20 @@ jobs:
           echo "over=true" >> "$GITHUB_OUTPUT"
       # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
       # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
-      # (LOC-1530). Its key covers this commit's tooling too, which measures it, and the head's key,
-      # so it's only judged against the head measured beside it, on the same runner.
+      # (LOC-1530). Its key covers this commit's tooling too, which measures it. A base measured
+      # because the head was over against another run's numbers is keyed by the head's key as well, so
+      # it's only judged against the head measured beside it, on the same runner; one measured because
+      # no run did is reused across pushes, as before.
       - if: github.event_name == 'pull_request' && (steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true')
         id: base-key
         env:
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
           HEAD_KEY: ${{ steps.key.outputs.key }}
+          OVER: ${{ steps.artifact-check.outputs.over }}
         run: |
-          { cat "$RUNNER_TEMP/runner.txt"; echo "beside ${HEAD_KEY:?}"; } > "$RUNNER_TEMP/base-runner.txt"
+          cp "$RUNNER_TEMP/runner.txt" "$RUNNER_TEMP/base-runner.txt"
+          [ "$OVER" != true ] || echo "beside ${HEAD_KEY:?}" >> "$RUNNER_TEMP/base-runner.txt"
           node tools/budgets/cli.ts key "$BASE" "$ARTIFACT-base" "$RUNNER_TEMP/base-runner.txt" HEAD >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request' && (steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true')
         id: measured-base

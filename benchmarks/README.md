@@ -43,7 +43,7 @@ action), so a change to how counts are made moves the base and the head alike an
 against another run's numbers, and judges against those instead (`tools/budgets/cli.ts remeasure`,
 LOC-1232). glibc picks its string functions by the CPU, and CI's runners have Intel and AMD ones,
 so a command counts a few thousand instructions apart from one runner to the next: enough to break
-an exact raise sized on another runner's numbers. The second build takes 15 to 24 minutes, paid
+an exact raise sized on another runner's numbers. The second build takes 14 to 24 minutes, paid
 only on a run that would fail otherwise. A size or a new package fails without it, since no runner
 moves those. The run's summary says which base each table was judged against.
 
@@ -98,9 +98,9 @@ measures as before. Merge queue groups and pushes to main always measure, since 
 from them, and only pull requests save to the cache, so a pull request reads only its own.
 
 A base the job measures itself is saved the same way, under a key of its own inputs and of the
-measuring commit's `tools/budgets/`, `.github/actions/` and workflow. In `release-budgets` the
-key covers the head's key too, so a base is only judged against the head measured beside it, on
-the same runner. Before
+measuring commit's `tools/budgets/`, `.github/actions/` and workflow. In `release-budgets`, a
+base measured because the head was over against another run's numbers is keyed by the head's key
+too, so it's only judged against the head measured beside it, on the same runner. Before
 `tools/budgets/cachegrind.sh` fixed what moves a count between runs, measuring the base again on a
 rerun against a head the cache kept moved the growth by 19,077 instructions with nothing changed
 (LOC-1530), and an exact `Budget-Raise` failed again. A count can still move by about 2,000, far
