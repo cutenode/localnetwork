@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { markColors, modes, siteStyle, sites, type Site } from '@localnetwork/ui/site.ts';
+import { markColors, modes, siteStyle, type Site } from '@localnetwork/ui/site.ts';
+import { sites } from '@localnetwork/ui/sites.ts';
 import locallibrary from '@localnetwork/ui/sites/locallibrary.ts';
 import localparty from '@localnetwork/ui/sites/localparty.ts';
 import localtoolkit from '@localnetwork/ui/sites/localtoolkit.ts';
@@ -61,12 +62,12 @@ describe("a site's mark", () => {
 		for (const mode of modes) {
 			const [short, middle, tall] = [locallibrary, localtoolkit, prty].map((site) => accent(site, mode));
 
-			expect(markColors(localparty)[mode]).toEqual([short, middle, tall, middle, short]);
+			expect(markColors(localparty, sites)[mode]).toEqual([short, middle, tall, middle, short]);
 		}
 	});
 
 	test("throws on a site that isn't in sites/", () => {
-		expect(() => markColors({ ...localparty, logo: { ...localparty.logo, tall: 'nowhere' } })).toThrow(
+		expect(() => markColors({ ...localparty, logo: { ...localparty.logo, tall: 'nowhere' } }, sites)).toThrow(
 			'No site is named nowhere'
 		);
 	});

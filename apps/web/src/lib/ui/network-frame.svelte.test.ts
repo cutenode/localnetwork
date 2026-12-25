@@ -5,7 +5,8 @@ import { render } from 'vitest-browser-svelte';
 import Mark from '@localnetwork/ui/Mark.svelte';
 import SiteFooter from '@localnetwork/ui/SiteFooter.svelte';
 import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
-import { markColors, siteStyle, sites } from '@localnetwork/ui/site.ts';
+import { markColors, siteStyle } from '@localnetwork/ui/site.ts';
+import { sites } from '@localnetwork/ui/sites.ts';
 import locallibrary from '@localnetwork/ui/sites/locallibrary.ts';
 // The accents come from the design system's stylesheet, so the tests draw with it.
 import '../../routes/layout.css';
@@ -163,7 +164,7 @@ describe('Mark', () => {
 	});
 
 	it("draws a site's colors in the current mode only", async () => {
-		const colors = markColors(locallibrary);
+		const colors = markColors(locallibrary, sites);
 		const { container } = await render(Mark, { bars: locallibrary.bars, colors });
 		const svg = container.querySelector('svg');
 

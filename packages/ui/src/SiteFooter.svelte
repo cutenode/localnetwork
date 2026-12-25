@@ -30,7 +30,7 @@
 	{#if sites}
 		<nav aria-label="Every localnetwork site" class="flex flex-wrap items-center gap-x-5.5 gap-y-1 border-t border-line px-4 py-4 text-small sm:px-7 lg:justify-end">
 			{#each sites as site (site.url)}
-				<a href={site.url} aria-current={site.name === name ? 'true' : undefined} class="menu-link inline-flex min-h-9 items-center gap-2"><Mark bars={site.bars} colors={markColors(site)} class="h-3.5" />{site.name}</a>
+				<a href={site.url} aria-current={site.name === name ? 'true' : undefined} class="menu-link inline-flex min-h-9 items-center gap-2"><Mark bars={site.bars} colors={markColors(site, sites)} class="h-3.5" />{site.name}</a>
 			{/each}
 		</nav>
 	{/if}

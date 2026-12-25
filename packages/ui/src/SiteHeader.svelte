@@ -99,7 +99,7 @@
 {#snippet siteItems(all: Site[], itemClass: string)}
 	{#each all as site (site.url)}
 		<a href={site.url} aria-current={site.name === name ? 'true' : undefined} onclick={() => (siteMenu.open = false)} class={itemClass}>
-			<Mark bars={site.bars} colors={markColors(site)} class="h-4" />
+			<Mark bars={site.bars} colors={markColors(site, all)} class="h-4" />
 			<span class="flex min-w-0 flex-col">{site.name}<span class="truncate text-small font-normal text-muted">{site.blurb}</span></span>
 		</a>
 	{/each}

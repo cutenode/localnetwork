@@ -7,7 +7,8 @@
 	import SiteFooter from '@localnetwork/ui/SiteFooter.svelte';
 	import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 	import Mark from '@localnetwork/ui/Mark.svelte';
-	import { markColors, siteStyle, sites, type Site } from '@localnetwork/ui/site.ts';
+	import { markColors, siteStyle, type Site } from '@localnetwork/ui/site.ts';
+	import { sites } from '@localnetwork/ui/sites.ts';
 	import locallibrary from '@localnetwork/ui/sites/locallibrary.ts';
 	import localnetwork from '@localnetwork/ui/sites/localnetwork.ts';
 	import localparty from '@localnetwork/ui/sites/localparty.ts';
@@ -38,12 +39,12 @@
 
 {#snippet frame(site: Site, mode?: 'light' | 'green')}
 	<section aria-label={site.name} data-site={site.name} style={siteStyle(site)} class={['bg-bg text-fg', mode]}>
-		<SiteHeader name={site.name} bars={site.bars} colors={markColors(site)} {sites} links={[]} {actions} />
+		<SiteHeader name={site.name} bars={site.bars} colors={markColors(site, sites)} {sites} links={[]} {actions} />
 		<div class="container-page flex flex-col items-start gap-4 py-8">
 			<p class="text-body text-muted">{site.blurb}</p>
 			<div class="flex flex-wrap items-center gap-5"><a href="#top" class="btn-primary">Get started</a><a href="#top" class="link">How it works</a></div>
 		</div>
-		<SiteFooter name={site.name} bars={site.bars} colors={markColors(site)} {sites}><a class="menu-link" href="#top">About</a><a class="menu-link" href="#top">Privacy</a></SiteFooter>
+		<SiteFooter name={site.name} bars={site.bars} colors={markColors(site, sites)} {sites}><a class="menu-link" href="#top">About</a><a class="menu-link" href="#top">Privacy</a></SiteFooter>
 	</section>
 {/snippet}
 
@@ -59,8 +60,8 @@ the accent as a swatch, a button and a link. -->
 	<ul class="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3">
 		{#each sites as site (site.url)}
 			<li data-site={site.name} style={siteStyle(site)} class={['flex flex-col gap-4 card p-5', mode !== 'dark' && mode]}>
-				<p class="flex items-center gap-2.5 title-face text-nav leading-none"><Mark bars={site.bars} colors={markColors(site)} />{site.name}</p>
-				<div class="flex items-end gap-4"><Mark bars={site.bars} colors={markColors(site)} class="h-8" /><Mark bars={site.bars} colors={markColors(site)} class="h-16" /></div>
+				<p class="flex items-center gap-2.5 title-face text-nav leading-none"><Mark bars={site.bars} colors={markColors(site, sites)} />{site.name}</p>
+				<div class="flex items-end gap-4"><Mark bars={site.bars} colors={markColors(site, sites)} class="h-8" /><Mark bars={site.bars} colors={markColors(site, sites)} class="h-16" /></div>
 				<p class="flex items-center gap-3 font-mono text-small text-muted"><span class="size-8 rounded-sm bg-accent"></span>{site.accent[mode].accent}</p>
 				<div class="flex flex-wrap items-center gap-4"><a href="#top" class="btn-primary">Get started</a><a href="#top" class="link">How it works</a></div>
 			</li>
