@@ -751,9 +751,9 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         p.summary.iter().find(|s| s.starts_with(what)).cloned()
     };
     let to_analyse = (analyse == Analyse::Yes && lacking > 0)
-        .then(|| format!("analyse {lacking} track(s) with echo.heard once confirmed"));
-    assert_eq!(said(&planned, "analyse "), to_analyse, "{:?}", planned.summary);
-    let none_chosen = planned.warnings.iter().any(|w| w.starts_with("no analyzer works out"));
+        .then(|| format!("analyze {lacking} track(s) with echo.heard once confirmed"));
+    assert_eq!(said(&planned, "analyze "), to_analyse, "{:?}", planned.summary);
+    let none_chosen = planned.warnings.iter().any(|w| w.starts_with("no analyzer is chosen"));
     assert_eq!(none_chosen, analyse == Analyse::NoAnalyzer && lacking > 0, "{:?}", planned.warnings);
     let key = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
     let kept = |name: &str| {
@@ -767,12 +767,12 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         let analysed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_some()).count();
         let failed = lacking - analysed;
         assert_eq!(
-            said(&planned, "analysed "),
-            (analysed > 0).then(|| format!("analysed {analysed} track(s) with echo.heard")),
+            said(&planned, "analyzed "),
+            (analysed > 0).then(|| format!("analyzed {analysed} track(s) with echo.heard")),
             "{:?}",
             planned.summary
         );
-        let couldnt = format!("echo.heard couldn't analyse {failed} track(s)");
+        let couldnt = format!("echo.heard couldn't analyze {failed} track(s)");
         assert_eq!(planned.warnings.iter().any(|w| w.starts_with(&couldnt)), failed > 0, "{:?}", planned.warnings);
         wanted = brought.iter().zip(&heard).map(|(b, h)| b.analysed(h.as_ref())).collect();
         // A tempo worked out from a grid it gave isn't one it gave.
@@ -800,8 +800,8 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         // Planned again, what it worked out is read back, and only what it failed on is left.
         let again = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
         let failed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_none()).count();
-        let left = (failed > 0).then(|| format!("analyse {failed} track(s) with echo.heard once confirmed"));
-        assert_eq!(said(&again, "analyse "), left, "{:?}", again.summary);
+        let left = (failed > 0).then(|| format!("analyze {failed} track(s) with echo.heard once confirmed"));
+        assert_eq!(said(&again, "analyze "), left, "{:?}", again.summary);
         assert_eq!(said(&again, "give the tracks"), said(&planned, "give the tracks"), "{:?}", again.summary);
     }
     locallibrary::testing::roles_on_this_thread(None);
@@ -1165,12 +1165,12 @@ fn analysing_gives_tracks_what_the_source_lacks() {
     put(&music.join("broken.wav"), &wav(1.0), None);
 
     let shown = f.build_analysing(&[&music], false).unwrap();
-    assert!(shown.summary.contains(&"analyse 3 track(s) with echo.heard once confirmed".into()), "{:?}", shown.summary);
+    assert!(shown.summary.contains(&"analyze 3 track(s) with echo.heard once confirmed".into()), "{:?}", shown.summary);
     let planned = f.build_analysing(&[&music], true).unwrap();
     let said = |what: &str| planned.summary.iter().any(|s| s.contains(what));
-    assert!(said("analysed 2 track(s) with echo.heard"), "{:?}", planned.summary);
+    assert!(said("analyzed 2 track(s) with echo.heard"), "{:?}", planned.summary);
     assert!(said("give the tracks 1 beat grid(s), 2 waveform(s), 1 key(s), 1 BPM(s)"), "{:?}", planned.summary);
-    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyse 1 track(s)"));
+    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyze 1 track(s)"));
     assert!(failed, "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
 
@@ -1188,7 +1188,7 @@ fn analysing_gives_tracks_what_the_source_lacks() {
 
     // Building again: the two it analysed are kept; only the one it failed on is tried again.
     let again = f.build_analysing(&[&music], false).unwrap();
-    assert!(again.summary.contains(&"analyse 1 track(s) with echo.heard once confirmed".into()), "{:?}", again.summary);
+    assert!(again.summary.contains(&"analyze 1 track(s) with echo.heard once confirmed".into()), "{:?}", again.summary);
 }
 
 /// Planned with no store yet, nothing is analysed and the plan says what will be; a track lacking
@@ -1200,7 +1200,7 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&music.join("bare.wav"), &wav(1.0), None);
     let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
     let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
-    let to_analyse = "analyse 1 track(s) with echo.heard once confirmed".to_string();
+    let to_analyse = "analyze 1 track(s) with echo.heard once confirmed".to_string();
     assert!(planned.summary.contains(&to_analyse), "{:?}", planned.summary);
     assert_eq!(planned.plan.tracks, 1);
 
@@ -1213,7 +1213,7 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&full.join("full.wav"), &wav(1.0), Some(told));
     let req = SourceExport { analyze: true, ..f.request(&[&full], json!({})) };
     let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
-    assert!(!planned.summary.iter().any(|s| s.starts_with("analyse")), "{:?}", planned.summary);
+    assert!(!planned.summary.iter().any(|s| s.starts_with("analyze")), "{:?}", planned.summary);
     assert_eq!(planned.plan.tracks, 1);
 
     let f = Fixture::sourcing();
@@ -1222,7 +1222,8 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&music.join("bare.wav"), &wav(1.0), None);
     let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
     let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
-    assert!(planned.warnings.iter().any(|w| w.contains("no analyzer works out")), "{:?}", planned.warnings);
+    let none = "no analyzer is chosen for beat grids, waveforms, keys or BPMs (see `locallibrary plugin roles`): nothing analyzed";
+    assert!(planned.warnings.iter().any(|w| w == none), "{:?}", planned.warnings);
     assert_eq!(planned.plan.tracks, 1);
     locallibrary::testing::roles_on_this_thread(None);
 }
@@ -1271,7 +1272,7 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
     }
     let planned = f.build_analysing(&[&music], true).unwrap();
     let failed = drawn.iter().filter(|(_, a)| matches!(a, Answer::None)).count();
-    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyse {failed} track(s)")));
+    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyze {failed} track(s)")));
     assert_eq!(said, failed > 0, "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
 
@@ -1317,7 +1318,7 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
     // The source gives no waveforms, so every file lacks one, but what it worked out before is
     // kept: only the files it failed on are left to analyse.
     let again = f.build_analysing(&[&music], false).unwrap();
-    let line = format!("analyse {failed} track(s) with echo.heard once confirmed");
+    let line = format!("analyze {failed} track(s) with echo.heard once confirmed");
     assert_eq!(again.summary.iter().any(|s| s == &line), failed > 0, "{:?}", again.summary);
     locallibrary::testing::roles_on_this_thread(None);
 }

@@ -479,13 +479,13 @@ pub fn drive(args: DriveArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
         (Some(c), _) => c,
         (None, Some(drive)) => {
             crate::help::check_drive_word("drive", &drive)?;
-            return info(Some(drive), out);
+            return info(Some(drive), vault_path, out);
         }
         (None, None) => DriveCommand::Ls(LsArgs { all: false, known: false, retired: false }),
     };
     match command {
         DriveCommand::Ls(a) => return ls(a, vault_path, out),
-        DriveCommand::Info(a) => return info(a.drive, out),
+        DriveCommand::Info(a) => return info(a.drive, vault_path, out),
         DriveCommand::Adopt(a) => return adopt(a, vault_path, out, ctx),
         DriveCommand::Disks => return disks(vault_path, out),
         DriveCommand::Format(a) => return format(a, vault_path, out, ctx),
@@ -720,14 +720,24 @@ fn ls(a: LsArgs, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> 
     } else {
         let vault = crate::diff_cmd::existing_vault(vault_path)?;
         let drives = api::list_drives_in_exports(vault.as_ref(), &api::ListDrives { all: a.all });
-        out.emit(&drives, |d| render::drives(d));
+        let copy = blank_copy(vault.as_ref(), drives.iter().any(|l| !l.drive.has_export))?;
+        out.emit(&drives, |d| render::drives(d, copy.as_ref()));
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn info(drive: Option<String>, out: Output) -> Result<ExitCode> {
+fn info(drive: Option<String>, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     let reads = each_drive::read_each_drive(drive, |drive| api::drive_info(&api::DriveRef { drive }))?;
-    Ok(reads.emit(out, render::info).exit())
+    // Only a drive named can be blank: with none named, the drives holding an export are read.
+    let blank = matches!(&reads, each_drive::Reads::One(d) if !d.has_export);
+    let copy = blank_copy(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), blank)?;
+    Ok(reads.emit(out, |d| render::info(d, copy.as_ref())).exit())
+}
+
+/// What a blank drive among those shown would be made a copy of, read only when one is (and
+/// there's a vault).
+fn blank_copy(vault: Option<&Vault>, blank: bool) -> Result<Option<api::CopyOf>> {
+    Ok(vault.filter(|_| blank).map(api::copy_of).transpose()?.flatten())
 }
 
 fn adopt(a: AdoptArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
@@ -1337,12 +1347,16 @@ pub fn fleet_status(s: &api::FleetStatus, vault: &Option<PathBuf>) {
     };
     let plugged_in = |d: &api::FleetDrive| {
         let name = drive_name(&d.status.drive);
-        let mut state = render::drive_state(&d.status);
-        if d.status.settings_drift > 0 {
-            state.push_str(&style(format!("  {} setting(s) differ", d.status.settings_drift)).yellow().to_string());
+        let mut state = render::drive_state(d);
+        match d.status.settings_drift {
+            0 => {}
+            // A blank drive has no settings files to differ: it has none yet.
+            _ if !d.status.drive.has_export => state.push_str(&format!("  {}", dim("no My Settings yet"))),
+            n => state.push_str(&style(format!("  {n} setting(s) differ")).yellow().to_string()),
         }
         if d.status.drive.drift.as_ref().is_some_and(|d| !d.is_empty()) {
-            state.push_str(&style("  export.pdb and OneLibrary differ (locallibrary drive info)").yellow().to_string());
+            let info = locallibrary(&["drive", "info", &name]);
+            state.push_str(&style(format!("  export.pdb and OneLibrary differ ({info})")).yellow().to_string());
         }
         clone(&name, d.role, &state);
         let notes = drive_notes(d, &name);

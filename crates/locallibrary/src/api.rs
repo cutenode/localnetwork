@@ -1134,6 +1134,9 @@ pub fn pull(vault: &Vault, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullRepor
         }
     }
     let mut d = resolve_drive(&req.drive)?;
+    if !d.has_export() {
+        return Err(drives::blank_drive(vault, &d));
+    }
     let opts = PullOptions { export: req.export.clone(), message: req.message.clone(), force: req.force };
     let mut report = sync::pull(vault, &mut d, &opts, ctx)?;
     if let Some(snap) = report.snapshot.as_mut() {

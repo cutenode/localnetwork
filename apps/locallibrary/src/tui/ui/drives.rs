@@ -2,7 +2,7 @@
 //! or what players recorded.
 
 use locallibrary::DeviceInfo;
-use locallibrary::api::{DriveStatus, FleetExport};
+use locallibrary::api::{FleetDrive, FleetExport};
 use locallibrary::compare::Relation;
 use locallibrary::fleet::{Role, Standing};
 use ratatui::Frame;
@@ -59,16 +59,26 @@ fn pane_field(k: &str, v: String) -> Line<'static> {
     Line::from(vec![Span::styled(format!("  {k:<12}"), dim()), Span::styled(v, text())])
 }
 
-/// Where a drive stands against the vault: a mark and a few words, coloured, and (with `hints`)
+/// Where a drive stands against the vault: a mark and a few words, colored, and (with `hints`)
 /// what to do about it.
-pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
+pub(in crate::tui) fn standing(fd: &FleetDrive, hints: bool) -> Vec<Span<'static>> {
+    let s = &fd.status;
     // The drive's actions menu has these; with no key for it, they're found by name in `:`. Without
     // `hints` nothing is looked up: Prepare draws this every frame.
     let menu = if hints { keymap::key_name(&DRIVES, Act::DriveActions) } else { None };
     let then = |what: &str| menu.as_ref().map_or_else(|| format!("{what} in :"), |k| format!("{k}, then {what}"));
     let save = hints.then(|| then("save a snapshot"));
+    // The command line's own step, until there's an action for it.
+    let command = || hints.then(|| crate::render::next_command(fd)).flatten();
     let (icon, msg, hint, c) = match (s.relation, &s.error) {
         (_, Some(e)) => (icons::CROSS.get(), format!("error: {e}"), None, theme::current().critical),
+        _ if !s.drive.has_export => (icons::RING.get(), "blank".to_string(), command(), theme::current().dim),
+        _ if fd.behind.is_some() => (
+            icons::BEHIND.get(),
+            format!("behind {}", fd.behind.as_deref().unwrap_or_default()),
+            hints.then(|| then("sync")),
+            theme::current().warning,
+        ),
         (None, _) if s.export.is_none() => {
             (icons::RING.get(), "not in the vault".to_string(), save.clone(), theme::current().dim)
         }
@@ -89,17 +99,14 @@ pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static
         (Some(Relation::LeftNewer), _) => (
             icons::BEHIND.get(),
             "behind the vault".to_string(),
-            hints.then(|| format!("{}, or locallibrary export push", then("sync"))),
+            command().map(|push| format!("{}, or {push}", then("sync"))),
             theme::current().warning,
         ),
         (Some(Relation::Diverged), _) => {
             (icons::FORK.get(), "diverged from the vault".to_string(), None, theme::current().critical)
         }
         (Some(Relation::Damaged), _) => {
-            let name = crate::render::drive_word(&s.drive);
-            let verify =
-                hints.then(|| locallibrary::command_line::locallibrary(&["drive", "verify", &name, "--repair"]));
-            (icons::CROSS.get(), "damaged".to_string(), verify, theme::current().critical)
+            (icons::CROSS.get(), "damaged".to_string(), command(), theme::current().critical)
         }
         (Some(other), _) => ("?", format!("{other:?}").to_lowercase(), None, theme::current().dim),
     };
@@ -164,15 +171,29 @@ fn side_tabs(app: &mut App, area: Rect) -> Line<'static> {
     Line::from(spans)
 }
 
+/// Of the drives in no export: whether any is blank, and whether any holds an export. Blank ones
+/// have nothing to put in the vault: they're made copies instead.
+fn loose(app: &App) -> (bool, bool) {
+    let loose = app.drives.iter().filter(|d| app.export_id(d).is_none());
+    loose.fold((false, false), |(blank, held), d| (blank || !d.has_export, held || d.has_export))
+}
+
 /// The selected drive, or export.
 fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     match app.drive_header {
         Some(DriveRow::Export(id)) => return draw_export_clones(f, app, id, detail),
         Some(_) => {
+            let (title, how) = match loose(app) {
+                (true, false) => ("These drives are blank.", "Select one for the command that makes it a copy."),
+                _ => (
+                    "These drives aren't in the vault yet.",
+                    "Select one, then e to save a snapshot: that starts its export.",
+                ),
+            };
             let p = Paragraph::new(vec![
                 Line::raw(""),
-                Line::styled("These drives aren't in the vault yet.", bold(theme::current().text)),
-                Line::styled("Select one, then e to save a snapshot: that starts its export.", dim()),
+                Line::styled(title, bold(theme::current().text)),
+                Line::styled(how, dim()),
             ])
             .alignment(Alignment::Center)
             .wrap(Wrap { trim: true });
@@ -195,8 +216,14 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     };
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::styled(drive_name(d), bold(theme::current().accent)));
-    let id =
-        d.id.map_or("not adopted (locallibrary drive adopt)".to_string(), |id| format!("id {}", &id.to_string()[..8]));
+    // A blank drive gets its identity when it's made a copy: adopting it is no step to take.
+    let id = match d.id {
+        Some(id) => format!("id {}", &id.to_string()[..8]),
+        None if d.has_export => {
+            format!("not adopted ({})", locallibrary::command_line::locallibrary(&["drive", "adopt", &drive_name(d)]))
+        }
+        None => "no id yet".to_string(),
+    };
     lines.push(Line::styled(format!("{} · {id}", d.root.display()), faint()));
     lines.push(Line::raw(""));
 
@@ -256,7 +283,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
         (Some(Err(e)), _) => lines.push(Line::styled(format!("  {e}"), dim())),
         (_, Some(fd)) => {
             let s = &fd.status;
-            lines.push(Line::from([vec![Span::raw("  ")], standing(s, true)].concat()));
+            lines.push(Line::from([vec![Span::raw("  ")], standing(fd, true)].concat()));
             if let Some(lib) = &s.export {
                 let group = app
                     .status
@@ -270,7 +297,9 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
                 lines
                     .push(pane_field("latest", format!("{}  {}", h.short_id, shown_time(h.created, "%Y-%m-%d %H:%M"))));
             }
-            if s.settings_drift > 0 {
+            if s.settings_drift > 0 && !d.has_export {
+                lines.push(Line::styled("  no My Settings yet", dim()));
+            } else if s.settings_drift > 0 {
                 lines.push(Line::styled(
                     format!("  {} setting(s) differ from the profile (locallibrary settings apply)", s.settings_drift),
                     fg(theme::current().warning),
@@ -410,9 +439,14 @@ fn draw_drive_rows(f: &mut Frame, app: &mut App, area: Rect) {
                     ]
                 }
                 DriveRow::Unlinked => {
+                    let about = match loose(app) {
+                        (false, _) => "not in the vault yet",
+                        (true, false) => "blank",
+                        (true, true) => "blank, or not in the vault yet",
+                    };
                     vec![
                         Line::styled("No export", bold(theme::current().dim)),
-                        Line::styled("  not in the vault yet", faint()),
+                        Line::styled(format!("  {about}"), faint()),
                     ]
                 }
                 DriveRow::Drive(i) => {
@@ -496,7 +530,7 @@ fn draw_export_clones(f: &mut Frame, app: &App, id: Uuid, area: Rect) {
     for d in &here {
         let fd = app.fleet_drive(&d.root);
         let state = match fd {
-            Some(fd) => standing(&fd.status, false),
+            Some(fd) => standing(fd, false),
             None if app.status_loading => vec![Span::styled("checking…", dim())],
             None => Vec::new(),
         };

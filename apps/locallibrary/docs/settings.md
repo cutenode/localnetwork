@@ -44,7 +44,7 @@ than rekordbox 6. Profiles don't manage them until their meaning is known.
 `settings export` writes everything set here to one JSON file: the settings profile (base and
 per-drive overrides), the players `check` uses, your profile's preferences, the player's
 preferences (theme, colours, icons, columns, sort, visualiser, shuffle, repeat, quantize, single play, auto cue, how keys and waveforms look, the end of track warning, cover art and whether it's in half blocks, the hint settings, the palette's recent commands),
-the largest fingerprint index `mix` keeps (`vault index-limit`), whether `pull` makes copy-on-write copies of rekordbox's collection (`vault copy-on-write`), each plugin's own settings
+the largest fingerprint index `mix` keeps (`vault index-limit`), whether `pull` makes copy-on-write copies of rekordbox's collection (`vault copy-on-write`), whether the player saves files' covers there (`vault collection-covers`), each plugin's own settings
 (not a folder, a file or a secret, which belong to this computer, nor which of its services and
 schedules are on, or the
 [capabilities you agreed to on their own](plugins.md#capabilities-you-agree-to-on-their-own)), and

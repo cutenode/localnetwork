@@ -393,8 +393,8 @@ fn from_source(
 }
 
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.
-/// With `analysing` (a library source's tracks to analyse), the analyzers run once it's confirmed,
-/// as they write to the store, and what's written is planned again with what they worked out.
+/// With `analysing` (a library source's tracks to analyze), the analyzers run once it's confirmed,
+/// as they write to the vault, and what's written is planned again with what they worked out.
 fn write(
     plan: Planned<CollectionExportPlan, CollectionExportOptions>,
     analysing: Option<SourceExport>,
@@ -435,9 +435,9 @@ fn write(
                 ))
             );
         }
-        // What a source read, what it will analyse and give the tracks (with --analyze), and the smart
+        // What a source read, what it will analyze and give the tracks (with --analyze), and the smart
         // rules kept.
-        let shown = ["read the files", "analyse ", "give the tracks ", "keep a smart rule"];
+        let shown = ["read the files", "analyze ", "give the tracks ", "keep a smart rule"];
         for s in plan.summary.iter().filter(|s| shown.iter().any(|p| s.starts_with(p))) {
             say!("  {}", dim(s));
         }
@@ -464,7 +464,7 @@ fn write(
                 crate::plugins::host()?.plan_source_export_analysed(&req, &crate::open_vault(vault)?, ctx)?;
             if !out.json {
                 for s in
-                    analysed.summary.iter().filter(|s| s.starts_with("analysed") || s.starts_with("give the tracks"))
+                    analysed.summary.iter().filter(|s| s.starts_with("analyzed") || s.starts_with("give the tracks"))
                 {
                     say!("  {}", dim(s));
                 }

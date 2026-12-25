@@ -85,13 +85,14 @@ What opening a press kit reads, for whoever manages it, someone let in, and anyo
 ```mermaid
 flowchart TD
   Open["Opening a press kit"] --> Public["Public record from HappyView"]
+  Public -- "a takedown label on it" --> Gone["404"]
   Public --> State{"accessState"}
   State -- "manager" --> Content["Private part, read with the<br/>root's space credential"]
   State -- "granted" --> Content
   State -- "anyone else" --> Teaser["Public part, and how to ask"]
 ```
 
-Source: [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
+Source: [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/lib/server/active-accounts.ts`](../../src/lib/server/active-accounts.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
 
 ## Deleting a press kit
 
