@@ -3,7 +3,8 @@ name: Mix report
 # locallibrary writes mix reports (`mix export`) and the web app reads them, with the format
 # defined on each side. This regenerates the web app's fixture with the real writer: it fails
 # when the checked-in fixture is out of date (the analysis time aside) or the reader rejects it.
-# ci.yml calls it when either side changes.
+# ci.yml calls it when either side changes, and locallibrary-cache.yml every night, for the sccache
+# bucket.
 on:
   workflow_call:
     inputs:
@@ -48,8 +49,8 @@ jobs:
       - run: rustup toolchain install --profile minimal
       # No rust-cache: its 1 GB pushed main's other caches out of the repository's 10 GB, and a
       # pull request's next run skips this job once it passed on the same inputs (LOC-1314).
-      # sccache reads the bucket, but nothing on main or in a merge queue group builds what this job
-      # does, so for now it compiles cold.
+      # sccache reads the bucket, where locallibrary-cache.yml's nightly run leaves what this job
+      # compiles.
       - uses: ./.github/actions/sccache
         with:
           access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
