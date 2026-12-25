@@ -2722,7 +2722,7 @@ dependencies = [
  "form_urlencoded",
  "fs4",
  "futures-util",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "hickory-resolver",
  "http",
  "image",
@@ -2880,7 +2880,7 @@ dependencies = [
 name = "loclib-capacity"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "loclib-progress",
  "schemars",
  "serde",
@@ -2944,7 +2944,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "chrono",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "loclib-model",
  "loclib-progress",
  "lofty",
@@ -3038,7 +3038,7 @@ dependencies = [
  "blake3",
  "chrono",
  "directories",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "indexmap",
  "libc",
  "loclib-model",
@@ -3068,7 +3068,7 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "cbc",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "hmac 0.12.1",
  "indexmap",
  "ring",
@@ -5231,7 +5231,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.52.0",
