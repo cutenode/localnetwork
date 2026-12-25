@@ -178,6 +178,9 @@ pub fn undo(req: api::UndoRequest, dry_run: bool, out: Output, ctx: &Ctx<'_>) ->
     let b = plan.apply(None, ctx)?;
     Ok(out.applied(&plan, &b, Outcome::Applied, || {
         output::ok(format!("put back undo copy {} ({})", b.undo_copy.id, b.undo_copy.reason));
+        if let Some(p) = &plan.clears {
+            output::ok(format!("{} is back to how it was before the {}", plan.drive, unfinished(p)));
+        }
         // The drive named again: one at a path of its own isn't found by the id alone.
         let root = plan.root.display().to_string();
         let on = if req.drive.is_some() { vec!["--drive", root.as_str()] } else { Vec::new() };
@@ -186,6 +189,11 @@ pub fn undo(req: api::UndoRequest, dry_run: bool, out: Output, ctx: &Ctx<'_>) ->
             output::hint(format!("{} redoes this", locallibrary::command_line::locallibrary(&args)));
         }
     }))
+}
+
+/// What the write cut off part way was, in a word or two: `merge`.
+fn unfinished(p: &locallibrary::device::PendingOp) -> &'static str {
+    p.command().unwrap_or("write")
 }
 
 fn render_undo(p: &api::UndoPlan) {
@@ -205,8 +213,13 @@ fn render_undo(p: &api::UndoPlan) {
     if let Some(gone) = &p.gone {
         warn(gone);
     }
-    if p.files.is_empty() {
-        say!("  {}", dim("no file differs from the undo copy"));
+    match (&p.clears, p.files.is_empty()) {
+        (Some(c), true) => say!(
+            "  {}",
+            dim(format!("no file differs from the undo copy; this clears the unfinished {}'s record", unfinished(c)))
+        ),
+        (None, true) => say!("  {}", dim("no file differs from the undo copy")),
+        _ => {}
     }
     for f in p.files.iter().take(20) {
         say!("  {:<9} {} {}", f.change, f.path, dim(output::bytes(f.bytes)));

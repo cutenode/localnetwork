@@ -139,11 +139,18 @@ pub struct PendingOp {
     pub player: Option<crate::player::DbIdentity>,
 }
 
+impl LineageOp {
+    /// Whether it copies a whole library onto the drive (sync, push, pack, export), which finishes
+    /// or replaces whatever a cut-off write left (see [`Device::begin`]).
+    fn copies_a_library(self) -> bool {
+        matches!(self, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export)
+    }
+}
+
 impl PendingOp {
-    /// What it was and when it started, in local time: ``a `locallibrary pack` (pack from Main)
-    /// didn't finish (started 2026-10-05 21:30)``.
-    pub fn describe(&self) -> String {
-        let command = match self.op {
+    /// The command it was: `merge`, `export push` (`None`: none of its own, an edit say).
+    pub fn command(&self) -> Option<&'static str> {
+        match self.op {
             LineageOp::Sync => Some("sync"),
             LineageOp::Push => Some("export push"),
             LineageOp::Pull => Some("pull"),
@@ -156,14 +163,19 @@ impl PendingOp {
             LineageOp::Restore => Some("undo"),
             LineageOp::Repair => Some("drive verify --repair"),
             LineageOp::Edit | LineageOp::Observed | LineageOp::MergedIn | LineageOp::Other => None,
-        };
-        let what = command.map_or("a locallibrary operation".into(), |c| format!("a `locallibrary {c}`"));
+        }
+    }
+
+    /// What it was and when it started, in local time: ``a `locallibrary pack` (pack from Main)
+    /// didn't finish (started 2026-10-05 21:30)``.
+    pub fn describe(&self) -> String {
+        let what = self.command().map_or("a locallibrary operation".into(), |c| format!("a `locallibrary {c}`"));
         let about = if self.description.is_empty() { String::new() } else { format!(" ({})", self.description) };
         let started = local_time(self.started, "%Y-%m-%d %H:%M");
         format!("{what}{about} didn't finish (started {started})")
     }
 
-    /// What finishes it, or takes it back.
+    /// What finishes it, or takes it back, while the undo copy it made is kept.
     pub fn remedy(&self) -> &'static str {
         match (self.op, &self.undo_copy) {
             (LineageOp::Sync | LineageOp::Push, _) => "sync onto it again to finish it",
@@ -171,6 +183,18 @@ impl PendingOp {
             (LineageOp::Export, _) => "export the collection to it again to finish it",
             (_, Some(_)) => "`locallibrary undo` puts back the undo copy it made",
             _ => "run it again, or make any other change to the drive, to finish it",
+        }
+    }
+
+    /// [`PendingOp::remedy`] on the drive at `root`. With the undo copy it made gone (pruned, or
+    /// deleted by hand), nothing puts it back, and a copy of a whole library onto the drive
+    /// replaces it instead.
+    pub fn remedy_at(&self, root: &Path) -> &'static str {
+        match &self.undo_copy {
+            Some(id) if !self.op.copies_a_library() && !crate::undo_copy::dir_at(root, id).is_dir() => {
+                "its undo copy is gone: `sync`, `export push` or `pack` onto it replaces its library"
+            }
+            _ => self.remedy(),
         }
     }
 }
@@ -546,7 +570,9 @@ impl Device {
 
     /// Read the identity file again: after something put an earlier one back, or once the drive
     /// is locked, as another process may have written it since this one opened the drive.
+    /// A drive that's gone keeps the identity it had: read from where it was, it would have none.
     pub(crate) fn reload_state(&mut self) -> Result<()> {
+        self.present()?;
         self.state = read_state(&self.state_dir().join("state.json"))?;
         Ok(())
     }
@@ -557,13 +583,51 @@ impl Device {
 
     pub fn save_state(&self) -> Result<()> {
         if let Some(state) = &self.state {
-            fsutil::write_json_atomic(&self.state_dir().join("state.json"), state)?;
+            let dir = self.made_state_dir()?;
+            fsutil::write_json_atomic(&dir.join("state.json"), state).map_err(|e| self.or_gone(e))?;
         }
         Ok(())
     }
 
     pub fn state_dir(&self) -> PathBuf {
         self.root.join(paths::STATE_DIR)
+    }
+
+    /// [`Device::state_dir`], made if it isn't there, but never the drive's own folder: one that's
+    /// gone was unplugged, and making it again would make an empty folder at the mount path.
+    fn made_state_dir(&self) -> Result<PathBuf> {
+        let dir = self.state_dir();
+        match std::fs::create_dir(&dir) {
+            Ok(()) => Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(dir),
+            Err(e) => Err(self.or_gone(Error::Io { path: dir, source: e })),
+        }
+    }
+
+    /// Fails with [`Reason::DriveGone`] when the drive's folder is gone: the drive was unplugged,
+    /// and a write that went on would make its folders again where it was mounted.
+    pub(crate) fn present(&self) -> Result<()> {
+        match self.root.is_dir() {
+            true => Ok(()),
+            false => {
+                Err(self.or_gone(Error::Io { path: self.root.clone(), source: std::io::ErrorKind::NotFound.into() }))
+            }
+        }
+    }
+
+    /// `e`, or when the drive's folder is gone, that the drive was unplugged ([`Reason::DriveGone`],
+    /// `e` its cause): what a write that failed because of that says, in place of a missing file.
+    pub(crate) fn or_gone(&self, e: Error) -> Error {
+        if self.root.is_dir() || matches!(e.inner(), Error::Cancelled) || e.reason() == Some(Reason::DriveGone) {
+            return e;
+        }
+        Error::StalePlan(format!(
+            "{} was unplugged; nothing more was changed. Plug it back in and run the same command",
+            self.name()
+        ))
+        .because(Reason::DriveGone)
+        .with("drive", self.root.display().to_string())
+        .with("cause", e.to_string())
     }
 
     pub fn load_index(&self) -> HashIndex {
@@ -573,7 +637,7 @@ impl Device {
     /// Persist the hash cache, but only on adopted drives (read-only commands never create
     /// files on a drive the user hasn't handed to us).
     pub fn save_index(&self, index: &HashIndex) -> Result<()> {
-        if self.is_adopted() { index.save(&self.state_dir().join("index.json")) } else { Ok(()) }
+        if self.is_adopted() { index.save(&self.made_state_dir()?.join("index.json")) } else { Ok(()) }
     }
 
     pub fn pdb_bytes(&self) -> Result<Vec<u8>> {
@@ -694,9 +758,8 @@ impl Device {
     /// Take the drive's write lock. Fails with [`Error::Locked`] if another operation, in this
     /// process or another, holds it.
     pub fn lock(&self) -> Result<DriveLock> {
-        let dir = self.state_dir();
-        std::fs::create_dir_all(&dir).at(&dir)?;
-        match fsutil::FileLock::try_take(&dir.join("lock"))? {
+        let dir = self.made_state_dir()?;
+        match fsutil::FileLock::try_take(&dir.join("lock")).map_err(|e| self.or_gone(e))? {
             Some(lock) => Ok(DriveLock { _lock: lock }),
             None => Err(Error::Locked(self.root.clone())),
         }
@@ -731,10 +794,13 @@ impl Device {
     /// library is half written.
     pub fn begin(&mut self, op: LineageOp, description: impl Into<String>, undo_copy: Option<String>) -> Result<()> {
         self.reload_state()?;
-        let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
         let (started, player) = match self.state.as_ref().and_then(|s| s.pending.as_ref()) {
             None => (loclib_model::timestamp::now(), None),
-            Some(p) if copies(op) || op == LineageOp::Restore || (p.undo_copy.is_none() && !copies(p.op)) => {
+            Some(p)
+                if op.copies_a_library()
+                    || op == LineageOp::Restore
+                    || (p.undo_copy.is_none() && !p.op.copies_a_library()) =>
+            {
                 let kept = (p.started, p.player.clone());
                 crate::tidy::remove_leftovers(self)?;
                 kept
@@ -758,7 +824,7 @@ impl Device {
     fn interrupted(&self, p: &PendingOp) -> Error {
         Error::conflict(
             Reason::Interrupted,
-            format!("{}, so {}'s library may be half written: {}", p.describe(), self.name(), p.remedy()),
+            format!("{}, so {}'s library may be half written: {}", p.describe(), self.name(), p.remedy_at(&self.root)),
         )
         .with("drive", self.root.display().to_string())
         .with("operation", &p.description)

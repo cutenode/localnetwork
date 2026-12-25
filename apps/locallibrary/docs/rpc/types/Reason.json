@@ -202,6 +202,11 @@
     },
     {
       "type": "string",
+      "const": "drive_gone",
+      "description": "The drive (`fields.drive`) went away part way, unplugged: plug it back in and run it again.\n`fields.cause` is what the write that noticed failed with."
+    },
+    {
+      "type": "string",
       "const": "needs_admin",
       "description": "It needs administrator rights: run it again elevated."
     },

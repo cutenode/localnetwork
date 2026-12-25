@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{known_drives, resolve_drive};
 use crate::artwork::{self, EmbedUndoCopy};
-use crate::device::Device;
+use crate::device::{Device, PendingOp};
 use crate::edit::journal::{self, JournalEntry};
 use crate::error::{Action, Reason};
 use crate::hash::{self, Hash};
@@ -79,6 +79,10 @@ pub struct UndoPlan {
     /// Undo copies made since that are gone, and what that leaves as it is (forced). Also a warning.
     #[serde(skip)]
     pub gone: Option<String>,
+    /// The record of a write cut off part way that putting the undo copy back clears, even when no
+    /// file differs. Also in the summary.
+    #[serde(skip)]
+    pub clears: Option<PendingOp>,
     /// Going back to before `undo_copy`'s change, not only undoing the last one.
     #[serde(skip)]
     whole: bool,
@@ -233,7 +237,11 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
             missing_audio[0]
         ));
     }
-    let noop = files.is_empty() && journal.is_empty() && journal_back.is_empty();
+    let clears = d.state().and_then(|s| s.pending.clone());
+    if let Some(p) = &clears {
+        summary.push(format!("{}: this clears its record", p.describe()));
+    }
+    let noop = files.is_empty() && journal.is_empty() && journal_back.is_empty() && clears.is_none();
     let plan = UndoPlan {
         drive: d.name(),
         root: d.root().into(),
@@ -246,6 +254,7 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
         audio_without_undo_copy,
         missing_audio,
         gone,
+        clears,
         whole,
     };
     Planned::new("undo", plan, req.force)

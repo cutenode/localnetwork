@@ -95,3 +95,41 @@ fn data_before_its_format_is_no_header() {
     early.extend([0u8; 8]);
     assert!(read_wav_header(Cursor::new(&early), early.len() as u64).is_none());
 }
+
+/// A drive unplugged after the copies, before or while the deletes run, deletes nothing more,
+/// keeps the copies, says so for each recording, and isn't made again where it was mounted.
+#[cfg(unix)] // Windows can't rename a folder with a file open in it (the drive's lock)
+#[test]
+fn recordings_on_a_drive_unplugged_before_the_delete_are_not_reported_deleted() {
+    // After the copies, when the drive is locked next, or once the deletes have started.
+    for at in [Phase::Copy, Phase::Delete] {
+        let unplugged_at = |e: &Event| match e {
+            Event::PhaseEnd { phase } => *phase == at && at == Phase::Copy,
+            Event::PhaseStart { phase, .. } => *phase == at && at == Phase::Delete,
+            _ => false,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("AZ");
+        let away = dir.path().join("away");
+        std::fs::create_dir_all(root.join("ALPHATHETA REC")).unwrap();
+        for n in 1..=3 {
+            std::fs::write(root.join(format!("ALPHATHETA REC/REC00{n}.WAV")), wav(44_100 * 4, 44_100 * 4)).unwrap();
+        }
+        let mut d = Device::open(&root).unwrap();
+        let unplug = |e: &Event| {
+            if unplugged_at(e) && root.exists() {
+                std::fs::rename(&root, &away).unwrap();
+            }
+        };
+        let opts =
+            CollectOptions { to: dir.path().join("Sets"), only: vec![], tracklist: Tracklist::None, delete: true };
+        let r = collect(&mut d, &opts, &Ctx::new(&unplug, Default::default())).unwrap();
+        assert_eq!(r.collected.len(), 3, "the copies are kept");
+        assert!(r.collected.iter().all(|c| !c.deleted && c.copied_to.exists()), "{:?}", r.collected);
+        let said: Vec<(&str, &str)> = r.failed.iter().map(|f| (f.path.as_str(), f.error.as_str())).collect();
+        let each = (1..=3).map(|n| format!("ALPHATHETA REC/REC00{n}.WAV")).collect::<Vec<_>>();
+        assert_eq!(said, each.iter().map(|p| (p.as_str(), "not deleted (drive unplugged)")).collect::<Vec<_>>());
+        assert!(!root.exists(), "the mount path isn't made again");
+        assert_eq!(std::fs::read_dir(away.join("ALPHATHETA REC")).unwrap().count(), 3, "nothing deleted");
+    }
+}

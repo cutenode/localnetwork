@@ -298,6 +298,8 @@ struct Staged {
 
 /// What a commit made before its swap, taken away again if it fails before then.
 struct Undo {
+    /// The drive's folder.
+    root: PathBuf,
     /// `state.json` as it was (`None`: there was none).
     state: Option<Vec<u8>>,
     state_path: PathBuf,
@@ -318,6 +320,7 @@ impl Undo {
             Err(e) => return Err(Error::Io { path: state_path, source: e }),
         };
         Ok(Undo {
+            root: device.root().to_path_buf(),
             state,
             state_path,
             undo_copy: None,
@@ -326,16 +329,22 @@ impl Undo {
         })
     }
 
-    /// Make `dir` (and the folders above it), remembering which were new.
+    /// Make `dir` (and the folders above it on the drive), remembering which were new. One at a
+    /// time below the drive's folder: when that's gone (unplugged), the first fails instead of
+    /// making it again.
     fn make_dir(&mut self, dir: &Path) -> Result<()> {
-        let mut missing: Vec<PathBuf> = dir.ancestors().take_while(|d| !d.exists()).map(Path::to_path_buf).collect();
+        let mut missing: Vec<PathBuf> =
+            dir.ancestors().take_while(|d| *d != self.root && !d.exists()).map(Path::to_path_buf).collect();
         missing.reverse();
-        std::fs::create_dir_all(dir).at(dir)?;
-        self.dirs.extend(missing);
+        for d in missing {
+            std::fs::create_dir(&d).at(&d)?;
+            self.dirs.push(d);
+        }
         Ok(())
     }
 
-    /// Put the drive back as it was. Best effort: the error that got here is what's reported.
+    /// Put the drive back as it was. Best effort: the error that got here is what's reported. A
+    /// drive that's gone keeps what it had: the old `state.json` would go where it was mounted.
     fn rollback(self, device: &mut Device) {
         if let Some(dir) = &self.undo_copy {
             let _ = std::fs::remove_dir_all(dir);
@@ -346,6 +355,9 @@ impl Undo {
         for d in self.dirs.iter().rev() {
             let _ = std::fs::remove_dir(d);
         }
+        if device.present().is_err() {
+            return;
+        }
         let _ = match &self.state {
             Some(bytes) => fsutil::write_atomic(&self.state_path, bytes),
             None => fsutil::remove_if_exists(&self.state_path).map(|_| ()),
@@ -355,7 +367,14 @@ impl Undo {
 }
 
 /// Write `changes` to the drive (locked by the caller, see [`lock`]) as the module docs describe.
+/// A drive unplugged part way stops it with [`crate::error::Reason::DriveGone`].
 pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_>, ctx: &Ctx<'_>) -> Result<Committed> {
+    let written = write(device, changes, opts, ctx);
+    written.map_err(|e| device.or_gone(e))
+}
+
+/// [`commit`], with the errors as they come.
+fn write(device: &mut Device, changes: Changes<'_>, opts: Options<'_>, ctx: &Ctx<'_>) -> Result<Committed> {
     ctx.check()?;
     let mut undo = Undo::new(device)?;
     let mut done = Committed::default();
@@ -403,7 +422,8 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
                     done.deleted += 1;
                     done.freed += size;
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                // Gone already, unless the whole drive is.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && device.present().is_ok() => {}
                 Err(e) => return Err(Error::Io { path: p, source: e }),
             }
             if let Some(parent) = p.parent() {
@@ -473,8 +493,10 @@ fn prepare(
     let keys = files.iter().zip(&targets).map(|(f, p)| (f.key.clone(), p.is_file()));
     let (there, new): (Vec<_>, Vec<_>) = keys.partition(|(_, there)| *there);
     done.new = new.into_iter().map(|(key, _)| key).collect();
-    // The undo copy: the databases, and what's overwritten or removed.
+    // The undo copy: the databases, and what's overwritten or removed. Each step that makes folders
+    // first checks the drive is still there, as making them would make its folder again.
     if let Some(reason) = &opts.undo_copy {
+        device.present()?;
         let mut extra: Vec<String> = there.into_iter().map(|(key, _)| key).collect();
         extra.extend(deletes.iter().filter(|k| !opts.without_undo_copy.contains(k)).chain(&opts.in_place).cloned());
         let info = undo_copy::create(device, reason, &extra, &opts.without_undo_copy, opts.undoes.as_deref())?;
@@ -514,6 +536,7 @@ fn prepare(
     }
     let mut dbs = Vec::new();
     for (key, bytes) in databases.keys() {
+        device.present()?;
         let dst = device.checked_path(key)?;
         let tmp = fsutil::stage_bytes(&dst, bytes)?.into_temp_path();
         dbs.push(Staged { tmp, dst, key: key.to_string(), mtime: None });

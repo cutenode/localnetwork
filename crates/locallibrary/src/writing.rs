@@ -50,6 +50,8 @@ pub(crate) fn note(target: &Device, files: impl Iterator<Item = (String, u64, i6
     if new.is_empty() {
         return forget(target);
     }
+    // Written where the drive's own folder would be made again, were it gone.
+    target.present()?;
     fsutil::write_json_atomic(&file(target), &Note { started: started(target), files: new })?;
     // The note's folder holds `state.json` too. If that folder's own entry in the drive's root
     // were lost, the pending marker would go with it and the note wouldn't be read anyway.

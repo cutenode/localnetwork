@@ -197,6 +197,31 @@ fn an_undo_copy_that_matches_the_drive_has_nothing_to_put_back() {
     assert!(out.contains("no file differs from the undo copy"), "{out}");
 }
 
+/// A merge unplugged before it changed a file leaves its record and an undo copy that matches the
+/// drive: `undo` says it clears the record, and does.
+#[test]
+fn undo_clears_the_record_of_a_merge_that_changed_nothing() {
+    let env = Env::new();
+    let main = env.drive("Main");
+    env.ok(&["--yes", "drive", "contact", path(&main), "sam@example.com"]);
+    std::fs::remove_file(main.join("IF FOUND.txt")).unwrap();
+    let state = main.join(".locallibrary/state.json");
+    let mut s: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    s["pending"] = serde_json::json!({
+        "op": "merge",
+        "started": s["created"],
+        "description": "merge from Guest",
+        "undo_copy": newest(&env, path(&main)),
+    });
+    std::fs::write(&state, serde_json::to_vec(&s).unwrap()).unwrap();
+
+    let out = env.ok(&["undo", path(&main), "--dry-run"]);
+    assert!(out.contains("no file differs from the undo copy; this clears the unfinished merge's record"), "{out}");
+    let out = env.ok(&["--yes", "undo", path(&main)]);
+    assert!(out.contains("Main is back to how it was before the merge"), "{out}");
+    assert!(!std::fs::read_to_string(&state).unwrap().contains("\"pending\""));
+}
+
 #[test]
 fn a_playlist_comes_back_from_a_snapshot_without_the_tracks_that_left() {
     let env = Env::new();

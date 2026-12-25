@@ -380,3 +380,74 @@ fn merging_the_same_drive_into_a_folder_again_adds_nothing() {
     assert!(lib.find_playlist("Guest (2)").is_none(), "no second folder");
     assert_eq!(lib.find_playlist("Guest/aab").unwrap().track_ids.len(), merged);
 }
+
+/// A merge of Guest into Main cut off as its first file is copied, once its record is on the drive,
+/// by Main going away (unplugged): it says so, and makes nothing where Main was. Main is back in
+/// its place when this returns, with the record on it.
+#[cfg(unix)] // Windows can't rename a folder with a file open in it (the drive's lock)
+fn merge_cut_off_by_an_unplug(dir: &std::path::Path) -> (Device, std::path::PathBuf) {
+    use locallibrary::progress::Phase;
+    let volumes = common::isolate(dir, None);
+    let src = Device::open_export(common::bigger_drive(dir, "Guest")).unwrap();
+    let root = common::demo_drive(&volumes, "Main");
+    let away = dir.join("away");
+    let mut dst = Device::open_export(&root).unwrap();
+    let plan = merge::plan(&src, &dst, &MergeOptions::default(), &Ctx::silent()).unwrap();
+    assert!(!plan.new_tracks.is_empty());
+    let marked =
+        || std::fs::read_to_string(root.join(".locallibrary/state.json")).is_ok_and(|s| s.contains("\"pending\""));
+    let unplug = |e: &locallibrary::Event| {
+        if matches!(e, locallibrary::Event::Item { phase: Phase::Copy, .. }) && root.exists() && marked() {
+            std::fs::rename(&root, &away).unwrap();
+        }
+    };
+    let err = merge::apply(&plan, &src, &mut dst, &MergeOptions::default(), &Ctx::new(&unplug, Default::default()))
+        .unwrap_err();
+    assert!(!root.exists(), "nothing made at the mount path");
+    assert_eq!(err.reason(), Some(locallibrary::error::Reason::DriveGone), "{err}");
+    assert_eq!(
+        err.to_string(),
+        "Main was unplugged; nothing more was changed. Plug it back in and run the same command"
+    );
+    std::fs::rename(&away, &root).unwrap();
+    assert!(Device::open_export(&root).unwrap().finished().is_err(), "the record is on the drive");
+    (src, root)
+}
+
+/// Back in after a merge cut off by an unplug, with nothing differing from its undo copy, `undo`
+/// clears the record, and a merge runs again.
+#[cfg(unix)]
+#[test]
+fn undo_clears_a_merge_cut_off_by_an_unplug() {
+    let dir = tempfile::tempdir().unwrap();
+    let (src, root) = merge_cut_off_by_an_unplug(dir.path());
+    let req = locallibrary::api::UndoRequest { drive: Some(common::path(&root)), undo_copy: None, force: true };
+    let undo = locallibrary::api::undo_plan(&req).unwrap();
+    assert!(undo.files.is_empty(), "{:?}", undo.files);
+    assert!(!undo.noop, "a record to clear is something to do");
+    assert!(undo.summary.iter().any(|s| s.ends_with("this clears its record")), "{:?}", undo.summary);
+    undo.apply(None, &Ctx::silent()).unwrap();
+    let mut dst = Device::open_export(&root).unwrap();
+    dst.finished().unwrap();
+    let plan = merge::plan(&src, &dst, &MergeOptions::default(), &Ctx::silent()).unwrap();
+    merge::apply(&plan, &src, &mut dst, &MergeOptions::default(), &Ctx::silent()).unwrap();
+}
+
+/// With the cut-off merge's undo copy gone too, the record names what replaces the library, and
+/// that clears it.
+#[cfg(unix)]
+#[test]
+fn a_merge_cut_off_whose_undo_copy_is_gone_is_cleared_by_a_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut src, root) = merge_cut_off_by_an_unplug(dir.path());
+    std::fs::remove_dir_all(root.join(".locallibrary/undo-copies")).unwrap();
+    let mut dst = Device::open_export(&root).unwrap();
+    let said = dst.finished().unwrap_err().to_string();
+    assert!(
+        said.ends_with("its undo copy is gone: `sync`, `export push` or `pack` onto it replaces its library"),
+        "{said}"
+    );
+    let sync = locallibrary::sync::SyncOptions::default();
+    locallibrary::sync::sync_drive_to_drive(&mut src, &mut dst, &sync, &Ctx::silent()).unwrap();
+    Device::open_export(&root).unwrap().finished().unwrap();
+}
