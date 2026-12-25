@@ -70,7 +70,7 @@ Source: [`crates/locallibrary/src/publish.rs`](../../../../crates/locallibrary/s
 
 ## Publishing a set
 
-The ways `sets publish` can go, in the order things happen.
+The ways `sets publish` can go, in the order things happen. `--to atmosphere:recording` is a destination like the others: the atmosphere plugin encodes the recording with FFmpeg when it won't play or fit, uploads it and writes the recording's record, which the set's record then points at.
 
 ```mermaid
 flowchart TD
@@ -82,10 +82,6 @@ flowchart TD
 ```
 
 Source: [`src/sets_cmd.rs`](../../src/sets_cmd.rs), [`src/publish_cmd.rs`](../../src/publish_cmd.rs), [`src/plugins/roles.rs`](../../src/plugins/roles.rs), [`plugins/atmosphere/src/audio.rs`](../../../../plugins/atmosphere/src/audio.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs)
-
-`--to atmosphere:recording` is a destination like the others: the atmosphere plugin encodes the
-recording with FFmpeg when it won't play or fit, uploads it and writes the recording's record,
-which the set's record then points at.
 
 ## Publishing at a set destination
 

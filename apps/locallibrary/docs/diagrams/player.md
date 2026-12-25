@@ -26,7 +26,7 @@ First run, views, panes, jobs, threads, playback, the queue, deck controls, plug
 
 ## Player views
 
-The player's five views and what crosses from one to another. `1` to `5` switch views, unless the digits play hot cues (in player mode, or with the pads on, in `:`). "go to the playing track" (in `:`) goes there, in the library or, for a recording, in Recordings; in Recordings with a recording open, "show in library" (in `e`) goes to the selected track in the library.
+The player's five views and what crosses from one to another. `1` to `5` switch views, unless the digits play hot cues: in player mode, or with the pads on (in `:`). "go to the playing track" (in `:`) goes there, in the library or, for a recording, in Recordings. In Recordings with a recording open, "show in library" (in `e`) goes to the selected track in the library.
 
 ```mermaid
 flowchart TD
@@ -140,7 +140,7 @@ flowchart TD
     rows -->|"enter or x"| row{"The row"}
     row -->|"a plan, a task, a write not yet past<br/>stopping, identifying, the profile, signing in"| stopped["Stops, saying stopping until it has"]
     row -->|"a write past stopping"| late["Too late to stop"]
-    row -->|"tonight's steps as one job,<br/>a step past stopping, not eject"| next["Stops once that step is done"]
+    row -->|"tonight's steps as one job, at a step<br/>past stopping other than eject"| next["Stops once that step is done"]
     row -->|"a read, or signing out"| own["Finishes on its own"]
     rows -->|"esc, &, or a click outside"| closed["Closed"]
 ```
@@ -149,7 +149,7 @@ Source: [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/app/input.rs`](../
 
 ## Deck layout
 
-The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, shift and a pad, or `del` then a pad, deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
+The Library view's two layouts. In the Deck layout, which the player calls player mode, the deck has the screen, as on a CDJ. The digits play hot cues, in Browse over it too. An empty pad sets one, and shift and a pad, or `del` then a pad, deletes one. `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
 
 ```mermaid
 stateDiagram-v2
@@ -187,7 +187,7 @@ flowchart TD
     audio["Audio thread"] -->|"playhead, tap and when each<br/>buffer is heard, read without locks"| loop
     loop -->|"seek, loop, pause, through the playhead"| audio
     readahead["Read-ahead thread, one per open track:<br/>reads it from the drive ahead of the decoder"] -->|"chunks in memory"| audio
-    probe["Terminal probe thread, at start:<br/>colours and sixel, 100 ms at most"] -->|"answers, waited for<br/>before the first frame"| loop
+    probe["Terminal probe thread, at start:<br/>colors and sixel, 100 ms at most"] -->|"answers, waited for<br/>before the first frame"| loop
 ```
 
 Source: [`src/tui/mod.rs`](../../src/tui/mod.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/stderr.rs`](../../src/tui/stderr.rs), [`src/tui/terminal.rs`](../../src/tui/terminal.rs), [`src/tui/plugins/events.rs`](../../src/tui/plugins/events.rs)
@@ -357,7 +357,7 @@ flowchart TD
     heard -->|"heard long enough,<br/>with teal.fm plays on"| teal["One teal.fm play of it,<br/>written in the background"]
     playhead -->|"jumps that keep the beat"| ui
     tap -->|"the latest samples, each tick"| analyzer["loclib-waveform's analyzer:<br/>spectrum bands, scope trace"]
-    analyzer --> vis["Visualisers"]
+    analyzer --> vis["Visualizers"]
 ```
 
 Source: [`src/tui/audio.rs`](../../src/tui/audio.rs), [`src/tui/audio/read_ahead.rs`](../../src/tui/audio/read_ahead.rs), [`src/tui/audio/output.rs`](../../src/tui/audio/output.rs), [`src/tui/audio/device.rs`](../../src/tui/audio/device.rs), [`src/tui/deck.rs`](../../src/tui/deck.rs), [`crates/loclib-waveform/src/analyzer.rs`](../../../../crates/loclib-waveform/src/analyzer.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/playing.rs`](../../src/tui/app/playing.rs), [`src/tui/app/teal.rs`](../../src/tui/app/teal.rs), [`src/tui/ui/player.rs`](../../src/tui/ui/player.rs)
@@ -536,9 +536,9 @@ flowchart TD
     has -->|"a vault"| tui["tui.json in the vault"]
     has -->|"no vault yet"| beside["VAULT-player/tui.json,<br/>in a folder beside it"]
     has -->|"inside the open drive (not rekordbox's<br/>collection, open at /), or its file can't be read"| none["Not saved"]
-    tui --> where["Where it was: drive, list, view, volume, open panels,<br/>output, player mode, the queue and its picks, recordings and folders opened,<br/>queue and place, the play it was on (for teal.fm),<br/>the version that last showed the intro"]
+    tui --> where["Where it was: drive, list, view, volume, open panels,<br/>output, player mode, recordings and folders opened,<br/>the queue, its picks and place, the play it was on (for teal.fm),<br/>the version that last showed the intro"]
     beside --> where
-    tui --> prefs["Preferences: theme, colour tier, icons, sort, search scope,<br/>columns, visualiser, playback modes, key notation and colours,<br/>waveform bands, end warning, cover art, hints, recent commands"]
+    tui --> prefs["Preferences: theme, color tier, icons, sort, search scope,<br/>columns, visualizer, playback modes, key notation and colors,<br/>waveform bands, end warning, cover art, hints, recent commands"]
     beside --> prefs
     prefs --> export["settings export"]
     key["A key changed, on the Keys screen<br/>or by an import"] --> keybinds["keybinds.json, beside tui.json, at once;<br/>never over one that can't be read"]

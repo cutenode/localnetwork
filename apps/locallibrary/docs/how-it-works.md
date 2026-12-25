@@ -60,8 +60,10 @@ crates/loclib-interop/      a library for other DJ software: Traktor's collectio
                             tags, an Engine DJ library (engine.sql), rekordbox XML; and Traktor's
                             collection.nml read back
 crates/loclib-waveform/     the player's ratatui widgets: overview and detail waveforms, cue lane, phrase strip,
-                            spectrum, scope and cover art, in the colours of a palette the caller passes; and
+                            spectrum, scope and cover art, in the colors of a palette the caller passes; and
                             (the `analyzer` feature) the FFT and smoothing that feed the spectrum and scope
+crates/loclib-memcmp/       a memcmp and bcmp whose instruction count depends only on the bytes compared, for
+                            the frame test's instruction budgets (Linux only)
 crates/loclib-plugin/       the plugin protocol (JSON-RPC over stdio, one message a line), the plugin manifest
                             and its checks, a peer over a pair of pipes and the Rust plugin SDK; the sidecar
                             reads lines and reports errors with it
@@ -100,7 +102,7 @@ plugins/plyr/               the plyr plugin: the `track` set destination, a set'
                             in parts as a track, its tracklist the description, the track's page its link
 plugins/rekordbox-backup/   the rekordbox-backup plugin: backups of rekordbox's library on this computer as
                             rekordbox's Backup Library writes them, listed and checked, made every few
-                            days by its service; built on the SDK alone, as a third party's would be
+                            days by its schedule; built on the SDK alone, as a third party's would be
 plugins/sound/              the sound plugin: the `tempo-key-loudness` analyzer, a track's tempo, key and
                             loudness measured with loclib-analysis, as doctor's `--analyze` measures them,
                             and its three-band waveform
@@ -128,10 +130,17 @@ crates/locallibrary/src/    the library, built on the crates above
                applied only as planned (`stale_plan` otherwise)
   commit.rs    the one routine every in-place write goes through: lock, keep an undo copy, stage, swap,
                record; byte-identical when it fails before the swap
+  writing.rs   the new files a write to a drive is making, noted on the drive so what a cut-off
+               write left is known by name
   undo_copy.rs the undo copies on a drive, and putting one back (`undo`)
+  prefix.rs    ids given by any unique prefix of them: snapshots' and the changes `undo` lists
   vault.rs     content-addressed objects, snapshot DAG, exports, labels, drive registry
   retention.rs which snapshots `vault prune` keeps
   offsite.rs   copies of the vault elsewhere (`vault copy`)
+  view.rs      views of snapshots (`vault browse`): a folder of links into the vault, laid out as the
+               snapshot's drive tree
+  catalog.rs   what a vault holds, as one fetching from it sees it, and fetching the snapshots this
+               vault lacks
   peers/       fetching snapshots from another computer's vault over iroh (`vault serve`, `vault fetch`; only
                with the `peers` feature)
   merge.rs     semantic merge via export.pdb and OneLibrary editing
@@ -141,15 +150,26 @@ crates/locallibrary/src/    the library, built on the crates above
   pack.rs      drives for a set, cut down from another drive's export; pack/transcode.rs: copies of
                tracks the set's players can't play, and their record on the drive
   collection_export.rs  rekordbox's collection written to a drive or folder, as rekordbox's Export does
+  collection_write.rs  writes of rekordbox's collection (`master.db`) made from here, and what the vault
+               keeps of them (ADR 0007)
+  collection_analysis.rs  saving locallibrary's analysis of a track (beat grid, phrases, waveform, key,
+               auto cues) to rekordbox's collection on this computer
   export_write.rs      writing a whole library to a drive: incremental copies, the database swap, removal
   import.rs    loclib-tracklist, re-exported
   tags.rs      My Tags in exportExt.pdb and OneLibrary
   cue_edit.rs  hot cues, memory cues and loops in analysis files and OneLibrary's cue table
   cue_edit/auto.rs  where `cues auto`'s styles put cues, from a track's beat grid and phrases
+  analysis_edit.rs  writing a track's beat grid, phrases and waveform into its analysis files, as an edit
+  staged.rs    files edits keep on a drive for its journal to name, by hash: the images artwork edits
+               set and the waveforms analysis edits write
   doctor.rs    duplicates (by file, name, metadata, audio and sound), missing and orphaned files, drift
   relocate.rs  finding missing tracks' audio on the drive and in folders, used only when one file fits
   upgrade.rs   pointing lossy tracks at lossless files of their recording, found by sound, cues and
                grid moved by the offset between them
+  timeline.rs  where rekordbox's timeline for a track starts in its decoded audio, for moving cues
+               between two files of one recording
+  incoming.rs  audio files copied onto a drive along with an edit, under its one undo copy: what
+               relocate.rs and upgrade.rs share
   plays.rs     history lists on drives and in the vault, play statistics
   sets/        the DJ's sets (sets.json): histories and their windows, suggestions, building a set from
                histories and recordings, editing, exports, Beat Link Trigger logs
@@ -158,6 +178,7 @@ crates/locallibrary/src/    the library, built on the crates above
                by file name, size and modification time, and worked out in parallel when it isn't;
                other files' results (a snapshot's history lists, the profile's reads of analysis
                files) are cached by their contents
+  workers.rs   work spread over a bounded number of threads
   fields.rs    analyzer plugins' fields for each audio file, kept the same way, by plugin, analyzer
                and the analyzer's version
   plugin/      the plugin host: starting the plugins (those locallibrary ships, and one a developer
@@ -174,6 +195,15 @@ crates/locallibrary/src/    the library, built on the crates above
   atmosphere/  Atmosphere account sign-in around jacquard-oauth: browser callback, keychain storage, lock,
                the network's limits (with publish.rs and api/account.rs, api/publish.rs: only with the
                `account` feature)
+  publish.rs   what locallibrary publishes to a DJ's Atmosphere account, as AT Protocol records
+  personal_space.rs  the personal space: the DJ's private space on their Atmosphere account, where
+               locallibrary keeps what follows them between computers
+  callback.rs  the browser's half of signing in: a listener on 127.0.0.1 that waits for the redirect,
+               or the redirect URL pasted by hand
+  keychain.rs  where locallibrary keeps secrets: the system's keychain, or files in the vault folder
+               only the user can read
+  net.rs       where locallibrary sends requests someone else chose, only to public https addresses
+  flags.rs     feature flags, the same ones the website has
   opener.rs    handing an https address to the browser, or a file to its app
   export.rs    playlists as M3U8, CSV and text
   check.rs     the check before a set, down to the tracks each player won't load
@@ -191,15 +221,16 @@ crates/locallibrary/src/    the library, built on the crates above
   format/      drive formatting: which layouts players read, which disks may be erased, the plan, and
                running the fake-capacity probe (loclib-capacity) first; the disks and the work are
                loclib-format's
+  keybinds.rs  the keys someone set in the player (`keybinds.json`)
   equipment.rs loclib-equipment's table, and the player models remembered in the vault (players.json)
-  fleet.rs     every drive you own: registry views, roles, logbook, recognising and re-identifying drives
+  fleet.rs     every drive you own: registry views, roles, logbook, recognizing and re-identifying drives
   scrub.rs     re-reading a drive against known-good copies, and repairing it
   fscheck.rs   the OS's file-system check of a drive, through loclib-disk
   space.rs     what uses a drive's space, growth forecasts
   tidy.rs      removing OS clutter
   recordings.rs  set recordings made on the player
   firmware.rs  staging firmware updates
-  player.rs    the Device Name and colour players show, "if found" contacts
+  player.rs    the Device Name and color players show, "if found" contacts
   after_set.rs telling changes players made during a set apart from exports
   eject.rs     unmounting and powering off drives, through loclib-disk
   watch/       noticing drives plugged in, unplugged and changed, by polling file metadata
@@ -207,9 +238,13 @@ crates/locallibrary/src/    the library, built on the crates above
                undo, api/autopull.rs: `watch`, api/cache.rs and api/reads.rs: parsed exports
                kept between requests, the library in pieces, api/sidecar.rs: the sidecar's own
                requests and notifications); every *_plan returns an op::Planned
-  schema.rs    JSON Schema for the API's types (every request and result derives it), labelled tuples
+  schema.rs    JSON Schema for the API's types (every request and result derives it), labeled tuples
   error.rs     errors with a stable code, and the reason, fields and actions a front end acts on (its
                messages never name a CLI command or flag: the CLI's hints.rs words those)
+  command_line.rs  commands as someone types them, for the messages that name one to run
+  printable.rs text from outside (a drive, the vault, an import, a plugin) as it can be shown on a terminal
+  local_time.rs  times shown in this computer's time zone
+  bin/         test-plugin, the plugin the plugin host's tests run
 apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs; rpc/methods.rs: every method in
                             one registry, rpc/contract.rs and rpc/typescript.rs: `rpc.describe`, schema.json
                             and the TypeScript types), the plugins it ships (plugins.rs: every crate in plugins/,
@@ -229,7 +264,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   never reads audio. OneLibrary counts by its decrypted content, not its bytes: a checkpoint
   (which a player opening the database may do) rewrites every byte with fresh IVs but changes
   nothing. It also leaves out what belongs to the drive rather than the library: the name and
-  background colour players show (`property.deviceName`, `backGroundColorType`) and the header
+  background color players show (`property.deviceName`, `backGroundColorType`) and the header
   counters SQLite bumps on every write. Lineage and snapshots recorded before that are still
   matched through the earlier hash, so nothing shows as changed.
 - **Lineage.** Each drive's `.locallibrary/state.json` keeps the fingerprints it has held.
@@ -284,17 +319,23 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   file starts, so the next write and `drive tidy` remove what it didn't finish; a note an earlier
   operation left behind is ignored. Windows keeps the temp-file route: a write cut off after its
   rename is copied again by the next run, which goes by the file's unstamped time, but
-  `drive tidy` may not find it. Audio, analysis and artwork are copied first and flushed to the
+  `drive tidy` may not find it.
+
+  Audio, analysis and artwork are copied first and flushed to the
   device, and only then given their source's modification time, so a copy whose data never
   reached the drive can't pass for a finished one. The database files are then staged and swapped in back to back, and stale files are deleted
-  only after that. If a sync is interrupted (unplugged drive, Ctrl-C), the database on the drive
+  only after that.
+
+  If a sync is interrupted (unplugged drive, Ctrl-C), the database on the drive
   still finds every file it references; a file the sync changed may already hold its new contents.
   (With `--delete-first` the old databases go first, so the drive holds no export until the new
   ones are in.) A
   marker is left that `locallibrary drive info` reports, and re-running finishes the job:
   `diff --summary` and `sync` take the interrupted drive as the older one, and the next sync copies again
   any file changed since the interrupted one started, unless its content is known to match. `pack`
-  works the same way. Until an interrupted operation is finished, nothing else changes the drive or
+  works the same way.
+
+  Until an interrupted operation is finished, nothing else changes the drive or
   reads a library from it (an edit, `pull`, `merge`, or a sync or pack from it): `drive info` and
   `check` say how to finish it (sync or pack onto it again, or `undo` an interrupted change in
   place, whose undo copy it made). A change in place that made no undo copy (an update file, a repair)
@@ -352,21 +393,28 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   touched (settings, cues, artwork, removed audio) comes from the undo copy nearest the change. It's
   refused when a copy it needs is missing or damaged, and when an undo copy made since is gone (pruned
   or unreadable). `--force` goes past a gone one: what the undo copies left hold goes back, what only it
-  held stays as it is, and the plan warns so. Undo copies include every file a
+  held stays as it is, and the plan warns so.
+
+  Undo copies include every file a
   change overwrote or deleted (artwork images, analysis files, settings files, removed tracks'
-  files), with their modification times; a `clean`'s hold only the databases, as rekordbox's next
-  export puts the demo samples back, so undoing one brings those tracks back without their files
-  and says so. Each notes what its change left, and putting it back is
+  files), with their modification times; a `clean`'s hold only the databases once you've agreed
+  to that (see [Clean](editing.md#clean)), as rekordbox's next export puts the demo samples back,
+  so undoing one brings those tracks back without their files and says so. Each notes what its change left, and putting it back is
   refused, unless `--force`, when the drive changed since: a rekordbox export, a sync or push, or
   history players recorded would be lost too. Only the drive a change was made on keeps an undo copy:
   copying it onto an export's other drives doesn't, and an undo is copied onto them like any change.
+
   The plan shows the files and databases that change,
   how the playlists and tracks change, the history lists it drops, and the recorded edits that come
   off the drive's journal (the one the undo copy was made for, and any made since), so `edits replay`
   doesn't make them again; `undo --list` shows what can be undone, and marks what needs `--force`
-  and why. A change goes by its id or any unique prefix of it. Putting an undo copy back goes
+  and why. A change goes by its id or any unique prefix of it.
+
+  Putting an undo copy back goes
   through the same write routine as every change, and keeps an undo copy of what it replaces first: putting that
-  undo copy back redoes the undo, and the undo prints the `undo ID` that does it. Each drive keeps the newest 10 undo copies of each kind, counting those
+  undo copy back redoes the undo, and the undo prints the `undo ID` that does it.
+
+  Each drive keeps the newest 10 undo copies of each kind, counting those
   holding removed tracks' audio (`undo --list` says which) and those undos took apart, so small
   edits don't prune the only copy of a deleted track. Art `art embed` put in files on this computer
   comes back out with `art unembed` (or `undo ID`, with the id `undo --list` gives it). Repairs (`drive verify --repair`,
@@ -376,14 +424,14 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   builds and checks the new databases and files in memory, keeps an undo copy (not for repairs or update
   files), marks the drive as being written, copies new files
   next to where they go (flushed, then stamped), and swaps everything in back to back. A write
-  that fails or is cancelled before that swap leaves the drive byte-identical: its undo copy, temp
+  that fails or is canceled before that swap leaves the drive byte-identical: its undo copy, temp
   files and marker go again.
 - **Verification.** Merged and edited databases are re-read before being written; edits must
   read back exactly as planned. Database files are
   re-hashed on every scan; other files use a (size, mtime) hash cache that ignores entries
   recorded within FAT's 2-second timestamp window. `--verify` compares audio by content, and
   `locallibrary vault verify` re-hashes the vault, snapshots' manifests included.
-- Built for FAT32/exFAT/HFS+ drives: matching ignores letter case and Unicode normalisation,
+- Built for FAT32/exFAT/HFS+ drives: matching ignores letter case and Unicode normalization,
   mtime comparisons allow FAT's 2-second granularity, and a cached hash index keeps rescans fast.
 
 ## Limitations
@@ -391,7 +439,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
 - **OneLibrary** rows that `export.pdb` has no equivalent for (`analysedBits`, `contentLink`,
   `masterDbId`...) are copied from the source's own OneLibrary database when merging. A source
   without one (and `convert` from `export.pdb`) gets the values most of the target's tracks have,
-  or rekordbox 7's for an analysed track; this hasn't been checked on every player model.
+  or rekordbox 7's for an analyzed track; this hasn't been checked on every player model.
 - What rekordbox's automatic playlist sync does with playlists it didn't create, or tracks
   removed from playlists it syncs, hasn't been tested; check the drive after rekordbox next
   syncs it.
@@ -416,16 +464,14 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   duplicates keep the target's metadata and tags. A track whose details are too long for one of
   the target's `export.pdb` rows (OneLibrary has no such limit) is left out with a warning, and a
   playlist, folder or history list name that long is refused in the plan.
-- The computer-side rekordbox database (`master.db`) is written only for cue edits (`cues ...
-  collection`, `collection repair`, `collection undo`, the player), as [ADR
-  0007](adr/0007-the-collection-is-written-only-over-a-fresh-backup.md) decides: only while
-  rekordbox and its agent are closed (edits made meanwhile wait in the vault), over a fresh backup
-  kept in the vault, never while Cloud Library Sync is on, and undone forward as a new change. A cue
-  the edit leaves as it is keeps its row. Everything else goes through device exports and rekordbox
+- The computer-side rekordbox database (`master.db`) is written only for cue edits and for an
+  analyzer's keys, BPMs, beat grid, phrases and waveform, under the rules [ADR
+  0007](adr/0007-the-collection-is-written-only-over-a-fresh-backup.md) decides (see [Editing its
+  cues](other-software.md#editing-its-cues)). Everything else goes through device exports and rekordbox
   XML. The reader follows pyrekordbox's description of the tables and was checked against databases
   built to that description (with the `sqlcipher` CLI installed, the tests also have SQLCipher write
   and read them under rekordbox's key), not against a real rekordbox 6 or 7 collection: which column
-  holds a hot cue's colour (`ColorTableIndex` is taken as the hot cue palette code), the date added
+  holds a hot cue's color (`ColorTableIndex` is taken as the hot cue palette code), the date added
   (`StockDate`) and that `rb_local_deleted` rows are deleted are inferred. Intelligent playlists
   aren't evaluated.
 - **Exports for other DJ software** follow those programs' formats as their users and open source
@@ -436,7 +482,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   corrects for it. Serato's crate layout follows the mixxx wiki and a crate Serato wrote
   (serato-tools' test file), and the `Serato Markers2` encoder reproduces, byte for byte, a tag
   Serato DJ wrote (serato-tags' test files); whether Serato picks up crates whose tracks it hasn't
-  seen before, and how it shows rekordbox's hot cue colours (mapped to its 18 by hue), hasn't been
+  seen before, and how it shows rekordbox's hot cue colors (mapped to its 18 by hue), hasn't been
   checked. The Engine Library follows Engine DJ's schema as libdjinterop documents it and passes
   libdjinterop's schema 3.0.2 checks (tables, columns, indexes, views), but no Engine version has
   opened one, and its performance data (grids, cues) isn't written at all.
@@ -445,7 +491,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   `unknown(0x..)` and preserved.
 - **Drive management** hasn't been checked on hardware: whether players show OneLibrary's
   `deviceName` (rekordbox writes it there, and leaves it empty until a name is set), where players
-  reading `export.pdb` find the name, what the colour codes 1 to 8 look like, and which files each
+  reading `export.pdb` find the name, what the color codes 1 to 8 look like, and which files each
   player model writes during a set (one OMNIS-DUO report saw only the history tables and analysis
   files change). The back-from-a-set rule stays conservative: playlist edits made on a CDJ-3000X
   count as a real change.

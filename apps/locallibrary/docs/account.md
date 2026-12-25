@@ -12,19 +12,27 @@ Your Atmosphere account is the one you use for Bluesky and other AT Protocol app
 Bluesky or any other server. Signing in happens in your browser, on your account's server:
 locallibrary never sees your password. Give your handle, a DID, or your server
 (`locallibrary account login https://bsky.social`, which also lets you pick an account or make
-one). Signing in asks to know who you are, and for tokens for two of Local Network's website's
+one).
+
+Signing in asks to know who you are, and for tokens for two of Local Network's website's
 methods: one says which [feature flags](#feature-flags) are on for you, the other has its directory
 read your records again ([below](#where-records-are-read)). Signing in from the player also asks
 to publish the keys you set in it ([Your own keys](player.md#your-own-keys)), and to take them down,
 `repo:computer.localnetwork.locallibrary.keybinds`; otherwise
-locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
+locallibrary can't post or change anything.
+
+[Publishing](#publishing) asks for more the first
 time, by signing in again: permission to create, replace and delete the eight record types it
 publishes (`sets delete` takes a set and its recording off the account), to upload audio
 files (a set's recording), to ask Local Network's directory to read them again, and to keep your
 [personal space](#personal-space) and share sets with your managers before you publish them, and
 nothing else in the account. `account login
---publish` asks for it up front. [Reporting a bug](#reporting-a-bug) asks
-the same way, the first time, for permission to post bug reports and nothing else. A plugin that
+--publish` asks for it up front.
+
+[Reporting a bug](#reporting-a-bug) asks
+the same way, the first time, for permission to post bug reports and nothing else.
+
+A plugin that
 writes records needs permission for each type it writes, which `account login --scope
 'repo:NSID?action=create&action=update'` asks for, and the plugin's error says which (see
 [Plugins](plugins.md#atmosphere-records)).
@@ -118,7 +126,7 @@ never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`
 | the player, signed in, after a key changes | `computer.localnetwork.locallibrary.keybinds`, key `self` | the keys you set in the player that differ from its own, by action id, and who you imported them from |
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
 | `sets publish <set> --to atmosphere:recording` | `computer.localnetwork.dj.recording`, keyed by the set's id (the atmosphere plugin writes it, once you confirm it), then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), how long it plays, and the set's title |
-| `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
+| `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, which older records call mix, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
 | `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
 
@@ -197,7 +205,7 @@ play. A track carried on through another output or on the next run is still one 
 a play can't be written, the messages (`:`) say why, and the track plays on.
 
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
-My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
+My Settings, the player's keys and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
 recording, Picks and shared playlist are DJ records Local Network's tools share (`dj/`, with the
 definitions they use in `dj/defs.json`). The address Lexicon they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, fetched from
 where Lexicon Community publishes it and kept on this computer for a week. Each record is checked against its Lexicon before it's written. Everything published is public
@@ -226,10 +234,18 @@ It keeps five kinds of data, and `personal-space off <kind>` keeps one on this c
 | Kind | Record | Holds |
 | --- | --- | --- |
 | `sets` | `computer.localnetwork.locallibrary.draft`, keyed by the set's id | each set as you keep it, published or not, notes and all, with each track's path on its drive, but not where its recording is on this computer |
-| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and export names, which only mean something to a vault copied from this one: each applies where the same snapshot or export is there, and is skipped otherwise) |
-| `history` | `computer.localnetwork.locallibrary.history`, keyed by its fingerprint | each History the vault keeps (rekordbox deletes them from drives), and each play log you imported: its name, when it was recorded, whether you said it wasn't a set, and each play's track by its identity key with when it started, never a file's path. A History this vault no longer has stays in the space. Dismissing a session goes with it, so a computer that keeps `sets` but not `history` doesn't hear of sessions dismissed elsewhere |
-| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and an export's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit; one limited to some exports names them by id, so on a computer whose vault didn't come from this one it applies to no drive until you edit it there), and each export's playlists as its latest snapshot holds them, each track by its identity key: a copy kept in the space, which a sync never writes to a drive. The player's queue isn't kept yet |
-| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, colour, comment and My Tags, by its identity key, as each export's latest snapshot holds them, spread over 64 records an export (more for a big one, so each fits a request to your data server) so one track's change rewrites one. A copy, like playlists: a sync never writes it to a drive |
+| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and export names) |
+| `history` | `computer.localnetwork.locallibrary.history`, keyed by its fingerprint | each History the vault keeps (rekordbox deletes them from drives), and each play log you imported: its name, when it was recorded, whether you said it wasn't a set, and each play's track by its identity key with when it started, never a file's path |
+| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and an export's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit), and each export's playlists as its latest snapshot holds them, each track by its identity key |
+| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, color, comment and My Tags, by its identity key, as each export's latest snapshot holds them, spread over 64 records an export (more for a big one, so each fits a request to your data server) so one track's change rewrites one |
+
+The playlists and prep kept in the space are copies: a sync never writes them to a drive. A rule
+limited to some exports names them by id, so on a computer whose vault didn't come from this one it
+applies to no drive until you edit it there. The `vault` settings only mean something to a vault
+copied from this one: each applies where the same snapshot or export is there, and is skipped
+otherwise. A History this vault no longer has stays in the space. Dismissing a session goes with
+`history`, so a computer that keeps `sets` but not `history` doesn't hear of sessions dismissed
+elsewhere. The player's queue isn't kept yet.
 
 A track's identity key is the one a set it's in is published with: its MusicBrainz recording ID
 (from its file's tags or the analyzer you chose, as for a set), else its ISRC, else its artists,

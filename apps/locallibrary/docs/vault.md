@@ -98,7 +98,7 @@ keep the newest snapshot of each of the last N days or weeks that have one (in l
 weeks start on Monday). Some
 snapshots are always kept:
 
-- each export's latest, and labelled ones (take a label off with `vault unlabel` to let it go);
+- each export's latest, and labeled ones (take a label off with `vault unlabel` to let it go);
 - the state each drive was last seen holding (retired drives aside): `export push` relies on it to
   know a drive's changes are saved, `drive ls --known` counts how far behind a drive is from it, and
   a drive back from a set is told apart from a new export by it. When such a drive was registered
@@ -203,5 +203,5 @@ A copy keeps snapshots the vault has since pruned unless `--mirror`. It takes th
 labels, sets, drive registry, settings profile, rule-based playlists, remembered player models and
 profile preferences (and which snapshots were pruned), but not your Atmosphere sign-in. A snapshot
 whose files are damaged in the vault is left out and reported, and `vault copy` exits with status 5
-(`vault verify` says more). A copy that was written to since the last copy (pulled into, labelled or
+(`vault verify` says more). A copy that was written to since the last copy (pulled into, labeled or
 given player models with `--vault`) isn't copied over unless `--force`.

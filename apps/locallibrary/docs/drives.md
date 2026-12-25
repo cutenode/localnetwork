@@ -28,11 +28,15 @@ the export's: most commands take the export's name and mean its lead clone (see
 - **Roles:** `drive role <drive> primary|backup|set|archive`. An export has one primary: a primary that joins an export which has one becomes a backup.
   Archive and retired drives are never written to (by a sync, an edit, a format or anything else)
   unless `--overwrite-archive` is given (`--force` also does for push); locallibrary still keeps
-  its own notes in their `.locallibrary/` (the file index, what it last saw). `locallibrary sync`
+  its own notes in their `.locallibrary/` (the file index, what it last saw).
+
+  `locallibrary sync`
   with no drives syncs each export's drives plugged in (`drive groups`); it, a change copied onto
   an export's other drives, `smart apply` and `settings apply` leave archive and retired drives
   out. With no vault, `drive groups` still groups the mounted drives by the export id each
-  holds, unnamed and without roles (the vault keeps names and roles). A sync copies a drive byte
+  holds, unnamed and without roles (the vault keeps names and roles).
+
+  A sync copies a drive byte
   for byte, so it never transcodes: for a drive in a form the players play, use `pack
   --transcode` (see [Drives for a set](editing.md#drives-for-a-set)).
 - **Logbook:** `drive log <drive>`: data written by sync, push and repair, clean ejects, the last
@@ -54,7 +58,7 @@ the export's: most commands take the export's name and mean its lead clone (see
 locallibrary drive verify REKORDBOX               # re-read every file and compare it with a known-good copy
 locallibrary drive verify REKORDBOX --repair      # rewrite what's damaged or missing (from the vault, or --against another drive)
 locallibrary drive fsck REKORDBOX [--repair]      # the operating system's own file-system check
-locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick before using it
+locallibrary drive format disk4 --check-capacity  # catch a fake-capacity drive before using it
 ```
 
 - `drive verify` reads every byte under `PIONEER/` and `Contents/`, bypassing the hash cache (which
@@ -64,7 +68,7 @@ locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick 
   version of the file. A file a player or rekordbox rewrote has a new modification time and counts
   as unverified, not damaged. So does a file only a scan (`check`, `status`) has read, since
   nothing says it was right then; `drive verify` takes what it reads as the reference next time. `exportLibrary.db` and its WAL are compared by the export they hold,
-  as its bytes change with the drive's name and colour, or when a player checkpoints it, and any
+  as its bytes change with the drive's name and color, or when a player checkpoints it, and any
   damage stops it decrypting. Unreadable files are reported too, with the tracks and playlists
   affected. `--repair` checks each file again, copies a good copy with every byte verified (keeping
   the modification time), and reads it back. A file that is still wrong after that means the flash
@@ -77,7 +81,7 @@ locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick 
   and repairs a dirty volume before mounting it. Only the macOS path has run; on Linux and Windows
   `fsck` is experimental (see [Platforms](install.md#platforms)).
 - `--check-capacity` writes a 1 MiB pattern to about 256 regions across the disk, highest first,
-  then reads them back from the device (f3probe's approach). A fake stick wraps writes past its
+  then reads them back from the device (f3probe's approach). A fake drive wraps writes past its
   real size onto what it already holds, so regions come back holding other regions' data, and the
   format stops. The first megabyte (partition table and boot sector) is wiped before the test
   writes anything, so a test that stops part way leaves a disk that no longer mounts and has to
@@ -113,7 +117,7 @@ locallibrary drive recordings SD --copy-to ~/Music/Sets --tracklist latest [--de
   copy of `locallibrary` that launchd wrote, in
   `~/Library/Application Support/locallibrary-launchd/bin/`, which has no such attribute, so by
   design macOS doesn't attribute that copy's writes to the app that installed locallibrary. This
-  relies on behaviour Apple doesn't document. The copy is made again whenever it isn't the
+  relies on behavior Apple doesn't document. The copy is made again whenever it isn't the
   installed binary's exact bytes. Output, prompts, the exit status and Ctrl-C work as before. When
   launchd or the copy fails, the command writes from the terminal itself and says so, and the
   write removes the `._*` files it made, as above. `LOCALLIBRARY_LAUNCHD_JOB=1` does that on
@@ -140,8 +144,8 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
 - `eject` unmounts a drive and powers it off (`diskutil eject`, `udisksctl`, Explorer's Eject),
   which takes the disk's other volumes too: it names them first. It's refused while a
   locallibrary operation is writing to the drive, and for a disk that also holds the vault or
-  locallibrary itself. Only `diskutil` has run; on Linux and Windows it's experimental (see
-  [Platforms](install.md#platforms)).
+  locallibrary itself. Only `diskutil` has been tried on a real drive; on Linux and Windows it's experimental and
+  has only ejected a disk image (see [Platforms](install.md#platforms)).
 - `drive firmware` checks an update file's name against the model it's for (CDJ-3000X, CDJ-3000,
   XDJ-AZ, OPUS-QUAD, DJM-A9, DJM-V10) and the drive's partition scheme and file system against that
   model's rules (every model needs MBR; the DJM-A9 and DJM-V10 take FAT32 only; the CDJ-3000 and
@@ -151,17 +155,17 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
 ### What players show
 
 ```bash
-locallibrary drive player BACKUP                                # the name and colour players show
+locallibrary drive player BACKUP                                # the name and color players show
 locallibrary drive player BACKUP --name "BACKUP B" --color 6
 locallibrary drive contact REKORDBOX "sam@example.com" --playlist
 ```
 
 - Players show the Device Name set in rekordbox, not the volume label (a CDJ-3000 shows "NO
-  DEVICE NAME" until one is set). rekordbox keeps it, with a background colour code, in
+  DEVICE NAME" until one is set). rekordbox keeps it, with a background color code, in
   OneLibrary's `property` table and in its own record of the device
   (`PIONEER/DeviceLibBackup/rbDevLibBaInfo_*.json`, never copied between drives). `drive player`
   sets OneLibrary's, which the newer players read; where players reading `export.pdb` find the
-  name isn't documented. Sync, push and pack keep each drive's own name and colour (a run that
+  name isn't documented. Sync, push and pack keep each drive's own name and color (a run that
   was cut off leaves them for the one that finishes it), and OneLibrary's fingerprint leaves them
   out, so drives with different names still compare as identical. rekordbox's next export writes
   rekordbox's values again; `drive player` remembers its own on the drive (in `.locallibrary/`),
@@ -212,7 +216,7 @@ about 7 min, mostly making files (drive writes ~151 MB/s, 12 ms a file)
   written since (flash slows with wear: a card fell from 47 to 16 MB/s over 320 GB of rewrites), or
   on a port of another speed. A write of a gigabyte or more from this computer corrects the rate
   afterwards.
-- **"At least":** many sticks take the first gigabytes in a fast mode and then drop. A rate that
+- **"At least":** many drives take the first gigabytes in a fast mode and then drop. A rate that
   fell during the test is the rate past it. One that stayed flat only vouches for what the test
   wrote, so a longer write gets "at least" until a real write has shown more.
 - **The port:** when the rate comes near what the port can carry (USB 2.0 tops out around 42 MB/s),
@@ -267,17 +271,16 @@ Help Center and the rekordbox 7 manual), and how AlphaTheta's SanDisk DJ drives 
   about 0.1 MB. locallibrary never makes FAT32 clusters larger than 32 KB: many FAT
   implementations can't handle larger ones.
 - **HFS+** is created non-journaled and case-insensitive (case-sensitive HFS+ may not be
-  recognised). Users report players mounting it more slowly than FAT32.
-- **Players show the Device Name set in rekordbox**, not the volume label.
+  recognized). Users report players mounting it more slowly than FAT32.
 
-How each OS does it (only macOS's has run; Linux and Windows are experimental, see
+How each OS does it (only macOS's has been tried on a real drive; Linux and Windows are experimental, see
 [Platforms](install.md#platforms)):
 
 - **macOS**: `diskutil eraseDisk ... MBR` (no administrator rights needed). A non-default
   `--cluster-size` re-creates the file system with `newfs_msdos`/`newfs_exfat`, which needs `sudo`.
-- **Linux** (never run): `sfdisk` and `mkfs.vfat` (dosfstools), `mkfs.exfat` (exfatprogs) or
+- **Linux** (run only on a disk image): `sfdisk` and `mkfs.vfat` (dosfstools), `mkfs.exfat` (exfatprogs) or
   `mkfs.hfsplus` (hfsprogs), as root. The new volume isn't mounted: reconnect the drive.
-- **Windows** (never run, nor compiled): the Storage cmdlets (`Clear-Disk`, `Initialize-Disk
+- **Windows** (run only on a disk image): the Storage cmdlets (`Clear-Disk`, `Initialize-Disk
   -PartitionStyle MBR`, `New-Partition`, `Format-Volume`) from an elevated terminal. Windows won't
   create FAT32 above 32 GB, so locallibrary writes the FAT32 structures itself (the writer is
   checked in tests against an independent FAT implementation, the `fatfs` crate). HFS+ isn't
@@ -302,19 +305,26 @@ artist/title/length, with `--hash-audio` identical audio, and with `--by-sound` 
 in another file or encoding) with a suggested keeper and what decided it, missing or cut-short
 audio, missing analysis and artwork, orphaned files, tracks in no playlist, drift between the two
 databases, files of 4 GB or more, and how players read the drive. `track dedupe` replaces the
-duplicates and `track relocate` finds missing audio (see [Editing](editing.md#missing-files));
+duplicates and `track relocate` finds missing audio (see [Editing](editing.md#missing-files)).
+
 `--fix-orphans` deletes audio under `Contents/`, analysis under `PIONEER/USBANLZ/`
 and images under `PIONEER/Artwork/` that no track in either database uses, after backing them up.
+Files other than audio under `Contents/` are never touched.
+
 Analysis outside rekordbox's folder for its track's file (one an older version moved) is listed
 too: an XDJ-RX3 looks only there, so it shows that track with no waveform, beat grid or cues.
 `--fix-analysis` moves it there and points both databases at it, changing nothing else, so it
 works on a drive exported from a collection on another computer and keeps the history players
 wrote. `track relocate`, `track upgrade` and `pack --transcode` move a track's analysis with its file.
-A track exported without analysis is listed as not analysed (not a problem by itself): no player
-shows its waveform until rekordbox analyses it and it's exported again, and `pull` first keeps the
+
+A track exported without analysis is listed as not analyzed (not a problem by itself): no player
+shows its waveform until rekordbox analyzes it and it's exported again, and `pull` first keeps the
 drive's history, which an export replaces.
-Files other than audio under `Contents/` are never touched. `--audio` adds audio files that don't
-open, are cut short or don't decode at the end (see [Before a set](sets.md#before-a-set)). `--only
+
+`--audio` adds audio files that don't
+open, are cut short or don't decode at the end (see [Before a set](sets.md#before-a-set)).
+
+`--only
 duplicates,unfiled` runs just those sections, `--all` lists every group and file instead of the
 first few, and `--fix-orphans --dry-run` shows what it would delete.
 
@@ -340,7 +350,7 @@ later runs decode only new files and those that failed), which estimates its tem
 
 Treat the estimates as a second opinion: on the GiantSteps datasets rekordbox gets about 72% of
 keys right and about 75% of tempos within 4%, and stratum-dsp's own figures are similar. Where
-they disagree, listen. Ordering a set (`playlist order`) uses what was analysed already: a key the
+they disagree, listen. Ordering a set (`playlist order`) uses what was analyzed already: a key the
 analysis heard a fifth away, or as its relative or parallel, counts as less sure (and one it heard
 as unrelated, least sure), so a clash it causes weighs less. None of this counts as a problem for
 doctor's exit status.
@@ -349,7 +359,7 @@ doctor's exit status.
 is half what it heard (a beat halfway between each two) and halves it where it's double (every
 other beat, from a downbeat), setting the BPM from the new grid. It's an edit like any other: the
 plan lists it (`--dry-run` stops there), the drive keeps an undo copy first and `locallibrary undo`
-takes it back. It leaves out tracks the library's other tempos favour the stored tempo for, tracks
+takes it back. It leaves out tracks the library's other tempos favor the stored tempo for, tracks
 with no grid, and grids at another tempo than the stored one. Only the `.DAT`'s grid (`PQTZ`) is
 rescaled: the `.EXT`'s extended grid (`PQT2`) isn't decoded, so the edit takes it out, as any new
 grid does, and the plan says so.
@@ -365,7 +375,7 @@ locallibrary analysis bench --keys giantsteps-mtg-key-dataset/annotations/annota
 `analysis bench` scores rekordbox's stored keys and tempos on a drive, and the analyzers doctor runs
 for key and bpm (the sound plugin's unless another is chosen, see [Roles](plugins.md#roles)), each
 under its own name (`sound.tempo-key-loudness`), on the same audio (or the files in `--audio`),
-analysed afresh every run and kept nowhere, against the annotations
+analyzed afresh every run and kept nowhere, against the annotations
 of the [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset),
 [GiantSteps MTG Key](https://github.com/GiantSteps/giantsteps-mtg-key-dataset) (its tracks with one
 key at confidence 2) and [GiantSteps Tempo](https://github.com/GiantSteps/giantsteps-tempo-dataset)
@@ -378,4 +388,4 @@ the parallel one) and the share of each mistake; tempos get Accuracy1 (within 4%
 either direction, as MIREX has scored them since 2017; weighted scores published before then,
 such as the 2015 GiantSteps paper's, counted only a fifth above, so don't compare them directly.
 The files in `--audio` are on no drive, so an analyzer gets each with no export to read: one that
-reads the export as it analyses fails on them, and the file is listed with the error.
+reads the export as it analyzes fails on them, and the file is listed with the error.

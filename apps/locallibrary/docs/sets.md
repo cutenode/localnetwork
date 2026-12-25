@@ -98,7 +98,7 @@ drives or snapshots held it), each with its id, how many tracks and how long, wh
 and the set made from it. An id, or its first 4 or more characters, names a history wherever a
 list's name does: `locallibrary plays export SD "HISTORY 012" -o set.txt` (or `plays export SD
 1a2b3c4d -o set.txt`, adding `--all` for a history only the vault has) writes one as `01. Artist -
-Title` (or CSV, M3U8, or with `--format` a format a plugin adds for a library).
+Title` (or CSV, M3U8, or with `--format` a format a plugin adds for an export).
 `locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's Playlist Writer as a
 history, with the time each track played. `locallibrary plays lists SD
 --delete` clears the lists from the drive, like a player's ALL DELETE, but only those the vault has
@@ -151,7 +151,9 @@ times, so a set made from it is timed too.
 
 `sets edit` positions name the tracklist as it was before the edit, so `--drop 1 --move 5:2` puts
 the track that was fifth just before the one that was second. `--insert` looks the track up on
-the drive (`--drive`) and otherwise takes it as typed. `sets export` writes text, Mixcloud's
+the drive (`--drive`) and otherwise takes it as typed.
+
+`sets export` writes text, Mixcloud's
 tracklist (its rules checked), a CUE sheet (with the recording attached), YouTube's description
 (what the youtube plugin uploads: a time that would break YouTube's chapters is left off its line),
 1001Tracklists, [Podcasting 2.0
@@ -162,6 +164,7 @@ CSV, or an M3U8 of the tracks on a drive (`-o` picks the format from `.cue`, `.j
 it a Traktor playlist of its tracks on the drive (Serato and Engine DJ too, see [Other DJ
 software](other-software.md#sets-and-mixes)). Every format but CSV, M3U8 and a plugin's is for
 publishing: a track marked unnamed or one your profile hides (`profile hide`) is `ID - ID` there.
+
 `sets publish` puts a set on your [Atmosphere account](account.md#publishing) as a
 `computer.localnetwork.dj.set` record, a type Local Network's tools share, of up to 500 tracks,
 looking up its tracks' MusicBrainz IDs first when a plugin works them out (`--no-lookup` doesn't).
@@ -183,15 +186,21 @@ titled as the set is (cut to 256 bytes), which you confirm,
 and then offers the set's record pointing to it. An MP3 or an AAC M4A goes up as it is; anything
 else (WAV, AIFF, FLAC, ALAC), or a file too big for the account's data server, is encoded first by
 [ffmpeg](https://ffmpeg.org/download.html), which has to be installed, as AAC in an M4A file at
-128 kbit/s, or less to fit, down to 64. No data server says how big a file it takes: the reference
+128 kbit/s, or less to fit, down to 64.
+
+No data server says how big a file it takes: the reference
 one takes 5 MiB unless whoever runs it raises `PDS_BLOB_UPLOAD_LIMIT` (its installer allows 300
 MiB), so locallibrary aims for 300 MiB, and the atmosphere plugin's `max_mib` setting for less
 (`locallibrary plugin settings atmosphere max_mib 50`) when your server refuses that
-(the refusal names the size it was sent). The set's tracks with a start time go in as chapters,
+(the refusal names the size it was sent).
+
+The set's tracks with a start time go in as chapters,
 named as its record names them (`--hide` too), each ending where the next starts, so podcast apps
 and players show what's playing and skip between tracks: MP4 chapters in what ffmpeg encodes, and
 ID3 chapters in a copy of an MP3 (made beside the encodings, and gone once it's sent; the MP3
-itself isn't touched). An AAC or M4A file that goes up as it is gets none. `--dry-run` shows how
+itself isn't touched). An AAC or M4A file that goes up as it is gets none.
+
+`--dry-run` shows how
 it would go up and sends nothing. A session that doesn't allow publishing yet is told so before
 anything is encoded, or that [publishing isn't open yet](account.md) while it isn't. Publishing
 there again replaces the recording. The set's record keeps pointing to it once it's published, so the
@@ -226,7 +235,7 @@ doesn't decode is reported and remembered, so it isn't tried again until it chan
 20 minutes (recorded sets, not tracks) are left
 out, and so is the recording itself when it's on the drive too. The recording is fingerprinted as
 it decodes, and every speed within `--tempo-range` (±16% by default) is tried both with and
-without key lock. Pioneer recorders' files (`REC046`, recorded on an XDJ-RX2) are recognised as
+without key lock. Pioneer recorders' files (`REC046`, recorded on an XDJ-RX2) are recognized as
 such, and the title falls back to the folder they were filed in.
 
 Duplicates on the drive and remixes that share a vocal are listed under the track they match
@@ -257,7 +266,7 @@ the TUI only). Tracks your profile hides (`profile hide`) are `ID - ID`.
 
 ```bash
 locallibrary profile                          # rekordbox's collection, your mounted drives and the vault
-locallibrary profile Home --since 2026        # one library; sets played this year
+locallibrary profile Home --since 2026        # one export; sets played this year
 locallibrary profile -s tempo,mixing --sets   # just those sections, and every set
 locallibrary profile export -o profile.json   # what a public profile would show
 ```
@@ -274,11 +283,11 @@ own collection on this computer (`master.db`), as rekordbox shows it now, with i
 rekordbox's folder. Drives and the vault's snapshots are copies of it from when they were exported,
 so with rekordbox here their tracks only find what the sets and histories played; without it, every
 track in them is the library. `--no-collection` leaves rekordbox's collection out, and naming a
-drive or a library (`-l`) reads only that. With nothing played to count, the
+drive or an export (`-e`) reads only that. With nothing played to count, the
 other sections describe the library too, and the same recording on several drives or in several
 files counts once.
 Without drives named, it reads the mounted drives the vault knows (ones you've pulled or synced), so
-a stick someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
+a drive someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
 drive. Transitions are tracks played one after the other: not two either side of a track since
 deleted, nor one track logged twice.
 

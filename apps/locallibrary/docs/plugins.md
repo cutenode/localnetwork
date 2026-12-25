@@ -123,7 +123,8 @@ The built-in ones are:
   would break that is left off its line (the dry run says how many). `sets export SET --format
   youtube` writes the same description, to paste. Who can watch it is the
   `privacy` setting, `unlisted` unless you set `private` or `public`. Sign in first with
-  `locallibrary account google sign-in --for youtube`: it asks Google only to upload videos.
+  `locallibrary account google sign-in --for youtube`: it asks Google only to upload videos, and
+  for your email address, which names the account.
   The video goes in 16 MiB parts, and one that doesn't arrive is sent again from where YouTube got
   to, a few times at most; an upload that stops partway starts over when you publish again.
 
@@ -144,8 +145,8 @@ The built-in ones are:
   set's, a track an entry with its artist, title (`ID` for one published unnamed) and the second
   it starts at: a time no later than the one before it is left off, and the dry run says how
   many. The `tags` setting (`locallibrary plugin settings mixcloud tags "house, disco"`) tags it,
-  five at most; the `picture` setting is its picture (10 MB at most); and `unlisted` keeps it
-  private. Sign in first with `locallibrary account mixcloud sign-in --for mixcloud`. The
+  five at most; the `picture` setting is its picture (10 MB at most); and `unlisted` makes it
+  an unlisted show. Sign in first with `locallibrary account mixcloud sign-in --for mixcloud`. The
   recording goes up in one request, as Mixcloud has no upload in parts: one that doesn't arrive,
   or that Mixcloud fails, is sent again whole, a few times at most, and when Mixcloud says it's
   over its rate limit, publishing waits as long as it asks, up to 15 minutes, else says when to
@@ -204,17 +205,27 @@ The built-in ones are:
   the token exchange. Its scopes are `upload`, for uploading tracks to SoundCloud, and `read`, for
   reading from SoundCloud as you.
 
-coverart, musicbrainz, discogs, plyr, archive, youtube, mixcloud and soundcloud are the only ones
-that go online, and
-only for these, through locallibrary (see [Safety](#safety)), a request a second to MusicBrainz
-between the first two and to Discogs' API from the third, as each asks: `art fetch` and `track
-fetch`; `sets publish` when it's about to
-publish (signed in, with `--yes` or a terminal to ask in), for the tracks it names without IDs,
-unless `--no-lookup` (or `plugin roles recording --none`, for good); `analyze --plugin
-musicbrainz`; and `sets publish --to plyr:track`, `--to archive:item`, `--to youtube:video`,
-`--to mixcloud:show` or `--to soundcloud:track` once you confirm it. `analyze` alone leaves out the
+coverart, musicbrainz, discogs, plyr, archive, youtube, mixcloud, soundcloud and atmosphere are the
+only ones that go online, through locallibrary (see [Safety](#safety)), and only for these:
+
+- `art fetch` and `track fetch`;
+- `sets publish` when it's about to
+  publish (signed in, with `--yes` or a terminal to ask in), for the tracks it names without IDs,
+  unless `--no-lookup` (or `plugin roles recording --none`, for good);
+- `analyze --plugin musicbrainz`;
+- `sets publish --to plyr:track`, `--to archive:item`, `--to youtube:video`,
+  `--to mixcloud:show`, `--to soundcloud:track` or `--to atmosphere:recording` once you confirm it.
+
+coverart and musicbrainz send MusicBrainz a request a second between them, and discogs sends
+Discogs' API one a second, as each asks. `analyze` alone leaves out the
 analyzers that go online, and says so. youtube and atmosphere run another program (FFmpeg), as
 you, like any plugin, and each says which with an `exec:` capability (`exec:ffmpeg`).
+
+Some wait on a [feature flag](#flags), and are left out, saying why, until it's on: youtube and
+google-account on `youtubeDestination`, mixcloud and mixcloud-account on `mixcloudDestination`,
+soundcloud and soundcloud-account on `soundcloudDestination`, and rekordbox-backup on
+`rekordboxBackup`. coverart and musicbrainz are left out while the `pauseMusicbrainzLookups` kill
+switch is on.
 
 ## What you have
 
@@ -226,8 +237,9 @@ its settings.
 
 A plugin whose id, commands or export or import formats clash with locallibrary's, or with another
 plugin's, is left out: every command warns which and why, and the other plugins work. Two plugins
-clashing with each other are both left out. So is one whose id is `export` or `import`, which
-would make its commands top-level verbs.
+clashing with each other are both left out. So is one whose id is `export` or `import`, for the
+reason a command's place can't start with either (see
+[Commands and operations](#commands-and-operations)).
 
 ## Where they show up
 
@@ -356,7 +368,7 @@ An analyzer may also work out a track's beat grid, phrases and waveform (fields 
 the vault beside the analyzer's other values, and the player draws them for a track whose drive
 has none, marked as not on the drive. A cover is kept as a square JPEG, as large as the image's
 shorter side up to 800 pixels. The player shows it for a track of rekordbox's collection that has
-no cover saved and none in its file, where analysing the track in rekordbox would give it one. On a
+no cover saved and none in its file, where analyzing the track in rekordbox would give it one. On a
 drive it doesn't, since players show only the drive's artwork. Covers aren't written to tracks
 yet. When several analyzers work one out, it's drawn from the one chosen for it in `locallibrary
 plugin roles` (see [Roles](#roles)) where that one has worked it out for the track, else from the
@@ -366,8 +378,8 @@ tracks' analysis files, planned and confirmed as any edit is (`undo` takes it ba
 replay` makes it again after rekordbox exports): only where a track has none, unless
 `--overwrite`. A grid sets the track's BPM too, and its cues stay where they are (the plan says
 how many sat on beats of the old grid). Phrases count the analyzer's own beats, so they're written
-only with its grid, or onto the same one. A track rekordbox never analysed has no analysis files
-to take them, and a waveform can't go where rekordbox's colour waveforms are (locallibrary can't
+only with its grid, or onto the same one. A track rekordbox never analyzed has no analysis files
+to take them, and a waveform can't go where rekordbox's color waveforms are (locallibrary can't
 work out every byte of those). An operation can plan the same edit (`set_analysis`), with the
 `analysis:plan` capability.
 
@@ -458,7 +470,7 @@ tracklist plugin's `import`). A place starts with a noun, so one starting with `
 `import` is refused (`playlist import`, not `import playlist`). Their params are flags (`--into Sets`, `--append`; `KEY=VALUE` pairs
 for a map, repeated), or JSON with `--params`. `locallibrary ID NAME --help` lists them. A command
 shows what it answers as a list or a table (its rows as they come, when the plugin sends them so),
-labelled values, a tree, a chart (as a table of its points), a picture (said in words) or
+labeled values, a tree, a chart (as a table of its points), a picture (said in words) or
 sections of those, or as text or JSON when it answers a plain value (`--json`: as it is, a
 picture as a PNG `data:` URL); an operation shows its plan
 and asks first, like any edit (`--dry-run`, `--yes`), and `locallibrary undo` takes it back. A
@@ -540,7 +552,7 @@ it's told and keeps its suggestions for the player the same way. What you review
 is remembered (in the vault's `plugins/seen.json`), and a plugin suggesting it again, or one
 waiting already, is left out: an action on tracks keeps only the tracks not suggested before.
 So the coverart plugin, which suggests fetching covers for a drive's tracks without artwork once
-it's plugged in or its databases change, and the sound plugin, which suggests analysing the tracks it has no
+it's plugged in or its databases change, and the sound plugin, which suggests analyzing the tracks it has no
 tempo, key or loudness for, only bring up tracks that are new. The sidecar sends it as a
 `plugin.notice` event. A plugin can't suggest another plugin's work, and nothing it suggests is
 planned or applied unless you choose to.
@@ -571,7 +583,7 @@ their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary libra
 `playlist import` finds a tracklist's, by file, ISRC, then artist and title, and says how many it
 couldn't (not on the drive, or could be several). It only adds to what they have: a key and a BPM
 where a track has none (a key written as rekordbox names it, a BPM to hundredths), a cue in a hot
-cue slot (or at a place) a track has none in (one a cue edit can't set, say a colour or a loop it
+cue slot (or at a place) a track has none in (one a cue edit can't set, say a color or a loop it
 doesn't take, is left out, saying why), and the My Tags a track lacks. It's one edit, shown
 and asked about as any is (`--dry-run`), and `undo` takes it back. The plays it logged are kept in
 the vault as histories, as Beat Link Trigger's are (`plays`), each play found on the drive or kept
@@ -594,15 +606,15 @@ slot taken) is listed as a warning, and so is what the plugin says it couldn't r
 grids and waveforms a track comes with go into analysis files made for it, each read back first.
 With `--analyze`, the analyzers chosen for beat grids, waveforms, keys and BPMs (`plugin roles`)
 work out what the source doesn't give, once for each file, after you confirm the build, and the
-store keeps what they work out by audio file, so building again analyses only new or changed
-files. The plan says how many files each will analyse; a dry run runs none of them and writes
-nothing. A track an analyzer can't analyse is built without it, saying so. The sidecar's
+store keeps what they work out by audio file, so building again analyzes only new or changed
+files. The plan says how many files each will analyze; a dry run runs none of them and writes
+nothing. A track an analyzer can't analyze is built without it, saying so. The sidecar's
 `plugins.source.plan` with `analyze` runs them as it plans, so the plan it answers is the one
 applied. A read that comes to more than 64 million beats and cues across its pages (50,000
 ten-minute tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what
 changed; a library on the drive that wasn't built from that source is only replaced with
 `--replace`. In the player, "build from …" in the palette and a drive's menu asks for the folders
-and options first; it doesn't analyse yet, which only the command line and the sidecar do.
+and options first; it doesn't analyze yet, which only the command line and the sidecar do.
 
 ## Panels
 
@@ -664,7 +676,7 @@ name and artist when that finds nothing, as tags spell labels many ways. A track
 is looked up by its title and artist, as the releases it's on. Only releases titled as the album
 is count, and an album's editions (a master's releases) are one. `discogs.covers` offers the
 front cover of each, and `discogs.tags` its title, the earliest year of its editions, its first
-label and its first style (else its genre); each candidate shows its label and catalogue number.
+label and its first style (else its genre); each candidate shows its label and catalog number.
 One release found by its label scores 0.95, by name 0.9, by a track's title 0.6, and one of
 several 0.5. Searches go a second apart. When Discogs says the account is over its limit (60
 requests a minute), a search waits as long as Discogs asks (else a minute) and goes again, a few
@@ -703,7 +715,7 @@ ISRC, and the artists' only for its credit, as far as the analyzer says (`isrc`,
 A beat grid, phrases, a waveform and a cover are chosen the same way, as `grid`, `phrases`,
 `waveform` and `cover`, from any analyzer that works one out: `plugin roles waveform
 PLUGIN.ANALYZER` has the player draw that analyzer's waveform (another's for a track it hasn't
-analysed), and `analyze --apply waveform` write it and no other's. With `--none`, the player draws
+analyzed), and `analyze --apply waveform` write it and no other's. With `--none`, the player draws
 none and `--apply` writes none. Unchosen, the player draws each from the first analyzer with one for the track, and `--apply`
 asks which analyzer when several have it (`--plugin`, `--analyzer`).
 
@@ -747,9 +759,7 @@ the journal. On Windows a run's output isn't kept, only how it ended:
 A plugin's command or operation can have a key of its own in the player, set like any action's on
 the player's Keys screen ("change the keys" in the palette) or in `keybinds.json`, where its id is
 `plugin.ID.NAME` (see [Your own keys](player.md#your-own-keys)). It works in every view, and a
-key another action has is offered as a swap or refused, as for the player's own. Earlier versions
-kept these keys in the plugin's settings, as `keys.NAME`; the player moves them into
-`keybinds.json` the first time it starts, and takes them out of the plugin's settings.
+key another action has is offered as a swap or refused, as for the player's own.
 
 ## Settings
 
@@ -768,13 +778,13 @@ travels too. In the player, each plugin's settings are a form in the palette.
 
 ## Themes
 
-A theme is the colours the player draws in, a plugin's as data: the player's own (text, accents,
-the selection), the waveform's gradients, cue and phrase colours, rekordbox's track colours and
+A theme is the colors the player draws in, a plugin's as data: the player's own (text, accents,
+the selection), the waveform's gradients, cue and phrase colors, rekordbox's track colors and
 good, warning and critical. "Night theme" and the others in the player's palette (`:`) draw in
 one from then on, and "default theme" puts the default back; the one chosen is kept in the
 player's `tui.json`, and the next run starts in it. What a theme leaves out is the default's, or
-on a light terminal the light palette's. Its own colours are made for a dark background, so on any
-other they're blended towards the terminal's foreground as far as it takes to read. With 16 colours
+on a light terminal the light palette's. Its own colors are made for a dark background, so on any
+other they're blended toward the terminal's foreground as far as it takes to read. With 16 colors
 each becomes the nearest of them, and with `NO_COLOR` there are none.
 
 ## Writing one
@@ -791,8 +801,8 @@ when it's asked for a dry run, and is run with the same request once you confirm
 rekordbox's collection rather than on a drive, and `context.data_dir` is the plugin's own folder
 for what it keeps (`plugins/ID/data/` in the vault). A view (a
 command's, a panel's) is any of loclib-plugin's kinds, each with a plain text form for a host
-that can't draw it, and a theme is a table of colours in the manifest. `Hooks::on_event`
-handles events, a service is a hook that runs until it's cancelled, and `host.notify(..)` tells
+that can't draw it, and a theme is a table of colors in the manifest. `Hooks::on_event`
+handles events, a service is a hook that runs until it's canceled, and `host.notify(..)` tells
 you something. Each family of hooks is an optional feature of the protocol, so a newer
 locallibrary adds kinds of hooks without breaking older plugins.
 
