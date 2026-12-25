@@ -4437,10 +4437,6 @@ packages:
       typescript:
         optional: true
 
-  '@sveltejs/load-config@0.2.3':
-    resolution: {integrity: sha512-VT3qmUb8pRV2QrZjd8iAmtg8lf4W0TIjZbvXtz5MKei/q96teWZgGJyyidJzOjzZzvdq616eSRVeMYIQChUTAQ==}
-    engines: {node: '>= 18.0.0'}
-
   '@sveltejs/load-config@0.2.4':
     resolution: {integrity: sha512-7DhNT+Yc8xTaWsMpTRokkpr1WBuI/LGK2EI+s5m2f/5YkfP2IhRP6e6fzf3Q5CeuwFmBD64rNWxPPVdtCpcybQ==}
     engines: {node: '>= 18.0.0'}
@@ -8395,12 +8391,6 @@ packages:
     engines: {node: '>=18', pnpm: '>=8.7.0'}
     peerDependencies:
       svelte: ^5.30.2
-
-  svelte2tsx@0.7.61:
-    resolution: {integrity: sha512-EpQ/+UHITBULeUojx/LLD3uTYasZXcX1BrqlrzfLUnT9vdUhaOWK59a3ryWcFU8L0sY1SP+gRhJ2Beiis98+qw==}
-    peerDependencies:
-      svelte: ^3.55 || ^4.0.0-next.0 || ^4.0 || ^5.0.0-next.0
-      typescript: ^4.9.4 || ^5.0.0 || ^6.0.0
 
   svelte2tsx@0.7.68:
     resolution: {integrity: sha512-KY3LJvlReKo/IBvmT87C8NU67plFD/OX6BvQPCA5qbNjsEA7kvp0fe/fOSE4P9BKJSWK5zdGj2SNkyXigbmcpg==}
@@ -12817,7 +12807,7 @@ snapshots:
       es-toolkit: 1.54.0
       storybook: 11.0.5(@types/react@19.3.0)(prettier@3.9.9)(react@19.3.0)
       svelte: 5.57.2(@typescript-eslint/types@8.72.1)
-      svelte2tsx: 0.7.61(svelte@5.57.2(@typescript-eslint/types@8.72.1))(typescript@6.0.3)
+      svelte2tsx: 0.7.68(svelte@5.57.2(@typescript-eslint/types@8.72.1))(typescript@6.0.3)
       ts-dedent: 2.3.0
       type-fest: 5.10.0
       typescript: 6.0.3
@@ -12948,8 +12938,6 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       typescript: 6.0.3
-
-  '@sveltejs/load-config@0.2.3': {}
 
   '@sveltejs/load-config@0.2.4': {}
 
@@ -16979,7 +16967,7 @@ snapshots:
   svelte-check@4.7.7(picomatch@4.0.7)(svelte@5.57.2(@typescript-eslint/types@8.72.1))(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
-      '@sveltejs/load-config': 0.2.3
+      '@sveltejs/load-config': 0.2.4
       chokidar: 4.0.3
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
@@ -16997,13 +16985,6 @@ snapshots:
       svelte: 5.57.2(@typescript-eslint/types@8.72.1)
     transitivePeerDependencies:
       - '@sveltejs/kit'
-
-  svelte2tsx@0.7.61(svelte@5.57.2(@typescript-eslint/types@8.72.1))(typescript@6.0.3):
-    dependencies:
-      dedent-js: 1.0.1
-      scule: 1.3.0
-      svelte: 5.57.2(@typescript-eslint/types@8.72.1)
-      typescript: 6.0.3
 
   svelte2tsx@0.7.68(svelte@5.57.2(@typescript-eslint/types@8.72.1))(typescript@6.0.3):
     dependencies:
