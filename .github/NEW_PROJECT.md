@@ -316,7 +316,7 @@ The "Protect Main" ruleset, `.github/rulesets/protect-main.json`, requires three
 - "PR issue passed", from `pr-issue.yml`. It runs on its own, so editing a description or a label doesn't run CI again. On a merge queue group it passes at once, since each pull request in it already passed.
 - Code scanning: `codeql.yml`'s CodeQL analysis of the workflows, the TypeScript and the Rust, leaving out the Rust tests (`.github/codeql/codeql-config.yml`). `ci.yml` calls it with every language on every pull request, group and push, whatever changed, because the rule holds a commit until it has a result in each category `main` has.
 
-Pull requests merge through a merge queue. It builds up to 2 pull requests at once, so their macOS jobs fit the plan's runners, and merges up to 5 together.
+Pull requests merge through a merge queue. It builds up to 4 pull requests at once, as many as the plan's macOS runners fit ([ADR 0026](../docs/adr/0026-ci-topology.md#decided-cases)), and merges up to 5 together.
 
 A change to the ruleset file does nothing until an admin applies it, once its pull request merges:
 
