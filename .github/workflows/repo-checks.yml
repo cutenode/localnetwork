@@ -208,7 +208,7 @@ jobs:
           node tools/readmes/cli.ts drift HEAD^1 "$RUNNER_TEMP/body.md"
 
   # Bombadil's own npm project (apps/locallibrary/bombadil): `npm ci` fails when package.json and
-  # package-lock.json disagree, and tsc checks the specs. The specs themselves need the TUI built,
+  # package-lock.json disagree, and tsrs checks the specs. The specs themselves need the TUI built,
   # so they run weekly in locallibrary-scheduled.yml.
   bombadil:
     if: inputs.bombadil

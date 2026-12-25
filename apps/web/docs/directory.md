@@ -143,7 +143,7 @@ After a restart, inactive accounts can show until the first check finishes, usua
 Pull requests run three scripts in the `happyview` job of `web-ci.yml`, with no key:
 
 - `pnpm happyview:check` runs `hpy happyview check --locked`.
-- `pnpm happyview:types` writes hpy's types, then runs a strict `tsc -p happyview`.
+- `pnpm happyview:types` writes hpy's types, then runs a strict `tsrs -p happyview`.
 - `pnpm happyview:test` runs the `.test.ts` files in HappyView's own QuickJS runtime.
 
 `SCRIPT_INSTRUCTION_LIMIT=1000000 SCRIPT_WALL_CLOCK_SECONDS=10` gives the tests production's limits. CI runs them again at 750,000, so a script fails once its largest input takes over three quarters of the budget. The directory queries' SQL needs Postgres, so `tests/integration/script-budgets.test.ts` holds them to 750,000 in HappyView in Docker.

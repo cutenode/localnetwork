@@ -5,13 +5,14 @@ import data.workflows
 
 ci := fixtures.file(".github/workflows/site-ci.yml")
 
-# The fixture's own report job, in place of the repository's.
+# The fixture's own report job, in place of the repository's. Tests that expect no denials also clear
+# report_only, whose entries name the repository's jobs.
 reports := {".github/workflows/site-e2e.yml#report"}
 
 with_ci(contents) := fixtures.with_file(".github/workflows/site-ci.yml", contents)
 
 test_fixture_passes if {
-	count(workflows.deny) == 0 with input as fixtures.repo with workflows.reports as reports
+	count(workflows.deny) == 0 with input as fixtures.repo with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_gated_workflows if {
@@ -31,14 +32,14 @@ test_unfiltered_workflow_needs_no_changes_job if {
 		{"op": "remove", "path": "/jobs/verify/needs"},
 		{"op": "replace", "path": "/jobs/passed/needs", "value": ["verify"]},
 	])
-	count(workflows.deny) == 0 with input as fixtures.with_file(".github/workflows/pr-issue.yml", unfiltered) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as fixtures.with_file(".github/workflows/pr-issue.yml", unfiltered) with workflows.reports as reports with workflows.report_only as {}
 }
 
 labels_workflow(on) := {"true": on, "jobs": {"label": {"runs-on": "ubuntu-latest"}}}
 
 test_pr_labels_is_not_gated if {
 	repo := fixtures.with_file(".github/workflows/pr-labels.yml", labels_workflow({"pull_request": null}))
-	count(workflows.deny) == 0 with input as repo with workflows.reports as reports
+	count(workflows.deny) == 0 with input as repo with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_pull_request_target if {
@@ -91,7 +92,7 @@ test_report_and_semver_stay_outside_passed if {
 		{"op": "add", "path": "/jobs/report", "value": {"needs": ["changes"], "runs-on": "ubuntu-latest"}},
 		{"op": "add", "path": "/jobs/semver", "value": {"needs": "changes", "runs-on": "ubuntu-latest"}},
 	])
-	count(workflows.deny) == 0 with input as with_ci(extra) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_ci(extra) with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_passed_misnamed if {
@@ -118,7 +119,7 @@ test_gate_ignores_skipped_jobs if {
 
 test_job_named_after_its_output if {
 	named := json.patch(ci, [{"op": "add", "path": "/jobs/verify/if", "value": "needs.changes.outputs.verify == 'true'"}])
-	count(workflows.deny) == 0 with input as with_ci(named) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_ci(named) with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_job_on_another_output if {
@@ -150,7 +151,7 @@ test_draft_passes if {
 
 test_draft_fails_passed if {
 	drafts := json.patch(ci, [{"op": "add", "path": "/jobs/changes/outputs", "value": draft_outputs}, draft_input])
-	count(workflows.deny) == 0 with input as with_ci(drafts) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_ci(drafts) with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_job_ignores_changes if {
@@ -165,7 +166,7 @@ test_no_concurrency if {
 
 test_main_pushes_finish if {
 	finishing := json.patch(ci, [{"op": "replace", "path": "/concurrency/cancel-in-progress", "value": "${{ github.event_name != 'push' }}"}])
-	count(workflows.deny) == 0 with input as with_ci(finishing) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_ci(finishing) with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_main_runs_not_cancelled if {
@@ -200,7 +201,7 @@ test_pull_request_only_needs_no_base if {
 		{"op": "replace", "path": "/true", "value": "pull_request"},
 		{"op": "remove", "path": "/jobs/changes/steps/2/with/base"},
 	])
-	count(workflows.deny) == 0 with input as with_ci(pr_only) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_ci(pr_only) with workflows.reports as reports with workflows.report_only as {}
 }
 
 e2e := fixtures.file(".github/workflows/site-e2e.yml")
@@ -248,7 +249,7 @@ test_step_that_cant_fail if {
 
 test_artifact_download_can_fail if {
 	allowed := with_test_step({"uses": "actions/download-artifact@0000000000000000000000000000000000000000", "continue-on-error": true})
-	count(workflows.deny) == 0 with input as with_e2e(allowed) with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_e2e(allowed) with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_report_only_job_with_its_issue if {
@@ -260,7 +261,7 @@ test_report_only_job_with_its_issue if {
 test_report_job_in_another_workflow if {
 	broken := json.patch(ci, [{"op": "add", "path": "/jobs/report", "value": {"needs": "changes", "continue-on-error": true}}])
 	".github/workflows/site-ci.yml: job \"report\" can't fail; for a report-only check, add it to report_only in tools/policy/workflows.rego with the issue that makes it required" in workflows.deny with input as with_ci(broken)
-		with workflows.reports as reports
+		with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_exemption_that_matches_no_job if {
@@ -309,11 +310,11 @@ test_added_or_deleted_without_renamed if {
 }
 
 test_added_deleted_and_renamed if {
-	count(workflows.deny) == 0 with input as with_files_filter("added|deleted|renamed") with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_files_filter("added|deleted|renamed") with workflows.reports as reports with workflows.report_only as {}
 }
 
 test_modified_needs_no_renamed if {
-	count(workflows.deny) == 0 with input as with_files_filter("modified") with workflows.reports as reports
+	count(workflows.deny) == 0 with input as with_files_filter("modified") with workflows.reports as reports with workflows.report_only as {}
 }
 
 codeql_ci(name, globs) := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\n%s:\n%s", [name, concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}])
@@ -368,7 +369,7 @@ test_budgets_over_the_entry_ahead if {
 }
 
 test_budgets_over_main if {
-	count(workflows.deny) == 0 with input as budgets("${{ inputs.group-base }}") with workflows.reports as reports
+	count(workflows.deny) == 0 with input as budgets("${{ inputs.group-base }}") with workflows.reports as reports with workflows.report_only as {}
 }
 
 # A changes job that lets a group skip Windows, with the step's env and the globs of workflow_lint.
@@ -394,7 +395,7 @@ test_windows_skip_without_the_workflows if {
 
 test_windows_skip if {
 	count(workflows.deny) == 0 with input as with_windows_skip(from_filter, [".github/workflows/**", ".github/actions/**"])
-		with workflows.reports as reports
+		with workflows.reports as reports with workflows.report_only as {}
 }
 
 # The pull request's pass keys and the group's pass lookup come from the same command line, and skip
@@ -408,7 +409,7 @@ test_pass_keys_need_no_filter if {
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": lookup},
 	]))
-		with workflows.reports as reports
+		with workflows.reports as reports with workflows.report_only as {}
 }
 
 install(tools) := {"true": ["workflow_dispatch"], "jobs": {"lint": {"steps": [

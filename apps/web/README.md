@@ -60,7 +60,7 @@ The scripts HappyView runs for the directory are a TypeScript project in [`happy
 
 ```bash
 pnpm happyview:check   # hpy checks the project against happyview.lock
-pnpm happyview:types   # hpy writes its types, then a strict tsc over the scripts
+pnpm happyview:types   # hpy writes its types, then a strict tsrs over the scripts
 pnpm happyview:test    # the .test.ts files, in HappyView's own runtime
 ```
 
