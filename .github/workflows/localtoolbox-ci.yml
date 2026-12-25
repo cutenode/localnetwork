@@ -69,6 +69,16 @@ jobs:
         with:
           name: localtoolbox-sizes
           path: apps/localtoolbox/sizes.json
+      # svelte-check-native on tsrs beside `pnpm check`, until it replaces svelte-check (LOC-1635). A failure here
+      # while `pnpm check` passed is a difference between the two, and doesn't fail the job. It runs last because it
+      # blanks Svelte's `declare module '*.svelte'` in node_modules, which breaks svelte-check after it.
+      - name: svelte-check-native (shadow)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: apps/localtoolbox
+        run: |
+          pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.json
+          pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.node.json
 
   # Coverage and size for the pull request: the coverage against main's latest
   # (davelosert/vitest-coverage-report-action, with each changed file's) in the run's summary, and

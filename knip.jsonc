@@ -110,13 +110,19 @@
 			],
 			"project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,svelte,css}!", "!{test,scripts}/**!", "!stryker-load-time.mjs!"],
 			// shadcn-svelte's generated components keep their whole API.
-			"ignoreIssues": { "src/lib/components/ui/**": ["exports", "types"] }
+			"ignoreIssues": { "src/lib/components/ui/**": ["exports", "types"] },
+			// svelte-check-native finds it in node_modules and checks with it.
+			"ignoreDependencies": ["tsrs"]
 		},
 		"apps/locallibrary/bombadil": {
 			// tui.mjs and report.mjs start these by path: Bombadil's specifications and two helpers.
 			"entry": ["tui.ts", "report.ts", "make-mix.mjs", "serve.mjs"],
 			// Test tooling: nothing here ships.
 			"project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"]
+		},
+		"packages/ui": {
+			// svelte-check-native finds it in node_modules and checks with it.
+			"ignoreDependencies": ["tsrs"]
 		},
 		"packages/atstore": {
 			// src/render.ts resolves the font files by a computed name.

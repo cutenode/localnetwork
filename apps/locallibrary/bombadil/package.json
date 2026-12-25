@@ -6,11 +6,11 @@
 	"scripts": {
 		"tui": "node tui.mjs",
 		"report": "node report.mjs",
-		"typecheck": "tsc"
+		"typecheck": "tsrs"
 	},
 	"devDependencies": {
 		"@antithesishq/bombadil": "0.7.8",
-		"typescript": "^5.9.0"
+		"tsrs": "7.1.0"
 	},
 	"devEngines": {
 		"packageManager": {
