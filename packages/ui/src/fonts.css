@@ -2,7 +2,7 @@
  * The text, title, heading and mono faces in Latin and Latin Extended, plus Onest's Cyrillic and Vietnamese, so a name
  * in those scripts reads in the text face. Mono sets data (times, BPM, keys, counts, code), never a name, so it stops
  * at Latin Extended. Each file downloads only when a page has a character in its unicode-range. The packages' own
- * stylesheets add Greek, maths and symbols too, for scripts the site isn't written in; a name in one of them falls back
+ * stylesheets add Greek, math and symbols too, for scripts the site isn't written in; a name in one of them falls back
  * to the system font (LOC-1297). Vietnamese and Cyrillic come before Latin Extended, as in the packages, so the later
  * Latin faces win where the ranges overlap.
  */
