@@ -5,9 +5,9 @@ How the suite is put together and what each kind of test is for. The commands ar
 The extension is two kinds of code, and the tests treat it as such (Vitest +
 jsdom). What runs in the page is loaded the way Chrome loads it: a plain
 script against a prepared `document`, `chrome` API mock and `TbxDownloaded`
-global, with its types blanked out by the same call the build makes, so what
+global, with its types blanked out by the same call the build makes. So what
 is tested is the file that ships plus the comments the build takes out
-(coverage reads its `v8 ignore` hints from them), and driven through its
+(coverage reads its `v8 ignore` hints from them). It is driven through its
 messages, clicks and storage changes. The popup is compiled by the same plugin that builds it, so a
 panel is tested as the component it is: mounted into jsdom with the chrome
 APIs mocked, and asserted on through what a user would see.

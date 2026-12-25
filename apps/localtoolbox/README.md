@@ -131,7 +131,8 @@ extension deletes details that older versions kept for longer.
   it at full size. The Download button localtoolbox puts on a track presses
   SoundCloud's own Download file where the track has one, opens its purchase
   link in a tab where it has that, and hands gate links to the Downloader's
-  walk above; each press also adds the track to the session queue. With the
+  walk above; each press also adds the track to the session queue, unless a
+  Hypeddit walk ends in a saved file. With the
   Likes setting on, the extension presses the List button on your Likes page,
   which SoundCloud remembers.
 - **Links you open** from the panels open in a tab like any link: track and
@@ -193,7 +194,7 @@ test/                      the test suite
 dist/                      the built extension, what Chrome loads
 ```
 
-- [Structure](docs/reference/structure.md) describes every file, and why the page scripts are built the way they are.
+- [Structure](docs/reference/structure.md) describes the files, and why the page scripts are built the way they are.
 - [The popup](docs/reference/popup.md) covers the header, how the popup opens fast and what it remembers.
 - [On the SoundCloud page](docs/reference/page.md) covers what the content script does.
 - [Diagrams](#diagrams) draw how the parts connect.
@@ -232,8 +233,8 @@ for one of the DJ-data colors in `packages/tokens/colors.json`, which is
 the background of the tool's icon tile (`ToolTile`), the way the website puts
 a DJ's monogram on a track color. The Local Network theme has no brand
 accent, so the buttons, the focus ring and the headers are the same in every
-tool. The sheets have no tone at all: their tiles are plain, because they are
-not tools but something you open where you stand.
+tool. The sheets have no tone at all: their tiles are plain, because a sheet
+opens over whichever tool is in front.
 
 Panels reach the shared state through `$lib`: `downloaded` (the marks, a
 reactive mirror of `downloaded-store.ts`), `queue` (the session queue),

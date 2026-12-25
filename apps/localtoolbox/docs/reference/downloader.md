@@ -28,7 +28,7 @@ the page hands it over; the last three it only opens.
 
 ## Seven sites, and they are not the same
 
-The honest summary first, because it decides what the tool can do for each:
+What the tool can do depends on the site:
 
 | Site                                                                  | What the link is                                                      | What **Get** does                                      |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -197,9 +197,9 @@ to the gates that ask. After too many tries on one gate Hypeddit answers
 `{"attempts":"over"}` and wants a CAPTCHA; the row says so, and the way out is
 to open that gate in a tab once by hand.
 
-**The Spotify step** (`sp`). This one is not reported by the page either: it
-is not reported at all. The step's Connect button sends the visitor through
-Spotify's own OAuth (`accounts.spotify.com/authorize`, scopes
+**The Spotify step** (`sp`). The page reports nothing for this one either;
+Hypeddit checks it on its own side. The step's Connect button sends the
+visitor through Spotify's own OAuth (`accounts.spotify.com/authorize`, scopes
 `user-follow-modify` and `user-library-modify`, back to
 `hypeddit.com/spotify_callback`), and Hypeddit then does the following and the
 library-saving itself, on a token of its own. Until that has happened

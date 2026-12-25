@@ -57,15 +57,15 @@ open by hand all put tracks here.
 
 Once the files are saved, **mark N tracks as downloaded** marks the batch, and **take N marked
 out** clears what's done. **send the queue somewhere** hands it to Playlist to text or the
-Downloader; a tool already open under the sheet picks it up the next time it opens.
+Downloader; a tool already open under the sheet switches to the queue right away.
 The queue lasts until you close the browser; to keep a batch longer, add
 it to the Manager's list or [save it to a file](saving.md).
 
 ## Download gates
 
 A free download on SoundCloud often isn't on SoundCloud. The Buy or Free Download link goes to a
-gate that wants a follow, a repost or your email before it hands over the file. The third-party
-downloader takes each link as far as the site allows:
+gate that wants a follow, a repost or your email before it hands over the file. The
+Downloader takes each link as far as the site allows:
 
 | Site                         | What **get** does                                                  |
 | ---------------------------- | ------------------------------------------------------------------ |
@@ -98,7 +98,7 @@ Some gates want something only you can give:
 - **Spotify.** A Hypeddit gate with a Spotify step follows the artist from your Spotify account,
   and the row says whose. The first one needs you to press Connect on the gate once; after that
   they go through on their own.
-- **A CAPTCHA**, or a step the downloader can't do, needs the gate opened in a tab.
+- **A CAPTCHA**, or a step the Downloader can't do, needs the gate opened in a tab.
 
 A failed row leads with **open**, which takes you to the gate and puts the track in the session
 queue, so you can mark it once the file's in. **get** stays there to try again.

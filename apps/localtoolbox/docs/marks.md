@@ -14,7 +14,7 @@ A track counts as downloaded when:
 
 - you click SoundCloud's **Download file** or a purchase link on a SoundCloud page,
 - the Downloader saves its file,
-- or you mark it by hand, in the Manager, the downloader or the session queue.
+- or you mark it by hand, in the Manager, the Downloader or the session queue.
 
 Opening a link from the Manager doesn't mark the track. The file isn't saved yet, so the track goes
 in the session queue instead, and you mark the batch from there once the files are in. See

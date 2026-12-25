@@ -14,7 +14,7 @@ Every store, marks, export and import. The rest are listed in the [README](../..
 
 ## State kept for good
 
-The `chrome.storage.local` keys, what each holds, and its limit. All of it goes with the extension. Everything but `settings` can be exported first. The artists are kept with `profile: null`, and the `details` key an older version kept is removed when this one is installed over it.
+The `chrome.storage.local` keys, what each holds, and its limit. All of it goes with the extension. Everything but `settings` and `noticePending` can be exported first; `noticePending` is there only from a fresh install until the first-run notice is read. The artists are kept with `profile: null`, and the `details` key an older version kept is removed when this one is installed over it.
 
 ```mermaid
 flowchart LR
@@ -25,6 +25,7 @@ flowchart LR
   Listed["listed<br/>5,000 tracks, then refuses"]
   Artists["artists<br/>2,000 artists, then refuses,<br/>each with profile null"]
   Settings["settings<br/>replaceDownloadButtons on,<br/>likesListView off"]
+  Pending["noticePending<br/>set on a fresh install,<br/>until the notice is read"]
   Old["details<br/>an older version's cache"]
 
   Content <--> Downloaded
@@ -33,10 +34,13 @@ flowchart LR
   Popup <--> Listed
   Popup <--> Artists
   Popup <--> Settings
+  Pending --> Content
+  Popup -->|"continue on the notice, removes"| Pending
+  Worker -->|"onInstalled, sets on a fresh install"| Pending
   Worker -->|"onInstalled, removes"| Old
 ```
 
-Source: [`downloaded-store.ts`](../../downloaded-store.ts), [`content.ts`](../../content.ts), [`src/tools/manager/listed.svelte.ts`](../../src/tools/manager/listed.svelte.ts), [`src/tools/artists/artists.svelte.ts`](../../src/tools/artists/artists.svelte.ts), [`src/lib/settings.svelte.ts`](../../src/lib/settings.svelte.ts), [`src/background.ts`](../../src/background.ts), [`state-transfer.ts`](../../state-transfer.ts)
+Source: [`downloaded-store.ts`](../../downloaded-store.ts), [`content.ts`](../../content.ts), [`src/tools/manager/listed.svelte.ts`](../../src/tools/manager/listed.svelte.ts), [`src/tools/artists/artists.svelte.ts`](../../src/tools/artists/artists.svelte.ts), [`src/lib/settings.svelte.ts`](../../src/lib/settings.svelte.ts), [`src/lib/notice.ts`](../../src/lib/notice.ts), [`src/lib/components/FirstRun.svelte`](../../src/lib/components/FirstRun.svelte), [`src/background.ts`](../../src/background.ts), [`state-transfer.ts`](../../state-transfer.ts)
 
 ## State kept for the session
 

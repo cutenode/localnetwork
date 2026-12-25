@@ -69,6 +69,8 @@ By default an import **never removes anything**:
   neither does a file that lists it twice or one imported twice. That is the
   queue's own doing: a file is restored by queueing its tracks, the same call
   a row's list button makes, rather than by writing over the queue;
+- the search sites added in settings are appended to yours, except one whose
+  search is already a badge, shipped or added;
 - options are set only where nothing is set already. An option you have chosen
   here is a thing you have, and an import that is adding to what you have does
   not overwrite it, which makes a file a way of carrying an option to an
@@ -78,7 +80,7 @@ By default an import **never removes anything**:
 
 The switch in the import box turns every one of those the other way round, and
 it is off every time the popup opens: the marks become the file's marks, the
-list, the artists and the queue become the file's, and the three options the file carries go to what the file says, or back to their defaults where the file says
+list, the artists, the queue and the added search sites become the file's, and the three options the file carries go to what the file says, or back to their defaults where the file says
 nothing about one. What was here and is not in the file
 is gone. The button changes with it, from **add to what's here** to **replace
 everything**.

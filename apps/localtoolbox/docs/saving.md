@@ -12,6 +12,7 @@ One JSON file holds most of it:
 - the Manager's list,
 - the artists list, without their profiles (those last until you close the browser),
 - the session queue,
+- the search sites you added,
 - and three options: background tabs, the Manager's sort order and hide downloaded.
 
 **your data**, in Settings, shows how many marks, listed tracks, artists and queued tracks you
@@ -39,12 +40,13 @@ An import adds to what you have, and removes nothing:
 - marks are added, and a track marked in both keeps the earlier date,
 - tracks and artists are added to their lists, and ones already there keep their place,
 - queued tracks are added to the queue, once each,
+- search sites are added, except ones whose search you already have,
 - an option is set only if you haven't set it here.
 
 To restore an exact copy instead, turn on **replace what's here instead of adding to it**. The
-button changes to **replace everything**: your marks, lists, queue and those three options become
-the file's, and anything not in the file is gone. Once a file is in the box, the line under the switch
-says what goes and what takes its place, for example "replaces 6 marks, 20 tracks listed with 1
+button changes to **replace everything**: your marks, lists, queue, added search sites and those
+three options become the file's, and anything not in the file is gone. Once a file is in the box,
+the line under the switch says what goes and what takes its place, for example "replaces 6 marks, 20 tracks listed with 1
 mark". SoundCloud tabs already open show the new marks
 straight away.
 
