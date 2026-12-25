@@ -15,11 +15,8 @@ fn plain(s: &str) -> String {
     console::strip_ansi_codes(s).into_owned()
 }
 
-/// A mounted drive (an empty folder) and what's known of it, drawn: write-protected or not,
-/// nearly full or not, exported over recorded edits or not, and its last check, if any, failed
-/// or not.
-#[hegel::test_helper]
-fn fleet_drive(tc: &TestCase, dir: &std::path::Path, name: &str) -> FleetDrive {
+/// A mounted drive (an empty folder) that holds no export and has nothing else known of it.
+fn mounted(dir: &std::path::Path, name: &str) -> FleetDrive {
     let root = dir.join(name);
     std::fs::create_dir_all(&root).unwrap();
     let info = locallibrary::Device::open(&root).unwrap().info();
@@ -33,14 +30,29 @@ fn fleet_drive(tc: &TestCase, dir: &std::path::Path, name: &str) -> FleetDrive {
         settings_drift: 0,
         error: None,
     };
-    let mut d = FleetDrive {
+    FleetDrive {
         status,
+        role: None,
+        read_only: false,
+        low_space: false,
+        log: None,
+        same_identity_as: Vec::new(),
+        exported_over_edits: 0,
+        copy_of: None,
+        behind: None,
+    }
+}
+
+/// A mounted drive and what's known of it, drawn: write-protected or not, nearly full or not,
+/// exported over recorded edits or not, and its last check, if any, failed or not.
+#[hegel::test_helper]
+fn fleet_drive(tc: &TestCase, dir: &std::path::Path, name: &str) -> FleetDrive {
+    let mut d = FleetDrive {
         role: tc.draw(gs::optional(gs::sampled_from(&Role::ALL[..]))),
         read_only: tc.draw(gs::booleans()),
         low_space: tc.draw(gs::booleans()),
-        log: None,
-        same_identity_as: Vec::new(),
         exported_over_edits: tc.draw(gs::integers::<usize>().max_value(3)),
+        ..mounted(dir, name)
     };
     if tc.draw(gs::booleans()) {
         let at = Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap();
@@ -235,4 +247,72 @@ fn prop_an_erase_goes_ahead_only_with_what_the_plan_asks_for(tc: TestCase) {
         Some(_) => Some(Outcome::Declined),
     };
     assert_eq!(confirm_erase(&out, &plan, given), expected, "{given:?}");
+}
+
+/// A drive's state ends with the command that does what it needs, naming it, and the command runs
+/// as typed: a blank drive is made a copy of the library, one with what the vault lacks is pulled,
+/// a clone behind another is synced with it, and one behind the vault is pushed to.
+#[hegel::test(test_cases = 100)]
+fn prop_a_drives_state_ends_with_a_command_that_runs(tc: TestCase) {
+    let dir = tempfile::tempdir().unwrap();
+    let name = tc.draw(gs::sampled_from(&["DNA", "SANDISK USB"][..]));
+    let mut d = fleet_drive(&tc, dir.path(), name);
+    let s = &mut d.status;
+    s.drive.has_export = tc.draw(gs::booleans());
+    s.export = tc.draw(gs::booleans()).then(|| "Campfire".to_string());
+    let relations = [Relation::Identical, Relation::RightNewer, Relation::LeftNewer, Relation::Diverged];
+    s.relation = tc.draw(gs::optional(gs::sampled_from(&relations[..])));
+    s.back_from_set = tc.draw(gs::optional(gs::integers::<usize>().max_value(3)));
+    s.error = tc.draw(gs::weighted_booleans(0.1)).then(|| "bad export".to_string());
+    let has_export = s.drive.has_export;
+    let (relation, export, error) = (s.relation, s.export.clone(), s.error.clone());
+    d.behind = (export.is_some() && tc.draw(gs::booleans())).then(|| "CAMPFIRE".into());
+    let like = tc.draw(gs::booleans()).then(|| "CAMPFIRE".to_string());
+    d.copy_of = tc.draw(gs::booleans()).then(|| api::CopyOf { export: "Campfire".into(), like: like.clone() });
+
+    let expected: Option<Vec<&str>> = match () {
+        _ if error.is_some() => None,
+        _ if !has_export => d.copy_of.as_ref().map(|_| match &like {
+            Some(l) => vec!["provision", name, "--like", l],
+            None => vec!["provision", name, "--export", "Campfire"],
+        }),
+        _ if d.behind.is_some() => Some(vec!["sync", "--export", "Campfire"]),
+        _ => match (relation, &export) {
+            (None, None) | (Some(Relation::RightNewer), _) => Some(vec!["pull", name]),
+            (Some(Relation::LeftNewer), _) => Some(vec!["export", "push", name]),
+            _ => None,
+        },
+    };
+    let state = plain(&render::drive_state(&d));
+    let Some(expected) = expected else {
+        assert!(render::next_command(&d).is_none() && !state.contains("locallibrary"), "{state}");
+        return;
+    };
+    let cmd = render::next_command(&d).unwrap_or_else(|| panic!("no command for {state}"));
+    assert!(state.ends_with(&format!(" ({cmd})")), "{state}");
+    let words = crate::hints::tests::shell_words(&cmd);
+    assert_eq!(words[1..], expected, "{cmd}");
+    let parsed = crate::help::command().try_get_matches_from(&words);
+    assert!(parsed.is_ok(), "{cmd}: {}", parsed.err().map(|e| e.to_string()).unwrap_or_default());
+    if !has_export {
+        assert!(state.starts_with("blank ("), "{state}");
+    }
+}
+
+/// A clone back from a set with no new sessions still says to pull it, one behind the vault says
+/// to push to it, and one of another library says so, with nothing to run.
+#[test]
+fn a_clone_back_from_a_set_behind_the_vault_or_of_another_library_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut d = mounted(dir.path(), "DNA");
+    d.status.drive.has_export = true;
+    d.status.export = Some("Campfire".into());
+    for (relation, back_from_set, says) in [
+        (Relation::RightNewer, Some(0), "back from a set (locallibrary pull DNA)"),
+        (Relation::LeftNewer, None, "behind the vault (locallibrary export push DNA)"),
+        (Relation::Unrelated, None, "unrelated"),
+    ] {
+        (d.status.relation, d.status.back_from_set) = (Some(relation), back_from_set);
+        assert_eq!(plain(&render::drive_state(&d)), says);
+    }
 }

@@ -273,6 +273,24 @@ pub fn writable() -> Fixture {
     f
 }
 
+/// `contentFile` as rekordbox 7 lays it out.
+pub const CONTENT_FILE: &str = "CREATE TABLE contentFile (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), \
+    Path VARCHAR(255), Hash VARCHAR(255), Size INTEGER, rb_local_path VARCHAR(255), rb_insync_hash VARCHAR(255), \
+    rb_insync_local_usn BIGINT, rb_file_hash_dirty INTEGER DEFAULT 0, rb_local_file_status INTEGER DEFAULT 0, \
+    rb_in_progress TINYINT(1) DEFAULT 0, rb_process_type INTEGER DEFAULT 0, rb_temp_path VARCHAR(255), \
+    rb_priority INTEGER DEFAULT 50, rb_file_size_dirty INTEGER DEFAULT 0, UUID VARCHAR(255), \
+    rb_data_status INTEGER DEFAULT 0, rb_local_data_status INTEGER DEFAULT 0, rb_local_deleted TINYINT(1) DEFAULT 0, \
+    rb_local_synced TINYINT(1) DEFAULT 0, usn BIGINT, rb_local_usn BIGINT, \
+    created_at TEXT NOT NULL DEFAULT '2024-01-01 10:00:00.000 +00:00', \
+    updated_at TEXT NOT NULL DEFAULT '2024-01-01 10:00:00.000 +00:00')";
+
+/// [`writable`] with rekordbox 7's `contentFile`, listing nothing: track `205356547` has no cover.
+pub fn coverless() -> Fixture {
+    let f = writable();
+    f.exec(CONTENT_FILE);
+    f
+}
+
 /// Where [`analysed`]'s track `84935471` has its analysis files, in the share folder.
 pub const ANALYSIS_DIR: &str = "PIONEER/USBANLZ/P016/0000875E";
 
@@ -296,8 +314,7 @@ pub fn analysed(files: &[(&str, &[u8])]) -> Fixture {
     f.exec(&format!(
         "ALTER TABLE djmdContent ADD COLUMN AnalysisUpdated VARCHAR(255);
          UPDATE djmdContent SET AnalysisUpdated = '1' WHERE ID = '84935471';
-         CREATE TABLE contentFile (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Path VARCHAR(255),
-             Hash VARCHAR(255), Size INTEGER, rb_local_path VARCHAR(255), {STATS});
+         {CONTENT_FILE};
          INSERT INTO contentFile (ID, ContentID, Path, Hash, Size, rb_local_usn) VALUES {};",
         rows.join(", ")
     ));

@@ -1,5 +1,6 @@
 import type { AccountStatuses } from './atproto/account-status';
 import type { RepoClient, RootRepoClient } from './atproto/repo-client';
+import type { TakedownLookup } from './atproto/takedown-labels';
 import type { RootSpaces } from './atproto/spaces';
 import type { AuditLog } from './audit/log';
 import type { Db } from './db';
@@ -22,6 +23,8 @@ export type Core = {
 	accounts: AccountService;
 	/** Which accounts are active, asked of their PDS when a page needs to know (ADR 0020). */
 	accountStatuses: Pick<AccountStatuses, 'status' | 'inactive'>;
+	/** A takedown the moderation labeler has in force on any of the subjects (accounts, records), kept for half an hour. */
+	takedowns: TakedownLookup;
 	/** Puts an item in people's inboxes. */
 	notify: Notifier['notify'];
 	/** Notifies the syncer that a new space should be watched. */

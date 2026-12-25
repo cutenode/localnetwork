@@ -3,7 +3,8 @@
 use indexmap::IndexMap;
 
 use console::style;
-use locallibrary::api::{DriveSettingsView, ListedDrive, TrackDetails, TracksPage, VaultInfo};
+use locallibrary::api::{CopyOf, DriveSettingsView, FleetDrive, ListedDrive, TrackDetails, TracksPage, VaultInfo};
+use locallibrary::command_line::locallibrary;
 use locallibrary::compare::{Comparison, Favors, Relation, Suggestion};
 use locallibrary::convert::{ConvertPlan, ConvertReport, Target};
 use locallibrary::device::DeviceInfo;
@@ -20,8 +21,9 @@ use locallibrary::{Library, Track};
 use crate::each_drive::DriveRead;
 use crate::output::{self, bytes, dim, duration, heading, ok, warn};
 
-/// The drives, under the export each is a clone of, those of none last.
-pub fn drives(list: &[ListedDrive]) {
+/// The drives, under the export each is a clone of, those of none last. A blank one says what
+/// makes it a copy of `copy`.
+pub fn drives(list: &[ListedDrive], copy: Option<&CopyOf>) {
     if list.is_empty() {
         say!("No rekordbox drives mounted. {}", dim("(--all lists every volume)"));
         return;
@@ -40,7 +42,7 @@ pub fn drives(list: &[ListedDrive]) {
             let lib = match &d.summary {
                 Some(s) => format!("{} tracks, {} playlists", s.tracks, s.playlists),
                 None if d.has_export => "unreadable export".into(),
-                None => "no export".into(),
+                None => blank(d.name.as_deref().unwrap_or(&d.volume_name), copy),
             };
             let space = match (d.free_space, d.total_space) {
                 (Some(f), Some(t)) => format!("{} free of {}", bytes(f), bytes(t)),
@@ -59,32 +61,88 @@ fn interrupted(p: &locallibrary::device::PendingOp, root: &std::path::Path) -> S
     format!("{}: {}", p.describe(), p.remedy_at(root))
 }
 
-/// Where a mounted drive stands against the vault, in a few words.
-pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
-    match (s.relation, &s.error) {
-        (_, Some(e)) => style(format!("error: {e}")).red().to_string(),
-        (None, _) if s.export.is_none() => dim("not in the vault (locallibrary pull)").to_string(),
-        (None, _) => dim("export has no snapshots").to_string(),
-        (Some(Relation::Identical), _) => style("up to date").green().to_string(),
-        (Some(Relation::RightNewer), _) => match s.back_from_set {
-            Some(0) => style("back from a set (pull saves its changes)").yellow().to_string(),
-            Some(n) => style(format!("back from a set: {} (pull saves them)", output::plural(n, "new session")))
-                .yellow()
-                .to_string(),
-            None => style("has changes not in the vault (locallibrary pull)").yellow().to_string(),
+/// Where a mounted drive stands against the vault, in a few words, with the command that does
+/// what it needs ([`next_command`]).
+pub fn drive_state(f: &FleetDrive) -> String {
+    let s = &f.status;
+    let then = |words: &str| match next_command(f) {
+        Some(c) => format!("{words} ({})", printable(&c)),
+        None => words.to_string(),
+    };
+    let warn = |words: &str| style(then(words)).yellow().to_string();
+    if let Some(e) = &s.error {
+        return style(format!("error: {e}")).red().to_string();
+    }
+    if !s.drive.has_export {
+        return dim(then("blank")).to_string();
+    }
+    if let Some(newer) = &f.behind {
+        return warn(&format!("behind {}", printable(newer)));
+    }
+    match s.relation {
+        None if s.export.is_none() => dim(then("not in the vault")).to_string(),
+        None => dim("export has no snapshots").to_string(),
+        Some(Relation::Identical) => style("up to date").green().to_string(),
+        Some(Relation::RightNewer) => match s.back_from_set {
+            Some(0) => warn("back from a set"),
+            Some(n) => warn(&format!("back from a set: {}", output::plural(n, "new session"))),
+            None => warn("has changes not in the vault"),
         },
-        (Some(Relation::LeftNewer), _) => style("behind the vault (locallibrary export push)").yellow().to_string(),
-        (Some(Relation::Diverged), _) => style("diverged from the vault").red().to_string(),
-        (Some(other), _) => format!("{other:?}").to_lowercase(),
+        Some(Relation::LeftNewer) => warn("behind the vault"),
+        Some(Relation::Diverged) => style("diverged from the vault").red().to_string(),
+        Some(other) => format!("{other:?}").to_lowercase(),
     }
 }
 
-pub fn info(d: &DeviceInfo) {
-    heading(&printable(d.name.as_ref().unwrap_or(&d.volume_name)));
+/// The command that does what a mounted drive needs next, naming it: make a blank drive a copy of
+/// the library, save what the vault doesn't have, bring a clone up to the newest.
+pub fn next_command(f: &FleetDrive) -> Option<String> {
+    let s = &f.status;
+    let name = s.drive.name.as_deref().unwrap_or(&s.drive.volume_name);
+    if s.error.is_some() {
+        return None;
+    }
+    if !s.drive.has_export {
+        return f.copy_of.as_ref().map(|c| provision(name, c));
+    }
+    if let (Some(_), Some(export)) = (&f.behind, &s.export) {
+        return Some(locallibrary(&["sync", "--export", export]));
+    }
+    match s.relation {
+        None if s.export.is_none() => Some(locallibrary(&["pull", name])),
+        Some(Relation::RightNewer) => Some(locallibrary(&["pull", name])),
+        Some(Relation::LeftNewer) => Some(locallibrary(&["export", "push", name])),
+        _ => None,
+    }
+}
+
+/// A blank drive's state: `blank`, and the command that makes it a copy of `copy`.
+fn blank(name: &str, copy: Option<&CopyOf>) -> String {
+    copy.map_or("blank".into(), |c| format!("blank ({})", printable(&provision(name, c))))
+}
+
+/// The command that makes the blank drive `target` a copy of `c`.
+pub fn provision(target: &str, c: &CopyOf) -> String {
+    match &c.like {
+        Some(like) => locallibrary(&["provision", target, "--like", like]),
+        None => locallibrary(&["provision", target, "--export", &c.export]),
+    }
+}
+
+/// `drive info`: a blank drive says what makes it a copy of `copy`, not how to adopt it.
+pub fn info(d: &DeviceInfo, copy: Option<&CopyOf>) {
+    let name = d.name.as_deref().unwrap_or(&d.volume_name);
+    heading(&printable(name));
     say!("  mount       {}", d.root.display());
     match d.id {
         Some(id) => say!("  id          {id}"),
-        None => say!("  id          {}", dim("not adopted (locallibrary drive adopt)")),
+        None if d.has_export => {
+            say!(
+                "  id          {}",
+                dim(format!("not adopted ({})", printable(&locallibrary(&["drive", "adopt", name]))))
+            )
+        }
+        None => say!("  id          {}", dim("none yet")),
     }
     if let (Some(f), Some(t)) = (d.free_space, d.total_space) {
         say!("  space       {} free of {}", bytes(f), bytes(t));
@@ -103,7 +161,7 @@ pub fn info(d: &DeviceInfo) {
             say!("  artwork     {} track(s) without artwork", s.tracks_without_artwork);
         }
     } else if !d.has_export {
-        say!("  export      {}", dim("none"));
+        say!("  export      {}", dim(blank(name, copy)));
     }
     if let Some(at) = d.exported_at {
         say!("  exported    {}", local_time(at, "%Y-%m-%d %H:%M"));

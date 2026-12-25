@@ -137,12 +137,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The R2 token .github/actions/sccache compiles with: sccache-write's, which reads and writes,
-    # for main (its deployment branch rule allows only main), and sccache-read's, which only reads,
-    # for the rest. A merge queue group only reads: it runs code that may never land.
+    # for main and merge queue groups (its deployment branch rule allows only main and
+    # gh-readonly-queue/main/*), and sccache-read's, which only reads, for the rest. A group writes so
+    # that the macOS and Windows jobs, which main's pushes skip, find their crates (LOC-1951).
     # `deployment: false` takes the environment's secrets without recording a deployment. Every job
     # that compiles names it.
     environment: &sccache-environment
-      name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
+      name: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'sccache-write' || 'sccache-read' }}
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,8 +271,8 @@ jobs:
       - run: rustup toolchain install
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
-      # GitHub evicts the least recently used caches past that. sccache reads the bucket, but only
-      # main writes it, and no job on main builds this target, so for now this job compiles cold.
+      # GitHub evicts the least recently used caches past that. sccache reads the bucket, which
+      # merge queue groups write for this target, as main's pushes don't run this job (LOC-1951).
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -620,7 +621,8 @@ jobs:
   # (HEAD^1), and a merge queue group to how much its pull request and the ones ahead of it grow them
   # together over main's tip as its run started. The base's numbers come from the run that measured
   # that commit, or of the nearest one before it that changed nothing these measure: a group's head
-  # becomes main, so the queue's runs measure main. Only when no run did is the base built here too.
+  # becomes main, so the queue's runs measure main. Only when no run did, or when the head is over
+  # only on instruction counts against them, which the runner's CPU moves, is the base built here too.
   # A pull request's run on inputs an earlier run of it measured, its own or a base it measured,
   # judges those numbers without a build.
   # Changes to tests alone are caught by locallibrary-bench.yml's weekly run of the same.
@@ -732,16 +734,42 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
         run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base HEAD >> "$GITHUB_OUTPUT"
+      # Against another run's numbers, from another runner: glibc picks its string functions by the
+      # CPU, so a command counts a few thousand instructions apart on an Intel and an AMD runner. A
+      # head over only on instruction counts is judged again against the base measured here, so only
+      # growth this runner counts too fails (LOC-1232); a size or a new package fails here. `shell:
+      # bash` adds pipefail.
+      - if: steps.baseline.outputs.found == 'true'
+        id: artifact-check
+        shell: bash
+        env:
+          ENTRIES: ${{ steps.base.outputs.entries }}
+          FROM: ${{ steps.baseline.outputs.from }}
+          JOB: ${{ matrix.job }}
+        run: |
+          set -- "$JOB" target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" "$ENTRIES"
+          echo "Base: ${FROM:0:9}, as another run measured it" | tee -a "$GITHUB_STEP_SUMMARY"
+          node tools/budgets/cli.ts check "$@" | tee -a "$GITHUB_STEP_SUMMARY" && exit
+          node tools/budgets/cli.ts remeasure "$@" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "over=true" >> "$GITHUB_OUTPUT"
       # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
       # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
-      # (LOC-1530). Its key covers this commit's tooling too, which measures it.
-      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+      # (LOC-1530). Its key covers this commit's tooling too, which measures it. A base measured
+      # because the head was over against another run's numbers is keyed by the head's key as well, so
+      # it's only judged against the head measured beside it, on the same runner; one measured because
+      # no run did is reused across pushes, as before.
+      - if: github.event_name == 'pull_request' && (steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true')
         id: base-key
         env:
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
-        run: node tools/budgets/cli.ts key "$BASE" "$ARTIFACT-base" "$RUNNER_TEMP/runner.txt" HEAD >> "$GITHUB_OUTPUT"
-      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+          HEAD_KEY: ${{ steps.key.outputs.key }}
+          OVER: ${{ steps.artifact-check.outputs.over }}
+        run: |
+          cp "$RUNNER_TEMP/runner.txt" "$RUNNER_TEMP/base-runner.txt"
+          [ "$OVER" != true ] || echo "beside ${HEAD_KEY:?}" >> "$RUNNER_TEMP/base-runner.txt"
+          node tools/budgets/cli.ts key "$BASE" "$ARTIFACT-base" "$RUNNER_TEMP/base-runner.txt" HEAD >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && (steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true')
         id: measured-base
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -751,12 +779,16 @@ jobs:
         env:
           KEY: ${{ steps.base-key.outputs.key }}
         run: echo "::notice title=Base measurement reused::An earlier run of this pull request measured its base on the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
-      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+      - if: (steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true') && steps.measured-base.outputs.cache-hit != 'true'
+        id: measure-base
         env:
           BASE: ${{ steps.base.outputs.sha }}
           COUNTED: ${{ steps.baseline.outputs.counted }}
+          OVER: ${{ steps.artifact-check.outputs.over }}
         run: |
-          if [ "$COUNTED" = differently ]; then
+          if [ "$OVER" = true ]; then
+            echo "::notice::This commit is over a budget against another run's numbers for ${BASE:0:9}, so this job measures ${BASE:0:9} on this runner and judges against that"
+          elif [ "$COUNTED" = differently ]; then
             echo "::notice::This commit's scripts count differently from ${BASE:0:9}'s, so this job measures it with them"
           else
             echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
@@ -764,7 +796,7 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$BASE"
       # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
       # only the head is held to counting the same twice.
-      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+      - if: steps.measure-base.outcome == 'success'
         uses: ./.github/actions/release-budgets
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -773,17 +805,26 @@ jobs:
           root: ${{ runner.temp }}/base
           out: ${{ github.workspace }}/target/budgets-base
           part: ${{ matrix.part }}
-      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+      - if: github.event_name == 'pull_request' && steps.measure-base.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/budgets-base
           key: ${{ steps.base-key.outputs.key }}
       # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
-      - shell: bash
+      - if: steps.baseline.outputs.found != 'true' || steps.artifact-check.outputs.over == 'true'
+        shell: bash
         env:
+          BASE: ${{ steps.base.outputs.sha }}
           ENTRIES: ${{ steps.base.outputs.entries }}
           JOB: ${{ matrix.job }}
-        run: node tools/budgets/cli.ts check "$JOB" target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" "$ENTRIES" | tee -a "$GITHUB_STEP_SUMMARY"
+          REUSED: ${{ steps.measured-base.outputs.cache-hit }}
+        run: |
+          if [ "$REUSED" = true ]; then
+            echo "Base: ${BASE:0:9}, as an earlier run of this pull request measured it beside the head"
+          else
+            echo "Base: ${BASE:0:9}, as this runner measured it"
+          fi | tee -a "$GITHUB_STEP_SUMMARY"
+          node tools/budgets/cli.ts check "$JOB" target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" "$ENTRIES" | tee -a "$GITHUB_STEP_SUMMARY"
       # Under the run's own commit: for a group, the commit main becomes, so it's main's measurement.
       # The repository's default retention, as the budgets job's.
       - if: ${{ !cancelled() }}
@@ -1150,8 +1191,8 @@ jobs:
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
-      # sccache reads the bucket, but only main's Linux jobs write it, so macOS, which has no
-      # rust-cache, compiles cold for now.
+      # sccache reads the bucket, which merge queue groups write for macOS and Windows, as main's
+      # pushes don't run this job (LOC-1951).
       - *sccache
       # The tests' temporary folders go on a Dev Drive: on the runner's C: drive, Defender scans
       # every file they make and each flush takes milliseconds, which made the tests that write
@@ -1236,7 +1277,7 @@ jobs:
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
       # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
-      # but no job on main builds with this toolchain, so for now this job compiles cold.
+      # which main and merge queue groups write for this toolchain when they run this job.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
