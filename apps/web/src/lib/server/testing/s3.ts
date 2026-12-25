@@ -4,6 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { buffer } from 'node:stream/consumers';
 import type { BackupSettings } from '../backup/config.ts';
 
+/** A fixed BACKUP_ENCRYPTION_KEY for tests: 32 bytes, in base64 as the variable takes it. */
+export const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+
 const escapeXml = (value: string) => value.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!);
 
 /**
@@ -91,7 +94,8 @@ export async function fakeS3({ bucket = 'backups', pageSize = 1000, silent = fal
 		accessKeyId: 'test',
 		secretAccessKey: 'test',
 		pathStyle: true,
-		keep: { daily: 7, weekly: 8 }
+		keep: { daily: 7, weekly: 8 },
+		encryptionKey: Buffer.from(TEST_ENCRYPTION_KEY, 'base64')
 	};
 
 	return {
@@ -103,7 +107,8 @@ export async function fakeS3({ bucket = 'backups', pageSize = 1000, silent = fal
 			BACKUP_S3_BUCKET: bucket,
 			BACKUP_S3_ACCESS_KEY_ID: 'test',
 			BACKUP_S3_SECRET_ACCESS_KEY: 'test',
-			BACKUP_S3_PATH_STYLE: 'true'
+			BACKUP_S3_PATH_STYLE: 'true',
+			BACKUP_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY
 		},
 		/** Resolves once the bucket holds `count` objects, for uploads that run in the background. */
 		stored: async (count: number) => {

@@ -2,12 +2,15 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NodeSqliteDatabase } from '../db/sqlite';
 import { silentLogger } from '../logger';
 import { fakeS3 } from '../testing/s3';
 import { backupKey, dailyBackups, listBackups, restoreBackup, takeBackup } from './backups';
+import { encrypt } from './encryption';
 import { type BackupStore, createStore } from './store';
 
 let dir: string;
@@ -28,6 +31,12 @@ const names = (db: NodeSqliteDatabase) =>
 
 const keep = { daily: 7, weekly: 8 };
 
+// The fixture key, and the backup options every test shares.
+const encryptionKey = Buffer.alloc(32, 7);
+
+// A row as sensitive as the real ones: a session token.
+const TOKEN = 'oauth-session-token-5f2c9a1e7b3d4c68';
+
 beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), 'backups-test-'));
 	s3 = await fakeS3();
@@ -35,7 +44,8 @@ beforeEach(async () => {
 	databasePath = join(dir, 'data', 'localnetwork.db');
 	// Opened the way the app opens it (WAL), and left open, as the app leaves it while it runs.
 	live = new NodeSqliteDatabase(databasePath);
-	live.raw.exec("CREATE TABLE people (name TEXT); INSERT INTO people VALUES ('ana'), ('bo')");
+	live.raw.exec(`CREATE TABLE people (name TEXT); INSERT INTO people VALUES ('ana'), ('bo');
+		CREATE TABLE oauth_session (token TEXT); INSERT INTO oauth_session VALUES ('${TOKEN}')`);
 });
 
 afterEach(async () => {
@@ -47,13 +57,13 @@ afterEach(async () => {
 
 describe('takeBackup and restoreBackup', () => {
 	it('backs up a live database and restores it under the open connection', async () => {
-		const { key, bytes } = await takeBackup({ databasePath, store, keep, logger: silentLogger });
+		const { key, bytes } = await takeBackup({ databasePath, store, keep, encryptionKey, logger: silentLogger });
 
-		expect(key).toMatch(/^localnetwork-db\/\d{8}T\d{9}Z\.sqlite\.gz$/);
+		expect(key).toMatch(/^localnetwork-db\/\d{8}T\d{9}Z\.sqlite\.gz\.enc$/);
 		expect(s3.objects.get(key)?.length).toBe(bytes);
 
 		live.raw.exec("DELETE FROM people WHERE name = 'ana'; INSERT INTO people VALUES ('cy')");
-		await restoreBackup({ key, targetPath: databasePath, store, logger: silentLogger });
+		await restoreBackup({ key, targetPath: databasePath, store, encryptionKey, logger: silentLogger });
 
 		expect(names(live)).toEqual(['ana', 'bo']);
 		// What it replaced is kept beside it.
@@ -63,10 +73,10 @@ describe('takeBackup and restoreBackup', () => {
 	});
 
 	it('restores to a new path, creating its directory', async () => {
-		const { key } = await takeBackup({ databasePath, store, keep, logger: silentLogger });
+		const { key } = await takeBackup({ databasePath, store, keep, encryptionKey, logger: silentLogger });
 		const copyPath = join(dir, 'elsewhere', 'copy.db');
 
-		await restoreBackup({ key, targetPath: copyPath, store, logger: silentLogger });
+		await restoreBackup({ key, targetPath: copyPath, store, encryptionKey, logger: silentLogger });
 
 		const copy = new NodeSqliteDatabase(copyPath);
 		expect(names(copy)).toEqual(['ana', 'bo']);
@@ -76,20 +86,23 @@ describe('takeBackup and restoreBackup', () => {
 
 	it('refuses to restore a damaged backup and leaves the database alone', async () => {
 		const key = backupKey(new Date('2026-10-30T00:10:00Z'));
-		s3.objects.set(key, gzipSync('not a database'));
-
-		await expect(restoreBackup({ key, targetPath: databasePath, store, logger: silentLogger })).rejects.toThrow(
-			/not a database/
+		s3.objects.set(
+			key,
+			await buffer(Readable.from(encrypt(encryptionKey)(Readable.from([gzipSync('not a database')]))))
 		);
+
+		await expect(
+			restoreBackup({ key, targetPath: databasePath, store, encryptionKey, logger: silentLogger })
+		).rejects.toThrow(/not a database/);
 		expect(names(live)).toEqual(['ana', 'bo']);
 	});
 
 	it("refuses keys that aren't backups, and a database that doesn't exist", async () => {
 		await expect(
-			restoreBackup({ key: 'other/file.txt', targetPath: databasePath, store, logger: silentLogger })
+			restoreBackup({ key: 'other/file.txt', targetPath: databasePath, store, encryptionKey, logger: silentLogger })
 		).rejects.toThrow(/isn't a backup's key/);
 		await expect(
-			takeBackup({ databasePath: join(dir, 'missing.db'), store, keep, logger: silentLogger })
+			takeBackup({ databasePath: join(dir, 'missing.db'), store, keep, encryptionKey, logger: silentLogger })
 		).rejects.toThrow(/doesn't exist/);
 		expect(existsSync(join(dir, 'missing.db'))).toBe(false);
 	});
@@ -102,16 +115,67 @@ describe('takeBackup and restoreBackup', () => {
 				databasePath,
 				store,
 				keep: { daily: 2, weekly: 0 },
+				encryptionKey,
 				logger: silentLogger,
 				now: new Date(`${day}T00:10:00Z`)
 			});
 		}
 
 		expect([...s3.objects.keys()].sort()).toEqual([
-			'localnetwork-db/20261028T001000000Z.sqlite.gz',
-			'localnetwork-db/20261029T001000000Z.sqlite.gz',
+			'localnetwork-db/20261028T001000000Z.sqlite.gz.enc',
+			'localnetwork-db/20261029T001000000Z.sqlite.gz.enc',
 			'notes.txt'
 		]);
+	});
+
+	it('uploads only ciphertext, which restores with the key and no other', async () => {
+		const { key } = await takeBackup({ databasePath, store, keep, encryptionKey, logger: silentLogger });
+		const uploaded = s3.objects.get(key)!;
+
+		expect(uploaded.includes(TOKEN)).toBe(false);
+		// Not a plain gzip of the database either.
+		expect(() => gunzipSync(uploaded)).toThrow('incorrect header check');
+
+		const copyPath = join(dir, 'copy.db');
+		await expect(
+			restoreBackup({ key, targetPath: copyPath, store, encryptionKey: Buffer.alloc(32, 8), logger: silentLogger })
+		).rejects.toThrow(/could not decrypt: the key is wrong/);
+		expect(existsSync(copyPath)).toBe(false);
+
+		await restoreBackup({ key, targetPath: copyPath, store, encryptionKey, logger: silentLogger });
+		const copy = new NodeSqliteDatabase(copyPath);
+		expect(copy.raw.prepare('SELECT token FROM oauth_session').all()).toEqual([{ token: TOKEN }]);
+		copy.close();
+	});
+
+	it('without a key, fails before the bucket gets anything, and restores nothing', async () => {
+		const { key } = await takeBackup({ databasePath, store, keep, encryptionKey, logger: silentLogger });
+		s3.objects.clear();
+
+		await expect(
+			takeBackup({ databasePath, store, keep, encryptionKey: undefined, logger: silentLogger })
+		).rejects.toThrow("BACKUP_ENCRYPTION_KEY isn't set");
+		expect(s3.objects.size).toBe(0);
+
+		live.raw.exec("DELETE FROM people WHERE name = 'ana'");
+		await expect(
+			restoreBackup({ key, targetPath: databasePath, store, encryptionKey: undefined, logger: silentLogger })
+		).rejects.toThrow("BACKUP_ENCRYPTION_KEY isn't set");
+		expect(names(live)).toEqual(['bo']);
+	});
+
+	it('deletes the backups from before they were encrypted once an encrypted one is up', async () => {
+		const unencrypted = [
+			'localnetwork-db/20261027T001000000Z.sqlite.gz',
+			'localnetwork-db/20261028T001000000Z.sqlite.gz'
+		];
+
+		for (const old of unencrypted) s3.objects.set(old, gzipSync('plaintext'));
+
+		const { key, deleted } = await takeBackup({ databasePath, store, keep, encryptionKey, logger: silentLogger });
+
+		expect(deleted).toEqual(unencrypted);
+		expect([...s3.objects.keys()]).toEqual([key]);
 	});
 });
 
@@ -145,7 +209,7 @@ describe('dailyBackups', () => {
 
 		expect(await backups.runIfDue(new Date('2026-10-29T05:00:00Z'))).toBeUndefined();
 		const taken = await backups.runIfDue(new Date('2026-10-30T00:20:00Z'));
-		expect(taken?.key).toBe('localnetwork-db/20261030T002000000Z.sqlite.gz');
+		expect(taken?.key).toBe('localnetwork-db/20261030T002000000Z.sqlite.gz.enc');
 		expect(await backups.runIfDue(new Date('2026-10-30T01:20:00Z'))).toBeUndefined();
 		expect(backups.status(new Date('2026-10-30T01:20:00Z'))).toEqual({
 			latestAt: '2026-10-30T00:20:00.000Z',

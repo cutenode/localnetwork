@@ -145,7 +145,9 @@ railway logs --service localnetwork --filter "space sync failed"
 
 With `BACKUP_S3_BUCKET` and the other `BACKUP_S3_*` variables set ([`.env.example`](../.env.example)), the app backs the database up once a UTC day, on its hourly check after midnight. It also checks at startup, so a deploy doesn't skip a day.
 
-A backup copies the database with SQLite's online backup, which stays consistent while the app writes. The app checks the copy's integrity and uploads it gzipped as `localnetwork-db/<time>.sqlite.gz`. Then it deletes backups it no longer keeps. It keeps the newest of each of the last `BACKUP_KEEP_DAILY` days (7) and `BACKUP_KEEP_WEEKLY` weeks (8), and never touches other files in the bucket.
+A backup copies the database with SQLite's online backup, which stays consistent while the app writes. The app checks the copy's integrity, gzips it, encrypts it with AES-256-GCM and uploads it as `localnetwork-db/<time>.sqlite.gz.enc`. Then it deletes backups it no longer keeps, and any unencrypted `.sqlite.gz` ones from before backups were encrypted. It keeps the newest of each of the last `BACKUP_KEEP_DAILY` days (7) and `BACKUP_KEEP_WEEKLY` weeks (8), and never touches other files in the bucket.
+
+`BACKUP_ENCRYPTION_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`), set on Railway and kept in 1Password. Without it each backup fails and uploads nothing. A new key can't read the backups taken with the old one, so keep the old one until they've aged out (8 weeks).
 
 A failed backup is logged and tried again an hour later. The System page shows the last backup's time and the last failure's reason. In production the bucket is `localnetwork-backups`, which [`.railway/railway.ts`](../../../.railway/railway.ts) defines and passes to the service.
 
@@ -155,7 +157,7 @@ A failed backup is logged and tried again an hour later. The System page shows t
 
 The [README](../README.md#backups) has the three commands: list, restore, restart. Restart because the app keeps some state in memory.
 
-A restore downloads the backup, checks its integrity, and keeps the database it replaces as `localnetwork.db.before-restore` beside it. It writes the backup in with the same online backup, so it's safe while the app has the database open.
+A restore downloads the backup, decrypts it with `BACKUP_ENCRYPTION_KEY` (a wrong key fails before anything is written), checks its integrity, and keeps the database it replaces as `localnetwork.db.before-restore` beside it. It writes the backup in with the same online backup, so it's safe while the app has the database open.
 
 Flags come back as the backup had them, and stay that way until the first sync reads the staff space again. The member rounds at boot run before that sync. So `pauseReconcilers` holds through a restore only if it was on when the backup was taken. If you need it, turn it on again from its page once the app is up.
 
