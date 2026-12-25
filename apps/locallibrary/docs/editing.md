@@ -9,7 +9,7 @@ from that drive.
 ## After rekordbox exports
 
 ```bash
-locallibrary refresh                          # the drive exported over your edits, else your library's newest
+locallibrary refresh                          # the drive exported over your edits, else your export's newest
 locallibrary refresh --dry-run                # the plan only
 locallibrary refresh --sync                   # then copy it onto the export's other drives plugged in
 locallibrary refresh REKORDBOX --skip clean,settings
@@ -24,7 +24,7 @@ it's needed:
 1. remove rekordbox's demo samples (`clean`, the demos plugin's operation, as `--then` runs one);
 2. make the recorded edits again (`edits replay`), when the export replaced them;
 3. fill the rule-based playlists that apply to the drive (`smart apply`);
-4. put back the Device Name and colour `drive player` last set, which it remembers on the drive;
+4. put back the Device Name and color `drive player` last set, which it remembers on the drive;
 5. write My Settings (`settings apply`), when the drive's differ from the profile;
 6. run the plugins' operations `--then` names (`operations`), in the order given;
 7. save the drive in the vault (`pull`);
@@ -37,7 +37,8 @@ one; the steps change only the drive refreshed, and `--sync` copies it onto the 
 planned on the drive as it was is planned again on the drive as the step before left it (refused if
 another drive is mounted there by then). The first step that fails stops the rest: what was done
 stays done, and the exit status is 5 (1 when nothing was done). `--skip STEP` (repeatable, or
-comma-separated) leaves steps out.
+comma-separated) leaves steps out, by these names in the list's order: `clean`, `replay`, `smart`,
+`player`, `settings`, `operations`, `pull` and `sync`.
 
 `--then 'PLUGIN.OPERATION KEY=VALUE...'` (repeatable) adds a plugin's
 [operation](plugins.md#commands-and-operations) to the refresh, its params as `KEY=VALUE`
@@ -51,8 +52,8 @@ first stops the plan before anything is written.
 `status` flags a drive rekordbox exported over recorded edits ("rekordbox exported over 3 recorded
 edit(s): run `locallibrary refresh "REKORDBOX"`"): rekordbox exported to it after its last recorded
 edit, and making the edits again would change something. On a drive with both databases, an export
-is when both were written since: a player writes only the one it reads (history lists, a CDJ-3000X's
-playlist edits), so a set isn't taken for one. With no drive, `refresh` takes the one mounted drive
+is when both were written since: a player writes only the one it reads (see [Convert](#convert)),
+so a set isn't taken for one. With no drive, `refresh` takes the one mounted drive
 flagged so, else the only mounted drive, or the newest drive of the one export plugged in. My Tag,
 cue and artwork edits count once the drive was exported to after them, since telling whether
 they're in place means making them.
@@ -89,8 +90,8 @@ back), and is checked by reading the edited databases back before they replace t
 or a track's title, comment and mix name together, too long for one `export.pdb` row (about 4,000
 characters, half that outside ASCII) is refused in the plan. A playlist or track one database lacks
 (they can drift apart) is skipped there with a warning, and My Tags in `exportExt.pdb` follow tracks
-that are removed or replaced. A playlist edit is made in each database's own entries (a CDJ-3000X
-saves its playlist edits to OneLibrary alone, and the plan warns when they differ): entries the
+that are removed or replaced. A playlist edit is made in each database's own entries (a player
+edits only the database it reads, and the plan warns when they differ): entries the
 player added or took out stay that way, its order stays unless the edit reorders the playlist, and
 an added entry goes after the one it follows in export.pdb. Of two playlists with one name in a folder (rekordbox allows that),
 edits change the one shown first. A playlist and a folder can share a path too: the path names the
@@ -106,11 +107,10 @@ entries and My Tags to the copy you keep, then deletes the duplicate and its fil
 keeping the copy with the best audio (lossless over lossy, then the higher bitrate, sample rate
 and bit depth), then the one with the most cues, playlists and history lists; `doctor` says what
 decided it. A copy's hot cues, memory cues and loops never go with it. When the copy it keeps has
-no cues, it gets those of the best copy that has some, moved by the offset between their audio:
+no cues, it gets those of the best copy that has some, moved by the offset between their audio,
+which is measured from the audio itself:
 an MP3 made from a WAV or FLAC starts its audio about 25 ms later (its encoder's delay), so a cue
-copied as it is lands that much early. The fingerprints line the two files up, their decoded audio
-then gives the offset to a fraction of a sample, and for an MP3 whose timeline in rekordbox starts
-a frame before its decoded audio, that frame is allowed for. A copy whose cues the keeper then has
+copied as it is lands that much early. A copy whose cues the keeper then has
 goes. One stays, with a warning saying why, when its cues can't be carried: the two don't sound
 like one recording (copies by artist, title and length alone can be different edits), their audio
 doesn't line up closely enough to measure the offset, or the keeper has cues of its own that
@@ -166,8 +166,7 @@ never stands in for a radio edit, and prints that line up over most of both. Eac
 the track's file and the track is pointed at it, in both databases and its analysis files, with
 its format, size, rate, depth and bit rate. The track keeps its row, so its playlists, history
 lists, My Tags, rating and play count stay. Its cues and beat grid move by the offset between the
-two files' audio (an MP3 starts its audio some 25 ms later than the file it was made from),
-measured to a fraction of a sample by cross-correlating the audio. The detail waveforms move with
+two files' audio (the MP3's encoder delay, as for `track dedupe`), measured from the audio. The detail waveforms move with
 them, by whole columns (6.7 ms); the rest of the analysis stays as it was. The copy goes beside the
 track's file under its own name made safe for FAT, or `Name (2).flac` when that's taken; a copy
 already there from an upgrade that was undone is used again. With `--players` (or the ones
@@ -177,14 +176,12 @@ A track is listed with why and left as it is when its offset can't be measured t
 another row of the drive uses its file, its file isn't under `Contents/`, its analysis files can't
 be rewritten, or its timing can't be told (below).
 
-rekordbox times an MP3 from its first decoded frame: it doesn't trim the encoder's delay the way
-gapless players do. Some MP3s (those with a complete LAME tag, and some made by FFmpeg) it times
-from one frame earlier, 26 ms at 44.1 kHz, and no tag says which. Measured against the
-waveforms rekordbox drew for 1,072 MP3s, 85% start at the first frame and 14% a frame early, so
+rekordbox times most MP3s from their first decoded frame and some from one frame earlier (26 ms at
+44.1 kHz), and no tag says which: of 1,072 MP3s measured against the waveforms rekordbox drew, 85%
+start at the first frame and 14% a frame early. So
 `track upgrade` tells the two apart for each track by its waveform, and a track without one is
-taken to start at the first frame. AAC (M4A) is timed the same way among three starts (the first
-frame, and 1,024 or 2,112 samples before it, the encoder delays AAC files carry), and an AAC track
-without a waveform is listed rather than guessed. Unlike the MP3 figures, these haven't been
+taken to start at the first frame. AAC (M4A) is timed the same way among three starts, and an AAC track
+without a waveform is listed rather than guessed. Unlike the MP3 figures, the AAC starts haven't been
 measured against rekordbox's own analysis.
 
 The old file stays unless `--remove-old`. It's kept in an undo copy first, like everything the upgrade
@@ -209,7 +206,7 @@ track. `--filter` takes the same filter `tracks --filter` does:
 | `key:8A`, `key:Am`, `key:8A~` | a key in any notation; `~` adds the keys that mix into it |
 | `bpm:128`, `bpm:120-128`, `bpm:>=124`, `bpm:~128` | tempo; `~` within 6%, half and double time included |
 | `rating:>=4`, `plays:0`, `year:1999`, `time:>6:00`, `bitrate:<320` | numbers, ranges, comparisons |
-| `color:aqua`, `color:none`, `added:2026-09`, `added:>=2026-01-01` | colour, date added |
+| `color:aqua`, `color:none`, `added:2026-09`, `added:>=2026-01-01` | color, date added |
 | `playlist:Sets/Friday`, `tag:Genre/Deep`, `is:unfiled`, `is:unplayed`, `has:artwork` | membership, My Tags, state |
 | `sound.bpm:>120`, `sound.key:8A` | what an analyzer [plugin](plugins.md) worked out |
 
@@ -230,7 +227,7 @@ rekordbox's next export to a drive replaces its databases, and nothing here writ
 own collection. Two ways to keep edits:
 
 ```bash
-locallibrary edits list           # every edit made to the library (.locallibrary/edits.json on its drives)
+locallibrary edits list           # every edit made to the export (.locallibrary/edits.json on its drives)
 locallibrary edits replay Home   # make them again after an export; edits that no longer apply are skipped
 locallibrary playlist export Home "Sets/2026" --format rekordbox -o sets.xml   # or take playlists back into rekordbox
 ```
@@ -243,19 +240,26 @@ apply`) are recorded with tracks named by file, so they replay on a new export w
 selection (`--track`, `--query`, `--filter`...) as the tracks it picked, `playlist order` as
 the order it made, playlists by their exact paths, and deleting history lists as the lists it
 deleted, each with its entries (a list a player recorded since under the same name stays). Edits
-that changed nothing aren't recorded. A replay leaves out tracks the new export no longer has,
+that changed nothing aren't recorded.
+
+A replay leaves out tracks the new export no longer has,
 with a warning, instead of skipping the whole edit. It makes the My Tag, cue and artwork edits
 first, in the order they were made, then the others, and backs the drive up once before all of it,
 so `undo` takes back the whole replay. A plan made through the sidecar's `edit.plan` can mix them
 the same way: one undo copy, one undo and one journal entry for all of it. Removing and moving entries are recorded as the files removed
 or moved, and deleting a playlist with its tracks as the tracks it deleted, so a replay keeps
 entries the new export added. rekordbox can export over one database and leave the other, so a
-replay makes edits again in whichever lacks them. The recorded edits travel with the library: a sync copies the
-source drive's onto the drives it updates, so `refresh` makes edits made on any of the library's
-drives again. A push or pack, which gives a drive a library from a snapshot or a selection, forgets
-the edits recorded for the one it held (its plan says so). `edits.json` says which version of its
+replay makes edits again in whichever lacks them.
+
+The recorded edits travel with the export: a sync copies the
+source drive's onto the drives it updates, so `refresh` makes edits made on any of the export's
+drives again. A push or pack, which gives a drive an export from a snapshot or a selection, forgets
+the edits recorded for the one it held (its plan says so).
+
+`edits.json` says which version of its
 format it is, the lowest its edits need (artwork edits and a BPM, album artist, ISRC or release
-date need 3; analysis edits and cue edits setting several cues need 4, the newest): a locallibrary
+date need 3; analysis edits and cue edits setting several cues need 4; a clean made without an undo
+copy of its files needs 5; cues placed from a style need 6, the newest): a locallibrary
 older than that refuses to read it or add to it (and says so) rather than misreading it. Builds from before it had a version read it as a plain
 list: they change the drive, then fail to record the edit. Update every copy (the CLI and the
 app's sidecar) before editing a drive this version has edited.
@@ -272,10 +276,10 @@ locallibrary drive restore REKORDBOX --playlist "Friday" --from 20261004T165600.
 snapshot (`pull` keeps them) or the drive before one of its changes (`undo --list` gives their ids)
 has it, without touching the rest of the library. Without `--from` it uses the newest snapshot of the drive's export that
 has the playlist. It's an ordinary playlist edit: shown first, with an undo copy, recorded for `edits
-replay`, and taken back by `undo`. A playlist only OneLibrary had (a CDJ-3000X makes its
-playlists there alone) is found there too, and comes back into both databases. Missing playlists
+replay`, and taken back by `undo`. A playlist only OneLibrary had (one made on a CDJ-3000X, say)
+is found there too, and comes back into both databases. Missing playlists
 and folders are made again next to their old
-neighbours; existing ones get the old entries back, in their old order. Entries whose track isn't on
+neighbors; existing ones get the old entries back, in their old order. Entries whose track isn't on
 the drive any more are listed and left out, and playlists you've added to the folder since are left
 as they are.
 
@@ -287,7 +291,7 @@ locallibrary smart add "Smart/Tokyo" --filter "tag:Situation/Tokyo" --drive Toky
 locallibrary smart apply             # each export plugged in that a rule is for, but archive and retired drives
 ```
 
-The rules live in the vault. `--drive` limits a rule to a library, or to a drive's export: every
+The rules live in the vault. `--drive` limits a rule to one export, given by its name or one of its drives: every
 clone of it gets the playlist, so keeping them identical never undoes it. Drives get ordinary
 playlists, since players can't evaluate rules (rekordbox exports its Intelligent Playlists the same
 way). Run `smart apply` again after an export or a merge to refresh them. A rule fills the playlist at exactly its path, never one of its
@@ -318,7 +322,7 @@ pack won't have, or changed since it was last packed, or its OneLibrary database
 (so history lists players recorded there can't be checked; it refuses when there's no vault), and
 keeps an undo copy of the databases, analysis and artwork it replaces on the drive, so `locallibrary undo`
 puts them back (it says which snapshot and undo copy; the plan counts the undo copy's space). The drive
-keeps its own player name and colour. Audio it removed isn't kept (it's on the source): tracks it
+keeps its own player name and color. Audio it removed isn't kept (it's on the source): tracks it
 removed come back by packing again with the old selection, or with `undo --force` without their
 audio. Packing forgets the edits recorded on the drive. Like every command that writes, it won't
 write to an archive or retired drive without `--overwrite-archive`.
@@ -354,8 +358,7 @@ without `--playlist` keeps the copies' players and options too.
 `sync` has no `--transcode`: a synced drive is a byte-for-byte copy of another, which its history,
 fingerprints and safety checks rely on. `pack --transcode` is how to make a drive the players can
 play, of every playlist in a library too (a `--playlist` for each top-level folder and playlist;
-tracks in no playlist stay behind). A packed drive holds a library of its own, so `sync` never
-copies it over the source or the source over it: pack again to bring it up to date.
+tracks in no playlist stay behind). To bring a packed drive up to date, pack again.
 
 ## My Tags
 
@@ -376,8 +379,8 @@ OneLibrary's `exportLibrary.db`. `tags` edits both, matching tracks by file path
 in whichever database lacks it, and lists where the two disagree. Categories can be renamed but not
 deleted (`tags add` makes a missing one only while a database has fewer than four). A new or renamed
 tag or category can't contain `/` (it separates the category from the tag; a tag rekordbox named
-with one is still found), and a name too long for `exportExt.pdb` (about 4,000 characters, half
-that outside ASCII) is refused. A drive
+with one is still found), and a name too long for a row of `exportExt.pdb` (the limit
+`export.pdb` has) is refused. A drive
 without `exportExt.pdb` (older exports) only has its OneLibrary tags edited. Tag edits are recorded
 in the drive's journal, so `edits replay` makes them again after rekordbox exports to the drive.
 
@@ -395,10 +398,10 @@ locallibrary cues auto Home --playlist New --style rekordbox   # placed from the
 ```
 
 Players read cues from a track's analysis files (`.DAT` for every player; `.EXT`, with names and
-colours, for nexus 2 and later) and, on OneLibrary players, from `exportLibrary.db`. Every cue edit
+colors, for nexus 2 and later) and, on OneLibrary players, from `exportLibrary.db`. Every cue edit
 updates all of them, keeping the bytes of cues it doesn't change and the ids hot cue bank lists
-point at. Hot cues take rekordbox's 62-colour palette (red, orange, yellow, green, aqua, blue,
-violet, pink... or `#rrggbb` for the nearest) and memory cues its 8 track colours. A loop given in
+point at. Hot cues take rekordbox's 62-color palette (red, orange, yellow, green, aqua, blue,
+violet, pink... or `#rrggbb` for the nearest) and memory cues its 8 track colors. A loop given in
 beats ends on the beat grid. Exporting the track from rekordbox again brings back your
 collection's cues; cue edits are recorded in the drive's journal, so `edits replay` makes them
 again.
@@ -414,9 +417,9 @@ again.
 
 Every style also puts a memory cue named `1.1Bars` on the first downbeat, which is what rekordbox
 does when "first cue" is on. The `rekordbox` style's hot cues haven't yet been checked against
-tracks rekordbox generated hot cues for. A cue already in a slot the style uses (that hot cue letter, or a
-memory cue within 0.1 s of the beat) is kept unless you pass `--overwrite`, so running it again
-changes nothing. A track rekordbox didn't phrase-analyse gets only the memory cue, and one with
+tracks rekordbox generated hot cues for. A hot cue already in a slot the style uses is kept unless
+you pass `--overwrite`, and a memory cue within a bar of the first downbeat is never replaced, so
+running it again changes nothing. A track rekordbox didn't phrase-analyze gets only the memory cue, and one with
 no beat grid or no analysis files is passed over with a warning. The journal records the style
 rather than the cues, so `edits replay` after a re-export places them again on that export's
 grid and phrases.
@@ -467,8 +470,8 @@ locallibrary clean Home
 rekordbox's collection ships with demo samples ("rekordbox - House 1", "Techno 1", "Breaks 1"...),
 and they end up on drives, often once per export (`House1.wav`, `House1-1.wav`, `House1-2.wav`...).
 `clean` is the demos plugin's (see [Plugins](plugins.md)): it deletes every track on its list,
-from `export.pdb` and OneLibrary's `exportLibrary.db` (one only OneLibrary lists too), as an edit
-(`delete_without_undo_copy`) along with its playlist and history entries, audio, analysis files and artwork,
+from `export.pdb` and OneLibrary's `exportLibrary.db` (one only OneLibrary lists too), as an edit,
+along with its playlist and history entries, audio, analysis files and artwork,
 plus artists, albums, genres, labels, keys and artwork rows nothing else uses. Files another track
 (in either database) still points at are kept, and a demo track sharing its audio file with
 another track stays, as deleting the file's rows would delete that track too. The list lives in
@@ -476,9 +479,12 @@ another track stays, as deleting the file's rows would delete that track too. Th
 and `doctor`. The next export brings them back unless they're removed from the rekordbox collection
 too; `refresh` removes them first.
 
-A clean's undo copy holds only the databases: every export brings the samples back, so keeping a copy
+Until you agree to the demos plugin's `library:delete-without-undo-copy` capability (see
+[Capabilities you agree to on their own](plugins.md#capabilities-you-agree-to-on-their-own)), a
+clean is an ordinary delete: its undo copy keeps the files, which needs room on the drive, and the
+plan says so. Once you agree, a clean's undo copy holds only the databases: every export brings the samples back, so keeping a copy
 after each `refresh` would only fill the drive, and a drive too full to copy them can still be
-cleaned. `locallibrary undo` can't restore those files. It brings the tracks and their playlist
+cleaned. `locallibrary undo` then can't restore those files. It brings the tracks and their playlist
 entries back without them, says which, and they stay that way until rekordbox's next export or
 another `clean`. `undo --list` counts the files an undo copy left out. `edits replay` leaves them
 out too, but a clean an earlier version recorded is replayed as it was made, its files kept in its undo copy.
@@ -508,9 +514,9 @@ instead, losing what only it had.
 `--replace` rebuilds the database from the other one, dropping what only it has: the plan names
 those playlists, entries and history lists, and OneLibrary's hot cue bank lists. Rebuilding
 OneLibrary keeps the rows it already has for tracks `export.pdb` lists (every column, cues, My
-Tags and artwork) and the drive's player name and colour. A
+Tags and artwork) and the drive's player name and color. A
 new `export.pdb` starts from a real rekordbox export (rekordbox-pdb's test file) with its rows
-removed, so it has rekordbox's colours and browse columns; a new OneLibrary database starts from
+removed, so it has rekordbox's colors and browse columns; a new OneLibrary database starts from
 rekordbox 7's schema and default menus. My Tags come along:
 `exportExt.pdb`'s into a new OneLibrary, and when `export.pdb` is rebuilt its tag links move to
 the new track ids (by path) and OneLibrary's tags are added. A drive without `exportExt.pdb` doesn't

@@ -89,10 +89,10 @@ flowchart TD
     plain --> report["bug, the first time<br/>repo:app.userinput.discussion?action=create"]
     plain --> plugin["A plugin's record write, the first time,<br/>or login --scope: repo:NSID"]
     plain --> teal["Turning teal.fm plays on<br/>repo:fm.teal.feed.play"]
-    publish --> records["Create and replace settings, keys, profile, set,<br/>recording, Picks, shared playlist, lock.<br/>Delete set, recording, Picks, shared playlist, lock.<br/>A token for directory.requestIndex"]
+    publish --> records["Create, replace and delete settings, keys, profile, set,<br/>recording, Picks, shared playlist, lock.<br/>A token for directory.requestIndex"]
     publish --> upload["Upload audio files"]
     publish --> space["Make the personal space, read, write<br/>and delete its records. Write and delete<br/>your set drafts in your backstage"]
-    player --> keys["Create and replace the player's keys"]
+    player --> keys["Create, replace and delete the player's keys"]
     report --> discussion["Create bug reports"]
     plugin --> written["Create and replace NSID records"]
     teal --> tealplays["Create and replace teal.fm plays"]
@@ -102,7 +102,7 @@ Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/localli
 
 ## The DJ account's life
 
-From signing in to signing out. The 14 days are Bluesky's limit as a constant here, counted by this computer's clock. Signing in again that fails leaves the account as it was.
+From signing in to signing out. The 14-day limit is Bluesky's, hard-coded here and counted by this computer's clock. A second sign-in that fails changes nothing.
 
 ```mermaid
 stateDiagram-v2
@@ -113,7 +113,7 @@ stateDiagram-v2
     state "Past its 14 days" as Expired
     [*] --> Out
     Out --> Waiting: account login
-    Waiting --> Out: timed out, cancelled, refused
+    Waiting --> Out: timed out, canceled, refused
     Waiting --> In: tokens kept
     In --> Waiting: sign in again
     In --> In: refreshed under a lock
@@ -174,7 +174,7 @@ Source: [`crates/locallibrary/src/plugin/accounts/keys.rs`](../../../../crates/l
 
 ## An account's life
 
-An account a plugin uses, from signing in to signing out. Signing out, or the service ending its session, removes every plugin's access to it, remembered until signing in again restores or resets it. Lapsed requests fail as signed out. Sign-out revokes it if the service can. An account with keys never refreshes or expires: only sign-out ends it. A keychain that lost its tokens acts as signed out, with the account still listed.
+An account a plugin uses, from signing in to signing out. Signing out, or the service ending its session, removes every plugin's access to it, remembered until signing in again restores or resets it. A lapsed account's requests fail as signed out. Signing out revokes the account's tokens if the service can. An account with keys never refreshes or expires: only sign-out ends it. A keychain that lost its tokens acts as signed out, with the account still listed.
 
 ```mermaid
 stateDiagram-v2
@@ -238,7 +238,7 @@ Source: [`crates/locallibrary/src/plugin/accounts/ensure.rs`](../../../../crates
 
 ## When a destination starts
 
-What's checked before `vault copy --to`, `vault restore`, `drive verify --from` or `sets publish --to` sends anything. It's the command line's, and a no here isn't remembered.
+What's checked before `vault copy --to`, `vault restore`, `drive verify --from` or `sets publish --to` sends anything. Only the command line runs this check, and answering no isn't remembered.
 
 ```mermaid
 flowchart TD

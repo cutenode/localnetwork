@@ -56,14 +56,14 @@ tracks --json` gives them). An edit is written only once rekordbox and its agent
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
 the vault (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
 out its own cue edits: the cue rows, the track's cue list (`contentCue`) and its `CueUpdated`,
-stamped from `localUpdateCount`. A cue the edit leaves alone keeps its row. A memory cue's colour
+stamped from `localUpdateCount`. A cue the edit leaves alone keeps its row. A memory cue's color
 isn't written yet, and an edit that sets one is refused.
 
 What's written is what the plan showed. Made while rekordbox or its agent runs, an edit waits in
 the vault with the cue rows it was planned on, and nothing writes it on its own: `collection
 apply` (or writing them from the player's palette) shows everything waiting, older edits included, and writes it once
 that's confirmed. A track whose cues rekordbox changed since (any column of any of its cue rows), or
-whose beat grid it analysed again for an edit placed by beat, is held back and never written over:
+whose beat grid it analyzed again for an edit placed by beat, is held back and never written over:
 the rest of the edit is written, and `collection staged` says what changed on each held track.
 A held edit stays until it's dropped (`collection drop`, or `collection undo` for the latest), so
 plan it again on what rekordbox has now. An edit confirmed with rekordbox closed whose tracks
@@ -74,12 +74,12 @@ than kept to wait.
 
 A copy places each cue on the same beat of the target's own grid (bar, beat and how far into it),
 so another file of the same recording that starts elsewhere gets its cues on the beat; by time,
-said, when either track has no grid. A track rekordbox analysed whose grid can't be read (still
+said, when either track has no grid. A track rekordbox analyzed whose grid can't be read (still
 downloading, or a damaged file) is said, not taken for one with no grid.
 
 `collection undo` takes back the latest edit as a new change with new stamps (the count only
-rises), with rekordbox closed. A track whose cue rows changed since (any column, in rekordbox or by
-another edit from here) is left as it is, and when that leaves nothing to put back nothing is
+rises), with rekordbox closed. A track whose cue rows changed since, in rekordbox or by
+another edit from here, is held back as above, and when that leaves nothing to put back nothing is
 written. One still waiting is dropped. `collection repair` rewrites each track's cue list from its
 cue rows, showing what changes in each; lists rekordbox left stale are normal and harmless, as
 rekordbox shows the rows, so it's only for tidying, and `collection undo` puts the lists back.
@@ -101,7 +101,7 @@ if they're there. An undo copy is a full copy of `master.db`, on the same disk.
 ### Exporting it without rekordbox
 
 `collection export` writes the collection to a drive or a folder the way rekordbox's Export does,
-so you can get your library onto this computer's vault, or onto a stick, without rekordbox and
+so you can get your library onto this computer's vault, or onto a drive, without rekordbox and
 without a drive it exported to. A folder that isn't there yet is made (not the folders above it, so
 an unplugged drive isn't mistaken for one), and a folder exported to works like a drive: `locallibrary pull
 ~/rekordbox-export` saves it in the vault, and `export push` writes it to any USB drive later.
@@ -143,7 +143,7 @@ removed stays gone unless it's in the vault.
 
 ```bash
 locallibrary library import ~/Desktop/rekordbox.xml USB --dry-run   # what its keys, tempos and cues add
-locallibrary collection export ~/stick --from tracklist:rekordbox-xml --folder ~/Music \
+locallibrary collection export ~/drive --from tracklist:rekordbox-xml --folder ~/Music \
   --option file=$HOME/Desktop/rekordbox.xml                     # a drive built from it
 ```
 
@@ -164,7 +164,7 @@ other library tools and `locallibrary library export --format rekordbox`. The tr
 The file can say anything, so values out of range (a time past a day, a tempo outside 0.01-655.35
 BPM, a hot cue past H, folders nested more than about 60 deep) are left out and counted in the
 plan's warnings, and a beat grid stops at 262,144 beats. Fade-in, fade-out and load marks and
-meters past 4 beats to the bar aren't supported, and are counted the same way. Track colours and
+meters past 4 beats to the bar aren't supported, and are counted the same way. Track colors and
 `Grouping` aren't read.
 
 ## Other DJ software
@@ -184,27 +184,35 @@ These formats are the interop plugin's (see [Plugins](plugins.md)). `library exp
 with another DJ program's name reads the drive and writes that program's files into a folder on
 this computer (`-o`), or for rekordbox one XML file; nothing is written to the drive, and an output
 on the drive is refused. `playlist export` limits the export to the playlists or folders named
-after the export or drive, and their tracks. On a drive with
+after the export or drive, and their tracks.
+
+On a drive with
 both databases, playlists and tracks only OneLibrary has (a CDJ-3000X makes its playlists there
 alone) come across too. Tracks point at their audio on the drive where it's mounted now, or, with
-`--option location_root=DIR`, in a folder holding a copy of the drive's `Contents/`. Overwriting
+`--option location_root=DIR`, in a folder holding a copy of the drive's `Contents/`.
+
+Overwriting
 files already there is asked about first unless `--replace` (the folder could be the program's
 own), and they're replaced only once every new file is written beside them; `--option
 skip_analysis=true` leaves beat grids and cues out (Traktor, rekordbox, and Serato's tags), and
 `--dry-run` lists each file with its size, what goes in and what the format leaves out, without
-writing. Traktor, Serato and Engine DJ keep no history lists of their own, so a drive's are left
+writing.
+
+Traktor, Serato and Engine DJ keep no history lists of their own, so a drive's are left
 out unless `--option include_history=true`: then each goes as a playlist, named as the list is
 (players number them, `HISTORY 001`; a drive's databases keep no date for one), in a folder
-`History` after the other playlists, and the plan warns that there they're playlists, not history. In the player, "export for traktor…" (serato, engine, rekordbox) in the palette does the
+`History` after the other playlists, and the plan warns that there they're playlists, not history.
+
+In the player, "export for traktor…" (serato, engine, rekordbox) in the palette does the
 same, for the marked playlists or the whole drive (see [the player](player.md)). RPC:
 `plugins.export.plan` and `plugins.export.apply` with `plugin: "interop"`, the format as
 `exporter` and the options as `options` (see [Building a GUI](sidecar.md)).
 
 - **Traktor** (`collection.nml`): tracks with their details, tempo and key, the beat grid as one
-  grid marker on the first downbeat (locked, so Traktor doesn't analyse it again), hot cues A-H
+  grid marker on the first downbeat (locked, so Traktor doesn't analyze it again), hot cues A-H
   on pads 1-8, memory cues, loops, and the playlist tree. In Traktor, right-click Track
   Collection, choose "Import another Collection" and pick the file. Traktor's grid has one
-  tempo, so a track that changes tempo keeps its first; cue colours, My Tags and artwork don't
+  tempo, so a track that changes tempo keeps its first; cue colors, My Tags and artwork don't
   come across, and history lists only as playlists (`include_history`). Audio outside `/Volumes` is placed on the Mac's startup disk, by
   its name ("Macintosh HD" when exporting from another system; Traktor's Relocate finds it if
   the Mac's is called otherwise). Entries are stamped with when they were written, or with
@@ -215,10 +223,10 @@ same, for the marked playlists or the whole drive (see [the player](player.md)).
   to fit a file name. Serato keeps crates in a
   `_Serato_` folder at the root of the volume that holds the music (for the startup disk,
   `~/Music/_Serato_`): copy the `.crate` files into its `Subcrates` folder, then restart Serato.
-  Crates only list tracks; Serato reads the files' own tags and analyses them itself, so beat
+  Crates only list tracks; Serato reads the files' own tags and analyzes them itself, so beat
   grids don't come across. Cue points live in the audio files' tags, which the export leaves
   alone unless `--option write_tags=true`: then it copies the audio into the output folder (the
-  drive's files are never changed; `--dry-run` lists each copy and its size first), writes rekordbox's hot cues, loops and track colour
+  drive's files are never changed; `--dry-run` lists each copy and its size first), writes rekordbox's hot cues, loops and track color
   into each MP3, AIFF and WAV copy's `Serato Markers2` tag, and the crates list the copies. Hot
   cues keep their pads, hot cue loops their slot and memory loops take the free saved-loop slots;
   memory cues have no equivalent in Serato. FLAC and M4A copies get no cues, and nor does an AIFF
@@ -231,11 +239,11 @@ same, for the marked playlists or the whole drive (see [the player](player.md)).
   root: copy that `Engine Library` folder onto the drive, next to `Contents/`, and Engine OS players
   and Engine DJ read it from there. In Engine DJ Desktop, a library elsewhere is added as a source
   and its playlists dragged into the collection. Beat grids, cues and loops aren't written (Engine
-  keeps them in its own encoded form), so Engine analyses the tracks when it first reads them;
-  artwork and colours don't come across, history lists only as playlists (`include_history`), and
+  keeps them in its own encoded form), so Engine analyzes the tracks when it first reads them;
+  artwork and colors don't come across, history lists only as playlists (`include_history`), and
   an Engine playlist holds a track once.
 - **rekordbox** (XML, `DJ_PLAYLISTS`): tracks with their details, the beat grid (a tempo per
-  tempo change), hot cues with their colours, memory cues, loops and the playlist tree, the way to
+  tempo change), hot cues with their colors, memory cues, loops and the playlist tree, the way to
   take a drive's export back into rekordbox: to recover a library from a drive, or move it to a
   computer without the original (`playlist export --format rekordbox` for some playlists or
   folders). In rekordbox,
@@ -268,7 +276,7 @@ export is refused.
 ```bash
 nml="$HOME/Documents/Native Instruments/Traktor 4.0.0/collection.nml"
 locallibrary library import "$nml" Home --dry-run               # keys, BPMs and cues for Home's tracks
-locallibrary collection export /Volumes/STICK --from interop:traktor --folder ~/Music \
+locallibrary collection export /Volumes/DRIVE --from interop:traktor --folder ~/Music \
   --option collection="$nml" --dry-run                          # a drive built from the collection
 ```
 
@@ -285,7 +293,7 @@ left out, saying so. On a Mac, Traktor names audio by its volume: the startup di
 any other volume's is below `/Volumes`; on Windows it's the drive letter.
 
 Either way hot cues stay on their pads, memory cues, fade-in, fade-out and load markers become
-memory cues, and loops keep their length (in beats for `library import`), all in the colours Traktor
+memory cues, and loops keep their length (in beats for `library import`), all in the colors Traktor
 shows them in (cues blue, fade markers orange, load markers yellow, loops green). A grid marker
 on a pad is a hot cue there too. The source lays Traktor's beat grid out from its grid markers to
 the end of each track (a track over a day long, or with no length, gets none); `library import`

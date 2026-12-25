@@ -49,7 +49,7 @@ laid out as rekordbox 7 lays it out, and where rekordbox is loose, a write is st
 - A cue write changes three tables together, as rekordbox does. In `djmdCue` the old row is
   deleted outright (not marked `rb_local_deleted`) and a new one is inserted with a new `ID` and
   `UUID`, `InFrame` = `InMsec` × 0.15 (150 frames a second), `OutMsec` and `Color` -1 for a hot
-  cue, and `ColorTableIndex` empty when it has no colour; rekordbox leaves cue rows unstamped, and
+  cue, and `ColorTableIndex` empty when it has no color; rekordbox leaves cue rows unstamped, and
   so does the write. `contentCue` holds the track's whole cue list as JSON (`Cues`, with the same
   fields) and its count (`rb_cue_count`), one row per track keyed by the track's UUID; the write
   makes the row when it's missing and stamps it. `djmdContent.CueUpdated` goes up and the track's

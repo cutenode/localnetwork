@@ -62,7 +62,7 @@ What the vault keeps, by what it's for. `~/Library/Application Support/locallibr
 flowchart TD
     hub["Vault"]
     hub --> history["Export history<br/>vault.json, objects/, snapshots/, exports.json, labels.json, pruned.json"]
-    hub --> yours["What you set<br/>settings.json, players.json, smart.json, sets.json, profile.json, mix.json"]
+    hub --> yours["What you set<br/>settings.json, players.json, smart.json, sets.json, profile.json, mix.json,<br/>vault-prefs.json, shared-playlists.json"]
     hub --> registry["The registry<br/>drives.json"]
     hub --> worked["Worked out, kept to save time<br/>snapshots.idx, cache/, reports/, profile-document.json, flags.json"]
     hub --> player["The player<br/>tui.json, keybinds.json, keybinds.unpublished"]
@@ -72,6 +72,7 @@ flowchart TD
     hub --> copies["Its copies<br/>copies.json, and copy.json in a copy"]
     hub --> locks["Locks<br/>lock, drives.lock, accounts.lock, atmosphere.lock, views.lock, accounts/, plugins/suggested.lock, each scratch folder's .lock"]
     hub --> views["Open views<br/>views.json"]
+    hub --> collection["Writes of rekordbox's collection<br/>collection/staged.json, collection/written.json, collection/backups/"]
     history ~~~ player
     yours ~~~ art
     worked ~~~ plugins
@@ -81,7 +82,7 @@ flowchart TD
     accounts ~~~ views
 ```
 
-Source: [`crates/locallibrary/src/vault.rs`](../../../../crates/locallibrary/src/vault.rs), [`crates/locallibrary/src/plugin/settings.rs`](../../../../crates/locallibrary/src/plugin/settings.rs), [`crates/locallibrary/src/plugin/accounts/kept.rs`](../../../../crates/locallibrary/src/plugin/accounts/kept.rs), [`crates/locallibrary/src/atmosphere/session_store.rs`](../../../../crates/locallibrary/src/atmosphere/session_store.rs), [`crates/locallibrary/src/flags.rs`](../../../../crates/locallibrary/src/flags.rs), [`crates/locallibrary/src/audio_cache.rs`](../../../../crates/locallibrary/src/audio_cache.rs), [`crates/locallibrary/src/offsite.rs`](../../../../crates/locallibrary/src/offsite.rs), [`crates/locallibrary/src/view.rs`](../../../../crates/locallibrary/src/view.rs)
+Source: [`crates/locallibrary/src/vault.rs`](../../../../crates/locallibrary/src/vault.rs), [`crates/locallibrary/src/plugin/settings.rs`](../../../../crates/locallibrary/src/plugin/settings.rs), [`crates/locallibrary/src/plugin/accounts/kept.rs`](../../../../crates/locallibrary/src/plugin/accounts/kept.rs), [`crates/locallibrary/src/atmosphere/session_store.rs`](../../../../crates/locallibrary/src/atmosphere/session_store.rs), [`crates/locallibrary/src/flags.rs`](../../../../crates/locallibrary/src/flags.rs), [`crates/locallibrary/src/audio_cache.rs`](../../../../crates/locallibrary/src/audio_cache.rs), [`crates/locallibrary/src/offsite.rs`](../../../../crates/locallibrary/src/offsite.rs), [`crates/locallibrary/src/view.rs`](../../../../crates/locallibrary/src/view.rs), [`crates/locallibrary/src/publish/lists.rs`](../../../../crates/locallibrary/src/publish/lists.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs)
 
 ## Inside a drive
 
@@ -127,7 +128,7 @@ Source: [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/sr
 
 ## Saving a drive with pull
 
-How one named drive becomes a snapshot. `pull` with an export's name or no drive decides as `watch --pull` does, and warns where this refuses.
+How one named drive becomes a snapshot. `pull` given an export's name, or no drive, chooses as `watch --pull` does, and warns in the cases where this path refuses.
 
 ```mermaid
 flowchart TD
@@ -138,7 +139,7 @@ flowchart TD
     head -->|"older"| older["Refused: push to update it"]
     head -->|"diverged"| diverged["Refused: force it,<br/>or pull into another export"]
     head -->|"no head yet, descends,<br/>or --force"| import["Import each library file,<br/>reading only what the vault lacks"]
-    import --> twin{"Audio the vault lacks that rekordbox's<br/>collection holds on the vault's volume?"}
+    import --> twin{"With vault copy-on-write on: audio the vault lacks that<br/>rekordbox's collection holds on the vault's volume?"}
     twin -->|"yes, by size then content"| clone["Cloned from the collection's file,<br/>taking no space of its own"]
     twin -->|no| copied["From the drive"]
     clone --> save["Flush, save the snapshot, move the head"]
@@ -232,11 +233,11 @@ What `vault prune` keeps, and what `vault gc` frees.
 
 ```mermaid
 flowchart TD
-    prune["vault prune"] --> keep["Keeps each export's latest, labelled ones,<br/>what each drive in use last held, the newest with<br/>each history list, those it can't read, and what<br/>--keep-last, --keep-daily, --keep-weekly ask for"]
+    prune["vault prune"] --> keep["Keeps each export's latest, labeled ones,<br/>what each drive in use last held, the newest with<br/>each history list, those it can't read, and what<br/>--keep-last, --keep-daily, --keep-weekly ask for"]
     keep --> gone["The rest go, their parents kept in pruned.json"]
     keep --> views["Warns first of an open view of one that goes"]
     gone -->|"then, in the same run"| gc["vault gc"]
-    gc --> freed["Deletes snapshots of no export (not labelled,<br/>a head, or a kept one's parent), objects no snapshot<br/>uses, what cut-off writes left, unread caches,<br/>plugins' abandoned scratch folders"]
+    gc --> freed["Deletes snapshots of no export (not labeled,<br/>a head, or a kept one's parent), objects no snapshot<br/>uses, what cut-off writes left, unread caches,<br/>plugins' abandoned scratch folders"]
 ```
 
 Source: [`crates/locallibrary/src/retention.rs`](../../../../crates/locallibrary/src/retention.rs), [`crates/locallibrary/src/vault.rs`](../../../../crates/locallibrary/src/vault.rs), [`crates/locallibrary/src/api/snapshots.rs`](../../../../crates/locallibrary/src/api/snapshots.rs), [`crates/locallibrary/src/view.rs`](../../../../crates/locallibrary/src/view.rs)
@@ -320,7 +321,7 @@ flowchart LR
     status["status"] --> lineage["Lineage, the registry,<br/>settings drift"]
     check["check"] --> db["Databases, files, history saved,<br/>what each player reads"]
     doctor["doctor"] --> files["Duplicates, missing and orphaned<br/>files, analysis elsewhere, drift,<br/>large files, --audio"]
-    doctor --> unanalysed["Tracks never analysed,<br/>never a problem"]
+    doctor --> unanalyzed["Tracks never analyzed,<br/>never a problem"]
     doctor -->|"--analyze"| opinions["Opinions on tempo, key<br/>and level, never a problem"]
     verify["drive verify"] --> bytes["Every byte against a snapshot<br/>or the hash cache"]
     fsck["drive fsck"] --> os["The OS's file system check"]

@@ -74,7 +74,7 @@ Source: [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibra
 
 ## rekordbox's collection
 
-How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`), as does `collection restore`, over a fresh backup kept in the vault, waiting there while rekordbox or its agent runs. An analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or the player) take the same path there and then, never waiting. The same write path changes a track's analysis files beside it (`collection_analysis`): a beat grid moved in the player, there and then, never waiting.
+`collection` reads `master.db` without touching it, and `collection export` makes a library from it. Cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`), as does `collection restore`, over a fresh backup kept in the vault. They wait there while rekordbox or its agent runs. Two things take the same path there and then, never waiting: an analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or the player), and a beat grid moved in the player, which changes the track's analysis files beside `master.db` (`collection_analysis`).
 
 ```mermaid
 flowchart TD
@@ -97,7 +97,7 @@ flowchart TD
     values["An analyzer's keys and BPMs,<br/>planned on master.db's"] -->|"rekordbox or its agent running: refused"| values
     values -->|"both closed: a track changed since is held back,<br/>a key master.db can't spell left out"| backup
     grid["A beat grid moved in the player"] -->|"rekordbox or its agent running: refused,<br/>the grid put back"| grid
-    grid -->|"both closed: a track rekordbox analysed again<br/>since is held back"| backup
+    grid -->|"both closed: a track rekordbox analyzed again<br/>since is held back"| backup
     master -.->|"rekordbox and its agent closed, no unsaved WAL"| backup["Backed up into the vault's<br/>collection/backups (latest 10), read back whole"]
     backup --> synced{"Cloud Library Sync<br/>on, or might be?"}
     synced -->|"yes: refused, nothing written"| master

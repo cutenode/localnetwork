@@ -51,15 +51,19 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   on a socket or to another user, and never pass web content (a page's or a renderer's input) into
   its parameters. It refuses relative paths to write to and a line longer than 16 MiB; those checks
   only catch mistakes.
-- [`docs/rpc/`](../docs/rpc/) describes every method, a file each in `methods/`, the types they
-  use in `types/` and the rest in `contract.json`: its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
+- [`docs/rpc/`](rpc/) describes every method, a file each in `methods/`, the types they
+  use in `types/` and the rest in `contract.json`. A method's file gives its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
   `control`, about the sidecar itself), whether it's `long_running` (sends
-  `progress`, can be cancelled) or `destructive` (can delete or overwrite something), and JSON
-  Schemas for its `params` and `result`, with the `progress`, `event` and `serve` notifications. A `read`
-  never makes a vault: with none, it answers as if the vault were empty, or fails with `not_found`
-  when it's about the vault itself (`vault.info`, `vault.history`, `vault.verify`, `drive.log`).
+  `progress`, can be canceled) or `destructive` (can delete or overwrite something), and JSON
+  Schemas for its `params` and `result`, with the `progress`, `event` and `serve` notifications.
+
+  A `read`
+  never makes a vault, except `analysis.bench` and a `doctor` asked for its analysis section: with none, it answers as if the vault were empty, or fails with `not_found`
+  when it's about the vault itself (such as `vault.info`, `vault.history`, `vault.verify`, `drive.log`,
+  `snapshot.contents`, `plays.archive`, `sets.get` and `vault.serve`).
   Nor does a change to something the vault holds already (`drive.forget`, `sets.delete`,
   `vault.gc.plan`...): with no vault it fails with `not_found`.
+
   `locallibrary rpc --emit-schema DIR` writes the whole contract for the version you run, as
   `schema.json` and as TypeScript types in `locallibrary.d.ts` (`Methods["sync.apply"]["params"]`,
   `Params<"sync.apply">`, `Result<"sync.apply">`), and `rpc.describe` answers the same at run time
@@ -73,15 +77,21 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
   without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
-  name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes an export's name
+  name, writes, drive}`), `clones`, `planned_at`, and where they apply `estimate` and `blocked`.
+
+  A request's `drive` takes an export's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
   particular drive: its identity, role, health, space, undo copies and player name (`drive.info`,
-  `drive.rename`, `drive.verify`, `drive.space`, `player.*`...), `push.*`, `provision.*` and
-  `settings.show`. A plan that changes a
+  `drive.rename.*`, `drive.verify`, `drive.space`, `player.*`...), `push.*`, `provision.*` and
+  `settings.show`.
+
+  A plan that changes a
   library is made on that drive and copied onto the export's other drives plugged in when it's
   applied: `clones` lists them, each `{name, root}`, with `left_alone` saying why one isn't copied
   onto (it's newer, diverged or back from a set; also among the `warnings`), and `drives` includes
-  those it's copied onto. The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
+  those it's copied onto.
+
+  The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
   applies exactly that plan, once, and fails with `stale_plan` if anything it touches changed since
   (the drive was written, rekordbox exported again, or it would copy other files now), if it was
   applied already, or if it's gone (the newest 64 plans are kept for 30 minutes, shared by every
@@ -92,14 +102,15 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   the apply's) has `"overwrite_archive": true`. Every method that writes takes it, and the contract
   lists it with each one's own parameters.
 - A parameter a method doesn't take is refused as `invalid_params`, with `fields.path` naming
-  it (`keepExtra`, `moves[1].colour`): a misspelt option is never dropped while the rest runs. A
+  it (`keepExtra`, `moves[1].colour`): a misspelled option is never dropped while the rest runs. A
   method without parameters takes `{}` or none. The contract's schemas say the same
   (`additionalProperties: false`), an edit in `edit.*`, a cue change, an analysis and a provider's
   metadata included. A retry an error offers (`data.actions`) adds only parameters its method
   takes.
 - Requests run concurrently, on two pools of workers: quick reads (`tracks.query`, `track.*`
   but `track.fields`, `art.*` previews and paths, `drive.contents`, `playlists.tree`,
-  `tracks.get`, `tracks.analysis`, `cues.list`, `tags.list`, `drives.*`, listings) in one,
+  `tracks.get`, `tracks.analysis`, `cues.list`, `tags.list`, `drives.list`, `drives.mounted`,
+  `drives.known`, listings) in one,
   everything else (writes, plans, scans, mixes, `track.fields`) in the other, so a long job never
   holds up a GUI's reads. Each runs 4 requests at once
   (`locallibrary rpc --workers N`, or `LOCALLIBRARY_RPC_WORKERS`); a request waiting for a worker
@@ -138,7 +149,9 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   identity) with the drive's `root`, `id`, `name` and `has_export`; `vault.changed` with `changed`
   (`exports`, `snapshots`, `labels`, `pruned`, `drives`, `settings`, `smart`, `sets`); and
   `job.started` / `job.finished` (`id`, `method`, `ok`, and the error's `kind`) for every request.
-  `plugin.notice` is what a plugin tells the user (see [Events](#events)).
+  `plugin.notice` is what a plugin tells the user (see [Events](#events)). While a plugin
+  listens for rekordbox's collection, `collection.changed`, `rekordbox.started` and
+  `rekordbox.quit` are sent too.
   `kinds` takes event names or groups (`drive`, `vault`, `job`, `watch`, `plugin`); empty means all. Drives
   and the vault are polled every second (`interval_ms`, at least 100) by looking at file metadata
   only, so watching costs a few `stat` calls per drive. Every mounted volume counts, blank ones
@@ -171,7 +184,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `cancelled`, `invalid`, `io`, `parse`, `corrupt`, `pdb`, `onelibrary` (`exportLibrary.db` can't
   be read or written), `image`, `tags`, `external` (a system tool such as `diskutil` failed),
   `permission` (needs administrator rights: re-run elevated), `account` (signing in or
-  publishing, see below), and for the protocol itself
+  publishing, see below), `peer` (another computer's vault couldn't be reached, or refused), and for the protocol itself
   `parse_error`, `invalid_request`, `method_not_found`, `invalid_params` (`message` and
   `fields.path` say where in the request: `edits[0].op`) and `internal`.
 - `error.data` also has `reason`, `fields` and `actions` (`ErrorData` in the contract), so a GUI
@@ -197,17 +210,20 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 - `version` lists every method. Most mirror a command ([Commands and methods](#commands-and-methods) maps
   each command to its methods): `drives.status` (each mounted drive's status; the CLI's `status` is `fleet.status`), `drives.list`, `drive.info`,
   `drive.adopt.plan/apply`, `drive.contents`, `undo.list`, `undo.plan/apply` (`{drive?, undo_copy?,
-  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
-  `pull.plan/apply` (refuses a `export` the vault doesn't have unless `new_export: true`; `label`
+  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`.
+
+  The vault: `pull.plan/apply` (refuses an `export` the vault doesn't have unless `new_export: true`; `label`
   names the snapshot), `snapshot.label` (`{label, snapshot}`, or `{label, remove: true}`),
   `snapshot.contents` (`{snapshot, offset?, limit?}`: the library players saw when it was taken,
   paged as `drive.contents` is), `export.list`, `export.rename`, `vault.prune.plan/apply` (`keep_last`, `keep_daily`,
   `keep_weekly`, `export`; says why each kept snapshot stays), `vault.copy` (`path`, `mirror`,
   `verify`, `force`, `dry_run`), `vault.copies`, `vault.serve` (`{local_only?}`: serves the vault
-  to another computer until it's cancelled, then answers `{peers, files, bytes}`; `serve`
+  to another computer until it's canceled, then answers `{peers, files, bytes}`; `serve`
   notifications `{id, event}` say what happens: `ready` with the `code` to give, `connected`,
   `refused`, `done`), `vault.fetch` (`{code, exports?, local_only?, dry_run?}`: copies the
-  snapshots the other computer's vault has and this one lacks), `push.plan/apply`, `merge.plan/apply`,
+  snapshots the other computer's vault has and this one lacks).
+
+  And `push.plan/apply`, `merge.plan/apply`,
   `convert.plan/apply`, `settings.*`, `art.*` (`art.get` returns base64 JPEG previews), `vault.*`,
   `disks.list`, `format.plan/apply` (`format.apply` needs the plan's `identity`, so the disk the
   user confirmed is the one erased).
@@ -215,16 +231,20 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `op` (`create_playlist`, `rename_playlist`, `move_playlist`, `delete_playlist`, `add_tracks`,
   `remove_tracks`, `move_tracks`, `set_tracks`, `set_entries`, `sort_playlist`, `dedupe`,
   `plan_set`, `edit_tracks`, `delete_tracks`, `replace_track`, `set_path`, `delete_history`,
-  `my_tag`, `cues`, `set_artwork`; see `edit::Edit`), applied as one change with one undo copy and one
+  `delete_history_lists`, `my_tag`, `cues`, `set_artwork`, `set_analysis`; see `edit::Edit`), applied as one change with one undo copy and one
   journal entry. `delete_without_undo_copy` is refused here: it's only for plugins with its capability. `my_tag`, `cues` and `set_artwork` are made first, in their order, then the rest;
   the plan checks the tracks they name are on the drive, and applying stops (`replay_stopped`)
   at one that can't be made: what was made is recorded, and `undo` takes it back (having made
   nothing, the error says it changed nothing and no undo copy is left). `set_artwork`'s `image` is
   `{"path": ...}` (a file on this computer), `{"base64": ...}` (the image's bytes) or `{"staged":
   hash}` (one the drive keeps, as the journal records it). `edit_tracks` also sets `bpm`,
-  `album_artist` (with an album), `isrc` and `release_date` (`YYYY-MM-DD`). Tracks are chosen with selectors (`{"ids": [12]}`,
+  `album_artist` (with an album), `isrc` and `release_date` (`YYYY-MM-DD`).
+
+  Tracks are chosen with selectors (`{"ids": [12]}`,
   `{"filter": "bpm:>=128"}`, `{"paths": ["/Contents/..."]}`, `playlist`, `album`, `query`,
-  `history`; a track must fit every field given). Also `edits.list`, `edits.replay.plan/apply`,
+  `history`; a track must fit every field given).
+
+  Also `edits.list`, `edits.replay.plan/apply`,
   `edits.clear`, `dedupe.plan/apply` (`by_sound` also finds the same
   recording in another file or encoding), `relocate.plan/apply` (`{drive, folders}`, absolute
   paths: finds missing tracks' files, `ambiguous` lists those with several, `unfit` those whose
@@ -273,12 +293,16 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `analysis.bench` (scoring rekordbox and the analyzers chosen for key and bpm against GiantSteps annotations), `plays.history`, `plays.archive`,
   `plays.stats`, `profile.build` (the report, preferences and document), `profile.document`,
   `profile.prefs`, `profile.prefs.set`, `library.export`, `diff`, `check`, `players.models` (what each model
-  reads), `players.show/set/clear` (`{models, export}`; the models `check` uses without `players`),
+  reads), `players.show`, `players.set.plan/apply` and `players.clear.plan/apply` (`{models, export}`; the models `check` uses without `players`),
   `account.status`, `account.check`, `account.flags` (optional `refresh`: each flag on or off, how
   fresh the website's answer is, and `needs_sign_in`), `account.logout`,
-  `account.client_metadata`, `collection.info`,
+  `account.client_metadata`, `account.teal.set` (`{on}`: turns teal.fm plays of what you listen to
+  while preparing on or off), `teal.listened` (`{track, started, listened_secs}`: a listen in the
+  player, written to teal.fm as a play when plays are on and it counts), `collection.info`,
   `collection.library` and `collection.diff` (rekordbox's `master.db`: optional `db` and `key`, and
-  `drive` for the diff). Signing in takes two calls: `account.login.begin` (`handle`, optional
+  `drive` for the diff).
+
+  Signing in takes two calls: `account.login.begin` (`handle`, optional
   `client_id`, `dev_client`, `session_file`, `scopes`, and `publish: true` to allow publishing)
   returns the `url` to open in the browser, an `id`, and a `note` when it fell back to the
   development client; `account.login.finish` (`id`, optional `timeout_secs`: 300 by default, an hour
@@ -289,19 +313,24 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   While a [feature flag](account.md#feature-flags) has publishing off, the publishing methods
   and `settings.import_published.*` answer `invalid` with reason `unavailable` and the flag in
   `fields.flag`.
+
   Publishing: `settings.publish.plan/apply`, `profile.publish.plan/apply` (the parameters of
   `profile.build`), `sets.publish.plan/apply` (`set`, optional `hide`), `sets.lookup` (the same
   parameters: runs the analyzers chosen for the MusicBrainz roles on the tracks publishing names
   that have no IDs, keeps what they find in the set and answers `asked`, `found`, `failed` and
   `unmounted`; call it before the plan), and
   `settings.import_published.plan/apply` (`from`: a handle or DID, default the signed-in account;
-  `replace: true` to replace the base instead of adding to it). A plan holds the exact
+  `replace: true` to replace the base instead of adding to it). `settings.unpublish.plan/apply`,
+  `profile.unpublish.plan/apply` and `keys.unpublish.plan/apply` (the keys set in the player) take
+  a record down. A plan holds the exact
   `record`, what's published in its place now as Local Network's directory has it (`current`),
   `changed`, `notes` to show the DJ, and
   `missing_scope` when the session may not write it: sign in again with `publish: true` before
   applying. Like every plan it has a `plan_id`: `*.apply {"plan_id": ...}` publishes (or imports)
   exactly what it showed, and fails with `stale_plan` if the record was published again in between
-  (or, for My Settings, the settings profile changed). Mixes: `mix.index`, `mix.identify` and
+  (or, for My Settings, the settings profile changed).
+
+  Mixes: `mix.index`, `mix.identify` and
   `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. `mix.identify`
   returns the whole `MixReport` (its `sources` list where the tracks were looked for, `{"kind":
   "drive", "name", "id"}`, and each play's `source` is its index there), plus `audio`: a file a
@@ -312,6 +341,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   can't be kept still comes back, with a warning); progress phases `fingerprint`, `index`,
   `listen`, `match`. `mix.export` is the same, as the portable export (`output` also writes it to a
   file, refusing to replace one that's there without `replace`).
+
   `mix.reports.list` (the reports in the vault's `reports` folder, newest first: `id`, title,
   artist, recording, sources, tracks, coverage, and which of the report's data `.json`, page `.html`
   and Local Network export `.mix.json` are there), `mix.reports.get {id, extras?}` (a kept report,
@@ -331,7 +361,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `sets.delete`, `sets.export`, `sessions.dismiss` and `sessions.import` are `immediate`.
 - Drive management: `fleet.status` (`exports`: each with its clones plugged in and not, whether
   those plugged in are `identical`, and `unsaved` changes; `mounted` drives carry `back_from_set`),
-  `drives.known`, `drive.rename/forget/role/retire/log`,
+  `drives.known`, `drive.rename.plan/apply`, `drive.forget/role/retire/log`,
   `drive.recognise`, `drive.adopt_as.plan/apply`, `drive.reidentify.plan/apply`, `drive.groups`,
   `sync.group.plan/apply` (one library a plan: without `export`, the only one with two or more
   drives plugged in, and with several it's refused as `choose_export`, listing them, where
@@ -342,14 +372,18 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `recordings.collect.plan/apply`, `firmware.plan/apply`, `firmware.remove.plan/apply`,
   `player.show`, `player.set.plan/apply`, `drive.contact.plan/apply`, `provision.plan/apply`
   (`provision.apply` with the request takes the plan's `format.identity` as `format_identity` when
-  formatting), and the jobs `refresh.plan/apply` and `prep.plan/apply` (what `locallibrary refresh`
+  formatting).
+
+  The jobs are `refresh.plan/apply` and `prep.plan/apply` (what `locallibrary refresh`
   and `prep` do, as one plan of steps; its plans' `operation` is still `set`). `refresh.plan` takes
   `operations`, plugins' operations to run as its `operations` step (`[{operation:
   "<plugin>.<name>", params}]`); one that can't be planned fails the plan, its error's
   `fields.operation` naming it. `prep.plan` takes `check_only`, drives it only
   checks and ejects, and `pack` (`{target, playlists, ...}` as `pack.plan` takes them), a set packed
   onto `target` after the sync, from the drive the sync copies from, which the check and eject take
-  too. `sync.many.apply`
+  too.
+
+  `sync.many.apply`
   returns one result per target: a target that fails carries an `error` and doesn't stop the others.
 - Writes that had no plan step have one: `drive.adopt.plan`, `drive.adopt_as.plan`,
   `drive.rename.plan`, `drive.contact.plan`, `player.set.plan`, `edits.clear.plan`,
@@ -359,8 +393,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `art.set.plan` (an `edit.plan` of one `set_artwork`), `art.embed.plan` (applying keeps a copy of each file in the vault first) and
   `art.unembed.plan` (puts them back), `vault.gc.plan`, `players.set.plan`, `players.clear.plan`,
   `pull.plan`, `drive.eject.plan`, `drive.reidentify.plan`, `vault.prune.plan`,
-  `playlist.restore.plan`. Their `.apply` applies a plan by `plan_id`, or plans and applies a
-  request in one go (`settings.write.apply` with a request still writes one `drive`, honouring
+  `playlist.restore.plan`. Their `.apply` takes a `plan_id` or the request, as every apply does
+  (`settings.write.apply` with a request still writes one `drive`, honoring
   `dry_run`).
 - Settings to and from a file: `settings.export` answers everything set in the vault, as
   `locallibrary settings export` writes it (described by
@@ -373,7 +407,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   them. Results that were pairs keep their JSON (`failed: [["Contents/a.mp3", "unreadable"]]`);
   the schema and the TypeScript types name each element (`[path: string, error: string]`).
 
-Native bindings (napi-rs) can wrap the same `api` functions later without changing behaviour.
+Native bindings (napi-rs) can wrap the same `api` functions later without changing behavior.
 
 ## Commands and methods
 
@@ -616,7 +650,7 @@ the account plugin `with` (the only one providing the type when it's left out), 
 that a plugin had access to) when it's given, asking for the type's `scopes` besides; signing in
 again asks for what every access to the account needs too. `restore` says what signing in does
 with the access remembered of the account: `restore` gives it all back, `reset` forgets it.
-Without it, Automatically Restore Access decides, else only `for` gets its own back. It answers `{id, type, plugin, url,
+Without it, Automatically Restore Access decides, else only `for` gets its own back. It answers `{id, type, title, plugin, url,
 redirect_uri}`. Open `url` in the browser, then `accounts.sign_in.finish {id, timeout_secs?}`
 waits for it to come back (300 seconds unless it says, an hour at most) and answers the account,
 with `instead_of` when the browser signed in to another than `account` (the plugin it was for
@@ -624,7 +658,7 @@ isn't given access then), `access` when it was for a plugin: the access that plu
 `declined`: the scopes asked for that plugin that the service didn't give. The plugin gets those
 it needs all the same, and goes without the others. `restored` lists the access the sign-in gave
 back, and `remembered` what's still waiting, for the front end to ask about.
-A type signed in to with keys answers `{id, type, plugin, url, keys, named?}` instead: `url` is
+A type signed in to with keys answers `{id, type, title, plugin, url, keys, named?}` instead: `url` is
 where the user gets them, `keys` what each is called by name, and `named` is true when the user
 names the account. `accounts.sign_in.finish {id, keys, name?}` finishes it at once with what the
 user entered for each key, by name, and the account's `name` when `named`. The host keeps the keys
@@ -658,14 +692,15 @@ it's listed after the plugins locallibrary ships, the sidecar warns on stderr th
 one that can't run keeps the sidecar from starting, saying why. `plugins.list` answers
 each plugin's `{id, name, version, capabilities: [{capability, means}], accounts, account_types,
 commands, destinations, events, operations, panels, analyzers, checks, exporters, importers,
-providers, services, sources, themes, settings, running, left_out}`, `means` saying in plain words
+providers, schedules, services, sources, themes, settings, uploads_from, running, installed,
+left_out, held_back}`, `means` saying in plain words
 what a capability lets it do, `accounts` the account types it asks for, and `left_out` why a
 plugin isn't loaded, when it clashes with a command, a method or another plugin (else `null`);
 `plugins.describe {plugin}` answers `{manifest, capabilities, settings, secrets, secrets_unknown?,
 accesses, running}`, `accesses` its access to your accounts (as `accounts.list` answers them),
 the manifest with the JSON Schemas of each command's and operation's `params` and each
 exporter's and importer's `options`, to draw forms from, and where to offer each command and
-operation (`where`: `track`, `playlist`, `drive`), each panel's title, each theme's colours
+operation (`where`: `track`, `playlist`, `drive`), each panel's title, each theme's colors
 (`tokens`) and how each analyzer's fields are shown (`display`). A param's
 `x-from` (`selection.tracks`, `selection.playlist`, `selection.drive`) is filled from the
 request's `context` when it isn't given; given as `null`, it's left out. `plugins.settings
@@ -678,7 +713,7 @@ why. A command's or operation's key in the player isn't a plugin setting: it's i
 `keybinds.json` as `plugin.<id>.<name>` (see [Your own keys](player.md#your-own-keys)), and the
 player moves the `keys.<name>` settings earlier versions kept there the first time it starts.
 
-The applies below also take the request, planning and applying in one go. Plugins' plans are kept
+The applies below also take the request, as every apply does. Plugins' plans are kept
 apart from the rest, so planning with plugins never pushes out a plan of locallibrary's own. A
 plugin starts when it's first used and stops once it's idle a while, and when the sidecar exits. A
 plugin's errors come with locallibrary's kinds (`not_found`, `invalid`, `io`...), the plugin named
@@ -690,7 +725,7 @@ in the message.
 tracks?, overwrite?}` plans writing the beat grid, phrases and waveform an analyzer worked out into
 the tracks' analysis files (each track's `set_analysis` edit, a grid with its `edit_tracks` BPM).
 Without `plugin` and `analyzer`, each part comes from the analyzer chosen for it in
-`plugins.roles` alone (a track it hasn't analysed gets none), else the first with one for the
+`plugins.roles` alone (a track it hasn't analyzed gets none), else the first with one for the
 track. The plan is
 applied by `plugins.apply_analysis.apply {plan_id}`; tracks it can't write to are left out with a
 warning. An operation's `set_analysis` edit (`{op, track, beats?, phrases?, waveform?: {blob}}`,
@@ -758,9 +793,9 @@ lacks, answering `vault.fetch`'s report (`peer` the destination). `plugins.vault
 there and nowhere nearer with `repair: {from: "destination", plugin, destination}`, and
 `plugins.vault.repair {destination, drive, problems, against?}` fetches those into the vault
 (each checked against its hash) and rewrites them as `drive.repair` does. `plugins.publish.plan
-{destination, set}` answers the plugin's dry run as a plan (`<plugin>.publish.<destination>`:
+{destination, set, hide?}` answers the plugin's dry run as a plan (`<plugin>.publish.<destination>`:
 `{plugin, destination, set, recording, tracks, url?, replaces?}`, destructive when it replaces the
-set's link), applied by `plugins.publish.apply {plan_id}` (`{set, url?, warnings}`, the set's link
+set's link), applied by `plugins.publish.apply {plan_id}` (`{set, url?, name?, record?, warnings}`, the set's link
 then `url`): always confirm it, as it reaches outside the computer.
 
 ### Events
@@ -798,7 +833,7 @@ Never plan or apply either unless the user chooses to.
 `set` takes `set`, as `sets.get` names one, one listing `mix` takes `mix`, the id of a report kept
 in the vault, `mix.reports.list`, either with a `drive` or not, and no playlists; it writes out
 whichever of a set, a mix or the drive the request names) answers `{plugin, exporter,
-output, files: [{path, what, bytes, exists}], counts, notes}` (`counts`: labelled numbers of what
+output, files: [{path, what, bytes, exists}], counts, notes}` (`counts`: labeled numbers of what
 goes in, in order; `notes`: what the format can't hold and what to do with the files; the library's
 problems are the plan's `warnings`), destructive when a file `exists` already, applied by
 `plugins.export.apply {plan_id}` (`{files: [{path, what, bytes}], counts, notes, warnings}`).
@@ -843,7 +878,7 @@ candidate as it was offered, with the images picked, or all of `images`) answers
 
 ### Library sources
 
-`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?, analyze?}`
+`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?, analyze?, queue?}`
 (`folders`: absolute folders the plugin may read files in, for this build) answers a
 `collection.export.plan`-shaped plan (`<plugin>.source.<source>`, with `source`:
 `<plugin>:<source>`) building the drive or folder `drive` from what the plugin reads: only audio

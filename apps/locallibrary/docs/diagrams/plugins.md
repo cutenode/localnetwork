@@ -61,7 +61,7 @@ The built-in plugins that read and change exports, what each adds, and the serve
 
 ```mermaid
 flowchart LR
-    sound["sound"] --> soundadds["Analyzer tempo-key-loudness: tempo, key,<br/>loudness, beat grid, waveform<br/>events: suggests analysing new tracks"]
+    sound["sound"] --> soundadds["Analyzer tempo-key-loudness: tempo, key,<br/>loudness, beat grid, waveform<br/>events: suggests analyzing new tracks"]
     musicbrainz["musicbrainz"] --> mbadds["Analyzer ids<br/>musicbrainz.org"]
     coverart["coverart"] --> coveradds["Analyzer cover: the Cover Art<br/>Archive's, where the file has none<br/>Providers covers, tags<br/>events: suggests fetching covers<br/>musicbrainz.org, coverartarchive.org,<br/>archive.org, *.archive.org"]
     discogs["discogs"] --> discogsadds["Providers covers, tags<br/>discogs account: a personal access token<br/>api.discogs.com, i.discogs.com"]
@@ -93,7 +93,7 @@ Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/local
 
 ## Loading plugins
 
-How the plugins in `plugins/`, those installed from a release, and any a developer gives for one run, end up in a host. A clash is with a command, a sidecar method or another plugin, or an account nothing can meet.
+How the plugins in `plugins/`, those installed from a release, and any a developer gives for one run, end up in a host. A clash is with a command, a sidecar method or another plugin. A plugin is also left out when it asks for an account no account plugin can give it.
 
 ```mermaid
 flowchart TD
@@ -135,7 +135,7 @@ stateDiagram-v2
     Hello --> Off: wrong protocol, id, version, manifest or features, or no answer in 10 s
     Hello --> Run: all as its manifest says
     Run --> Off: it crashed, started again on next use
-    Run --> Off: ignored a cancel for 5 s, killed
+    Run --> Off: ignored a cancel for 5 s (60 s for a long-running command), killed
     Run --> Stop: idle 60 s, or the command ended
     Stop --> Off: input closed, killed after 5 s
 ```
@@ -264,8 +264,8 @@ Three hooks that write files without an edit plan, and what the host checks.
 ```mermaid
 flowchart TD
     source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you chose, and hashes it"]
-    copied --> analysed["With --analyze: the chosen analyzers<br/>work out grids, waveforms, keys and BPMs<br/>it lacks, kept in the store"]
-    analysed --> built["Written as collection export writes"]
+    copied --> analyzed["With --analyze: the chosen analyzers<br/>work out grids, waveforms, keys and BPMs<br/>it lacks, kept in the store"]
+    analyzed --> built["Written as collection export writes"]
     exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the vault, and it must write what it said"]
     command["Command planned first: writes<br/>its own files on this computer"] --> planned["A dry run first, its files and their overwrites<br/>confirmed. Stale once one of them changes"]
 ```
@@ -274,7 +274,7 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 
 ## Running an analyzer
 
-`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks.
+How `track/analyze` runs over a drive's tracks, rekordbox's collection, or for `analysis bench` over audio files. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks.
 
 ```mermaid
 flowchart TD
@@ -327,7 +327,7 @@ stateDiagram-v2
     Wait --> Loading: panel/render, on a worker per panel
     Loading --> Ready: answered
     Loading --> Failed: an error
-    Loading --> Wait: the selection moved, cancelled
+    Loading --> Wait: the selection moved, canceled
     Ready --> Wait: the selection moved
     Failed --> Wait: the selection moved
 ```
