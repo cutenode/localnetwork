@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "https://bnb.im/schemas/toolbox/manager-state/v1.json",
-	"title": "Toolbox — Manager state",
+	"title": "Toolbox: Manager state",
 	"description": "A backup of everything the extension holds: the Manager's own list of tracks, the ones marked as downloaded, the artists tool's list (without the profiles, which last the browser session), the session queue, the search sites added in settings, and the panels' remembered options. Written by the settings sheet's Export button and read by its Import button; both hold to this schema exactly, so a file that validates here imports, and one that does not is refused with the same reason.",
 	"type": "object",
 	"required": ["format", "version"],
@@ -16,7 +16,7 @@
 			"const": 1
 		},
 		"exportedAt": {
-			"description": "When the file was written. Informational only — nothing is decided by it.",
+			"description": "When the file was written. Informational only: nothing is decided by it.",
 			"type": "string",
 			"format": "date-time"
 		},
@@ -47,7 +47,7 @@
 			"default": []
 		},
 		"queue": {
-			"description": "The session queue: the tracks picked out but not yet worked through, in the order they were added. Mirrors chrome.storage.session key `queue`, though the panel reads it from and gives it back to the store that owns that key rather than to storage itself. Unlike everything else in this file the queue is session-scoped — the browser closing ends it — so exporting it is the only way a batch outlives the day it was picked, and importing one restores a working list rather than part of the library: its tracks are queued, which is what drops one the queue already holds, however often a file names it.",
+			"description": "The session queue: the tracks picked out but not yet worked through, in the order they were added. Mirrors chrome.storage.session key `queue`, though the panel reads it from and gives it back to the store that owns that key rather than to storage itself. Unlike everything else in this file the queue is session-scoped (the browser closing ends it), so exporting it is the only way a batch outlives the day it was picked, and importing one restores a working list rather than part of the library: its tracks are queued, which is what drops one the queue already holds, however often a file names it.",
 			"type": "array",
 			"items": { "$ref": "#/$defs/queueEntry" },
 			"default": []
@@ -81,7 +81,7 @@
 	},
 	"$defs": {
 		"permalink": {
-			"description": "A track's permalink path — its identity throughout the extension: a leading slash, the uploader, the track, no query or fragment (e.g. \"/bicep/glue\").",
+			"description": "A track's permalink path (its identity throughout the extension): a leading slash, the uploader, the track, no query or fragment (e.g. \"/bicep/glue\").",
 			"type": "string",
 			"pattern": "^/[^/?#\\s]+/[^/?#\\s]+$"
 		},
@@ -91,7 +91,7 @@
 			"minimum": 0
 		},
 		"artistPath": {
-			"description": "An artist's path — an uploader's profile, and the artists tool's identity for one: a leading slash and the account name, nothing else (e.g. \"/bicep\"). It is the first segment of every one of that uploader's track permalinks.",
+			"description": "An artist's path (an uploader's profile, and the artists tool's identity for one): a leading slash and the account name, nothing else (e.g. \"/bicep\"). It is the first segment of every one of that uploader's track permalinks.",
 			"type": "string",
 			"pattern": "^/[^/?#\\s]+$"
 		},
@@ -107,7 +107,7 @@
 			"else": { "$ref": "#/$defs/knownDetails" }
 		},
 		"queueEntry": {
-			"description": "One track in the session queue, kept as the tools that read the queue need it: enough to list it, to fetch its artwork, to find its download gate and to mark it, plus what only the page it was queued from could say (its genre, and whether the row's own like and repost buttons were on) — the Manager's list adds from the queue, and by then that page is gone. Only the permalink is required — it is the queue's identity for a track, and what gets marked when its turn comes; a track queued from a page that showed no title or artwork carries neither.",
+			"description": "One track in the session queue, kept as the tools that read the queue need it: enough to list it, to fetch its artwork, to find its download gate and to mark it, plus what only the page it was queued from could say (its genre, and whether the row's own like and repost buttons were on), since the Manager's list adds from the queue, and by then that page is gone. Only the permalink is required: it is the queue's identity for a track, and what gets marked when its turn comes; a track queued from a page that showed no title or artwork carries neither.",
 			"type": "object",
 			"required": ["permalink"],
 			"additionalProperties": false,
@@ -138,7 +138,7 @@
 			}
 		},
 		"listedEntry": {
-			"description": "One track on the Manager's list. Everything a queue entry carries, plus the fields the list keeps that a queue does not: the uploader's wording for a purchase link, the page the track was added from, and when. Only the permalink is required — it is the list's identity for a track, what gets marked when its turn comes, and what takes it off again.",
+			"description": "One track on the Manager's list. Everything a queue entry carries, plus the fields the list keeps that a queue does not: the uploader's wording for a purchase link, the page the track was added from, and when. Only the permalink is required: it is the list's identity for a track, what gets marked when its turn comes, and what takes it off again.",
 			"type": "object",
 			"required": ["permalink"],
 			"additionalProperties": false,
@@ -284,14 +284,14 @@
 			}
 		},
 		"artistEntry": {
-			"description": "One artist on the artists tool's list. Only the path is required — it is what SoundCloud resolves to a profile, what the list holds an artist once under, and what takes one off again.",
+			"description": "One artist on the artists tool's list. Only the path is required: it is what SoundCloud resolves to a profile, what the list holds an artist once under, and what takes one off again.",
 			"type": "object",
 			"required": ["permalink"],
 			"additionalProperties": false,
 			"properties": {
 				"permalink": { "description": "The artist's path.", "$ref": "#/$defs/artistPath" },
 				"name": {
-					"description": "The artist as the page showed it — a row's artist, which on a Likes row can be a display name rather than the account's. \"\" when no row named one.",
+					"description": "The artist as the page showed it: a row's artist, which on a Likes row can be a display name rather than the account's. \"\" when no row named one.",
 					"type": "string"
 				},
 				"tracks": {
