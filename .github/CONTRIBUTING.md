@@ -60,6 +60,28 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | Rust 1.97 | the oldest Rust locallibrary supports (`rust-version` in `Cargo.toml`) | `rustup toolchain install 1.97 --profile minimal` |
 | cargo-mutants 27.1.0 | Rust mutation testing | `cargo binstall cargo-mutants@27.1.0` |
 | nightly Rust and cargo-fuzz 0.13.2 | fuzzing ([Fuzzing](../apps/locallibrary/CONTRIBUTING.md#fuzzing)) | `rustup toolchain install nightly --component rust-src && cargo binstall cargo-fuzz@0.13.2` |
+| sccache 0.23.0 | sharing compiled crates with CI ([Sharing build output](#sharing-build-output)) | `cargo binstall sccache@0.23.0` |
+| rly and age | reading the sccache token ([Sharing build output](#sharing-build-output)) | rly from git ([its README](https://github.com/cutenode/rly#join-someone-elses-hub)), `brew install age` |
+
+### Sharing build output
+
+CI compiles the Rust through [sccache](https://github.com/mozilla/sccache), which keeps each crate it compiles in an R2 bucket for a week (`.config/sccache.env`). Your builds can use it too. A new worktree or target directory takes the crates another checkout on this machine compiled (sccache's local cache), and on Linux x86_64 the ones CI compiled on `main`. Only `main`'s Linux jobs write to the bucket (the build on each push, and the nightly cache warmer), so a Mac or Windows build finds nothing of CI's there. It's opt-in. Every other run only reads, the merge queue included, as a contributor's token does. Ask a maintainer for one: they grant it with [rly](https://github.com/cutenode/rly), encrypted to your GitHub SSH keys, and send you a hub token. Install rly from git and `age` ([rly's README](https://github.com/cutenode/rly#join-someone-elses-hub)), join with `RLY_TOKEN=rly_… rly setup --connect <hub URL>`, and then `rly secret get SCCACHE_R2_RO` prints the token as two lines, `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=`. It needs your SSH private key as a file: a key only an agent holds can't open it.
+
+Start the server once per login, from the checkout. It keeps the token in memory, on a port of this repository's own, so other projects' builds never reach the bucket:
+
+```bash
+(set -a; . .config/sccache.env; . <(rly secret get SCCACHE_R2_RO); SCCACHE_S3_RW_MODE=READ_ONLY SCCACHE_BASEDIRS="$HOME" SCCACHE_MULTILEVEL_CHAIN=disk,s3 sccache --start-server)
+```
+
+`sccache --show-stats --stats-format json | jq -r .effective_cache_mode` prints `READ_ONLY` once it reaches the bucket.
+
+Then, in each shell you build in (or its direnv `.envrc`):
+
+```bash
+export $(grep -E '^SCCACHE_(SERVER_PORT|BASEDIRS_VERBATIM_ENV_DEPS)=' .config/sccache.env) RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=always
+```
+
+A crate's key takes in every `CARGO_*` variable, so `CARGO_INCREMENTAL=0` and `CARGO_TERM_COLOR=always` are CI's values (and sccache skips a crate cargo builds incrementally). Your home directory and the git root come out of the key, so any checkout's path matches. `sccache --show-stats` counts the hits, and `disk,s3` keeps a copy of each in sccache's local cache too. A build that finds no server running starts one without the bucket, which caches on the local disk alone: `sccache --stop-server` and start it as above to get the bucket back.
 
 ## Running the apps
 
@@ -189,6 +211,8 @@ pnpm exec lefthook run pre-push --job 'tests localtoolbox' --force   # rerun one
 CI (`ci.yml`) runs a tool's checks only when its files (or the shared ones) change. A pull request's change to `locallibrary-ci.yml`, `web-ci.yml` or `.cargo/config.toml` runs only the jobs whose definitions changed, and what reads them, beside what its other files start (`tools/queue/wiring.ts`): comments, and steps and values only a push to `main` reads, don't count, and a change to a workflow's triggers, inputs, env or a job's `needs`, or to what cargo reads, runs them all. It ends with a "CI passed" check, which passes only when every check succeeded or was skipped with nothing to do. `pr-issue.yml` reports "PR issue passed" ([Pull requests](#pull-requests)). Those two are the checks `main` requires before a merge (`.github/rulesets/protect-main.json`), along with code scanning and a code owner's approval. On a draft pull request nothing runs, and "CI passed" fails, until you mark it ready for review. If no run starts then, use "Re-run all jobs" (re-running only the failed jobs keeps the draft's result).
 
 Pull requests run on Linux, with a clippy check of the Windows code cross-compiled there. The costliest checks run in the merge queue, since every run shares 20 runners: locallibrary's macOS and Windows checks. Once a pull request is approved and passing, add it to the queue, which runs them on it together with the pull requests ahead of it and merges it when they pass. To run them on a pull request first, add the `queue-checks` label (Windows) or the `all-os` label (Windows and macOS) and re-run CI. locallibrary's release budgets (the CLI's size and instructions, and a frame's) run on a pull request that changes the Rust that ships, and again in the queue. The queue skips the Windows checks when your last run passed them on the same files. A merge queue group also measures locallibrary's budgets, runs locallibrary's Hegel coverage, whose floor has to hold on what lands, unless your run passed it on the same inputs, and runs the website's verify and Lighthouse jobs, the extension's and atstore's checks, the workflow lint, the policies, Bombadil's type check, the spelling and links, and CodeQL. The rest stays on pull requests: the Linux Rust jobs (tests, coverage, fuzzing, docs, cargo-deny), the website's integration, e2e and Docker tests, the lexicons, the commit messages, the diagrams, and dependency review. A push to `main` runs only what pull requests use from it: the coverage and sizes they're compared with, the caches, and CodeQL. Then it deletes the caches it replaced.
+
+Every job that compiles Rust does it through sccache (`.github/actions/sccache`, [Sharing build output](#sharing-build-output)), and its summary shows the hit rate. Its token comes from the `sccache-write` environment on `main`, whose deployment branch rule allows only `main`, and from `sccache-read`, whose token only reads, everywhere else. A merge queue group only reads, as it runs code that may never land. A fork's pull request and Dependabot's get neither, and compile without it.
 
 A pull request's checks run on its merge commit (`refs/pull/<n>/merge`), and GitHub doesn't remake it when main moves, so re-running a job tests the base it was made on. Patch coverage, the diagrams and the budgets all compare with that commit's first parent (`HEAD^1`). To test against a newer main, wait until `gh api repos/cutenode/localnetwork/pulls/<n> --jq .merge_commit_sha` prints a merge commit whose first parent has the main commit you need, then close and reopen the pull request. Update the branch only if that doesn't happen.
 

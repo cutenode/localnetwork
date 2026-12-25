@@ -9,7 +9,7 @@
 		"typecheck": "tsrs"
 	},
 	"devDependencies": {
-		"@antithesishq/bombadil": "0.7.8",
+		"@antithesishq/bombadil": "0.8.1",
 		"tsrs": "7.1.0"
 	},
 	"devEngines": {

@@ -186,18 +186,18 @@ jobs:
           path: apps/web/sizes.json
       # svelte-check-native on tsrs beside `pnpm check` and the design system's, until it replaces svelte-check
       # (LOC-1952). A failure here while those passed is a difference between the two, and doesn't fail the job. It
-      # runs last because it blanks Svelte's `declare module '*.svelte'` in node_modules, which breaks svelte-check
-      # after it, and never on main: pnpm links node_modules to its store, which main's install saves to the cache.
+      # runs last, so no other step sees it blank Svelte's `declare module '*.svelte'` in node_modules, and never on
+      # main: pnpm links node_modules to its store, which main's install saves to the cache.
       - name: svelte-check-native (shadow)
         if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         continue-on-error: true
         working-directory: apps/web
-        run: pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.json
+        run: pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.svelte-check-native.json
       - name: Design system svelte-check-native (shadow)
         if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         continue-on-error: true
         working-directory: packages/ui
-        run: pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.json
+        run: pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.svelte-check-native.json
 
   # The stories, in a job of their own so they run beside verify (LOC-1581): in one job the two came to 19 to 22
   # minutes in merge groups, and a slow runner took it past verify's 25. On a pull request whose coverage shards run,

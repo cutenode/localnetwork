@@ -1,4 +1,5 @@
-import { page, userEvent } from 'vitest/browser';
+import { flushSync } from 'svelte';
+import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capture } from '#lib/testing/tools.ts';
@@ -20,6 +21,16 @@ const loaded = (name: string) =>
 
 const pad = (name: string) => page.getByRole('tab').nth(names.indexOf(name));
 
+/**
+ * Moves the pointer onto or off a pad. Not with hover(): with fake timers, Vitest advances them for as long as an
+ * element action takes in real time, which on a busy machine is longer than the dwell itself.
+ */
+const point = (name: string, type: 'pointerenter' | 'pointerleave') =>
+	flushSync(() => pad(name).element().dispatchEvent(new PointerEvent(type)));
+
+/** Lets `ms` pass, and the page catch up with what the timers did. */
+const wait = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
+
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
@@ -40,22 +51,22 @@ describe('ToolboxMenu', () => {
 	it('loads the capture of a pad the pointer rests on, after a moment', async () => {
 		await render(ToolboxMenu, { cues });
 
-		await pad('Downloader').hover();
-		vi.advanceTimersByTime(DWELL - 1);
+		point('Downloader', 'pointerenter');
+		wait(DWELL - 1);
 		const early = loaded('Downloader');
-		vi.advanceTimersByTime(1);
+		wait(1);
 
 		expect(early).toBe(false);
-		await expect.poll(() => loaded('Downloader')).toBe(true);
+		expect(loaded('Downloader')).toBe(true);
 	});
 
 	it('loads nothing for a pad the pointer only passes over', async () => {
 		await render(ToolboxMenu, { cues });
 
-		await pad('Downloader').hover();
-		vi.advanceTimersByTime(DWELL / 2);
-		await userEvent.unhover(pad('Downloader'));
-		vi.advanceTimersByTime(DWELL);
+		point('Downloader', 'pointerenter');
+		wait(DWELL / 2);
+		point('Downloader', 'pointerleave');
+		wait(DWELL);
 
 		expect(loaded('Downloader')).toBe(false);
 	});
