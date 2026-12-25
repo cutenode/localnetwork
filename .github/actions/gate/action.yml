@@ -53,7 +53,8 @@ runs:
         # A call whose job GitHub never gave a runner, and ran again (`retried`, locallibrary-ci.yml's
         # macos-retry, LOC-1983), ends as if that job failed. It passes when the run's jobs say every
         # one of the call's jobs passed or was skipped, but those canceled with no runner, each with
-        # a `<name>, retry)` job that passed.
+        # a `<name>, retry)` job that passed. A skip there means nothing to do: the call's jobs that
+        # need others run under `always()` and check those results (tools/policy/results.rego).
         for call in $(jq -r 'to_entries[] | select(.value.outputs.retried == "true") | .key' <<< "$NEEDS"); do
           if tools/gh-api.sh "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e --arg call "$call" '
             [.jobs[] | select(.name | startswith("\($call) / "))] as $jobs

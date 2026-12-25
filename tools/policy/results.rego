@@ -21,3 +21,17 @@ deny contains msg if {
 	regex.match(lets_unknown_results_pass, sprintf("%v", [c["if"]]))
 	msg := sprintf("%s: `if: %s` lets through any result but failure and cancelled, and GitHub reports others (abandoned); check for success instead", [c.path, c["if"]])
 }
+
+# A call whose gate passes a job GitHub never gave a runner once it ran again (`retried`,
+# .github/actions/gate, LOC-1983) takes the call's skipped jobs as ones with nothing to do. Under
+# the default `success()`, a job that needs another can skip when GitHub cancels a job on its own
+# (LOC-1668), work or not, so each one runs under `always()` and checks the results it needs.
+deny contains msg if {
+	some path in lib.paths(".github/workflows/*.yml")
+	wf := lib.file(path)
+	wf["true"].workflow_call.outputs.retried
+	some id, job in wf.jobs
+	job.needs
+	not startswith(sprintf("%v", [object.get(job, "if", "")]), "always() && ")
+	msg := sprintf("%s#%s: its `if` should start `always() && ` and check the results it needs, as GitHub's own cancel can skip it with work to do and the gate would pass that as nothing to do", [path, id])
+}
