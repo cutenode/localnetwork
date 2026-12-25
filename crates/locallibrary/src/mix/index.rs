@@ -277,6 +277,18 @@ pub struct IndexReport {
     pub hashes: usize,
 }
 
+impl IndexReport {
+    /// Another library's counts and tracks, as part of these (the hashes are the index's).
+    pub(super) fn add(&mut self, other: IndexReport) {
+        self.tracks += other.tracks;
+        self.indexed += other.indexed;
+        self.fingerprinted += other.fingerprinted;
+        self.missing.extend(other.missing);
+        self.failed.extend(other.failed);
+        self.long.extend(other.long);
+    }
+}
+
 /// A library track's fingerprint.
 pub struct Fingerprinted {
     pub id: u32,
