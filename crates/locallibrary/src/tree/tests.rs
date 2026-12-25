@@ -63,8 +63,7 @@ fn hash_index_avoids_rehashing() {
     fs::create_dir_all(root.join("Contents")).unwrap();
     fs::write(root.join("Contents/a.mp3"), b"hello").unwrap();
     // Old enough that the cache entry isn't "racy".
-    filetime::set_file_mtime(root.join("Contents/a.mp3"), filetime::FileTime::from_unix_time(1_600_000_000, 0))
-        .unwrap();
+    crate::fsutil::set_mtime(&root.join("Contents/a.mp3"), 1_600_000_000).unwrap();
     let mut index = HashIndex::default();
     let mut tree = scan(root, &ScanOptions::default(), &Ctx::silent()).unwrap();
     tree.ensure_hashes(&mut index, |_| true, &Ctx::silent()).unwrap();
