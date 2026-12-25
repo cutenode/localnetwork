@@ -77,4 +77,4 @@ libc = "0.2"
 [target."cfg(windows)".dependencies]
 # Which filesystem master.db is on, before a write replaces it; whose a scratch folder is, and an
 # access list that lets in the current user alone.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }

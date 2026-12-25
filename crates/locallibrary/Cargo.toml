@@ -149,7 +149,7 @@ loclib-rekordbox-db = { workspace = true, features = ["test-util"] }
 winapi-util = "0.1.11"
 # Whether this process is elevated: plugins are never started from one. And sparse files for
 # tests (`testing::sparse`).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading"] }
 
 # The tests' shared helpers, which each test binary (and apps/locallibrary's) takes in by #[path].
 [package.metadata.cargo-shear]

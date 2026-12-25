@@ -4179,7 +4179,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "winapi-util",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -4693,7 +4693,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 
