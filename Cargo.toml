@@ -62,7 +62,7 @@ clap_mangen = "0.3"
 console = "0.16"
 directories = "6"
 fs4 = "1"
-getrandom = "0.3"
+getrandom = "0.4"
 hmac = "0.12"
 # Atmosphere account sign-in (AT Protocol OAuth). Pinned: the jacquard crates make breaking
 # changes between minor versions.
