@@ -14,7 +14,7 @@
 		"lint": "pnpm lint:tools && pnpm -r lint",
 		"format": "pnpm lexicons:format && pnpm format:tools && pnpm -r format",
 		"format:check": "pnpm lexicons:format --check && pnpm format:tools --check && pnpm -r format:check",
-		"check:tools": "tsc",
+		"check:tools": "tsrs",
 		"lint:tools": "oxlint --type-aware --deny-warnings tools .railway vitest.config.ts commitlint.config.js apps/locallibrary/bombadil",
 		"format:tools": "oxfmt tools .railway vitest.config.ts commitlint.config.js flags benchmarks packages/tokens apps/locallibrary/bombadil '!**/*.md'",
 		"lexicons:format": "oxfmt lexicons/computer",
@@ -59,7 +59,7 @@
 		"picomatch": "^4.0.7",
 		"railway": "^3.23.1",
 		"smol-toml": "^1.9.1",
-		"typescript": "^6.0.3",
+		"tsrs": "7.1.0",
 		"vitest": "^5.1.2",
 		"yaml": "^2.9.1"
 	},

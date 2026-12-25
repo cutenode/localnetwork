@@ -466,7 +466,7 @@ flowchart TD
     hub --> tracks["tracks<br/>list, search, filter, sort"]
     hub --> export["export<br/>ls, rename, log, push, prune"]
     hub --> library["library<br/>export, import"]
-    hub --> vault["vault<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
+    hub --> vault["vault<br/>info, gc, verify, index-limit, copy-on-write, collection-covers, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
     hub --> diff["diff<br/>entries between two drives or snapshots"]
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]

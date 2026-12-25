@@ -27,9 +27,9 @@
 	};
 </script>
 
-<Story name="A DJ's" args={dj} globals={desktop} play={shows('Closing')} />
+<Story name="A DJ's" args={dj} globals={desktop} tags={['desktop-only']} play={shows('Closing')} />
 
-<Story name="A DJ's, light" args={dj} globals={desktop} beforeEach={light} play={shows('Closing')} />
+<Story name="A DJ's, light" args={dj} globals={desktop} tags={['desktop-only']} beforeEach={light} play={shows('Closing')} />
 
 <Story name="A DJ's, phone" args={dj} globals={phone} play={shows('Neon Tide')} />
 

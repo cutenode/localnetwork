@@ -41,7 +41,7 @@
     "vault": {
       "type": "object",
       "additionalProperties": true,
-      "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
+      "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection, and whether the player saves covers into it.",
       "default": {}
     },
     "plugin_host": {

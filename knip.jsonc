@@ -3,19 +3,20 @@
 	"ignoreExportsUsedInFile": true,
 	// Vendored from upstream byte for byte (tools/oxlint/anti-slop/UPSTREAM.md).
 	"ignoreIssues": { "tools/oxlint/anti-slop/**": ["exports"] },
+	// Each tsconfig.svelte-check-native.json names it in `contentMappers`, which svelte-check-native loads by package
+	// name, and knip doesn't read that field.
+	"ignoreDependencies": ["@sveltejs/ts-content-mapper"],
 	// A pattern ending in ! is production code, which `knip --production` checks; one wrapped in !…!
 	// leaves that code out of the production run only. Each `project` lists the extensions knip's
 	// default would, since setting it replaces the default. An export only tests, stories or scripts
 	// use is tagged @internal, which the production run skips.
 	"workspaces": {
 		".": {
-			// The workflows set their folder with `defaults.run.working-directory`, which knip's GitHub
-			// Actions plugin doesn't read, so it looks for apps/web's binaries and scripts in the root package.
 			// valgrind and cc are the system's, which tools/budgets/cachegrind.test.ts runs. dist isn't an npm
 			// package: tools/verify/release-cli.ts runs it from the PATH, as CI installs it. go is the Go
 			// toolchain, which `lexicons:goat` runs goat with. agg, ffmpeg and ffprobe are the system's too, which tools/clips
 			// runs where they're installed.
-			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go", "agg", "ffmpeg", "ffprobe"],
+			"ignoreBinaries": ["valgrind", "cc", "dist", "go", "agg", "ffmpeg", "ffprobe"],
 			// tools/verify/steps.json runs the first, the pull-image action (.github/actions) the second and
 			// tools/regen/tool-clips.sh the third, and knip reads none of them.
 			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts", "tools/clips/cli.ts"],
@@ -96,7 +97,7 @@
 		"apps/localtoolbox": {
 			// The content scripts, the main-world script that feeds content.ts, the popup's classic scripts,
 			// and content.css, which ships as written (vite.config.ts). vitest.config.ts passes
-			// svelte.config.ts by path, and stryker.config.mjs names vitest.stryker.config.ts.
+			// svelte.config.ts by path.
 			"entry": [
 				"content.ts!",
 				"gate-page.ts!",
@@ -105,8 +106,7 @@
 				"state-transfer.ts!",
 				"theme-prepaint.ts!",
 				"content.css!",
-				"svelte.config.ts",
-				"vitest.stryker.config.ts"
+				"svelte.config.ts"
 			],
 			"project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,svelte,css}!", "!{test,scripts}/**!", "!stryker-load-time.mjs!"],
 			// shadcn-svelte's generated components keep their whole API.
@@ -121,8 +121,8 @@
 		"packages/atstore": {
 			// src/render.ts resolves the font files by a computed name.
 			"ignoreDependencies": ["@fontsource-variable/instrument-sans", "@fontsource-variable/jetbrains-mono"],
-			// macOS's own tools, which src/drives.ts runs.
-			"ignoreBinaries": ["hdiutil", "plutil"]
+			// macOS's own tool, which src/drives.ts runs.
+			"ignoreBinaries": ["hdiutil"]
 		}
 	}
 }

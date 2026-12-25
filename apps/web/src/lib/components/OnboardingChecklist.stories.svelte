@@ -51,20 +51,20 @@
 	];
 </script>
 
-<Story name="New account" args={{ data: fresh, flags: undefined }} globals={desktop} />
+<Story name="New account" args={{ data: fresh, flags: undefined }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="New account on a phone" args={{ data: fresh, flags: undefined }} globals={phone} />
 
-<Story name="Partly done" args={{ data: partly, flags: undefined }} globals={desktop} />
+<Story name="Partly done" args={{ data: partly, flags: undefined }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Partly done on a phone" args={{ data: partly, flags: undefined }} globals={phone} />
 
-<Story name="With a new feature's step" args={{ data: partly, flags: { ...flagsOff, parityCanary: true }, steps: withFeature }} globals={desktop} />
+<Story name="With a new feature's step" args={{ data: partly, flags: { ...flagsOff, parityCanary: true }, steps: withFeature }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="With a new feature's step on a phone" args={{ data: partly, flags: { ...flagsOff, parityCanary: true }, steps: withFeature }} globals={phone} />
 
 <!-- Every step done: the checklist is gone. It draws nothing, so a frame shows that empty result and gives its
      screenshot something to hold. -->
-<Story name="All done" args={{ data: finished, flags: undefined }} globals={desktop}>
+<Story name="All done" args={{ data: finished, flags: undefined }} globals={desktop} tags={['desktop-only']}>
 	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><OnboardingChecklist {...args} /></div>{/snippet}
 </Story>

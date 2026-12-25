@@ -1831,7 +1831,9 @@ impl App {
                     }
                 }
                 self.toast(msg, Level::Info);
-                if write.written > 0 && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {
+                // A dropped edit was never written, but the collection showed it as if it were.
+                let changed = write.written > 0 || report["dropped"].as_bool() == Some(true);
+                if changed && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {
                     self.load_collection();
                 }
             }
