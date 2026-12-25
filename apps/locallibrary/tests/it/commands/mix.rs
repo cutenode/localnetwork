@@ -182,6 +182,26 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     assert!(err.contains("--format writes a playlist of a drive's files"), "{err}");
 }
 
+/// With none of an export's drives plugged in, a recording is matched against the export as the
+/// vault kept it, and the tracklist says so; the export named looks only there.
+#[test]
+fn a_recording_is_matched_against_an_export_the_vault_keeps() {
+    let env = Env::ascii();
+    let (drive, recording) = drive_and_recording(&env);
+    env.ok(&["--yes", "drive", "adopt", path(&drive), "--name", "Demo"]);
+    env.ok(&["pull", "Demo", "-m", "first"]);
+    std::fs::remove_dir_all(&drive).unwrap();
+
+    let out = env.ok(&["mix", path(&recording)]);
+    let tracklist: Vec<&str> = out.lines().collect();
+    assert!(tracklist[1].starts_with("1:20 - 1 track from Demo in the vault - "), "{out}");
+    assert!(out.contains("Loopmasters - Demo Track 1"), "{out}");
+    let v = env.json(&["mix", path(&recording), "--drive", "Demo"]);
+    let source = &v["result"][0]["sources"][0];
+    let fields = (&source["kind"], &source["export"], &source["tracks"], &source["indexed"]);
+    assert_eq!(fields, (&"kept".into(), &"Demo".into(), &2.into(), &2.into()), "{v}");
+}
+
 /// The report shows what analyzers worked out of each track it plays, of the fields they say
 /// how to show, as they say.
 #[test]

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -71,14 +71,30 @@ pub fn read_sources(drives: Vec<(Device, Option<String>)>) -> Result<Vec<SourceL
     drives.into_iter().map(|(d, export)| SourceLibrary::read(d, export)).collect()
 }
 
-/// [`mix_sources`]' drives read, then rekordbox's `collection` when it's asked for. With the
-/// collection, no drive mounted is no error: it's matched against on its own.
+/// [`mix_sources`]' drives read, then each export none of them is a drive of as the vault keeps
+/// it (the export named, when none of its drives is plugged in), then rekordbox's `collection`
+/// when it's asked for. With either, no drive mounted is no error.
 pub fn mix_libraries(spec: Option<&str>, collection: Option<&CollectionRef>) -> Result<Vec<SourceLibrary>> {
-    let drives = match mix_sources(spec) {
-        Err(Error::NotFound(_)) if spec.is_none() && collection.is_some() => Vec::new(),
-        drives => drives?,
+    let (drives, unmounted) = match mix_sources(spec) {
+        Ok(drives) => (drives, None),
+        Err(e @ Error::NotFound(_)) => (Vec::new(), Some(e)),
+        Err(e) => return Err(e),
     };
     let mut sources = read_sources(drives)?;
+    if let Some(vault) = registry() {
+        let exports = match spec {
+            None => vault.exports()?,
+            Some(spec) if unmounted.is_some() => vault.find_export(spec)?.into_iter().collect(),
+            Some(_) => Vec::new(),
+        };
+        let plugged: FxHashSet<Uuid> = sources.iter().filter_map(|s| s.device.state()?.export_id).collect();
+        for export in exports.iter().filter(|e| !plugged.contains(&e.id)) {
+            sources.extend(SourceLibrary::kept(&vault, export)?);
+        }
+    }
+    if let Some(e) = unmounted.filter(|_| sources.is_empty() && (spec.is_some() || collection.is_none())) {
+        return Err(e);
+    }
     if let Some(c) = collection {
         sources.push(collection_source(c)?);
     }
@@ -106,7 +122,8 @@ fn nothing_mounted(vault: Option<&Vault>) -> Error {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IndexMixLibrary {
-    /// Default: every mounted export and rekordbox drive (see [`mix_sources`]).
+    /// Default: every mounted export and rekordbox drive, then each export the vault keeps with
+    /// none of its drives plugged in (see [`mix_libraries`]).
     #[serde(default)]
     pub drive: Option<String>,
     /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).
@@ -125,8 +142,8 @@ pub fn mix_index(vault: &Vault, req: &IndexMixLibrary, ctx: &Ctx<'_>) -> Result<
 pub struct IdentifyMix {
     /// Audio file or Audacity project (`.aup3`/`.aup4`).
     pub mix: PathBuf,
-    /// The drive or export to look in. Default: every mounted export and rekordbox drive (see
-    /// [`mix_sources`]).
+    /// The drive or export to look in. Default: every mounted export and rekordbox drive, then
+    /// each export the vault keeps with none of its drives plugged in (see [`mix_libraries`]).
     #[serde(default)]
     pub drive: Option<String>,
     /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).
@@ -206,19 +223,28 @@ impl IdentifiedMix {
 }
 
 /// A kept report's sources, read, in its order: each drive mounted (found by its identity, or by
-/// its name without one) and rekordbox's collection on this computer, else `None`.
+/// its name without one), each export as the vault kept it, and rekordbox's collection on this
+/// computer, else `None`.
 fn report_drives(r: &MixReport) -> Vec<Option<SourceLibrary>> {
     let mut mounted = known_drives(true);
+    let vault = registry();
     r.sources
         .iter()
         .map(|s| match s {
             MixSource::Collection { .. } => collection_source(&CollectionRef::default()).ok(),
+            MixSource::Kept { export_id, snapshot, .. } => kept_source(vault.as_ref()?, *export_id, *snapshot),
             MixSource::Drive { .. } => {
                 let d = mounted.swap_remove(mounted.iter().position(|d| s.is(d))?);
                 SourceLibrary::read(d, None).ok()
             }
         })
         .collect()
+}
+
+/// The export `export_id` as `snapshot` left it, though the export has moved on since.
+fn kept_source(vault: &Vault, export_id: Uuid, snapshot: crate::hash::Hash) -> Option<SourceLibrary> {
+    let export = vault.export_by_id(export_id).ok()??;
+    SourceLibrary::kept(vault, &crate::vault::ExportRecord { head: Some(snapshot), ..export }).ok()?
 }
 
 /// [`report_drives`], as the report's pages take them, showing `fields`.

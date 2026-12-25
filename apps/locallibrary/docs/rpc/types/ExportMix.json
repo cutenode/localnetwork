@@ -11,7 +11,7 @@
         "string",
         "null"
       ],
-      "description": "The drive or export to look in. Default: every mounted export and rekordbox drive (see\n[`mix_sources`]).",
+      "description": "The drive or export to look in. Default: every mounted export and rekordbox drive, then\neach export the vault keeps with none of its drives plugged in (see [`mix_libraries`]).",
       "default": null
     },
     "collection": {

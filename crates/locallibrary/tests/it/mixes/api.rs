@@ -132,3 +132,40 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
     assert_eq!(got.report.sources, found.report.sources, "read back as it was kept");
 }
+
+/// With none of an export's drives plugged in, a recording is matched against the export as the
+/// vault's latest snapshot of it left it: its tracks' audio is the vault's copy. Named, the export
+/// is looked for there too, and a kept report is read back with it.
+#[test]
+fn a_recording_is_matched_against_an_export_the_vault_keeps() {
+    use locallibrary::sync::{self, PullOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
+    let main = common::demo_drive(&volumes, "Main");
+    let mut device = locallibrary::device::Device::open_export(&main).unwrap();
+    sync::pull(&vault, &mut device, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let mix = dir.path().join("Friday night.wav");
+    std::fs::write(&mix, wav_of(44_100, 16, 2, 2.0)).unwrap();
+    let ctx = Ctx::silent();
+    let labels = |drive: Option<&str>| -> Vec<String> {
+        api::mix_libraries(drive, None).unwrap().iter().map(|s| s.source.label()).collect()
+    };
+    assert_eq!(labels(None), ["Main"], "a plugged-in drive stands for its export");
+
+    std::fs::remove_dir_all(&main).unwrap();
+    assert_eq!(labels(None), ["Main in the vault"]);
+    assert_eq!(labels(Some("Main")), ["Main in the vault"]);
+    assert!(matches!(api::mix_libraries(Some("Elsewhere"), None), Err(locallibrary::Error::NotFound(_))));
+
+    let identify = IdentifyMix { mix, drive: None, collection: None, tempo_range: None, cover: None };
+    let req = api::IdentifyMixRequest { identify, extras: false, save: true };
+    let found = api::mix_identify_cached(&LibraryCache::new(1), &vault, &req, &ctx).unwrap();
+    let library = &found.report.library;
+    assert_eq!((library.tracks, library.missing.len(), library.failed.len()), (2, 0, 2), "the vault's audio was read");
+    let json = serde_json::to_value(&found.report.sources).unwrap();
+    assert_eq!((&json[0]["kind"], &json[0]["export"]), (&"kept".into(), &"Main".into()), "{json}");
+    let id = found.saved.expect("kept");
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
+    assert_eq!(got.report.sources, found.report.sources);
+}

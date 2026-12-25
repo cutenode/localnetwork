@@ -56,6 +56,47 @@
       "properties": {
         "kind": {
           "type": "string",
+          "const": "kept"
+        },
+        "export": {
+          "type": "string",
+          "description": "The export's name."
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Hash"
+        },
+        "tracks": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "indexed": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Of those, the ones whose audio could be fingerprinted."
+        }
+      },
+      "required": [
+        "kind",
+        "export",
+        "export_id",
+        "snapshot",
+        "tracks",
+        "indexed"
+      ],
+      "description": "An export none of whose drives is plugged in, as its latest snapshot in the vault left it."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
           "const": "collection"
         },
         "tracks": {
@@ -79,5 +120,5 @@
       "description": "rekordbox's collection (`master.db`), its tracks' audio where they are on this computer."
     }
   ],
-  "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for:\na drive, or rekordbox's collection on this computer."
+  "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for:\na drive, an export as the vault keeps it, or rekordbox's collection on this computer."
 }
