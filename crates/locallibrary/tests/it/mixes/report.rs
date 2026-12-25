@@ -44,7 +44,8 @@ fn drive(dir: &Path) -> (Device, Library) {
     (d, library)
 }
 
-fn play(track: &Track, start: f64) -> Play {
+/// A play of `track` from `start` into the recording, from the first source.
+pub(super) fn play(track: &Track, start: f64) -> Play {
     Play {
         track: track.clone(),
         start,

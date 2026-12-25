@@ -7,7 +7,7 @@ use crate::common::media::wav_of;
 use crate::common::{self, path};
 
 use locallibrary::api::{self, IdentifyMix, LibraryCache};
-use locallibrary::mix::CoverSource;
+use locallibrary::mix::{CoverSource, MixReport};
 use locallibrary::progress::Ctx;
 use locallibrary::vault::Vault;
 
@@ -168,4 +168,11 @@ fn a_recording_is_matched_against_an_export_the_vault_keeps() {
     let id = found.saved.expect("kept");
     let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
     assert_eq!(got.report.sources, found.report.sources);
+
+    // A kept report's play from the export gets its waveform from the vault's copy of its analysis.
+    let track = api::mix_libraries(None, None).unwrap()[0].library.tracks[0].clone();
+    let played = MixReport { plays: vec![super::report::play(&track, 0.0)], ..found.report };
+    let id = locallibrary::mix::report::save(&vault, &played).unwrap();
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
+    assert!(got.extras[0].wave.is_some(), "{:?}", got.extras);
 }
