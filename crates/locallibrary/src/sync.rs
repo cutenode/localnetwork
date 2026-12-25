@@ -306,7 +306,7 @@ fn alias_after_copy(target: &Device, copied: Hash, ctx: &Ctx<'_>) -> Result<Opti
 }
 
 /// What a sync or push leaves its target holding: the source's history, ending with `entry`
-/// (whose `op` says which it is), and the vault export it belongs to.
+/// (whose `op` says which it is), and the vault export it belongs to (none for a library of none).
 struct Holds<'a> {
     lineage: &'a [LineageEntry],
     entry: LineageEntry,
@@ -342,9 +342,8 @@ fn copy_export(
     let state = target.state_mut()?;
     state.alias = alias;
     state.inherit_with(holds.lineage, holds.entry);
-    if holds.export_id.is_some() {
-        state.export_id = holds.export_id;
-    }
+    // From a drive of no export, it's a drive of none: the export it held isn't on it any more.
+    state.export_id = holds.export_id;
     target.finish(None, ctx)?;
     if let Some(id) = &report.undo_copy {
         crate::undo_copy::seal(target, id, &[])?;

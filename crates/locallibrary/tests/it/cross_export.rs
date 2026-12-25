@@ -173,19 +173,25 @@ fn a_sync_of_several_drives_onto_another_exports_drive_says_what_it_loses() {
 }
 
 /// A library the vault has no export of, copied over a drive of one: the drive becomes a copy of
-/// another library.
+/// another library, a drive of no export, in the vault's record too.
 #[test]
 fn a_sync_from_a_drive_of_no_export_says_the_drive_becomes_another_library() {
     let h = home();
+    let ctx = Ctx::silent();
     let other = away(&h);
     let loose = common::demo_drive(h.main.parent().unwrap(), "Loose");
     let mut req = common::sync_pair(&loose, &other);
     req.direction = api::Direction::LeftToRight;
-    let plan = api::sync_plan(&req, &Ctx::silent()).unwrap();
+    let plan = api::sync_plan(&req, &ctx).unwrap();
     let replaces = plan.replaces.clone().expect("Other leaves Away");
     assert_eq!(replaces.becomes, "another library");
     let said = replaces.warning();
     assert!(said.contains(" It will lose Afterhours and become a copy of another library. "), "{said}");
+    plan.apply(Some(&h.vault), &ctx).unwrap();
+    assert_eq!(export_of(&other), None);
+    let id = Device::open(&other).unwrap().id().unwrap();
+    assert_eq!(h.vault.drives().unwrap()[&id].export_id, None, "the vault's record follows");
+    assert_eq!(replaces.left_without().as_deref(), Some("Away now has no drive."));
 }
 
 /// A drive of an export with other drives says so, and no note follows.
