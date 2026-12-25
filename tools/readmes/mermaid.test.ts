@@ -4,7 +4,7 @@
 // a DOM for flowcharts and state diagrams, which is all jsdom is here: nothing is drawn.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import mermaid from 'mermaid';
+import { parse } from 'mermaid';
 import { describe, expect, it } from 'vitest';
 import { diagramFiles, mermaidBlocks } from './readmes.ts';
 
@@ -21,7 +21,7 @@ const blocks = ['locallibrary', 'localtoolbox', 'web'].flatMap((app) =>
 
 describe('mermaid.parse', () => {
 	it('refuses a block that is broken', async () => {
-		await expect(mermaid.parse('flowchart TD\n  A[one --> B\n')).rejects.toThrow('Parse error');
+		await expect(parse('flowchart TD\n  A[one --> B\n')).rejects.toThrow('Parse error');
 	});
 
 	it('finds every chart', () => {
@@ -29,6 +29,6 @@ describe('mermaid.parse', () => {
 	});
 
 	it.each(blocks)('reads $name', async ({ block }) => {
-		await expect(mermaid.parse(block)).resolves.toBeTruthy();
+		await expect(parse(block)).resolves.toBeTruthy();
 	});
 });
