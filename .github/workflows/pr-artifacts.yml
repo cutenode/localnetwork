@@ -2,9 +2,10 @@ name: PR artifacts
 
 # Publishes pages on a pull request's Artifacts tab (.github/actions/pr-artifact), tied to the commit a run tested:
 # "Story screenshots" when CI's stories didn't match their saved screenshots, CI's reports (Lighthouse, budgets, sizes,
-# coverage and a failed dependency review) from the Markdown its jobs upload, and "Story redraws" with the stories
-# web-screenshots.yml drew differently from the branch's. tools/pr-artifacts lists them (plan.ts) and builds them from
-# the run's artifacts. CI posts no pull request comments: this is where its reports go, a fork's pull request's too.
+# coverage and a failed dependency review) from the Markdown its jobs upload, "Link previews" with the share cards that
+# drew differently from the base's, and "Story redraws" with the stories web-screenshots.yml drew differently from the
+# branch's. tools/pr-artifacts lists them (plan.ts) and builds them from the run's artifacts. CI posts no pull request
+# comments: this is where its reports go, a fork's pull request's too.
 #
 # workflow_run runs this file from the default branch with a token that can write the pull request, for a fork's pull
 # request too, which pull_request can't give it. So it checks out only the default branch and never runs a pull
