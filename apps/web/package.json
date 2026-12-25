@@ -117,7 +117,7 @@
 		"ipaddr.js": "^2.5.0",
 		"kysely": "^0.29.6",
 		"lru-cache": "^11.6.0",
-		"p-queue": "^9.3.3",
+		"p-queue": "^10.0.0",
 		"p-timeout": "^7.0.2",
 		"satori": "^0.66.1",
 		"satori-html": "^0.3.2",
