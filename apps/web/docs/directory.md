@@ -129,6 +129,7 @@ A press kit draft and a show edit save only over the version their form opened o
 HappyView follows Jetstream's account events. It removes the records of an account that's deleted, taken down or suspended, keeps a deactivated account's, and brings a taken-down account's records back only with a re-read. So the app asks each account's PDS itself ([ADR 0020](../../../docs/adr/0020-inactive-accounts-are-asked-of-their-pds.md)):
 
 - It calls `com.atproto.sync.getRepoStatus` and keeps each answer in memory for half an hour (`src/lib/server/atproto/account-status.ts`).
+- An account its PDS calls active is also looked up in the moderation labeler (`MODERATION_LABELER`, Bluesky's by default) with `com.atproto.label.queryLabels`, for its DID and its profile record. A `!takedown` or `!suspend` label in force reads as taken down or suspended (`withTakedowns` in `src/lib/server/atproto/account-status.ts`). A labeler that can't be asked leaves the account as last seen.
 - It checks the people who perform here: listed DJs, DJs with a space of their own, and everyone in a performer's space. Checks run eight at a time in the background once the list is half an hour old, so pages never wait.
 - An inactive answer is checked against a freshly fetched DID document, so an account that just moved PDS isn't taken for gone.
 - A PDS that can't be asked leaves the account as last seen, or active.

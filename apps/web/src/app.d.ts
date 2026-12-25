@@ -13,6 +13,8 @@ declare global {
 			requestId?: string;
 			/** The error page's heading, when the status alone doesn't say what happened. */
 			title?: string;
+			/** Why a page is hidden, for staff only: a moderation takedown, or the account's status. */
+			reason?: string;
 		}
 
 		interface Locals {
