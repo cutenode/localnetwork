@@ -294,9 +294,7 @@ pub fn checkerboard(d: &dyn Fn(usize, usize) -> f64, n: usize, half: usize) -> V
                 }
                 if weights > 0.0 { sum / weights } else { 0.0 }
             };
-            if after.is_empty() {
-                return 0.0;
-            }
+            // `after` always holds row i itself.
             (mean(&before, &after) - (mean(&before, &before) + mean(&after, &after)) / 2.0).max(0.0)
         })
         .collect()
@@ -319,8 +317,8 @@ pub fn novelty(layout: &Layout, feature: Feature, half_width: usize) -> Vec<f64>
     if feature == Feature::Bars {
         let bars = super::novelty(&layout.bars);
         let mut out = vec![0.0; n];
-        for (b, s) in layout.starts.iter().enumerate() {
-            if let Some(h) = layout.half_starts.iter().position(|x| x == s) {
+        for (h, start) in layout.half_starts.iter().enumerate() {
+            if let Ok(b) = layout.starts.binary_search(start) {
                 out[h] = bars[b];
             }
         }
@@ -512,11 +510,7 @@ pub(crate) fn halves(signals: &Signals, beats: &[Beat], half_starts: &[usize], e
     use super::{CHROMA, HOP, ONSET_HOP, ONSET_WINDOW, WINDOW};
     let rate = f64::from(crate::RATE);
     let secs = |i: usize| {
-        let period = if beats.len() > 1 {
-            f64::from(beats[beats.len() - 1].time_ms - beats[beats.len() - 2].time_ms)
-        } else {
-            500.0
-        };
+        let period = beats.windows(2).last().map_or(500.0, |w| f64::from(w[1].time_ms - w[0].time_ms));
         beats.get(i).map_or_else(
             || (f64::from(beats.last().map_or(0, |b| b.time_ms)) + period * (i + 1 - beats.len()) as f64) / 1000.0,
             |b| f64::from(b.time_ms) / 1000.0,
