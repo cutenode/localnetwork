@@ -333,6 +333,7 @@ fn made_up(tracks: Vec<Track>) -> Identifier {
         source: MixSource::drive("DNA", None),
         device: Device::open("/").unwrap(),
         library: Arc::new(Library { tracks, ..Default::default() }),
+        cues: None,
     };
     Identifier {
         sources: vec![dna],

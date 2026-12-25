@@ -49,7 +49,35 @@
         "kind",
         "name"
       ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "collection"
+        },
+        "tracks": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Tracks in it."
+        },
+        "indexed": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Of those, the ones whose audio could be fingerprinted."
+        }
+      },
+      "required": [
+        "kind",
+        "tracks",
+        "indexed"
+      ],
+      "description": "rekordbox's collection (`master.db`), its tracks' audio where they are on this computer."
     }
   ],
-  "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for.\nOnly drives for now: tagged by `kind` so others (the rekordbox collection) can join."
+  "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for:\na drive, or rekordbox's collection on this computer."
 }

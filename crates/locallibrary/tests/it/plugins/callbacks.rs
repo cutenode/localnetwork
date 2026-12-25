@@ -83,7 +83,7 @@ fn a_plugin_reads_where_nothing_is() {
     let set = read("sets.get");
     assert_eq!(set["recording"], json!({ "report": "r" }));
     assert_eq!(set["tracks"][0]["file"], "/Contents/a.mp3", "a drive's track keeps its file");
-    assert!(set["tracks"][1].get("file").is_none() && set["tracks"][1]["title"] == "B", "{set}");
+    assert!(set["tracks"][1].get("file").is_none() && set["tracks"][1]["title"] == "C", "{set}");
     let diff = read("collection.diff");
     assert_eq!(diff["diff"]["added_tracks"][0]["file_path"], "/Contents/a.mp3");
     assert!(diff["uncertain"][0].get("file_path").is_none() && diff["uncertain"][0]["name"] == "A - C", "{diff}");

@@ -54,15 +54,15 @@ fn a_set_or_a_mix_is_written_out() {
     assert_eq!(planned.notes, [format!("drive: {id}"), "set: 3m2friday2222".into()]);
     assert_eq!(&*planned.operation, "echo.export.sheet");
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    // The test's reads answer `sets.get` with a set of no tracks.
-    assert_eq!(std::fs::read_to_string(&planned.output).unwrap(), "");
+    // The test's reads answer `sets.get` with a set of their own.
+    assert_eq!(std::fs::read_to_string(&planned.output).unwrap(), "A - B\nA - C\n");
 
     let tracks = common::library(&f.drive).tracks;
     let mix = report::save(&f.vault, &crate::sets::report(&[(&tracks[0], 0.0, 0.9)], None)).unwrap();
     let planned = f.export("mixsheet", ExportSource { mix: Some(mix.clone()), ..ExportSource::default() }).unwrap();
     assert_eq!(planned.notes, ["drive: ".to_string(), format!("mix: {mix}")]);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    assert_eq!(std::fs::read_to_string(&planned.output).unwrap(), "A - B\n", "as the test's reads answer");
+    assert_eq!(std::fs::read_to_string(&planned.output).unwrap(), "A - B\nA - C\n", "as the test's reads answer");
 }
 
 /// What an export names must be what its exporter writes out, and there.

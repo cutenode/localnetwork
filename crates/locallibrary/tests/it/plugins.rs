@@ -215,11 +215,12 @@ pub(crate) fn mix_report() -> Value {
 /// outside the home folder, as `sets.get` answers it.
 fn set_of_a_mix() -> Value {
     use locallibrary::sets::{EntryOrigin, SetEntry};
-    let entry = |file: &str| SetEntry::from_track(&track(1, "A", "B", file), EntryOrigin::Recording, None);
+    let entry =
+        |title: &str, file: &str| SetEntry::from_track(&track(1, "A", title, file), EntryOrigin::Recording, None);
     json!({
         "recording": { "path": "/rec.wav", "report": "r" },
         "entries": [{ "path": "/Contents/a" }],
-        "tracks": [entry("/Contents/a.mp3"), entry("/srv/music/c.mp3")],
+        "tracks": [entry("B", "/Contents/a.mp3"), entry("C", "/srv/music/c.mp3")],
     })
 }
 

@@ -328,7 +328,7 @@ fn extras_come_from_the_drive_by_file() {
     // rekordbox's collection keeps its cues in master.db, read with the rest of it.
     let kept = crate::mix::Cues::from([(7, vec![cue(3)])]);
     let collection = Drive { cues: Some(&kept), ..Drive::new(&device, &library) };
-    assert_eq!(labels(extras(collection, &p, 0, false)), ["C · drop"]);
+    assert_eq!(labels(extras(collection, &p, 0, false)), ["D · drop"]);
 
     // A set's plays each take theirs from their own drive: none from one that isn't mounted.
     let mut r = report("Friday");
