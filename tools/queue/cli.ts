@@ -49,8 +49,12 @@ async function group() {
 async function codeqlUnchanged() {
 	const { unchanged } = await import('./codeql.ts');
 	const files = (await text(process.stdin)).split('\0').filter(Boolean);
+	// The filters' globs are written for ordinary paths, so a name with a newline or another control
+	// character gets every language analyzed rather than trusted to match.
+	const odd = files.find((file) => /\p{Cc}/u.test(file));
 
-	process.stdout.write(`unchanged=${JSON.stringify(unchanged(files))}\n`);
+	if (odd !== undefined) console.error(`Analyzing every language for ${JSON.stringify(odd)}`);
+	process.stdout.write(`unchanged=${JSON.stringify(odd === undefined ? unchanged(files) : [])}\n`);
 }
 
 function windows() {

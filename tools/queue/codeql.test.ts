@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LANGUAGES, unchanged } from './codeql.ts';
@@ -175,8 +175,8 @@ const scopeLines = codeql.jobs.scope.steps.find(({ id }) => id === 'scope')?.run
 // The scope step's line that lists the head's files for the filters.
 const listing = scopeLines.find((line) => line.includes('codeql-unchanged'))?.trim() ?? '';
 
-// The scope step's check that the head is a branch of the repository's.
-const guardStart = scopeLines.findIndex((line) => line.includes('git ls-remote'));
+// The scope step's check that the run is on the pull request's head.
+const guardStart = scopeLines.findIndex((line) => line.includes('GITHUB_SHA'));
 
 const guard = scopeLines.slice(guardStart, scopeLines.indexOf('fi', guardStart) + 1).join('\n');
 
@@ -200,7 +200,7 @@ describe('the dispatch', () => {
 
 	/** What the scope step's listing prints for a head that adds `file` on top of the base. */
 	const listed = (file: string) => {
-		mkdirSync(join(repo, 'crates'));
+		mkdirSync(dirname(join(repo, file)), { recursive: true });
 		writeFileSync(join(repo, file), 'fn main() {}\n');
 		git('add', '--all');
 		git('commit', '-q', '-m', 'head');
@@ -224,13 +224,15 @@ describe('the dispatch', () => {
 		expect(listed(file)).toBe('unchanged=["actions","javascript-typescript"]\n');
 	});
 
-	/** Whether the scope step's check takes `sha` as the head, with the repository as its own origin. */
-	const accepted = (sha: string) => {
-		git('remote', 'add', 'origin', repo);
+	it('analyzes every language for a head that adds a file under a directory with a newline', () => {
+		expect(listed('crates/a\nb/lib.rs')).toBe('unchanged=[]\n');
+	});
 
+	/** Whether the scope step's check goes on with a run on `run` for a pull request whose head is `head`. */
+	const accepted = (run: string, head: string) => {
 		try {
 			execFileSync('bash', ['-eo', 'pipefail', '-c', guard], {
-				env: { ...process.env, GIT_DIR: join(repo, '.git'), PR: '7', sha },
+				env: { ...process.env, GITHUB_SHA: run, PR: '7', sha: head },
 				stdio: 'ignore'
 			});
 
@@ -240,12 +242,12 @@ describe('the dispatch', () => {
 		}
 	};
 
-	it("takes a head that's a branch of the repository's", () => {
-		expect(accepted(git('rev-parse', 'HEAD'))).toBe(true);
+	it("goes on with a run on the pull request's branch", () => {
+		expect(accepted(git('rev-parse', 'HEAD'), git('rev-parse', 'HEAD'))).toBe(true);
 	});
 
-	it("refuses a head no branch points at, as a fork's is", () => {
-		expect(accepted(git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'fork'))).toBe(false);
+	it("refuses a run on another commit, as main's is", () => {
+		expect(accepted(git('rev-parse', 'HEAD'), git('commit-tree', 'HEAD^{tree}', '-m', 'head'))).toBe(false);
 	});
 
 	it('prints the languages its NUL-separated files leave alone', () => {
