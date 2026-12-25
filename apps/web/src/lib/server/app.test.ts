@@ -21,6 +21,7 @@ import { FakeSpaceHost } from './testing/space-host';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
 import { FakeHappyView, type Web } from './testing/happyview';
+import { liftedLabel, takedownLabel } from './testing/labels';
 import { fakeS3 } from './testing/s3';
 
 const ROOT = 'did:plc:rootrootrootrootrootroot';
@@ -88,7 +89,8 @@ beforeAll(async () => {
 
 /**
  * Everything the app reaches over `fetch`, in process: a PLC directory putting every account on one PDS, that PDS
- * (the root's sign-in, space credentials, blobs), HappyView's admin API, and HappyView's queries from FakeHappyView.
+ * (the root's sign-in, space credentials, blobs), the moderation labeler (no labels), HappyView's admin API, and
+ * HappyView's queries from FakeHappyView.
  * `routes` are keyed `METHOD /path`, for a test to change one; anything without a route is a 404.
  */
 function stubNetwork() {
@@ -118,6 +120,7 @@ function stubNetwork() {
 				return Response.json({ credential });
 			}
 		],
+		['GET /xrpc/com.atproto.label.queryLabels', () => Response.json({ labels: [] })],
 		['GET /admin/scripts', () => Response.json(RECORD_SCRIPTS)],
 		['GET /admin/scripts/modules', () => Response.json([])],
 		['POST /admin/backfill', () => Response.json({ id: 'job', status: 'running' }, { status: 201 })],
@@ -145,7 +148,10 @@ function stubNetwork() {
 						publicKeyMultibase: kemKey.slice('did:key:'.length)
 					}))
 				],
-				service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }]
+				service: [
+					{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' },
+					{ id: '#atproto_labeler', type: 'AtprotoLabeler', serviceEndpoint: 'https://mod.test' }
+				]
 			});
 		}
 
@@ -1001,6 +1007,40 @@ describe('notification delivery', () => {
 		const deliveries = await app.db.selectFrom('notificationDelivery').select('status').execute();
 		expect(deliveries.map((row) => row.status)).toEqual([status]);
 		expect(emails.length - 1).toBe(sent);
+	});
+});
+
+describe('a takedown from the moderation labeler', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		net.routes.set('GET /xrpc/com.atproto.sync.getRepoStatus', () => Response.json({ active: true }));
+	});
+
+	/** The moderation labeler answering with `labels`, unless MODERATION_LABELER turns it off. */
+	const labeled = (...labels: ReturnType<typeof takedownLabel>[]) =>
+		net.routes.set('GET /xrpc/com.atproto.label.queryLabels', () => Response.json({ labels }));
+
+	it('hides an account its own PDS calls active until the takedown is lifted', async () => {
+		const app = await start();
+
+		labeled(takedownLabel(NEON));
+		expect(await app.accountStatuses.status(NEON)).toBe('takendown');
+
+		labeled(takedownLabel(NEON), liftedLabel(NEON));
+		vi.setSystemTime(Date.now() + 31 * 60_000);
+		await app.accountStatuses.status(NEON);
+		await vi.waitFor(async () => expect(await app.accountStatuses.status(NEON)).toBe('active'));
+	});
+
+	it('hides a record it took down, and asks no labeler when MODERATION_LABELER is none', async () => {
+		const set = `at://${NEON}/${COLLECTION.djSet}/3kset`;
+		labeled(takedownLabel(set));
+
+		expect(await (await start()).core.takedowns([set])).toMatchObject({ val: '!takedown' });
+
+		const off = await start({ MODERATION_LABELER: 'none' });
+
+		expect([await off.core.takedowns([set]), await off.accountStatuses.status(NEON)]).toEqual([null, 'active']);
 	});
 });
 

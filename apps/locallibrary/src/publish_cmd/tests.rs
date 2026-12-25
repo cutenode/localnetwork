@@ -282,6 +282,6 @@ fn publishing_in_a_sessions_last_days_offers_to_sign_in_again() {
     let code = settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
     assert_eq!(code, Outcome::NotConfirmed.exit(), "no terminal to confirm the publish on");
     let account = locallibrary::atmosphere::status(dir.path()).unwrap().unwrap();
-    assert!(!account.due_soon(), "signed in again");
+    assert!(!account.due_soon(loclib_model::timestamp::now()), "signed in again");
     assert!(pds.record(session::DID, SETTINGS, "self").is_none(), "not confirmed");
 }

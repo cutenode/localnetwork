@@ -84,9 +84,10 @@ const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
 
 // Each story renders in a browser, fails on an accessibility violation (.storybook/preview.ts), and after its play test
-// is screenshotted and compared with the one saved beside it, in the browser `.storybook/screens-browser.ts` starts so
-// it looks the same on every machine. `pnpm test:storybook --update` saves them again. `element` is what to screenshot
-// when it isn't the story's own root, and `motion` draws without reduced motion, for stories that play on their own.
+// is screenshotted and compared with the one saved beside it, in the browser `.storybook/screens-browser.setup.ts`
+// starts so it looks the same on every machine. `pnpm test:storybook --update` saves them again. `element` is what to
+// screenshot when it isn't the story's own root, and `motion` draws without reduced motion, for stories that play on
+// their own.
 const storybookProject = (
 	name: string,
 	options: Parameters<typeof storybookTest>[0],
@@ -110,7 +111,7 @@ const storybookProject = (
 			name,
 			// Storybook's plugin collects the files main.ts names, and keeps this.
 			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
-			globalSetup: ['./.storybook/screens-browser.ts'],
+			globalSetup: ['./.storybook/screens-browser.setup.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',
 				'./src/lib/testing/console-errors.ts',
@@ -128,7 +129,7 @@ const storybookProject = (
 					? browserTests(contextOptions)
 					: playwright({
 							// The browser in its container reaches this machine's dev server at 127.0.0.1 through Playwright's
-							// own connection, so Docker needn't share this machine's network (.storybook/screens-browser.ts).
+							// own connection, so Docker needn't share this machine's network (.storybook/screens-browser.setup.ts).
 							connectOptions: { wsEndpoint: SCREENS_BROWSER, exposeNetwork: '<loopback>' },
 							launchOptions: { args: SCREENS_BROWSER_ARGS },
 							contextOptions
@@ -247,6 +248,9 @@ export default defineConfig({
 		// The message functions and locale runtime in src/lib/paraglide, from messages/ (project.inlang/paraglide.config.ts).
 		paraglideVitePlugin({ project: './project.inlang' }),
 		tailwindcss(),
+		// The e2e tests' dev server (playwright.config.ts) takes the tools' captures as committed files: vite-imagetools'
+		// dev server encodes a capture again on every request, which took up to 3.7 s each on CI (LOC-1598).
+		process.env.CAPTURES === 'committed' && captures(),
 		// `?enhanced` images: AVIF and WebP at each width, with their size set so nothing shifts as they load.
 		enhancedImages(),
 		sveltekit({

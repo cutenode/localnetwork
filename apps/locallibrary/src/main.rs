@@ -41,6 +41,7 @@ mod relocate_cmd;
 mod render;
 mod restore_cmd;
 mod rpc;
+mod scheduler;
 mod sets_cmd;
 mod tags_cmd;
 #[cfg(feature = "tui")]
@@ -699,6 +700,13 @@ enum VaultCommand {
     /// copy-on-write copy of the collection's file, taking no space but no longer a second copy
     /// (off unless turned on): show it, or set it
     CopyOnWrite {
+        /// `on` or `off`
+        #[arg(value_name = "on|off", value_parser = vault_cmd::parse_switch)]
+        on: Option<bool>,
+    },
+    /// Whether the player saves the cover a track's file embeds into rekordbox's collection when
+    /// the collection lists none for it, as rekordbox does (on unless turned off): show it, or set it
+    CollectionCovers {
         /// `on` or `off`
         #[arg(value_name = "on|off", value_parser = vault_cmd::parse_switch)]
         on: Option<bool>,
@@ -1401,7 +1409,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Status { all, retired } => {
             let vault = diff_cmd::existing_vault(&cli.vault)?;
             let st = api::fleet_status(vault.as_ref(), &api::FleetRequest { all, retired }, &ctx)?;
-            out.emit(&st, drive_cmd::fleet_status);
+            out.emit(&st, |s| drive_cmd::fleet_status(s, &cli.vault));
         }
         Command::Tracks(a) => {
             // --search is free text in the filter.
@@ -1612,6 +1620,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 VaultCommand::Unbrowse { path } => return vault_cmd::unbrowse(&existing()?, path, out),
                 VaultCommand::IndexLimit { limit } => return vault_cmd::index_limit(&cli.vault, limit, out),
                 VaultCommand::CopyOnWrite { on } => return vault_cmd::copy_on_write(&cli.vault, on, out),
+                VaultCommand::CollectionCovers { on } => return vault_cmd::collection_covers(&cli.vault, on, out),
                 VaultCommand::Restore { from, exports, dry_run } => {
                     let options = locallibrary::offsite::RestoreOptions { exports, dry_run };
                     return vault_cmd::restore(&vault()?, &from, &options, out, &ctx);

@@ -63,9 +63,9 @@ pub struct Account {
 }
 
 impl Account {
-    /// Whether it's signed in and signs itself out within [`crate::plugin::WARN_DAYS`].
-    pub fn due_soon(&self) -> bool {
-        self.signed_in && self.signs_out.is_some_and(super::due_soon)
+    /// Whether, at `now`, it's signed in and signs itself out within [`crate::plugin::WARN_DAYS`].
+    pub fn due_soon(&self, now: DateTime<Utc>) -> bool {
+        self.signed_in && self.signs_out.is_some_and(|at| super::due_soon(at, now))
     }
 }
 
@@ -493,7 +493,7 @@ impl Plugin {
         // that can't be read is signed in to anew.
         let had = kept::read(vault)?.account(&asked.with, &subject).cloned();
         let had = had.and_then(|k| self.kept_tokens(vault, &k).ok().flatten());
-        let mut tokens = Tokens::from(&answer, had);
+        let mut tokens = Tokens::from(&answer, had, loclib_model::timestamp::now());
         // A service that doesn't say what it gave gave what it was asked (RFC 6749 5.1).
         if answer.scopes().is_none() {
             tokens.scopes = std::mem::take(&mut asked.scopes);

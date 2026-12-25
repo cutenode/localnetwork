@@ -298,8 +298,7 @@ fn exporting_again_copies_only_what_changed() {
 
     // Audio rekordbox's collection points at another file.
     std::fs::write(pc.dir.path().join("Music/One More Time.mp3"), b"remastered").unwrap();
-    filetime::set_file_mtime(pc.dir.path().join("Music/One More Time.mp3"), filetime::FileTime::from_unix_time(1, 0))
-        .unwrap();
+    fsutil::set_mtime(&pc.dir.path().join("Music/One More Time.mp3"), 1).unwrap();
     let (changed, _) = pc.export(&mut target, &CollectionExportOptions::default());
     assert_eq!(
         changed.copies.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
@@ -940,7 +939,7 @@ fn prop_a_pull_clones_the_collections_audio_into_the_vault_when_set_to(tc: hegel
     std::fs::write(&on_drive, &bytes).unwrap();
     fsutil::set_mtime(&on_drive, fsutil::mtime_secs(&meta)).unwrap();
     let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
-    crate::vault::prefs::VaultPrefs { copy_on_write: on }.save(&vault).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: on, ..Default::default() }.save(&vault).unwrap();
     // SAFETY: nextest runs each test in a process of its own, and Hegel runs its cases in turn.
     unsafe { std::env::set_var(masterdb::PATH_ENV, pc.dir.path().join("rekordbox/master.db")) };
     let pulled = crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
@@ -988,7 +987,7 @@ fn a_pull_under_test_leaves_this_computers_collection_alone() {
     assert_eq!(masterdb::default_path(), None, "a release build would open rekordbox's own here");
 
     let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
-    crate::vault::prefs::VaultPrefs { copy_on_write: true }.save(&vault).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: true, ..Default::default() }.save(&vault).unwrap();
     crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
     let object = vault.object_path(&Hash::of(b"one more time"));
     let music = pc.dir.path().join("Music/One More Time.mp3");
@@ -1081,7 +1080,7 @@ fn prop_a_library_source_exports_its_tracks_as_checked(tc: hegel::TestCase) {
                 let meta = std::fs::metadata(&t.file_path).unwrap();
                 let c = Checked {
                     size: meta.len() + u64::from(Some(t.id) == off),
-                    mtime: mtime(&meta),
+                    mtime: fsutil::mtime_secs(&meta),
                     cues: match kind {
                         Brings::CueAndGrid => vec![cue("Drop".into())],
                         Brings::UnwritableCue => vec![cue("x".repeat(0x10001))],

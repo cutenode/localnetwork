@@ -232,6 +232,7 @@ impl App {
                 l.my_tags = MyTags::Read(std::sync::Arc::new(tags));
                 l.collection = Some(db);
                 l.collection_cues = Some(std::sync::Arc::new(c.cues));
+                l.collection_ids = c.content_ids;
                 Ok(Box::new(l))
             };
             let r = read().map_err(|e| e.to_string());

@@ -74,7 +74,7 @@ skips Windows when the pull request passed it on the same files:
 | `test` | 3 shards, each running a third of the tests from that archive under [cargo-nextest](https://nexte.st) |
 | `coverage` | merges the shards' profiles and fails below the thresholds `cargo coverage` uses (see Coverage); the totals go to the run summary and the pull request's Artifacts tab |
 | `hegel` | the Hegel property tests alone from the same archive, against the same thresholds (`cargo hegel-coverage`); its totals sit beside the whole suite's |
-| `other-os` | on macOS and Windows, without coverage: `cargo nextest run` in 2 shards, and clippy and the doctests, in a job of their own on Windows and with the first shard on macOS. A merge queue group's macOS shards leave out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
+| `other-os` | on macOS and Windows, without coverage: `cargo nextest run`, clippy and the doctests. Windows runs the tests in 2 shards and clippy and the doctests in a third job. macOS runs all three in one job, since GitHub often has too few macOS runners for two. A merge queue group's macOS job leaves out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
 | `fuzz-targets` | on pull requests that change what the fuzz targets reach: which of them (see Fuzzing) |
 | `fuzz` | each of those targets for a minute |
 | `fuzz-coverage` | the same targets' coverage: the kept corpus replayed, against `main`'s last weekly numbers |
@@ -163,9 +163,11 @@ commands in them.
 `LOCALLIBRARY_VOLUMES` (a path list, like `PATH`) is a test switch, set together with
 `LOCALLIBRARY_VAULT`: drives are looked for only in the folders it names (set empty, nowhere),
 never among the machine's mount points or where the vault last saw them outside those folders,
-and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refuse to run. Every
-command warns when it's set. Tests sharing a process name their folders for their own thread
-(`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
+and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refuse to run. Nothing
+goes on the machine's scheduler either, which would run locallibrary without the switch:
+`watch --install`, `setup --watch` and turning a plugin's schedule on refuse, and `setup` doesn't
+offer the login agent. Every command warns when it's set. Tests sharing a process name their
+folders for their own thread (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
 player plays through no device, reading what plays as fast as one would and dropping it, so the
 playhead and visualisers move with nothing heard (the AT Store screenshots, `pnpm atstore` at the
 repository root, play tracks this way).
@@ -478,10 +480,11 @@ LOCALLIBRARY_BLESS=1 cargo nextest run -p locallibrary -E 'test(/tui::ui::tests:
 A new story is an entry in `stories()` there and a `<Story>` in `apps/web/src/lib/tui/`, which
 `pnpm lint` checks for.
 
-Their screenshots are drawn in the pinned Chromium that `apps/web/.storybook/screens-browser.ts`
-runs with Playwright's `run-server` in Docker on an x64 machine or in CI. Its flags are
-`SCREENS_BROWSER_ARGS` there, which the test run sends with each launch and the server takes,
-since it runs with `--unsafe`. After changing one, check from a story's test that it took: the
+Their screenshots are drawn in the pinned Chromium that
+`apps/web/.storybook/screens-browser.setup.ts` runs with Playwright's `run-server` in Docker on an
+x64 machine or in CI. Its flags are `SCREENS_BROWSER_ARGS` in `screens-browser.ts` beside it,
+which the test run sends with each launch and the server takes, since it runs with `--unsafe`.
+After changing one, check from a story's test that it took: the
 user agent says which browser drew the story, and what the flag changes says whether Chromium got
 it (`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for
 SwiftShader). On any other machine, such as an Apple silicon Mac, the stories run in its own

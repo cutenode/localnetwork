@@ -556,6 +556,7 @@ here or a method is misnamed.
 | `smart rm` | `smart.remove` |
 | `status` | `fleet.status` |
 | `vault browse` | none |
+| `vault collection-covers` | none |
 | `vault copies` | `vault.copies` |
 | `vault copy` | `vault.copy`, `plugins.vault.copy` |
 | `vault copy-on-write` | none |
