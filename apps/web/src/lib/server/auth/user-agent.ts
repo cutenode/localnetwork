@@ -1,4 +1,4 @@
-import Bowser from 'bowser';
+import { parse } from 'bowser';
 
 /**
  * "Chrome 141, macOS" from a User-Agent header, or undefined when it names no browser. On the server, so pages that
@@ -6,7 +6,7 @@ import Bowser from 'bowser';
  */
 export function browserLabel(userAgent: string | null | undefined): string | undefined {
 	if (!userAgent) return undefined;
-	const { browser, os } = Bowser.parse(userAgent);
+	const { browser, os } = parse(userAgent);
 
 	if (!browser.name) return undefined;
 	const major = browser.version?.split('.')[0];

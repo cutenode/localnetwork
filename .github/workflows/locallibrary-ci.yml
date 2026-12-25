@@ -137,12 +137,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The R2 token .github/actions/sccache compiles with: sccache-write's, which reads and writes,
-    # for main (its deployment branch rule allows only main), and sccache-read's, which only reads,
-    # for the rest. A merge queue group only reads: it runs code that may never land.
+    # for main and merge queue groups (its deployment branch rule allows only main and
+    # gh-readonly-queue/main/*), and sccache-read's, which only reads, for the rest. A group writes so
+    # that the macOS and Windows jobs, which main's pushes skip, find their crates (LOC-1951).
     # `deployment: false` takes the environment's secrets without recording a deployment. Every job
     # that compiles names it.
     environment: &sccache-environment
-      name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
+      name: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'sccache-write' || 'sccache-read' }}
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,8 +271,8 @@ jobs:
       - run: rustup toolchain install
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
-      # GitHub evicts the least recently used caches past that. sccache reads the bucket, but only
-      # main writes it, and no job on main builds this target, so for now this job compiles cold.
+      # GitHub evicts the least recently used caches past that. sccache reads the bucket, which
+      # merge queue groups write for this target, as main's pushes don't run this job (LOC-1951).
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -1150,8 +1151,8 @@ jobs:
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
-      # sccache reads the bucket, but only main's Linux jobs write it, so macOS, which has no
-      # rust-cache, compiles cold for now.
+      # sccache reads the bucket, which merge queue groups write for macOS and Windows, as main's
+      # pushes don't run this job (LOC-1951).
       - *sccache
       # The tests' temporary folders go on a Dev Drive: on the runner's C: drive, Defender scans
       # every file they make and each flush takes milliseconds, which made the tests that write
@@ -1236,7 +1237,7 @@ jobs:
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
       # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
-      # but no job on main builds with this toolchain, so for now this job compiles cold.
+      # which main and merge queue groups write for this toolchain when they run this job.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:

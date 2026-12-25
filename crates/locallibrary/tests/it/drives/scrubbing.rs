@@ -120,14 +120,14 @@ fn a_database_saved_again_just_after_a_pull_is_not_damage() {
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     let pdb = d.path(paths::EXPORT_PDB);
-    filetime::set_file_mtime(&pdb, filetime::FileTime::now()).unwrap();
+    locallibrary::fsutil::set_modified(&pdb, std::time::SystemTime::now()).unwrap();
     let pulled = sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
     let taken = vault.load_snapshot(&pulled.id).unwrap().created.timestamp();
     let mut bytes = std::fs::read(&pdb).unwrap();
     let last = bytes.len() - 1;
     bytes[last] ^= 0xFF;
     std::fs::write(&pdb, bytes).unwrap();
-    filetime::set_file_mtime(&pdb, filetime::FileTime::from_unix_time(taken, 0)).unwrap();
+    locallibrary::fsutil::set_mtime(&pdb, taken).unwrap();
 
     let r = scrub(&d, Some(&vault), &ScrubOptions::default());
     assert_eq!(r.snapshot, None);
