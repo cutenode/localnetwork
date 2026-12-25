@@ -277,7 +277,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 
 - actions pinned to a commit SHA with the version in a comment;
 - `permissions: contents: read` unless a job needs more, and `persist-credentials: false` on checkout;
-- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile` with the store cache only main saves), never setup-node's `cache: pnpm`;
+- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile`, with no store cache: LOC-1849), never setup-node's `cache: pnpm`;
 - a concurrency group per ref that cancels superseded runs, except in a workflow `ci.yml` calls. `ci.yml`'s own cancels the run a new push to a pull request supersedes. On `main` a run finishes, since what it saves is what pull requests restore.
 - a runner label in a job's name, typed or a matrix value GitHub adds, is the runner the job runs on: the label `runs-on` names, or a value of the matrix key `runs-on` reads (`tools/policy/runners.rego`). A `runs-on` expression that can pick another runner fails the check.
 

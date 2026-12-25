@@ -51,11 +51,9 @@ jobs:
   # the runners to the pull requests about to merge, and `draft` tells passed it skipped the work.
   changes:
     runs-on: ubuntu-latest
-    # A pull request's run installs the root's packages for its pass keys, from the registry: no
-    # store cache, since setup-node's is keyed on the lockfile alone and a root-only store saved
-    # under it would leave every app job a partial one, and a cache of its own could only be saved
-    # by pull requests, one copy each. Room for a slow registry, as every other job installing waits
-    # on it too.
+    # A pull request's run installs the root's packages for its pass keys, from the registry, as
+    # every install does (no job caches the pnpm store, LOC-1849). Room for a slow registry, as every
+    # other job installing waits on it too.
     timeout-minutes: 10
     permissions:
       # Cancelling a merge queue group's runs once the group is gone.
