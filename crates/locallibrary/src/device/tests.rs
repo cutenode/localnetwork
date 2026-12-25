@@ -528,7 +528,7 @@ fn a_scan_rewrites_the_hash_cache_only_when_a_file_changed() {
         let p = root.join(key);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, bytes).unwrap();
-        filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(1_600_000_000, 0)).unwrap();
+        crate::fsutil::set_mtime(&p, 1_600_000_000).unwrap();
     };
     write(paths::EXPORT_PDB, b"pdb");
     write("PIONEER/USBANLZ/P000/00000001/ANLZ0000.DAT", b"anlz");

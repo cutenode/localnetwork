@@ -108,7 +108,7 @@ pub(crate) fn apply(
     let mut files = Vec::new();
     for i in incoming {
         let meta = std::fs::metadata(&i.from).map_err(|source| Error::Io { path: i.from.clone(), source })?;
-        let mtime = filetime::FileTime::from_last_modification_time(&meta).unix_seconds();
+        let mtime = fsutil::mtime_secs(&meta);
         files.push(NewFile::copy(i.to.clone(), i.from.clone(), i.size, Some(mtime)));
     }
     edit::apply_with(edit, device, files, ctx)
