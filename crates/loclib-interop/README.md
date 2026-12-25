@@ -12,10 +12,10 @@ it, and optionally each track's analysis. Each writer hands back the files to wr
 your output folder, and their bytes) and notes on what the format left out.
 
 - `traktor`: `collection.nml`, for Traktor's "Import another Collection". Carries every track's
-  details (title, artist, album, genre, label, comment, rating, colour, dates...), tempo and key,
+  details (title, artist, album, genre, label, comment, rating, color, dates...), tempo and key,
   hot cues on pads A to H, memory cues, loops, and playlists and folders. A beat grid becomes one
   grid marker on the first downbeat with one tempo, locked so Traktor keeps it. Leaves out cue
-  colours (Traktor colours cues by type), hot cues past H, tempo changes within a track, My Tags,
+  colors (Traktor colors cues by type), hot cues past H, tempo changes within a track, My Tags,
   artwork and waveforms. Two tracks with one file are one Traktor track. `traktor::read` reads a
   collection back, Traktor's own or one written here: each track's location (`Location::path`
   makes it a path on this computer), title, artist, album, genre, label, comment, remixer, key,
@@ -26,17 +26,17 @@ your output folder, and their bytes) and notes on what the format left out.
   (`u32::MAX` milliseconds) are left out.
 - `serato`: a `.crate` file per playlist and folder in `_Serato_/Subcrates` (a folder becomes a
   crate holding its crates). Crates only list tracks: Serato reads each file's own tags and
-  analyses it again, so beat grids aren't carried. With `serato::Copies`, the audio is copied for
+  analyzes it again, so beat grids aren't carried. With `serato::Copies`, the audio is copied for
   the crates to list, and MP3, AIFF and WAV copies get rekordbox's hot cues and loops (and the
-  track colour) in a `Serato Markers2` tag, written with `serato::write_markers`. Memory cues,
+  track color) in a `Serato Markers2` tag, written with `serato::write_markers`. Memory cues,
   cues past the eighth pad or loop slot, and the cues of FLAC and MP4 files are left out.
 - `engine`: `Engine Library/Database2/m.db`, schema 3.0.2 (Engine DJ 4.5 and later), with tracks
   and playlists (a folder becomes a playlist holding playlists, and a playlist holds a track
-  once). Beat grids, cues, loops and waveforms aren't written: Engine analyses the tracks when it
-  first reads them. Nor are artwork and colours.
+  once). Beat grids, cues, loops and waveforms aren't written: Engine analyzes the tracks when it
+  first reads them. Nor are artwork and colors.
 - `rekordbox`: a `DJ_PLAYLISTS` XML file, for rekordbox's Imported Library (Preferences >
   Advanced > rekordbox xml), which turns a USB drive back into a computer library. Carries every
-  track's details, beat grid (a `TEMPO` per tempo change), hot cues with their colours, memory
+  track's details, beat grid (a `TEMPO` per tempo change), hot cues with their colors, memory
   cues, loops, and playlists and folders. Leaves out My Tags, artwork and waveforms.
 - `encode`: the XML escaping the formats are written with.
 - `with_history`: a library with its history lists as playlists, in a `History` folder, for the
@@ -105,6 +105,6 @@ assert_eq!(collection.lists[0].path, ["Warmup"]);
 - Check the audio is where the files say, or that a file is already at a path you'd write.
 - Read Serato, Engine or rekordbox XML libraries back.
 
-## Licence
+## License
 
 MIT.

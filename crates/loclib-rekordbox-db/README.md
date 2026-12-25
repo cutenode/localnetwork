@@ -1,6 +1,6 @@
 # loclib-rekordbox-db
 
-Reads and edits rekordbox's SQLite databases. It's a loclib crate, split out of
+Reads and edits rekordbox's SQLite databases. It was split out of
 [locallibrary](https://github.com/cutenode/localnetwork/tree/main/apps/locallibrary), which keeps
 rekordbox USB drives in sync, edits their libraries in place and compares them with rekordbox's
 own collection.
@@ -36,7 +36,7 @@ rekordbox leaves the file in WAL mode, often with its latest changes only in
 `exportLibrary.db-wal`, so `OneLibrary::from_encrypted` takes the WAL too and replays its committed
 transactions.
 
-A `OneLibrary` is a decrypted working copy in a private folder (`scratch`, below), opened with SQLite through
+A `OneLibrary` is a decrypted working copy in a private folder (`scratch`, see [Decrypted copies on disk](#decrypted-copies-on-disk)), opened with SQLite through
 [rusqlite](https://github.com/rusqlite/rusqlite). Its key is public, so anyone can write the
 file: one whose schema holds views or triggers (rekordbox makes neither) or names that aren't
 UTF-8, or that SQLite finds damaged, is refused before anything reads it. It reads the tracks, playlists and history lists,
@@ -56,7 +56,7 @@ writes it to a drive removes the old `exportLibrary.db-wal` first: SQLite would 
 new file.
 
 `content_hash` tells whether two files hold the same library whatever their bytes: a checkpoint,
-re-encryption and the drive's name and colour (`PER_DRIVE_COLUMNS`) all leave it as it was.
+re-encryption and the drive's name and color (`PER_DRIVE_COLUMNS`) all leave it as it was.
 
 Deriving a file's keys takes 256,000 rounds of PBKDF2, about 50 ms. Name a folder with
 `onelibrary::cipher::keep_keys_in` and the keys derived are kept there under the file's salt,
@@ -86,10 +86,10 @@ build, name it: `LOCALLIBRARY_MASTERDB=~/Library/Pioneer/rekordbox/master.db`. A
 Nothing but `masterdb::write` writes to rekordbox's files, and nothing opens them with SQLite.
 `open` reads the database and its WAL into memory (again, should rekordbox restart its WAL
 meanwhile), decrypts them there with the WAL's committed transactions replayed, and hands SQLite
-that, so rekordbox can keep running and nothing here writes the decrypted copy to disk (a plain
-`master.db`, and one of 2 GiB or more, are read from a file instead, below). A `Collection` holds
-the library, cues by track, My Tags, the intelligent
-playlists' rules (`smartlist`: read, matched against tracks, and written as a filter where one
+that. So rekordbox can keep running, and nothing here writes the decrypted copy to disk. A plain
+`master.db`, or one of 2 GiB or more, is read from a file instead
+([Decrypted copies on disk](#decrypted-copies-on-disk)). A `Collection` holds the library, cues
+by track, My Tags, the intelligent playlists' rules (`smartlist`: read, matched against tracks, and written as a filter where one
 can say them), and what Cloud Library Sync keeps in Dropbox or Google Drive (`CloudFolders`,
 `Collection::audio_file`).
 
@@ -112,12 +112,16 @@ What SQLite needs as a file (an export's `VACUUM INTO`, a `OneLibrary` being edi
 `locallibrary-decrypted-*` in the temporary folder, its owner's alone (`0700` on Unix, an access
 list for the current user alone on Windows), removed when dropped. For an export, and for a
 `master.db` too big for memory, it's copied there as it is, still encrypted, and decrypted a page
-at a time into the file SQLite opens, so neither holds the library in memory. Its process keeps a file there
-locked, and the OS lets go of the lock however the process ends, so the first copy a later process
-makes sweeps away folders nobody holds, with the `.tmp*` folders earlier versions decrypted
-`master.db` and `exportLibrary.db` into. A sweep only looks into this user's own folders, and
-removes one without a lock, or an earlier version's, only when it holds nothing but the files
-those leave. Every connection to a decrypted copy keeps SQLite's temporary tables and sorts in
+at a time into the file SQLite opens, so neither holds the library in memory.
+
+The process that made a folder keeps a lock file in it locked, and the OS lets go of the lock
+however the process ends. So the first copy a later process makes sweeps away the folders nobody
+holds, along with the `.tmp*` folders earlier versions decrypted `master.db` and
+`exportLibrary.db` into. A sweep only looks into this user's own folders. It removes a folder
+without a lock, or an earlier version's, only when the folder holds nothing but the files those
+leave.
+
+Every connection to a decrypted copy keeps SQLite's temporary tables and sorts in
 memory (`temp_store`), and the buffers decrypted here are zeroed once done with. Each test
 process makes its folders in one of its own in `locallibrary-scratch-tests` in the temporary
 folder, removed as it exits, so tests never sweep the temporary folder or each other's folders.
@@ -133,6 +137,6 @@ folder, removed as it exits, so tests never sweep the temporary folder or each o
   `CueRowChanges`.
 - `test-util`: databases and drawn tracks for tests (`test_util`). Not a stable API.
 
-## Licence
+## License
 
 MIT.

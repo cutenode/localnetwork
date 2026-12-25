@@ -2,8 +2,9 @@
 
 The protocol [locallibrary](https://github.com/cutenode/localnetwork/tree/main/apps/locallibrary)
 plugins speak, the manifest they declare themselves in, and an SDK for writing one in Rust. A
-plugin adds the kinds of things its families of hooks contribute (see [Hooks](#hooks)), and
-settings; it never ships UI code, and it never writes to a drive.
+plugin adds commands, operations, analyzers, checks, export and import formats, providers,
+destinations and more (see [Hooks](#hooks)), and settings. It never ships UI code and never
+writes to a drive.
 
 ## The protocol
 
@@ -65,16 +66,16 @@ metadata is refused, naming it.
      isn't is refused. `more` (a list of questions of the same shape, without a `more` of their
      own) asks those too in the same round, and the host runs the hook again once with every
      one's param set. Each is checked as the first is, no two ask about the same param, and a
-     round asks at most 64 (`Choice::MAX_QUESTIONS`): every entry of a long set's tracklist,
-     while the user doesn't sit through more before the hook hears their answers. A caller may
+     round asks at most 64 (`Choice::MAX_QUESTIONS`): enough for every entry of a long set's
+     tracklist, and no more than a user will sit through before the hook hears their answers. A caller may
      answer only some of them (`--choose`, an RPC caller, a host older than `more`, which asks
      the first alone), so a hook asks again only about the params it still lacks: one asking
      about a param it was given is refused.
 4. While answering, a plugin may call back with requests named after the sidecar's read
    methods (`tracks.query`, `playlists.tree`, `drive.info`...), with their params and results
    (see `apps/locallibrary/docs/rpc`). Its manifest's capabilities say which it may call (one
-   they don't allow fails with kind `denied`); writes never can be, nor reads of files on the
-   computer but rekordbox's (see below). Each read takes only some of its params from a plugin:
+   they don't allow fails with kind `denied`). It can never call a write, nor read files on the
+   computer other than rekordbox's (see below). Each read takes only some of its params from a plugin:
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
@@ -156,7 +157,7 @@ metadata is refused, naming it.
    encrypted as rekordbox's own backup writes it, to `into`: a new file in the request's
    scratch folder (absolute), as far as the folder has room. The copy leaves out the cloud
    agent's sign-in (`agentRegistry`'s `agentCredentials` row) unless `with_credentials` is true.
-   A `master.db` with a trigger can't be copied without it, as the trigger could keep it. `collection.tracks`
+   A `master.db` with a trigger can't be copied without the sign-in, as the trigger could keep it in the copy. `collection.tracks`
    lists every track row, deleted ones too, in pages of at most 500: `path` is the audio file
    on this computer (`OrgFolderPath` for a Cloud Library Sync track), and `analysis_path` and
    `image_path` are in `share`, as stored. `artist` and `album` are the names rekordbox has for
@@ -166,6 +167,7 @@ metadata is refused, naming it.
    pages while rekordbox runs. A file outside the scratch folder, or a link, fails with kind
    `invalid`. `version` is the installed app's on macOS (`7.2.14.0323`), else the one rekordbox's
    agent last recorded (`7.2.14`).
+
    With `net`, a plugin goes online through the host: `net/fetch {url, method, headers, body?,
    body_blob?, body_range?, multipart?, into_blob?}` -> `{status, headers, body? | blob?}`. The
    host sends it only to a host the manifest's `net:` capabilities allow, at a public https
@@ -194,6 +196,7 @@ metadata is refused, naming it.
    (not a host it may reach), `invalid`, `too_big`, `external` (it couldn't be reached) or
    `cancelled`, which a request the plugin cancels fails with at once, as does one still under way
    when the host kills the plugin. Nothing fetched is kept.
+
    With `atmosphere`, a plugin writes records in the user's Atmosphere account through the host
    (`atmosphere/put_record`), and uploads files for them to link to (`atmosphere/upload_blob`,
    see [atmosphere](#atmosphere)).
@@ -202,7 +205,7 @@ metadata is refused, naming it.
    `target` drive, the `step` and, for a coalesced `item`, how many `items` it stands for. A host
    skips an event it doesn't know (a newer plugin's). `$/cancel {id}` (from the host) asks for a
    request to stop; it then fails with kind `cancelled`. Stopping is up to the plugin, so a host
-   kills a plugin that doesn't answer a cancelled request in time.
+   kills a plugin that doesn't answer a canceled request in time.
 
 A response is never answered, not even a bad one. Errors use the RPC sidecar's codes: -32700
 (parse error), -32600 (invalid request), -32601 (method not found), -32602 (invalid params),
@@ -460,8 +463,7 @@ otherwise. `"token": { "scheme": "OAuth" }` sends `Authorization: OAuth <token>`
 `"token": { "query": "access_token" }` sends it as that query parameter instead (Mixcloud). The
 request names the account there, `?access_token={account:<type>}`, and the `Authorization` header
 can't. An account signed in to with keys goes only in the `Authorization` header, named the same
-way and filled with its type's `authorization`. The host never carries a token in the query to
-another server a redirect leads to, and where the answer's headers or text say the address back (a
+way and filled with its type's `authorization`. Where the answer's headers or text say the address back (a
 next page's link, say), the token is given back as the placeholder that named it, so the link can
 be fetched as it is. An answer
 written to `into_blob` is kept as the server sent it.
@@ -705,7 +707,7 @@ alone too.
 context}` ->
 `{"files": [{path, what, bytes}], "counts", "notes", "warnings"}`. The plugin writes the files; with
 `dry_run` it only says which it would (`what` each holds, its size as far as it's known), so the
-host can ask before overwriting any. `counts` (optional) are labelled numbers of what goes in, in
+host can ask before overwriting any. `counts` (optional) are labeled numbers of what goes in, in
 the order to show them (`{"tracks": 12, "cues": 40}`); `notes` (optional) say what the format can't
 hold and what to do with the files, `warnings` what's wrong with this library. An export reads the
 drive's whole library as locallibrary combines it; `playlists` and `history` (lists, by name) only
@@ -732,7 +734,7 @@ for a message is a blob holding it as JSON (`{"blob": "read.json"}`). The host f
 the drive as a tracklist's entries are found (by file, ISRC, then artist, title and length), says
 how many it couldn't, and plans the edits itself, adding only what a track lacks: a key (in any
 notation rekordbox shows) and a BPM where it has none, cues in hot cue slots (or at places) it has
-none in (a cue it can't set, say a colour or a loop length it doesn't take, is left out with a
+none in (a cue it can't set, say a color or a loop length it doesn't take, is left out with a
 warning), and the My Tags (`Category/Tag`) it lacks. It keeps the sessions in its vault, as it keeps
 Beat Link Trigger's logs. An importer plans none, and needs no capability to.
 
@@ -788,8 +790,8 @@ to 512 MiB (in base64), leaving out the rest with a warning.
 No method: a schedule is one of the plugin's commands, which the computer's own scheduler runs
 once every so many hours (`command/run`, as from the command line) after the user turns it on
 (the setting `schedules.<name>`). The command decides whether there's anything to do. Only a
-plugin locallibrary ships can turn one on, since a scheduled run can't load one given with
-`--dev-plugin`: its manifest may declare schedules, but turning one on is refused.
+plugin locallibrary ships can turn one on, since a scheduled run has only those: another plugin's
+manifest may declare schedules, but turning one on is refused.
 
 - `contributes.schedules`: `name`, `title`, `command` (one of its commands about the collection
   alone, not planned first and requiring no params) and `every_hours`, 1 to 24.
@@ -797,7 +799,7 @@ plugin locallibrary ships can turn one on, since a scheduled run can't load one 
 ### services
 
 `service/start {service, context}` runs the service until the host cancels it (`$/cancel`), and
-then answers, as cancelled; while it runs it may send `host/notify` and `progress`. A host that
+then answers, as `cancelled`; while it runs it may send `host/notify` and `progress`. A host that
 stays open starts it once the user turns it on (the setting `services.<name>`, which the host
 keeps and no hook is given), keeps the plugin running while it does, and starts it again a while
 after it stops or fails, a few times in a row at most.
@@ -830,15 +832,15 @@ what it can't write of the rest; cues, beat grids and waveforms go into analysis
 
 Data alone: no feature, no method, and the host never runs the plugin for one.
 
-- `contributes.themes`: `name`, `title` and `tokens`, the colours it sets as objects of their
+- `contributes.themes`: `name`, `title` and `tokens`, the colors it sets as objects of their
   names (`theme::TOKENS` in loclib-model): `"cues": { "hot": "#28e214" }`, `"ui": { "accent": "#ff8800" }`.
-  They're packages/tokens/colors.schema.json's colours for a dark background (`bands`, `phrases`,
+  They're packages/tokens/colors.schema.json's colors for a dark background (`bands`, `phrases`,
   `cues`, `trackColors`, `status.dark` and `playhead`), the player's roles (`ui.text`, `dim`,
   `faint`, `rule`, `accent`, `info`, `secondary`, `ink`, `selection`, `idle`, `marked`, `mixes`,
   `vinyl`) and the waveform widgets' gradients (`waveform.spectrum`, `waveform.scope`), each
   `#rrggbb` in lowercase, a gradient a list of two or more. What a theme leaves out is the
   default's, or on a light background `Theme::LIGHT`'s; a host keeps what it draws readable on the
-  background it has and leaves colours out for NO_COLOR itself.
+  background it has and leaves colors out for NO_COLOR itself.
 
 ## Views
 
@@ -880,16 +882,16 @@ a `fn(RunCommand, &Host) -> Result<Value, RpcError>`), and `serve` them, with th
 stdin and stdout. `serve` answers `hello` (with the features of the hooks registered) and
 `describe`, refuses everything before `hello`, runs each hook on a thread of its own, only for a
 contribution the manifest declares, and returns when the host closes stdin, once the running
-hooks (cancelled) have answered. A hook's `Host` calls back to the host and has the manifest,
+hooks (canceled) have answered. A hook's `Host` calls back to the host and has the manifest,
 and its `ctx()` is a loclib-progress context that sends progress (coalesced as the sidecar does)
-and notices the host cancelling; a callback under way when the host cancels fails with
+and notices the host canceling; a callback under way when the host cancels fails with
 `cancelled` at once. `host.drive(drive)` reads a drive through it, typed (`DriveReads`): its
 library, tracks by id or by query, playlists, the tracks' analysis and artwork, and the drive's
 info, each whole however the host pages and batches it (`host.call` makes any other read), as
 loclib-model's types (`Track`, `Library`, `TrackAnalysis`), which `loclib_plugin::loclib_model`
 re-exports. `host.fetch(&Fetch::get(url))` goes online through the host (`net/fetch`), and its
 answer's `retry_after(now)` reads how long the server asks to wait (`Retry-After`, seconds or an
-HTTP-date), which `pause(&host.ctx(), wait)` waits out, ending once the hook is cancelled;
+HTTP-date), which `pause(&host.ctx(), wait)` waits out, ending once the hook is canceled;
 `host.put_record(&PutRecord {..})` writes an Atmosphere record once the user confirms it
 (`atmosphere/put_record`), and `host.upload_blob(&UploadBlob {..})` a file for one to link to;
 `host.partial_rows(rows)` (`partial_items`) sends a view's rows as they're ready; files the
@@ -910,7 +912,7 @@ notifications from any thread, and its reader thread hands the other end's to it
 host's hook sent with `send_request_reporting` gets its own `progress`, in order before its
 answer). What the other end gets wrong goes to stderr, or to a host's log (`Peer::with_log`), and
 a host can change what the other end tells it before anything reads it (`Peer::with_intake`).
-`check_params` checks a hook's params or options against the contribution's schema. Here it plays
+`check_params` checks a hook's params or options against the contribution's schema. Here a `Peer` plays
 the host:
 
 ```rust
@@ -960,9 +962,9 @@ served.join().expect("the plugin stops");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`examples/echo` is a whole plugin, with one of each kind of contribution but events, services and
-a library source (`Hooks::on_event` handles events; a service is a hook, `StartService`, that runs
-until it's cancelled).
+`examples/echo` is a whole plugin, with one of each kind of contribution but events, services, schedules,
+a library source and an account type (`Hooks::on_event` handles events; a service is a hook, `StartService`, that runs
+until it's canceled).
 
 ## Testing a plugin
 
@@ -975,9 +977,9 @@ in-memory pipes, sends `hello`, and checks that `describe` answers the manifest.
 answer)` answers a read every time the plugin calls it. `on_read(method, f)` works the answer out
 from the params instead, and answers any other call too (`accounts/ensure`). `fetch(url, answer)`
 answers `net/fetch` for one URL. `on_call(method, f)` is `on_read` whose `f` returns a
-`Response`: an answer, an answer followed by a cancel of the hook (the user cancelling just as the
+`Response`: an answer, an answer followed by a cancel of the hook (the user canceling just as the
 call came back), or `Hold`, which never answers (a server that keeps the plugin waiting until its
-hook is cancelled). A call with no answer fails: `external` for a fetch, `method_not_found` for
+hook is canceled). A call with no answer fails: `external` for a fetch, `method_not_found` for
 anything else.
 
 `request(method, params)` sends a hook and waits for its typed answer. `send` returns a `Sent`
@@ -1028,6 +1030,6 @@ host.stop();
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Licence
+## License
 
 MIT.

@@ -8,7 +8,7 @@ and mixers load when the drive goes in:
 | `MYSETTING.DAT` | player settings: quantize, auto cue, jog mode, tempo range, language, brightness... |
 | `MYSETTING2.DAT` | newer player settings: vinyl speed adjust, jog display, beat jump, waveform divisions... |
 | `DJMMYSETTING.DAT` | mixer settings: fader and crossfader curves, headphones, talk over, MIDI... |
-| `DEVSETTING.DAT` | waveform and key display: overview waveform, waveform colour, key format... |
+| `DEVSETTING.DAT` | waveform and key display: overview waveform, waveform color, key format... |
 
 rekordbox keeps its own My Settings on the computer in the same files. The crate was split out of
 [locallibrary](https://github.com/cutenode/localnetwork/tree/main/apps/locallibrary), which sets the same My Settings on
@@ -61,6 +61,6 @@ The layout and values follow the reverse-engineering work in
 [rekordcrate](https://github.com/Holzhaus/rekordcrate) and are checked against its fixtures (in
 locallibrary's tests).
 
-## Licence
+## License
 
 MIT.

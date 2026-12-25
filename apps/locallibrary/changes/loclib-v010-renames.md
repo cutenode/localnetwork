@@ -19,4 +19,4 @@
   `vault.copies`, `vault.history` (its `export` param), `export.list`, `drive.contents` and
   `snapshot.contents`, the edit `delete_without_undo_copy`, and `<vault>` in paths. Manifests
   ask for `^0.3`.
-- Signing in and publishing aren't labelled alpha any more.
+- Signing in and publishing aren't labeled alpha any more.

@@ -9,6 +9,6 @@ encrypted database (`sqlcipher::run`), skipped where the CLI isn't installed unl
 It's a dev-dependency only and never published (`publish = false`), so it changes with the tests
 that use it.
 
-## Licence
+## License
 
 MIT.

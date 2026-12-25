@@ -15,5 +15,5 @@
   `export --format`'s.
 - Plugin errors say what went wrong: where a program's `describe` answer differs from its
   manifest, that a program sending `hello` back doesn't speak the protocol, how a plugin that
-  stopped exited, and no "not found: not found". A failing check's log line names the plugin once,
+  stopped exited, and never "not found: not found". A failing check's log line names the plugin once,
   and the `cli` rule says how a plugin's commands run instead.

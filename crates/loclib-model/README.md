@@ -6,19 +6,20 @@ phrases). It was split out of [locallibrary](https://github.com/cutenode/localne
 reads and writes these from rekordbox USB exports, so the fields follow what rekordbox keeps.
 
 - `model`: `Library`, `Track`, `Playlist` and `TrackColor` (by name or rekordbox's number),
-  `TrackFields`, the new details an edit gives tracks, and `AudioFile`, finding playlists by path,
-  searching tracks, dates as sortable numbers (`date_value`), the part of a library an export of
-  some playlists writes, numbering tracks only OneLibrary has for files (`ONELIBRARY_ONLY`),
-  `LibraryDiff` between two exports of one library, `untangle` for a playlist tree read from a
-  damaged file, `artist_credits`, the artists a credit names, one by one (as a published set lists
-  them), `collab_parts`, `artist_credits_with` and `CollabRule`, a collaboration (`A & B`) split
-  into its acts where one of them is known alone, `remixers`, who a track's Remixer or title
-  says remixed it, and `isrc`, a tag as an ISRC.
+  `TrackFields` (the new details an edit gives tracks) and `AudioFile`. With them: finding
+  playlists by path, searching tracks, dates as sortable numbers (`date_value`), the part of a
+  library an export of some playlists writes, and numbering tracks only OneLibrary has for files
+  (`ONELIBRARY_ONLY`). `LibraryDiff` is the difference between two exports of one library, and
+  `untangle` makes a playlist tree read from a damaged file safe to walk. `artist_credits` gives
+  the artists a credit names, one by one (as a published set lists them). `collab_parts`,
+  `artist_credits_with` and `CollabRule` split a collaboration (`A & B`) into its acts where one
+  of them is known alone. `remixers` gives who a track's Remixer or title says remixed it, and
+  `isrc` reads a tag as an ISRC.
 - `diff`: `PlaylistDiff`, how the playlists of two libraries differ entry by entry (added,
   removed and moved), for the whole tree or one playlist or folder.
 - `harmony`: keys on the Camelot wheel in any notation rekordbox shows, their relative and
   parallel keys, which keys mix, mix costs (going easier on keys an analyzer isn't sure of),
-  harmonic suggestions and set ordering (cancellable through a loclib-progress `Ctx`).
+  harmonic suggestions and set ordering (cancelable through a loclib-progress `Ctx`).
 - `identity`: `track_key`, the one key a track is known by across libraries, published records
   and teal.fm plays (its recording's MusicBrainz ID, else its ISRC, else its artists and title
   normalized as teal.fm does), and `bare_mbid`, a MusicBrainz ID read bare or as `mbid:<uuid>`.
@@ -27,15 +28,15 @@ reads and writes these from rekordbox USB exports, so the fields follow what rek
   players list, and the code rekordbox's databases give each (`file_type_code`).
 - `finding`: `Finding`, one thing a check found about a library (its `Level`, the tracks,
   playlist and files it's about), as locallibrary's checks and plugins' report them.
-- `paths`: the normalised path keys tracks are matched by, finding them below a folder, names
+- `paths`: the normalized path keys tracks are matched by, finding them below a folder, names
   made safe for FAT32 and exFAT, and `PathStyle` (how an export writes paths).
-- `theme`: `Theme`, every colour DJ data and a player's chrome are drawn in, the shared ones
+- `theme`: `Theme`, every color DJ data and a player's chrome are drawn in, the shared ones
   (`tokens`, from the repository's packages/tokens) by default, and the names a theme sets them
   by (`theme::TOKENS`: `cues.hot`, `ui.accent`, `waveform.spectrum`...).
 - `timestamp`: how locallibrary writes an instant, RFC 3339 in UTC to the millisecond
   (`#[serde(with = "Timestamp")]`, which sets the field's schema too), and `UnixSeconds`, the
   one exception, a file's modification time.
-- `labelled_tuple!`: a struct that serialises as a JSON array but names its elements in its
+- `labelled_tuple!`: a struct that serializes as a JSON array but names its elements in its
   schema.
 
 ```rust
@@ -83,7 +84,7 @@ assert!(diff.changed_playlists.is_empty());
 
 ## Features
 
-- `schemars`: JSON Schema (`schemars::JsonSchema`) for the serialisable types.
+- `schemars`: JSON Schema (`schemars::JsonSchema`) for the serializable types.
 - `test-util`: `test_util::track`, a ready-made track for tests, and Hegel generators of tracks
   (`tracks_like`), libraries (`libraries`) and Camelot keys (`keys`). Not a stable API, and left
   out of the docs. It stays here rather than in loclib-testkit because this crate's own tests use
@@ -94,12 +95,12 @@ assert!(diff.changed_playlists.is_empty());
 - Read or write a library's files. ANLZ files are loclib-anlz's; parsing `export.pdb`, OneLibrary
   or rekordbox XML, and writing them back, is locallibrary's job. The one thing here that touches
   the disk is `reflink`, which clones a file copy-on-write where the filesystem can.
-- Analyse audio. `analysis` holds what rekordbox worked out; nothing here decodes or measures
+- Analyze audio. `analysis` holds what rekordbox worked out; nothing here decodes or measures
   anything.
 - Keep a library consistent. The fields are public: nothing allocates ids or checks that a
   playlist's tracks exist, and a library built by hand can hold a folder loop (walks stop at
   `model::MAX_DEPTH`).
 
-## Licence
+## License
 
 MIT.

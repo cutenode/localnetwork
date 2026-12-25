@@ -4,7 +4,7 @@
   and the analysis files the write replaced, as its backups hold them. It's for a write that went
   wrong, as rekordbox's changes since go too and the plan says so. It runs only while rekordbox and
   its agent are closed, takes a backup of its own first, and prints the command that puts that
-  back. `ID` takes a unique prefix of a backup's id [default: the latest].
+  back. `ID` takes a unique prefix of a backup's id, and defaults to the latest.
 
 ### Changed
 

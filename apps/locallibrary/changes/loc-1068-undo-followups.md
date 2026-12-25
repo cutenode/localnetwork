@@ -3,7 +3,7 @@
 - `undo --list` marks each drive change that `undo ID` refuses without `--force`, with why: "the
   drive changed since" or "changes made since are gone" (`--json`: `force`). Undo's own copies are
   marked as what redoes that undo.
-- After an undo, it prints the command that redoes it (`--json`: `redo`, the id `undo` takes).
+- After an undo, `undo` prints the command that redoes it (`--json`: `redo`, the id `undo` takes).
 - Taking back an art embed that skips a file a later embed rewrote names that embed and says to
   undo it first (`--json`: the plan's `later`).
 

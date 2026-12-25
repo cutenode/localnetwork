@@ -10,8 +10,8 @@ cues, grids and phrases on drives, relocates tracks and makes analysis files for
 | --- | --- | --- | --- |
 | `PPTH` | the audio file's path on the drive | `read_path` | `rewrite_path`, `new_analysis_files` |
 | `PQTZ` | the beat grid | `beat_grid` | `write_beat_grid` (`PQT2`, the `.EXT`'s extended grid, only removed: `without_extended_grid`) |
-| `PCOB`, `PCO2` | hot cues, memory cues and loops, with names and colours | `cues`, `track_cues`, `read_cue_points` | `write_cue_points` |
-| `PWAV`, `PWV2`...`PWV7` | blue, colour and 3-band waveforms, overview and detail | `preview`, `detail`, `TrackWaves::read`, `waveform_entries` | `write_waveform`, `waveform_from_bands` |
+| `PCOB`, `PCO2` | hot cues, memory cues and loops, with names and colors | `cues`, `track_cues`, `read_cue_points` | `write_cue_points` |
+| `PWAV`, `PWV2`...`PWV7` | blue, color and 3-band waveforms, overview and detail | `preview`, `detail`, `TrackWaves::read`, `waveform_entries` | `write_waveform`, `waveform_from_bands` |
 | `PSSI` | phrases and the track's mood, masked or not | `song_structure` | `write_song_structure` |
 
 What the readers decode to is [loclib-model](https://github.com/cutenode/localnetwork/tree/main/crates/loclib-model)'s `analysis` types (`Beat`, `Cue`,
@@ -43,7 +43,7 @@ std::fs::write("ANLZ0000.EXT", write_cue_points(&ext, CueFile::Ext, &cues)?)?;
 `AnalysisFolder` is the folder rekordbox puts a track's files in, from the track's path as
 `export.pdb` stores it: `AnalysisFolder::of("/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")`
 writes as `PIONEER/USBANLZ/P016/0000875E`. It's a hash of the path's UTF-16 code units, and it
-places every analysed track of the rekordbox exports it was checked on. It stays two numbers until
+places every analyzed track of the rekordbox exports it was checked on. It stays two numbers until
 it's written out, and `of_parts` hashes a path from its parts without joining them. An XDJ-RX3 only
 looks there, so files written anywhere else show no waveforms or beat grid on it. When two paths hash alike, rekordbox
 puts the second track's files in the same folder as `ANLZ0001.*`, and so on.
@@ -70,7 +70,7 @@ and the settings files) into structs that mirror their layout. This crate's test
 writers write with rekordcrate, as a reader written independently of this one. The differences:
 this crate writes too, changing the sections it's asked to and keeping every other byte, including
 the ones it doesn't model; and it decodes into loclib-model's types (a waveform's columns as heights
-and colours, phrases named for the track's mood) rather than the raw fields.
+and colors, phrases named for the track's mood) rather than the raw fields.
 
 ## Credits
 
@@ -87,14 +87,19 @@ reported by [rekordbox_converter](https://github.com/ModeAxe/rekordbox_converter
 [rbxport](https://github.com/chrisle/rbxport/issues/616), and checked here against rekordbox's own
 exports.
 
+## Features
+
+- `schemars`: JSON Schema (`schemars::JsonSchema`) for `CuePoint`, and for loclib-model's types
+  it uses.
+
 ## What it doesn't do
 
 - Find a track's analysis files on a drive, or pick a free `ANLZ000n` for new ones. locallibrary
   does that (`anlz::load`, `paths::analysis_stem`).
 - Write `PQT2` or work out `PWV4`, whose bytes aren't all understood.
-- Analyse audio. loclib-analysis works out tempo, beat grids and 3-band waveforms from a track's
+- Analyze audio. loclib-analysis works out tempo, beat grids and 3-band waveforms from a track's
   sound.
 
-## Licence
+## License
 
 MIT.

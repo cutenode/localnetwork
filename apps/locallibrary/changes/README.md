@@ -2,7 +2,7 @@
 
 A pull request that adds a line to the changelog adds it here, in a file named after its branch
 without `bnb/` (`bnb/player-fixes` writes `player-fixes.md`), instead of under Unreleased in
-`../CHANGELOG.md`. Every branch appending to the same list in one file made each merge conflict
+`../CHANGELOG.md`. When every branch appended to the same list in one file, each merge conflicted
 with the rest.
 
 Write it as the changelog would, under the Keep a Changelog heading it goes in:

@@ -6,7 +6,8 @@ File > Library > Backup Library does. rekordbox's Restore Library takes its back
 It's written the way a plugin from outside locallibrary would be. It depends only on the SDK
 crates (loclib-plugin, loclib-progress, loclib-model), never on `locallibrary-core`, and it
 reads rekordbox's files through the host with the `collection:files` capability. It ships built
-in, since locallibrary can't install other plugins yet.
+in, behind the `rekordboxBackup` flag (`flags/catalog/rekordboxBackup.json`), which leaves it out
+while it's off.
 
 ## Commands
 
@@ -16,8 +17,8 @@ All three are about rekordbox's collection rather than a drive, so they take no 
   With `music` on, it first copies each track's audio into `rekordbox_bak/` beside the zip; a
   track whose copy fails is said and left out of the zip's map, and the zip is written last, so
   a cancel leaves the day's zip as it was. The zip is written to a hidden `.part` file and
-  renamed into place once whole; one a killed backup left behind goes with the next backup, a
-  day later. It shows its plan first: the files it would write, with sizes (the zip's is its size before
+  renamed into place once whole; a `.part` file a killed backup left behind is removed by the
+  next backup once it's a day old. It shows its plan first: the files it would write, with sizes (the zip's is its size before
   compression), and what to know. That's whether rekordbox is running (what it changes after the
   backup starts isn't in it), whether today's zip is there already (it's replaced), and whether
   the backup will hold sign-in tokens. `--dry-run` stops at the plan.
@@ -59,15 +60,14 @@ as plain text, your AlphaTheta account in `activations.xml`, and the cloud agent
 `master.db`, whose key is public. By default the backup leaves them out, and after restoring it
 you sign in again. To keep them, as rekordbox's own backup does, agree to `collection:sign-in`
 with `locallibrary plugin settings rekordbox-backup capabilities.collection:sign-in true`. A restore
-then stays signed in. On macOS the zip is written so only you can read it (mode 0600), but keep
+then stays signed in. On macOS and Linux the zip is written so only you can read it (mode 0600), but keep
 it private anyway: don't upload it anywhere public.
 
 Without that agreement, the host's copy of `master.db` leaves out the cloud agent's
 sign-in. Every `VALUE` in `rekordbox3.settings` whose name has "token" in it goes, and every
 `rekordbox_account` element in `activations.xml`. Each is cut out where it is, with its line when
 it has one to itself, so every other byte of those files is as rekordbox wrote it. A settings file
-that doesn't parse fails the backup rather than going in with what it holds. After restoring a
-stripped backup you sign in again.
+that doesn't parse fails the backup rather than going in with what it holds.
 
 ## How close it is to rekordbox's own
 
@@ -147,7 +147,8 @@ It uses these SDK features:
 
 Gaps still open:
 
-- Plugins from outside locallibrary can't be installed yet. This one runs because it's built in.
+- A plugin locallibrary doesn't ship can't turn a schedule on, so this one's `backup` schedule
+  works only because it's built in.
 
 ## Working on it
 

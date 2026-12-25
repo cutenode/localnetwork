@@ -1,7 +1,7 @@
 # locallibrary
 
 locallibrary looks after your rekordbox library and the USB drives that carry it. If you export
-from rekordbox to a stick and play from it on CDJs or XDJs, it can:
+from rekordbox to a USB drive and play from it on CDJs or XDJs, it can:
 
 - keep every copy of your library identical to the drive you export to, copying only what changed;
 - tell you which drive is newest, and why;
@@ -75,7 +75,7 @@ locallibrary setup
 2. which drive rekordbox exports to (your primary), and what the others are for: a backup, a
    drive you take to sets, or an archive that's never written to;
 3. whether to start your library in the vault: the primary first, then the drives that hold the
-   same library, but archives;
+   same library, except archives;
 4. whether to copy the primary's My Settings into your settings profile, set the name players
    show for each drive and your contact details, and remember which player models you play on;
 5. whether to save drives into the vault whenever they're plugged in from then on, syncing the
@@ -104,12 +104,12 @@ Every change shows what it will do and asks first. It ends with the commands you
 With one export plugged in, the commands above need nothing more. Edits name the export:
 `locallibrary playlist new Home Friday` makes the playlist on its newest drive, then copies that
 onto the other drives of the export that are plugged in (one with changes of its own is left
-alone, and the plan says so). Where you mean one particular stick, give its name (its volume name,
+alone, and the plan says so). Where you mean one particular drive, give its name (its volume name,
 such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every command by what it's for.
 
 ## Is it safe?
 
-- Every command that changes an export on a drive shows its plan first and asks, but for `watch`,
+- Every command that changes an export on a drive shows its plan first and asks, except `watch`,
   which you opt into. If the drive changed in between (rekordbox exported again, say), it writes
   nothing and asks you to plan again. A dry run writes nothing. Otherwise the one thing written
   before you say yes is a short test of a drive's speed, in its `.locallibrary/`, which the plan
@@ -136,7 +136,7 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
 | --- | --- |
 | library | your music, playlists and analysis, as rekordbox keeps them on your computer |
 | export | what one drive holds: the tracks and playlists exported from your library; most commands take an export's name |
-| drive | a USB stick or SD card holding a copy of an export (a clone of it) |
+| drive | a USB drive or SD card holding a copy of an export (a clone of it) |
 | lead clone | the drive a command given an export's name uses: the newest of its drives plugged in (the primary when they're identical or can't be ordered) |
 | vault | the folder on your computer where locallibrary keeps the history of your exports (`~/Library/Application Support/locallibrary` on a Mac) |
 | snapshot | one saved state of an export in the vault; `locallibrary pull` makes one |
@@ -180,9 +180,9 @@ Some of locallibrary's parts are Rust crates of their own, which don't depend on
   analysis (beat grid, cues, waveforms, phrases)
 - [loclib-equipment](../../crates/loclib-equipment): what each Pioneer DJ / AlphaTheta player and mixer
   reads from a USB drive, with sources, also as JSON
-- [loclib-capacity](../../crates/loclib-capacity): catching fake-capacity USB sticks and cards by
+- [loclib-capacity](../../crates/loclib-capacity): catching fake-capacity USB drives and cards by
   writing and reading back test regions across the whole disk
-- [loclib-drive-speed](../../crates/loclib-drive-speed): how long a write to a USB stick or card will
+- [loclib-drive-speed](../../crates/loclib-drive-speed): how long a write to a USB drive or card will
   take, from its rate and its file and folder costs, measured on it by a short test
 - [loclib-format](../../crates/loclib-format): finding external disks and formatting them with the
   system's own tools, and writing FAT32 at any size up to 2 TiB, with the cluster size you choose
@@ -302,7 +302,7 @@ The crates the binary and locallibrary-core link.
 flowchart LR
     bin["locallibrary binary<br/>apps/locallibrary"] --> core["locallibrary-core<br/>crates/locallibrary"]
     bin --> plugins["Built-in plugins<br/>plugins/, linked in"]
-    bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
+    bin --> wave["loclib-waveform<br/>the player's widgets, visualizer analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
     core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]

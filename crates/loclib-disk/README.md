@@ -54,6 +54,6 @@ own words, and a check that needs administrator rights says so before anything i
 - Run on Linux and Windows hardware yet. It builds and its tests pass there, but locallibrary
   has only ever checked and ejected real drives on macOS.
 
-## Licence
+## License
 
 MIT.
