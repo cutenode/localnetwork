@@ -185,10 +185,9 @@ fn prop_an_export_writes_out_only_what_its_exporter_says(tc: hegel::TestCase) {
     }
     planned.apply(vault, &Ctx::silent()).unwrap();
     let written = std::fs::read_to_string(&planned.output).unwrap();
-    // As the test's reads answer: `sets.get` a set of no tracks, `mix.reports.get` a mix of one.
+    // As the test's reads answer: a set and a mix of the same two tracks.
     match from {
-        "set" => assert_eq!(written, ""),
-        "mix" => assert_eq!(written, "A - B\n"),
+        "set" | "mix" => assert_eq!(written, "A - B\nA - C\n"),
         _ => assert!(written.starts_with("#EXTM3U"), "{written}"),
     }
 }

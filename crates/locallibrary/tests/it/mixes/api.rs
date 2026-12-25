@@ -128,6 +128,7 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     assert_eq!(json[1]["kind"], "collection", "{json}");
     assert!(json[1]["tracks"].as_u64().unwrap() > 0, "{json}");
     let id = found.saved.expect("kept");
-    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: false }).unwrap();
+    // With extras, which a debug build finds no collection of rekordbox's own to take from.
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
     assert_eq!(got.report.sources, found.report.sources, "read back as it was kept");
 }

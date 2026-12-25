@@ -171,6 +171,9 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     assert!(out.contains("Someone - At Home"), "{out}");
     let (_, err) = run(2, &["mix", path(&recording), "--drive", "collection"]);
     assert!(err.contains("To look in rekordbox's collection: --collection"), "{err}");
+    // Another drive that isn't there is no hint at the collection.
+    let (_, err) = run(1, &["mix", path(&recording), "--drive", "Nowhere"]);
+    assert!(err.contains("Nowhere") && !err.contains("--collection"), "{err}");
 
     std::fs::remove_dir_all(&demo).unwrap();
     let traktor = env.outside("traktor");
