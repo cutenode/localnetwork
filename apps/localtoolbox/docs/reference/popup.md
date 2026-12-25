@@ -53,10 +53,8 @@ sheet uses that to hand a batch to another tool: it sets the shared source
 option and opens it.
 
 The queue is the one part of the popup that is not a tool and has no route of
-its own. It was the fourth entry in the menu until it moved into the header,
-which put the one thing that is _about_ the other tools on the same footing as
-them: a batch picked out in Manager could only be looked at by leaving
-Manager, and coming back meant reading the page again. Now the button is in
+its own; why it moved out of the menu is in
+[Session queue](session-queue.md). The button is in
 every header (`QueueButton`), the sheet comes up over whichever tool is open
 (`QueueSheet`, drawn by `App.svelte`), and closing it leaves that tool exactly
 as it was. The sheet is its own chunk for the reason the panels are: it brings

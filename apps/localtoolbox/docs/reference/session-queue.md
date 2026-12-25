@@ -48,7 +48,7 @@ as it was.
    Downloader tool. Each opens on the queue rather than on the
    active tab (the picker at the top of those two panels switches back); the
    tab can be anything at all, or nothing. A tool already open under the sheet
-   keeps its source until it next opens. The sheet closes behind it: it was a
+   switches to the queue at once. The sheet closes behind it: it was a
    way of getting there, not somewhere to come back to.
 6. Per row: the check button toggles that one mark, the list-x button takes the track
    out of the queue (its mark, if any, stays). **Clear** in the sheet's header
@@ -86,8 +86,7 @@ list, not part of the library: the tracks come back queued, not marked.
 Both directions go through the queue rather than through the storage under it.
 Exporting asks it for what it holds, so a queue it could only keep in memory
 (this store carries on without session storage, minus what the page shows of
-it)
-is in the file like any other; importing queues the file's tracks with the
+it) is in the file like any other; importing queues the file's tracks with the
 same call a row's list button makes, which is what keeps a track that is
 already in the queue from landing in it a second time. (A replacing import
 goes through the same store by the other door, which empties it first and then

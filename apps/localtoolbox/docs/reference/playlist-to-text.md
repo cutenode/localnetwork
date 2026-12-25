@@ -7,9 +7,9 @@ TSV, or JSON. The short guide for users is [Playlist to text](../playlist-to-tex
 Lives in `src/tools/soundcloud-playlist-to-text/`. Works on playlist pages, on
 Likes pages (your own or any user's) and on a single track's own page. It is a
 **pure DOM observer**: the content script (`content.ts`, shipped as
-`content.js`) runs in Chrome's isolated world, reads the already-rendered
-elements, and never executes anything in the page's own JavaScript context,
-never mutates the page, and never makes network requests.
+`content.js`) runs in Chrome's isolated world, and for this tool it only reads
+the already-rendered elements. That read executes nothing in the page's own
+JavaScript context, changes nothing on the page, and makes no network requests.
 All post-processing happens inside the extension popup.
 
 ## Use
@@ -34,13 +34,13 @@ All post-processing happens inside the extension popup.
   [session queue](session-queue.md). The choice is remembered, and shared with the Downloader tool.
 - **Format**: `artist - title` lines, `title - artist`, `title only`, a
   `numbered list`, CSV, TSV, or JSON.
-- **Use artist from "Artist - Title" titles**: many SoundCloud uploads are
+- **Pull the artist out of "Artist - Title"**: many SoundCloud uploads are
   posted by channels/promoters, with the real artist embedded in the track
   title (e.g. uploader `Twisted`, title
   `Justin Timberlake ft. Timbaland - Sexyback (EDIT)`). When enabled, titles
   containing a dash separator (a hyphen, an en dash or an em dash) are split, and the embedded
   artist replaces the uploader name.
-- **Remove duplicate tracks**: drops repeated artist+title pairs
+- **Drop duplicates**: drops repeated artist+title pairs
   (case-insensitive).
 
 **Copy** puts the current output on the clipboard; **Download** saves it as a

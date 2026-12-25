@@ -24,52 +24,9 @@ ad is never marked.
 Waiting in the session queue is not a pill: the queue button below says that
 itself, in the corner where a click can do something about it.
 
-## Queueing from the page
-
-Hovering a track's cover art brings up a **+ queue** button in its _top_-right
-corner, the corner opposite the pills, and clear of the play button SoundCloud
-puts in the middle. It drops that track in the session queue without leaving
-the page. Same toggle as the list button on every row of the Manager panel,
-same refusal to queue a track twice, on the page where the track is.
-
-That button is also where the page says a track **is** in the queue. On a
-queued track it is there without hovering, reading **queued** in the queue's
-green; putting the pointer on it turns it into the **unqueue** it would become,
-word and color together (white, as a track leaving the queue). One control
-carrying the state and the click that changes it, rather than a pill in one
-corner and a button disagreeing in the other. It says so the moment the track
-is queued, from the popup, or from the button itself, and stops the moment it
-leaves, in every tab at once; it is gone with the queue when the browser
-closes. On playlist rows and in the player bar, where the artwork is 32 px or
-so, there is room for a sign instead: a queued track keeps the **+** the pill
-used to carry, and hovering makes it a **−**. The sign stays small, but its
-target is a 24 px circle around it.
-
-It sits on every picture of a track the markers do: playlist rows, Likes rows
-and tiles, a track page's hero, the player bar. It is only _there_ while the
-art is hovered or the button itself has keyboard focus (tab to it and it
-appears, so it is reachable without a pointer), and a click on it neither
-plays the track nor follows the link the artwork sits in.
-
-The track goes into the queue with what the row says about it (title, artist,
-cover art) plus whatever download details the page has loaded for it, which
-is the same entry the panel would have made, so the Downloader can find its
-gate later without the page. A row showing no title or artist queues with
-those fields empty, exactly as extracting the page would give them.
-
-The session queue is one of two things the content script writes, beside the
-marks. This button
-fills it, and so does the download button below. It writes to the extension's
-own session storage, never to the page, and Chrome keeps that area shut to a
-content script until a trusted context opens it, so until the popup has been
-opened once in this browser session there is no button at all, and with it no
-sign on the page of what is in the queue. Open the toolbox once and it
-appears on pages loaded after that; a tab already open gets it at the next
-change to the queue, or when it is reloaded.
-
 A track the page has loaded and that offers no download link at all gets a
-dark **no link** pill in the same corner (artwork left as is), so the ones not
-worth opening are visible at a glance. On a 32 px thumbnail it is a **⊘**,
+dark **no link** pill in the bottom-right corner (artwork left as is), so the
+ones not worth opening are visible at a glance. On a 32 px thumbnail it is a **⊘**,
 which says "no download link" to a screen reader and as its title. One pill per
 track: a downloaded mark wins over "no link", being the end of the story. The
 no link pills follow what the
@@ -97,17 +54,6 @@ survive reloads and browser restarts, are per browser profile (not synced),
 and go away with the extension (or with **Unmark**). The download details are
 not kept there: the content script holds them in memory for as long as the
 tab holds the page.
-
-**`pnpm dev` and the loaded extension.** The watch build writes into the
-same `dist/` Chrome has loaded, and Chrome reads an unpacked extension's files
-from disk as it needs them. So the watch must not empty that folder between
-writes: with `emptyOutDir` on, every rebuild took the extension out from under
-the browser for a moment, and clicking the action in that window opened
-nothing at all (no popup, just the icon's pressed state) until the files came
-back. `emptyOutDir` is therefore on only for a release build. If the popup ever
-fails to appear while developing, stop the watch, run `pnpm build`, and
-reload the extension: that is the difference between a folder being rewritten
-under Chrome and one that is simply there.
 
 **Never `:has()`.** The overlay needs its artwork to be a containing block,
 which for a while was `.sc-artwork:has(> .tbx-mark) { position: relative }`:
@@ -147,6 +93,51 @@ whatever it re-renders for the next track. Every layout's artwork element is
 positioned by SoundCloud already, but the marked one is made a containing
 block in `content.css` all the same, so an overlay can never land in the
 wrong box; on an element with no offsets of its own that moves nothing.
+
+## Queueing from the page
+
+Hovering a track's cover art brings up a **+ queue** button in its _top_-right
+corner, the corner opposite the pills, and clear of the play button SoundCloud
+puts in the middle. It drops that track in the session queue without leaving
+the page. Same toggle as the list button on every row of the Manager panel,
+same refusal to queue a track twice, on the page where the track is.
+
+That button is also where the page says a track **is** in the queue. On a
+queued track it is there without hovering, reading **queued** in the queue's
+green; putting the pointer on it turns it into the **unqueue** it would become,
+word and color together (white, as a track leaving the queue). One control
+carrying the state and the click that changes it, rather than a pill in one
+corner and a button disagreeing in the other. It says so the moment the track
+is queued, from the popup, or from the button itself, and stops the moment it
+leaves, in every tab at once; it is gone with the queue when the browser
+closes. On playlist rows and in the player bar, where the artwork is 32 px or
+so, there is room for a sign instead: a queued track shows a **✓**, and
+hovering makes it a **−**. A thumbnail that is downloaded already carries the
+mark's check, so a queued button there stays out of sight until hovered, and
+then shows the **−** straight away. The sign stays small, but its target is a
+24 px circle around it.
+
+It sits on every picture of a track the markers do: playlist rows, Likes rows
+and tiles, a track page's hero, the player bar. It is only _there_ while the
+art is hovered or the button itself has keyboard focus (tab to it and it
+appears, so it is reachable without a pointer), and a click on it neither
+plays the track nor follows the link the artwork sits in.
+
+The track goes into the queue with what the row says about it (title, artist,
+cover art) plus whatever download details the page has loaded for it, which
+is the same entry the panel would have made, so the Downloader can find its
+gate later without the page. A row showing no title or artist queues with
+those fields empty, exactly as extracting the page would give them.
+
+The session queue is one of two things the content script writes, beside the
+marks. This button
+fills it, and so does the download button below. It writes to the extension's
+own session storage, never to the page, and Chrome keeps that area shut to a
+content script until a trusted context opens it, so until the popup has been
+opened once in this browser session there is no button at all, and with it no
+sign on the page of what is in the queue. Open the toolbox once and it
+appears on pages loaded after that; a tab already open gets it at the next
+change to the queue, or when it is reloaded.
 
 ## Replacing SoundCloud's own download buttons
 

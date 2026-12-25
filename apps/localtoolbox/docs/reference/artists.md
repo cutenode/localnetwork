@@ -20,9 +20,7 @@ about who made them. Working through a playlist means, sooner or later,
 wanting to find the people behind it somewhere other than SoundCloud: to
 follow them, to ask for a track nobody will sell you, to credit them. And
 SoundCloud puts that on each profile page, one page and a scroll to the links
-at a time. This tool collects the uploaders behind the tracks you add and
-fills in what the SoundCloud tab has loaded about each of them: a searchable
-list of artists, each with their **socials**.
+at a time.
 
 An artist, here, is the uploader of a track: the account the track's
 permalink names, which on a playlist page is also the name the row shows.
