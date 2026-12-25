@@ -1,7 +1,7 @@
 # The phone story project (storybook-phone in apps/web/vite.config.ts) skips stories tagged `desktop-only`. One
-# that pins a wider width (`globals={desktop}` or `{tablet}`) is drawn the same in both projects, so in the phone
-# project it's only a second copy, and switching the page from that width back to a phone's left later stories'
-# screenshots a level off on antialiased text (LOC-1870).
+# that pins a wider width (`globals={desktop}`, `{tablet}` or `{wide}`) is drawn the same in both projects, so in
+# the phone project it's only a second copy, and switching the page from that width back to a phone's left later
+# stories' screenshots a level off on antialiased text (LOC-1870).
 id: story-desktop-only
 language: Html
 severity: error
