@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 30
     # The R2 token .github/actions/sccache compiles with, as in locallibrary-ci.yml.
     environment:
-      name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
+      name: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'sccache-write' || 'sccache-read' }}
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
