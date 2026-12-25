@@ -6,7 +6,7 @@
   snapshot, or the cover art fetch form for those tracks. The sidecar's `check` items have it as
   `fix: {name, params}` (`sync`, `pull`, `art.fetch`).
 - **Suggestions for new tracks.** Once a drive is plugged in or its databases change, the coverart plugin suggests
-  fetching covers for its tracks without artwork, and the sound plugin analysing the tracks it has
+  fetching covers for its tracks without artwork, and the sound plugin analyzing the tracks it has
   no tempo, key or loudness for. A suggestion reviewed or dismissed is remembered in the vault
   (`plugins/seen.json`), and the same again, or one still waiting, is left out: only tracks not
   suggested before come up.

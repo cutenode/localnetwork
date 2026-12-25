@@ -52,7 +52,9 @@ std::fs::rename(".copy.aiff.tmp", "copy.aiff").unwrap();
 - **Unplayable** for a lossy file (MP3, AAC) a target can't play, unless `Options::decode_lossy`
   asks for it to be decoded into a lossless container: bigger, but no further loss. Lossy files
   are never encoded lossy again. There's no MP3 or AAC encoder here: LAME is LGPL, this crate
-  takes permissive licences only, and a lossy encoder's delay would shift every cue.
+  takes permissive licenses only, and a lossy encoder's delay would shift every cue. A file that
+  needs a copy is also unplayable when its sample rate isn't known, or when no lossless container
+  plays on every target.
 
 `estimate_size` says about how big a copy will be, for planning a drive's space.
 
@@ -86,6 +88,10 @@ cancels a copy between packets.
 `RECIPE_VERSION`, which goes up whenever the same recipe would make different bytes. A caller
 storing it with the master's content hash knows a copy needs redoing when either changes.
 
+## Features
+
+- `schemars`: JSON Schema (`schemars::JsonSchema`) for `Container`.
+
 ## What it doesn't do
 
 - Look at drives, or decide which players a drive is for. You bring the file's format (from its
@@ -95,6 +101,6 @@ storing it with the master's content hash knows a copy needs redoing when either
   ID3v2 tag is copied whole to an AIFF or WAV copy, but going to FLAC's Vorbis comments keeps what
   both formats hold.
 
-## Licence
+## License
 
 MIT.

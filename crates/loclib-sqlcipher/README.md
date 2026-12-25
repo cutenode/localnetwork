@@ -84,6 +84,6 @@ them: [pyrekordbox](https://github.com/dylanljones/pyrekordbox) documents where 
 - Write a WAL, or checkpoint one back into an encrypted file. Re-encrypt the whole database
   instead.
 
-## Licence
+## License
 
 MIT.

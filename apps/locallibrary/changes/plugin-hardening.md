@@ -10,7 +10,7 @@
   the user) has control characters and escape sequences removed as the host takes it in, and a
   newline, carriage return or tab becomes a space (a text view's text, and a command's answer that's
   only text, keep their lines). Only check findings, notices and the plugin's
-  log were cleaned, so the rest could move the cursor, retitle the window or recolour the screen.
+  log were cleaned, so the rest could move the cursor, retitle the window or recolor the screen.
   A secret the host filled in for the plugin is still left out of its errors, log, notices and
   findings when it has a control character in it.
 - A plugin's `net/fetch` refuses an address with a user name or password, also as a redirect's

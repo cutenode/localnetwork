@@ -18,7 +18,7 @@ A release that isn't listed, or isn't yet, still installs from its direct link
 ## Installing needs an Atmosphere account
 
 Installing or updating a plugin from the registry needs an Atmosphere account, signed in. That's
-on purpose. In Tierney's words: "a core part of my personal goals with this project is to increase
+on purpose. In @bnb's words: "a core part of my personal goals with this project is to increase
 Atmosphere adoption by providing good services built on top of it that aren't necessarily for
 people who are already deeply invested in it". The registry is one of those services, and the
 install record lives in that account.
@@ -72,7 +72,7 @@ compatible and hasn't been withdrawn. Both go through the same guard as an insta
 
 ## Records
 
-Releases are [software.release.*](https://release.software) records. Tierney is one of its
+Releases are [software.release.*](https://release.software) records. @bnb is one of its
 maintainers, and it was designed for this: "I want locallibrary plugins to be a leader in this
 space. If there are gaps, we should identify and improve software.release.* rather than adapting
 our own." We build on the state its authority has published (dot record keys), or on main's if
@@ -81,14 +81,14 @@ main is published first.
 It doesn't yet have everything a plugin release needs, and we've sent the other maintainers
 proposals for the gaps: requirements, permissions and per-release facts on the manifest, libc and
 variant on a target, more statuses, project metadata, review and install records, and publishing
-main's schemas. v1 doesn't depend on any of them. In Tierney's words: "Let's build for none of
+main's schemas. v1 doesn't depend on any of them. In @bnb's words: "Let's build for none of
 these features being added, and can improve the records later if they are." What v1 needs and
 software.release.* lacks goes in records of ours, each shaped like its proposal:
 
 - The artifact type `computer.localnetwork.locallibrary.plugin` carries the plugin's
   `locallibrary-plugin.json`, whether it's a `program` or an `account` plugin, and the fields the
   proposals would put on the manifest: requirements (the host and protocol ranges), permissions,
-  licence, readme, source and provenance. The permissions must agree with the manifest, which is
+  license, readme, source and provenance. The permissions must agree with the manifest, which is
   the authority (ADR 0010). Each release has exactly one.
 - `computer.localnetwork.locallibrary.review` is the root account's review of one release, with
   where the approved bytes are mirrored and the proof of the publisher's commit.
@@ -133,7 +133,7 @@ registry is down, installed plugins keep running.
 
 ## Out of scope
 
-Paid plugins, donations and licence keys, for now. They may come later.
+Paid plugins, donations and license keys, for now. They may come later.
 
 ## Considered options
 

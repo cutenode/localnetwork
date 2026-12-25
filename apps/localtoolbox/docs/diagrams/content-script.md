@@ -300,7 +300,7 @@ Source: [`content.ts`](../../content.ts), [`page-data.ts`](../../page-data.ts), 
 
 ## Pressing the List toggle
 
-Once per arrival at `/you/likes`, and only with the setting on. Pressing Badges afterwards is left alone.
+Once per arrival at `/you/likes`, and only with the setting on. Pressing Badges afterward is left alone.
 
 ```mermaid
 stateDiagram-v2

@@ -1,8 +1,8 @@
 ### Added
 
-- The player asks the terminal whether it draws 24-bit colour before going by the environment, and
+- The player asks the terminal whether it draws 24-bit color before going by the environment, and
   knows Terminal.app does from macOS 26 on. It gives up after 100 ms at the most.
-- 16-colour terminals get a palette of their own, on ANSI 0-15. Text is the terminal's foreground,
+- 16-color terminals get a palette of their own, on ANSI 0-15. Text is the terminal's foreground,
   and the selection and chips are in reverse video.
 - `LOCALLIBRARY_COLOR=truecolor|256|16` and the palette's "16 colours" and the like, for a terminal
   that says the wrong thing of itself. The palette's choice is kept, and goes with `settings export`.

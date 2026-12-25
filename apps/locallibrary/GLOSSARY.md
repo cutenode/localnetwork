@@ -69,7 +69,7 @@ _Avoid_: backup, snapshot, backed up
 
 **File left out of an undo copy**:
 A file a change deleted without keeping it in its undo copy, because rekordbox's next export puts
-it back. Only demo samples' files are. Undoing the change brings the track back without the file.
+it back. Only demo samples' files are left out. Undoing the change brings the track back without the file.
 _Avoid_: unbacked file, skipped file, excluded file
 
 **Bring back**:
@@ -89,8 +89,8 @@ A plugin that ships with locallibrary. Its publisher is Local Network.
 _Avoid_: first-party, bundled, core plugin
 
 **Third-party plugin**:
-A plugin locallibrary doesn't ship, which you name on each run and which runs as you. It follows
-the same rules as a built-in plugin.
+A plugin locallibrary doesn't ship: you install it, or name it on each run. It runs as you, and
+follows the same rules as a built-in plugin.
 _Avoid_: dev plugin, external plugin, unofficial plugin
 
 **Capability**:
@@ -136,7 +136,7 @@ _Avoid_: cron job, timer, service
 **Plugin registry**:
 Where plugins are published, reviewed, found and installed from, newer releases of built-in
 plugins included. What's published there lives in each publisher's Atmosphere account.
-_Avoid_: store (the vault's folder), marketplace, catalogue, directory (the website's)
+_Avoid_: store (the vault's folder), marketplace, catalog, directory (the website's)
 
 **Release**:
 One version of a plugin as its publisher published it: its manifest, and its program for each
@@ -268,7 +268,7 @@ Prepare's steps for a set, in the order they're run: drives, player models, save
 _Avoid_: checklist (for the group), pre-flight
 
 **Lane**:
-What a drive does tonight, from what the vault says of it: a clone of the open drive's library is synced, the set drive is packed, and the rest are only checked (an archive, a retired or packed drive, another library's, or one the vault doesn't know). Check and eject take every drive marked in Prepare's drives step, whatever its lane.
+What a drive does tonight, from what the vault says of it: a clone of the open drive's export is synced, the set drive is packed, and the rest are only checked (an archive, a retired or packed drive, another export's, or one the vault doesn't know). Check and eject take every drive marked in Prepare's drives step, whatever its lane.
 _Avoid_: role (what the vault remembers a drive is for), group
 
 **Fix**:
@@ -276,17 +276,17 @@ Prepare's steps that put a drive right, each on its own: bring back a playlist, 
 _Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
 
 **Player model**:
-A CDJ or controller the drive will be played on, remembered for its library. A check tests the drive against them, and without any it only warns.
+A CDJ or controller the drive will be played on, remembered for its export. A check tests the drive against them, and without any it only warns.
 _Avoid_: deck (that's the player's own), hardware
 
 **Done line**:
-What a run of Tonight's steps that went to its end did, under Prepare's steps until one of its drives is plugged in again or written to, or the next run begins. It starts **Ready** only when the check used player models for every drive and the sync wasn't blocked, else **Done**. **Identical** means the sync ran or the drives matched already, and **checked for** names the player models the check used.
+What a run of Tonight's steps that went to its end did, under Prepare's steps until one of its drives is plugged in again or written to, or the next run begins. It starts **Ready** only when the check used player models for every drive and the sync wasn't blocked, else **Done**. **identical** means the sync ran or the drives matched already, and **checked for** names the player models the check used.
 _Avoid_: ready (for a run with no player models), synced (for drives that already matched), summary
 
 ## The player
 
 **Source**:
-Somewhere the player browses tracks from: your rekordbox collection, a drive, or the vault, listed
+Somewhere the player browses tracks from: your rekordbox collection or a drive, listed
 in that order.
 _Avoid_: location, device, drive list
 
@@ -320,18 +320,18 @@ _Avoid_: sync source
 
 **Overview**:
 The whole track's waveform, still, with a playhead that moves.
-_Avoid_: preview, in the player (it's the name of the analysis tag's data)
+_Avoid_: preview (in the player: it's the name of the analysis tag's data)
 
 **Zoomed view**:
 The waveform scrolling past a playhead fixed in the middle.
 _Avoid_: detail view, scrolling view
 
 **Band mode**:
-How a waveform is coloured, as rekordbox's players offer it: BLUE, RGB or 3Band.
-_Avoid_: waveform style, colour scheme
+How a waveform is colored, as rekordbox's players offer it: BLUE, RGB or 3Band.
+_Avoid_: waveform style, color scheme
 
 **Chip**:
-A track row's mark in its cover's two main colours.
+A track row's mark in its cover's two main colors.
 _Avoid_: swatch
 
 **Palette**:
@@ -379,4 +379,4 @@ _Avoid_: field, block, part
 **Picks**:
 Tracks you put on a public list one by one, to show what you're playing or rate. The website's
 charts are something else: counted from everyone's sets.
-_Avoid_: chart, favourites, top tracks
+_Avoid_: chart, favorites, top tracks

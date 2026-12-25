@@ -9,20 +9,24 @@ else is found by name: `:` opens the palette, where a few words find any action 
 of the keys it comes with is a capital letter, no key waits for another, and you can change any of
 them ([Your own keys](#your-own-keys)).
 
-It has five views, one for each job: Library, Prepare, Drives and Recordings for working on your
-music, and localnetwork, what goes out to Local Network, its tab apart at the right end of the top
-bar. `1` to `5` go to them, and each tab shows its number (in player mode, and in Browse over it,
-the digits are hot cues instead). `tab` and `shift-tab` move between a view's panes, and a click focuses one; the pane with
+It has five views, one for each job. Library, Prepare, Drives and Recordings are for working on
+your music. localnetwork is what goes out to Local Network, and its tab sits apart at the right end
+of the top bar. `1` to `5` go to them, and each tab shows its number (in player mode the digits are
+hot cues instead).
+
+`tab` and `shift-tab` move between a view's panes, and a click focuses one; the pane with
 focus has `▸` in its title as well as its border. The deck strip stays under every view, with
-what's playing, its waveform, tempo, key, time left, hot cues and loop. Dialogs open above it, and
-`esc` closes one thing at a time: a dialog, the search, the pane with focus. Every dialog closes on
-`esc` (a result or the messages on `enter` too) and moves with the same keys; the actions menu
-(`e`) is the same in every view, each action with its letter, and `/` filters it. The Library view
+what's playing, its waveform, tempo, key, time left, hot cues and loop. The Library view
 has two layouts, and `f` switches between them: the track table with the strip, and player mode,
 where the deck takes the screen. From any other tab `f` opens player mode too, and closing it (`f`
-or `esc`) goes back there. The footer's hints are buttons: click one to do what it says. `esc`
-never quits, so it's safe to press as often as you like: in the track list it goes back a level in
-the sidebar (`Browse › Artist` from an artist's tracks) and puts you there. `ctrl-c` says a second
+or `esc`) goes back there. The footer's hints are buttons: click one to do what it says.
+
+Dialogs open above the deck strip, and
+`esc` closes one thing at a time: a dialog, the search, the pane with focus. Every dialog closes on
+`esc` (a result or the messages on `enter` too) and moves with the same keys; the actions menu
+(`e`) is the same in every view, each action with its letter, and `/` filters it.
+
+`esc` never quits, so it's safe to press as often as you like. `ctrl-c` says a second
 quits, and `ctrl-c` again does; `ctrl-q` quits at once.
 
 With rekordbox on this computer, the library opens rekordbox's collection (below) unless a drive
@@ -30,7 +34,7 @@ was open at the last quit and is plugged in. A drive holding a copy of the whole
 `collection export`) never opens in its place: the collection itself is read as it is now. Without
 rekordbox, the drive open last time opens, else an export's lead clone, else the first drive. With
 none, the library says what to do: plug one in (it opens as soon as it's here), or
-take a next step, at most three of open a folder, browse snapshots and sign in. The first library
+take one of up to three next steps: open a folder, browse snapshots or sign in. The first library
 each version opens names `enter`, `e`, `:` and `?` in the footer until a key or a click. Nothing says
 there's no drive until the first read of the drives has answered.
 
@@ -49,15 +53,15 @@ needs.
 - **Library**: what you can open (with rekordbox on this computer, the pane is called Sources and
   **rekordbox collection** comes first; then the mounted drives, hot-plugged ones appearing on
   their own, and an unplugged one marked), Browse, and the track list with
-  BPM, key and rekordbox's track colours (the palette adds the rating and
+  BPM, key and rekordbox's track colors (the palette adds the rating and
   [My Tags](editing.md#my-tags) columns). Keys that mix with the playing track, or with nothing
   playing the selected one, show green with how they mix beside them: `=` the same key, `±` a step
   round the Camelot wheel, `↔` its relative. With a track playing, ΔBPM says how far each track's
   tempo is from it: the player has one deck, so the track playing is the master. Tracks heard for
   30 seconds since the player started are dimmed, and "forget what's been played" in the palette
-  brings them back. Each row has its cover's two main colours, read as the row comes on screen.
+  brings them back. Each row has its cover's two main colors, read as the row comes on screen.
   **Browse** is a CDJ's top menu, the sidebar a drive opens on with All tracks shown: All tracks,
-  the playlists, and the drive by artist, album, genre, key, BPM (5-BPM bands), rating, colour,
+  the playlists, and the drive by artist, album, genre, key, BPM (5-BPM bands), rating, color,
   month added, My Tag, the sets in the vault (newest first, each with its tracks on this drive in
   the order played, and a count of the rest), the history lists players recorded, and problems.
   `enter` on one lists what's in it in the sidebar (a folder of playlists the same, a folder at a
@@ -74,9 +78,10 @@ needs.
 - **rekordbox's collection**: choose it in the Sources pane (then `enter`) to browse the collection
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
-  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers (a track
-  rekordbox hasn't saved a cover for yet shows the one in its file, as rekordbox does, else the
-  cover from the analyzer `plugin roles cover` picks, marked `~`). It takes cue
+  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers (for a track
+  rekordbox hasn't saved a cover for yet, see Cover art below).
+
+  It takes cue
   edits only (the hot cue pads, or `cues ... collection`): they're written to `master.db` once
   rekordbox and its agent have both quit, over a backup kept in the vault. Made while either runs, they wait in the vault and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
@@ -85,10 +90,16 @@ needs.
   rekordbox changed since is held back, not written over: the deck shows rekordbox's cues for it and
   the status line counts it (`collection staged` says what changed). `u` takes the latest back as a
   new change (one still waiting is just dropped). Nothing is written while Cloud Library Sync is on,
-  and the write says why. Other edits, My Tags and drive actions say the collection takes only cue edits,
-  and `collection export` puts it on a drive to edit there. Intelligent playlists show empty. While it's open the player watches `master.db`
+  and the write says why.
+
+  Other edits, My Tags and drive actions say the collection takes only cue edits,
+  and `collection export` puts it on a drive to edit there. Intelligent playlists show empty.
+
+  While it's open the player watches `master.db`
   (and its WAL): a couple of seconds after rekordbox saves, it reads the collection again and keeps
-  your place, and `f5` reads it again at once. A drive holding a copy of the whole collection says
+  your place, and `f5` reads it again at once.
+
+  A drive holding a copy of the whole collection says
   `copy, <date>` in place of its track count. Choosing a drive in the same pane goes back to the
   drive.
 - **Search and sort**: `/` searches as you type the way `tracks --filter` does (plain words look in
@@ -111,9 +122,9 @@ needs.
   then shows "next from" that list with as many of its next tracks as there's room for. Starting
   another list replaces only that; shuffle and repeat are its own, and never move a pick. Played
   picks stay, so the queue is a record of the set too: they fold into one row at the top ("12
-  played"), which `enter` or a click opens to show them greyed where they were, and closes again.
+  played"), which `enter` or a click opens to show them grayed where they were, and closes again.
   In the panel `shift ↑↓` moves a track past the others shown, `del` takes it out and `enter` plays
-  a track now (the others stay to play); the actions menu (`e`) saves it to the drive as a playlist (`w`) or clears it (`q`), and
+  a track now (the others stay to play); the actions menu (`e`) saves it to the drive as a playlist (`w`) or clears it (`z`), and
   pack takes it onto another drive. **Fill** (in the palette, off until turned on): when the queue
   and the list both run out, the best match for the last track that hasn't played (as "mixes into"
   ranks them) goes on the end, marked *fill*, and plays. The queue, with what's played, is kept
@@ -121,7 +132,7 @@ needs.
 - **Commands** (`:`): every action by name, with its key, or `Prepare` where it has none here (the
   word it goes by there finds it too: `restore`, `pull`); type
   a few of its letters (in order: `fsp` finds "fill the smart playlists") and enter. The ones run
-  lately come first, kept between runs, and what can't run now stays in the list, greyed, with the
+  lately come first, kept between runs, and what can't run now stays in the list, grayed, with the
   reason. Plugins' commands and what they suggest are in it too. Each command also has words it's
   found by: "duplicates" finds the health report and replacing them, "MP3 to FLAC" upgrading to
   lossless files, "free space" what's using the drive.
@@ -172,7 +183,7 @@ needs.
 - **Analyzers**: "analyze the playing track: …" in the palette runs a plugin's analyzer on the
   playing track in the background; in the library it's the marked tracks or the selected one
   ("analyze 3 marked tracks: …"), and a drive's `e` menu has it too, for tracks on that drive. "analyze all unanalyzed tracks: …" (in the palette or a drive's `e`
-  menu) runs it over the tracks rekordbox hasn't analysed (no key or no BPM), those it analysed
+  menu) runs it over the tracks rekordbox hasn't analyzed (no key or no BPM), those it analyzed
   already left as they are, and "reanalyze all tracks: …" over every one, again. A track with no key or BPM shows the analyzer's in those columns after a `~` (`~8A`, `~124.0`: it
   isn't on the drive), and as its key when it plays. On the deck and the strip, a grid or waveform an
   analyzer worked out for a track whose drive has none has a dim `~` to its left too. "show the
@@ -244,7 +255,7 @@ needs.
   on a CDJ's display, and only what a set needs: the file, tags and counts are in the info panel
   (`i`), and the status line names only the modes that are on. `b` opens Browse
   over it, as a CDJ's BROWSE button does: the panes and the strip, until a
-  track's loaded or `esc`. `1` to `8` stay hot cues while Browse is open. The layout's kept
+  track's loaded or `esc`. The layout's kept
   between runs.
   - The zoomed waveform scrolls past a playhead fixed in the middle, under a beat ruler with stronger
     bar starts and bar numbers, sitting on the waveform, each bar's line carried down through it.
@@ -254,23 +265,21 @@ needs.
     click alone doesn't seek.
   - The overview stays still while its playhead moves, in eighths of a cell, the played part dimmed.
     Click it to seek.
-  - The playhead is where the track is heard: the output plays what it's handed a buffer and its
-    own latency later (tens of milliseconds through speakers, a few hundred through Bluetooth),
-    and the player takes that off, as the output reports it. So a loop made with quantize off, the
+  - The playhead is where the track is heard, even through Bluetooth, which plays late. So a
+    loop made with quantize off, the
     cue flashes and the beat count follow what you hear; on pause the playhead stops where the
-    sound does. Jumps that keep the beat go by what's been handed to the output, so the rhythm
-    carries on through them. Phrases run under it with rekordbox's labels, as colour alone where a label
+    sound does. Phrases run under it with rekordbox's labels, as color alone where a label
     wouldn't fit whole.
-  - Hot cues are lettered in their own colours, in a row over each waveform, with a second row where
+  - Hot cues are lettered in their own colors, in a row over each waveform, with a second row where
     two would share a cell or sit side by side, and loops are a tint.
   - The tempo and time left are large under a BPM title, with the key beside them. Under 78 columns
     the time left is a small line by the tempo. A line under the track's names (under the waveforms
     below 34 rows) says playing or paused and how many bars and beats it is to the next cue and
     phrase, as bars.beats; the volume and the modes that are on are at the right of the status
-    line. The art, the visualiser and the tempo are the same height. Near the end of a track the time left turns red and
+    line. The art, the visualizer and the tempo are the same height. Near the end of a track the time left turns red and
     blinks, and END shows. As the warning starts, the overview washes red twice (in fewer than
-    24-bit colours it snaps to red); with `LOCALLIBRARY_REDUCED_MOTION` nothing blinks or washes.
-  - `w` (or `waveform colours` in the palette) goes round rekordbox's waveform colours: BLUE, RGB,
+    24-bit colors it snaps to red); with `LOCALLIBRARY_REDUCED_MOTION` nothing blinks or washes.
+  - `w` (or `waveform colours` in the palette) goes round rekordbox's waveform colors: BLUE, RGB,
     3Band, and as the drive's My Settings say. A drive with no `DEVSETTING.DAT` gets 3Band, and a
     track with no waveform of that kind (older analysis has only blue) the nearest it has. The mode
     drawn is named in the line under the waveforms.
@@ -283,28 +292,28 @@ needs.
     `↑` `↓` pick one of those tracks and `enter` (or a double-click, or `q`) queues it to play next,
     after any picks queued to play next before it, and `a` puts it at the end of the queue. What
     plays next is marked *next* in the list.
-  - With 9 rows or more for the top of the screen and room to spare, "visualiser" in the palette
+  - From 34 rows, with room to spare, "visualizer" in the palette
     picks what's beside the tempo: a log-frequency spectrum with peak caps, a mirrored spectrum, an
     oscilloscope, or nothing.
 - **What the deck looks like** (`:`, all kept between runs and in `settings export`):
   - Keys are written in Camelot (`8A`), Open Key (`1m`) or as notes (`Am`), everywhere the player
     writes one.
-  - Key colours come from the theme, a colour wheel, or a palette made for protanopia, deuteranopia
-    or tritanopia (Mixxx's). The marks beside keys that mix say the same without colour.
+  - Key colors come from the theme, a color wheel, or a palette made for protanopia, deuteranopia
+    or tritanopia (Mixxx's). The marks beside keys that mix say the same without color.
   - The warning before a track ends is at 15, 30 (unless you change it), 45 or 60 seconds, or off.
   - Cover art can be turned off.
 - **Cover art**: the terminal's own graphics where it has them (kitty, iTerm2 or sixel), in half
   blocks everywhere else, and a record for a track with none. On a drive the cover is the drive's
   artwork, the one players show, so a track the export left without (`art missing` lists it) shows
   the record even when its file holds a cover or an analyzer worked one out. On rekordbox's
-  collection, a track with no saved cover shows its file's, else an analyzer's (`plugin roles
+  collection, a track with no saved cover shows its file's, as rekordbox does, else an analyzer's (`plugin roles
   cover`), with a dim `~` at its foot: rekordbox hasn't got it. A cover fills its space: a big one
   is shrunk smoothly, and a small one grown in whole pixels, so it stays sharp. There's no art
-  with 16 colours or ASCII icons, or inside tmux beyond half blocks. When what's worked out is
+  with 16 colors or ASCII icons, or inside tmux beyond half blocks. When what's worked out is
   wrong, "cover art in half blocks" in the palette keeps it in half blocks from then on (kept for
   the next run), and `LOCALLIBRARY_ART` names the graphics to use (`kitty`, `iterm2`, `sixel`,
   `halfblocks`) for one run, over the setting.
-- **Hot cue pads**: in player mode the number keys `1` to `8` play hot cues A to H the way a
+- **Hot cue pads**: in player mode, and in Browse over it, the number keys `1` to `8` play hot cues A to H the way a
   CDJ's pads do: the track jumps to the cue and plays (from pause too: a terminal can't tell when
   a key is let go, so there's no previewing while it's held). "pads" in the palette turns them on
   in every view, until it's run again (the digits go to views only while they're off).
@@ -329,9 +338,8 @@ needs.
   a bar of 4 beats from the nearest downbeat, so it's on the bar even pressed a little early or
   late (from the playhead with quantize off); `l` again exits it and playback carries on. "halve
   the loop" and "double the loop" in the palette work along the grid, and a hot cue saved as a loop
-  plays its loop. Seeking out of a loop leaves it. The loop repeats on the audio thread, to the
-  sample: the first time round it's kept in memory and then replayed from there, so going round
-  doesn't read the drive. The player shows `LOOP` with its length in beats, and a loop made in the
+  plays its loop. Seeking out of a loop leaves it. The loop repeats to the sample, and going round
+  doesn't read the drive again. The player shows `LOOP` with its length in beats, and a loop made in the
   player is drawn like a saved one.
 - **Beat grid**: `g` edits the playing track's beat grid, and the deck says "editing grid". `<` and
   `>` nudge it 1 ms earlier or later ("nudge 10" in `:` moves it 10 ms), `{` and `}` move bar 1 a
@@ -342,12 +350,12 @@ needs.
 - **Phrases**: rekordbox's phrase analysis (Intro, Up, Down, Chorus, Verse, Bridge, Outro) shows
   as the current phrase and bar in the player, with a countdown to the next one, and as a strip
   under player mode's overview. "next phrase" and "previous phrase" in the palette jump to them.
-- **Cues**: memory cues and loops take the colours they were given in rekordbox, and loop lengths
-  are the ones rekordbox stored (½ beat, 4 beats), not worked out from the tempo. The visualiser
-  flashes in a cue's colour as the playhead crosses it, and the player shows the next cue with a
+- **Cues**: memory cues and loops take the colors they were given in rekordbox, and loop lengths
+  are the ones rekordbox stored (½ beat, 4 beats), not worked out from the tempo. The visualizer
+  flashes in a cue's color as the playhead crosses it, and the player shows the next cue with a
   countdown.
 - **Changing the drive** (opt-in): `e`, or right-click, opens actions for the marked or selected
-  tracks, the playlist shown and the queue: set the rating or colour, give them a My Tag, add them
+  tracks, the playlist shown and the queue: set the rating or color, give them a My Tag, add them
   to a playlist (picked in the sidebar), remove them from the playlist, create, rename or delete a
   playlist or folder, sort a playlist on the drive the way the list is sorted, save the queue, bring
   a playlist back from a snapshot, or replay recorded edits. A My Tag (`t` in the menu) is one the
@@ -370,59 +378,84 @@ needs.
   tonight, the players, save, sync, pack (optional), check, eject. **Fix** puts a drive right: bring
   back a playlist, replay edits, fill the rule-based playlists, undo. `tab` goes to the next group.
   `enter` runs the step selected, as the palette does, and `e` lists them by their letters, the same
-  as the Drives view's `e`. Players opens the player models picker. Drives lists every drive plugged
+  as the Drives view's `e`. Players opens the player models picker.
+
+  Drives lists every drive plugged
   in, each in its lane: the export's clones are synced, a drive with the set role is the set
   drive, and an archive, a retired or packed drive, another export's and one the vault doesn't
   know are only checked, each saying why. The open drive and its clones are marked to begin with,
   and `space` marks another or takes one off. Check and eject take every drive marked, saved or
-  not, and sync the clones marked, the newest copied onto the rest. A step run before the drives'
+  not, and sync the clones marked, the newest copied onto the rest.
+
+  A step run before the drives'
   status is read waits for it; a sync then plans and asks, and planned once you've left the view it
   waits on its row as "plan ready" until you run sync again. A sync that can't tell which drive is
-  newest says "failed" on its row. Pack copies from the drive sync copied from (the open drive
+  newest says "failed" on its row.
+
+  Pack copies from the drive sync copied from (the open drive
   when sync hasn't run) onto any drive but the clones sync takes. With no playlists marked it
   starts with "pick playlists…", where `space` marks any of the drive's playlists and folders, and
   a drive packed before offers last time's playlists, straight onto it. The drive packed goes
-  tonight, so check and eject take it. The state comes
+  tonight, so check and eject take it.
+
+  The state comes
   from what the player has read: how the drive stands against the vault and its latest snapshot,
   whether its export's drives are identical, and the last check this run. Eject says ready only
   after a check of all of those drives found no problems and knew the player models. A write to one
   of them after the check (a sync, a pack, an edit) makes the check say "changed since the check",
-  and eject asks for another. `g` runs all of Tonight as one job, asked about once (the same job
+  and eject asks for another.
+
+  `g` runs all of Tonight as one job, asked about once (the same job
   as `locallibrary prep`): the clones marked saved and synced, a set drive marked packed again
   with what it was packed with last time, then every drive marked checked and ejected. Each row
   says where it stands as the job goes, and a step that fails, or a check that finds problems,
   stops the rest with its row selected. `t` runs from the step selected, the steps above it
   skipped (but for a save with work to do, so no history list is lost to the sync). `esc` asks to
-  stop it, which waits for the step under way, and once it's ejecting it can't stop. A run that
+  stop it, which waits for the step under way, and once it's ejecting it can't stop.
+
+  A run that
   goes to its end leaves a **Done line** under the steps, such as "Ready: SD (E:)
   and SPARE · saved 21:04 · identical · checked for CDJ-3000X, XDJ-AZ · ejected 21:14", until one
   of its drives is plugged in again, written to, or run again. Without player models it starts
   "Done:" and says "player models not set". The first
-  run for an export with no player models opens the picker instead. Under 100 columns what a step
+  run for an export with no player models opens the picker instead.
+
+  Under 100 columns what a step
   does goes under it. The rule-based
   playlists' rules, a rule-based playlist from the search and exporting a list are in the palette
   (`:`), as the pane's frame says.
 - **Drives** (`3`): each export with its drives under it (how many are plugged in, whether they're
-  identical and saved), then the drives of no export. On a export, `enter` opens its newest drive
-  in the export view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
-  pane beside it lists its drives, those not plugged in too. On a drive: identity, library summary,
+  identical and saved), then the drives of no export. On an export, `enter` opens its newest drive
+  in the Library view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
+  pane beside it lists its drives, those not plugged in too.
+
+  On a drive: identity, library summary,
   space, vault status, role, logbook (writes, clean ejects, the last verify and file-system check,
   problems), copies, My Settings files and interrupted operations, and the work: `e` lists what can
   be done to the selected drive, Prepare's steps by the same letters, each planned in the background (with progress in the status line;
-  `esc` stops it) and confirmed like an edit. **Pull** saves it in the vault. **Check** runs the
+  `esc` stops it) and confirmed like an edit.
+
+  **Pull** saves it in the vault. **Check** runs the
   checklist of `locallibrary check` against the player models remembered for it, with the other
   drives going tonight (Prepare's drives step), and shows the results in a panel. **Sync**
   copies the newest of its export's clones going tonight over the others, or says why none is
   newest.
+
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown, playlists picked
   from the tree, last time's or the queue (saved as a playlist first) onto it, for a set, from the
   drive open in the export or the one sync copied from. A clone sync takes tonight is never
-  packed onto. **Bring back** lists the playlists and folders the newest 20 snapshots of its
+  packed onto.
+
+  **Bring back** lists the playlists and folders the newest 20 snapshots of its
   export hold, newest first (typing narrows the list; from the export it starts on the playlist
-  selected), then brings the one picked back from a snapshot that has it. **Replay** makes
+  selected), then brings the one picked back from a snapshot that has it.
+
+  **Replay** makes
   recorded edits again, **undo** takes its last change back (`u` undoes the last change made this
   run, on whichever drive it was made to, which may not be the selected one), and **eject**
-  unmounts it and powers it off (playback from it stops first). Beside the list are **Snapshots**,
+  unmounts it and powers it off (playback from it stops first).
+
+  Beside the list are **Snapshots**,
   the vault's snapshots, where `enter` lists what the selected one holds, to bring a playlist back
   from it onto the drive open in the export, and
   **History**, what players recorded on the drive open in the library, where `enter` opens a list
@@ -458,34 +491,34 @@ needs.
   was played. `enter` or `space` plays the set in the player, and the timeline and tracklist follow
   along; `n`/`p` jump between its tracks, a click on the timeline seeks. The actions menu (`e`)
   exports the set as data for [Local Network](sets.md#mixes) (`x`) and writes the HTML report and
-  opens it; zooming the timeline and going to the selected track in the library are in the palette.
+  opens it (`w`), zooms the timeline (`z`) and goes to the selected track in the library (`o`); those two are in the palette too.
 
 Each view drawn in a terminal of two sizes: Library ([80x24](player/library-80x24.svg), [160x45](player/library-160x45.svg)), Prepare ([80x24](player/prepare-80x24.svg), [160x45](player/prepare-160x45.svg)), Drives ([80x24](player/drives-80x24.svg), [160x45](player/drives-160x45.svg)), Recordings ([80x24](player/recordings-80x24.svg), [160x45](player/recordings-160x45.svg)), localnetwork ([80x24](player/localnetwork-80x24.svg), [160x45](player/localnetwork-160x45.svg)).
 
-Colours are the theme's: the default, or a plugin's chosen in the palette ("Night theme",
+Colors are the theme's: the default, or a plugin's chosen in the palette ("Night theme",
 "default theme"), kept for the next run in `tui.json`.
 
-As it starts, the player asks the terminal what it can draw and what its colours are, and is done
-as soon as the terminal has answered, or after 100 ms at most (on a slow SSH connection, say). It
+As it starts, the player asks the terminal what it can draw and what its colors are, without
+waiting on one that's slow to answer (on a slow SSH connection, say). It
 goes by the terminal's real background: a light one gets the light palette, and anything that
 wouldn't read on the background, at 4.5:1 for text and 3:1 for waveforms and markers, is blended
-towards the foreground until it does. Without an answer, `COLORFGBG` (set by rxvt, Konsole and
+toward the foreground until it does. Without an answer, `COLORFGBG` (set by rxvt, Konsole and
 others) says which it is, and otherwise it's dark. `LOCALLIBRARY_THEME=light` or `dark` overrides
 all of that.
 
-| Colours | Who gets them |
+| Colors | Who gets them |
 | --- | --- |
 | 24-bit | A terminal that says so, `COLORTERM=truecolor`, Terminal.app from macOS 26 on and others known to draw it |
-| 256 | `TERM` with `256color` in it |
+| 256 | `TERM` with `256color` in it, or no `TERM` at all (Windows) |
 | 16 | Any other `TERM`: `xterm`, `linux`, `vt100` |
 
 If the terminal says the wrong thing of itself, pick "24-bit colour", "256 colours" or "16 colours"
 in the palette ("colours as the terminal says" goes back), or set `LOCALLIBRARY_COLOR=truecolor`,
-`256` or `16`, which wins over the palette. 256 colours stay within the cube and greys (16-255), so
+`256` or `16`, which wins over the palette. 256 colors stay within the cube and grays (16-255), so
 a terminal's scheme can't change them. A track that loads and a panel that opens fade in, in 24-bit
-and 256 colours. 16 colours are the scheme's own: text is the terminal's foreground, quieter text is
+and 256 colors. 16 colors are the scheme's own: text is the terminal's foreground, quieter text is
 dim, the selection and chips are in reverse video, the focused pane has a heavy border, track
-colours show as their numbers, and nothing fades.
+colors show as their numbers, and nothing fades.
 
 Icons come in three sets. "Nerd Font icons", "Unicode icons" and "ASCII icons" in the palette
 choose one, kept in `tui.json`, and `LOCALLIBRARY_ICONS=nerd`, `unicode` or `ascii` wins over that.
@@ -493,24 +526,21 @@ Without a choice it's Unicode; ASCII on the Linux console, `TERM=vt*` and a loca
 UTF-8, where everything else on screen becomes ASCII too, line drawing and waveforms included; and
 Nerd Font icons in the terminals that bring the font along (Ghostty, kitty, WezTerm).
 
-With [`NO_COLOR`](https://no-color.org) set, the player draws no colours and asks the terminal
+With [`NO_COLOR`](https://no-color.org) set, the player draws no colors and asks the terminal
 nothing: the selection is in reverse video, the focused pane has a heavy border, keys that mix are
-marked `⇄` and underlined, track colours show as their numbers (1 pink to 8 purple) and cover art
+marked `⇄` and underlined, track colors show as their numbers (1 pink to 8 purple) and cover art
 is left out. `LOCALLIBRARY_REDUCED_MOTION=1` redraws only a few times a second and stops the
 spinning record, the pulsing logo, the cue flashes and the fades, and work under way is marked
 `⟳` instead of a spinner.
 
-Cover art is drawn in half blocks, in as many colours as the terminal has. The player remembers the drive, list, view, sort, volume, visualiser,
-panels and columns, colours and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,
+The player remembers the drive, list, view, sort, volume, visualizer,
+panels and columns, colors and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,
 and the queue (its picks, which have played, and the list it plays on with) with how far into its track it got, to the last 15 seconds (`space` carries on
 from there). It saves them as they change, in the
 vault once there is one and in a `locallibrary-player` folder beside it until then. A file it
 can't read as it starts (a newer version's, say) is left as it is: that run uses the defaults and
-saves nothing. Messages show in the status row: errors stay until `esc`, and "messages" in the
-palette lists every message since starting. The keys row hints at the keys for where focus is, as
-many as fit. `?` lists every key, the view's own first (`:` has every command);
-all of them, dialogs' too, come from one table, so a key means one thing in every view (`l` loops,
-`a` adds to the queue, `e` opens the actions).
+saves nothing. Every key, dialogs' too, comes from one table, so a key means one thing in every
+view.
 
 ## Your own keys
 
@@ -573,7 +603,7 @@ the jobs without a key. Signed out, your keys stay on this computer.
 "take down your published keys…" in the palette says what's published and asks, then deletes the
 record from your account, with publishing off too. After that the player stops publishing your
 keys, here and when you sign in again, until "publish your keys" in the palette publishes them.
-The sidecar has `keys.unpublish` to match.
+The sidecar has `keys.unpublish.plan` and `keys.unpublish.apply` to match.
 
 [//]: # (The key tables are generated from the keymap: see src/tui/docs/tests.rs.)
 
@@ -645,7 +675,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the export (an export: its newest clone) |
-| `e` | what can be done to the selected drive, as Prepare lists it: player models, save an snapshot, sync, pack, check, eject, bring back an playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 

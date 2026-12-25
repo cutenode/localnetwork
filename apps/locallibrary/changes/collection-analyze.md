@@ -1,6 +1,6 @@
 ### Added
 
-- **Analyse rekordbox's collection.** `analyze collection` runs plugins' analyzers on rekordbox's
+- **Analyze rekordbox's collection.** `analyze collection` runs plugins' analyzers on rekordbox's
   collection on this computer, from each track's audio file wherever it is, and the player's
   palette does the same with the collection open, filling in the analyzers' columns. What they
   work out is kept by audio file, so a drive holding the same file shows it too. `--apply` doesn't

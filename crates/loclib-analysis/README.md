@@ -6,14 +6,14 @@ where rekordbox would place it, and a way to score them against annotated datase
 the BPMs and keys rekordbox stored on a USB drive, but all it needs is audio files.
 
 - `analyze` decodes a track once (through loclib-audio's symphonia loop: MP3, AAC and ALAC in
-  `.m4a`, FLAC, WAV, AIFF) and measures what you ask for: tempo and key from
-  [stratum-dsp](https://github.com/HLLMR/stratum-dsp); loudness from
+  `.m4a`, FLAC, WAV, AIFF) and measures what you ask for. Tempo and key come from
+  [stratum-dsp](https://github.com/HLLMR/stratum-dsp). Loudness comes from
   [ebur128](https://github.com/sdroege/ebur128): integrated loudness, loudness range, sample and
-  true peak, and runs of clipped samples; and a waveform in three bands (lows under 200 Hz, mids,
-  highs over 2 kHz, a column every 1024 samples of the mono mix at 44.1 kHz); and a beat grid of
+  true peak, and runs of clipped samples. The waveform is in three bands (lows under 200 Hz, mids,
+  highs over 2 kHz), a column every 1024 samples of the mono mix at 44.1 kHz. The beat grid is of
   one tempo, to 0.01 BPM, from the onsets (`Grid`, whose `beats` are what loclib-anlz writes).
   The `Analysis`
-  serialises, carrying the crate's `VERSION`, so you can cache it by the audio's hash and drop it
+  serializes, carrying the crate's `VERSION`, so you can cache it by the audio's hash and drop it
   when the version changes.
 - `phrases` works out a track's phrases and mood the way rekordbox's phrase analysis (`PSSI`)
   names them, from its audio and a beat grid (rekordbox's or `Grid`'s): where the bars' bands,
@@ -30,7 +30,9 @@ the BPMs and keys rekordbox stored on a USB drive, but all it needs is audio fil
 
 `analyze` and what it measures need the `dsp` feature, on by default. Without it
 (`default-features = false`) the crate is `benchmark` and `tempo` alone, with no stratum-dsp,
-ebur128 or biquad: enough to score another analyzer's answers.
+ebur128, biquad or rustfft: enough to score another analyzer's answers. The `schemars` feature
+gives JSON Schema (`schemars::JsonSchema`) for the benchmark and tempo types (`Report`,
+`KeyOutcome`, `TempoOutcome`, `TempoRelation`, `Plausible`).
 
 ```rust,no_run
 use loclib_analysis::{Want, analyze};
@@ -93,7 +95,7 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
   minute) while it runs; loudness is measured on every channel at the file's own rate.
 - Clipping is counted as runs of three or more samples in a row at full scale (32767/32768 or
   above) in one channel. A loud master that peaks at 0 dBFS without flattening doesn't count.
-- The analyzer can't be cancelled once it starts on a decoded track (nor can the grid, about a
+- The analyzer can't be canceled once it starts on a decoded track (nor can the grid, about a
   second and a half for a track of a few minutes).
 - Silent audio has no estimate. A blip too short for a tempo gets one with a tempo of 0.
 - The waveform's bands are scaled together, against the track's loudest columns or -40 dBFS
@@ -105,10 +107,10 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
 ## What it doesn't do
 
 - Download datasets: get the GiantSteps annotations and audio from their repositories.
-- Store anything. Analyses serialise; where they go is up to you.
+- Store anything. Analyses serialize; where they go is up to you.
 - Write tempos, keys or grids anywhere. It says what it found and how sure it is.
-- Phrases, grids whose tempo changes, or bars that start anywhere but the first beat.
+- Grids whose tempo changes, or bars that start anywhere but the first beat.
 
-## Licence
+## License
 
 MIT.

@@ -97,7 +97,7 @@ flowchart LR
         undo_copy --> marker["Mark it as being written"]
         marker --> stage["Stage files and databases,<br/>flush, set times"]
     end
-    subgraph after["The swap and after: no cancelling"]
+    subgraph after["The swap and after: no canceling"]
         direction TB
         swap["Swap in files,<br/>then databases"] --> delete["Delete what nothing<br/>references"]
         delete --> seal["Note in the undo copy<br/>what the write left"]
@@ -105,7 +105,7 @@ flowchart LR
         lineage --> journal["Add to the journal,<br/>prune old undo copies"]
     end
     before -->|"all staged"| after
-    before -->|"failed or cancelled"| rollback["Taken away:<br/>the drive is as it was"]
+    before -->|"failed or canceled"| rollback["Taken away:<br/>the drive is as it was"]
     after -->|"failed"| cutoff["The marker stays:<br/>a write cut off"]
 ```
 
@@ -322,7 +322,7 @@ What `refresh` runs after a rekordbox export, in order. Each step that has nothi
 flowchart TD
     clean["clean<br/>demo tracks"] --> replay["replay<br/>recorded edits"]
     replay --> smart["smart<br/>rule-based playlists"]
-    smart --> player["player<br/>name and colour"]
+    smart --> player["player<br/>name and color"]
     player --> settings["settings<br/>My Settings"]
     settings --> ops["operations<br/>those --then asks for"]
     ops --> pull["pull<br/>save it in the vault"]
@@ -368,10 +368,10 @@ stateDiagram-v2
     Again --> Stopped: an outside write, stale_plan
     Running --> Next: done
     Running --> Stopped: it failed, or a check found problems
-    Running --> Cancelled: Ctrl-C, or esc in the player (a write under way finishes first)
+    Running --> Canceled: Ctrl-C, or esc in the player (a write under way finishes first)
     Next --> [*]: no steps left
     Stopped --> [*]: the report says what was done
-    Cancelled --> [*]
+    Canceled --> [*]
 ```
 
 Source: [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/src/api/jobs.rs)
@@ -400,10 +400,10 @@ The steps of `provision`, one plan for a new drive. Steps not asked for sit out,
 ```mermaid
 flowchart TD
     format["format<br/>with --format: erase and repartition"] --> name["name<br/>identity, under its volume name or --name"]
-    name --> library["library<br/>the latest snapshot, or another drive with --like"]
+    name --> library["export<br/>the latest snapshot, or another drive with --like"]
     library --> settings["settings<br/>write My Settings"]
     settings --> role["role<br/>what the drive is for"]
-    role --> player["player<br/>name and colour players show"]
+    role --> player["player<br/>name and color players show"]
     player --> verify["verify<br/>read every file back"]
     verify --> eject["eject"]
 ```

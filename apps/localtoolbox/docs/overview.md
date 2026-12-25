@@ -30,7 +30,7 @@ stays in your browser, in the extension's own storage.
 It reads SoundCloud pages as they're drawn, along with the track and artist data SoundCloud's own
 page loads while you browse. It never asks SoundCloud for anything itself. What it learns about
 tracks lasts until you reload the tab, and artists' profiles until you close the browser. The
-downloader talks to the gate sites it walks, and gives a gate the email address and name you typed
+Downloader talks to the gate sites it walks, and gives a gate the email address and name you typed
 in Settings when the gate asks for one.
 
 ## Guides

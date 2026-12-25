@@ -24,7 +24,7 @@ Source: [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/
 
 ## Linking a set to a mix
 
-How a mix links a set its DJ published, and what the page says afterwards. HappyView serves only the sets of the DJs staff list.
+How a mix links a set its DJ published, and what the page says afterward. HappyView serves only the sets of the DJs staff list.
 
 ```mermaid
 flowchart TD

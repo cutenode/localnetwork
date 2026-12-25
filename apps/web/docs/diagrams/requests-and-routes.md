@@ -37,7 +37,7 @@ flowchart TD
   Guard -- "/dashboard or /admin,<br/>signed out" --> Login["303 to /login?next="]
   Guard -- "/admin, not staff" --> Refused["403"]
   Guard --> Locale["Locale from ln_locale,<br/>English without it"]
-  Locale --> Route["Load, action or endpoint,<br/>page CSP with a nonce,<br/>the page's lang, dir and colour mode"]
+  Locale --> Route["Load, action or endpoint,<br/>page CSP with a nonce,<br/>the page's lang, dir and color mode"]
   Route --> Out["gzip, security headers,<br/>noindex on unlisted areas,<br/>the one log line for the request"]
 ```
 

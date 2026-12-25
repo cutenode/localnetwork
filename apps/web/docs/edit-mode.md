@@ -41,12 +41,14 @@ All in `src/lib/components/edit/`.
 | `EditBar`       | The one bar for owners and staff, fixed to the bottom of the window. Owns the phase buttons and the status line. A `panel` snippet opens above its row, attached to it: the menu or a conflict.                                                                                                 |
 | `EditMenu`      | The bar's menu: the page's own part (who it shows to, people, inbox, the way to its dashboard page) and the marked staff part.                                                                                                                                                                  |
 | `InlineText`    | Text turned into its own field: same font, size and box as the text, a dashed outline drawn outside the box, `field-sizing: content` so it grows with what's typed. One line or several. Its type class goes on it (`class="text-display"`), since the forms plugin sets every textarea's size. |
+| `PictureField`  | The page's picture in edit mode, in the box the picture takes: a dashed square with a camera button that picks a new one and shows it at once, and Remove for a page that has one.                                                                                                              |
 | `AddSlot`       | Where an empty section sits in edit mode, so an empty page still has every section in its place.                                                                                                                                                                                                |
 | `ConflictPanel` | The stale-write choice, field by field.                                                                                                                                                                                                                                                         |
 | `SaveToast`     | What a save, publish or discard says, always at the bottom middle, above the bar.                                                                                                                                                                                                               |
 | `LeaveDialog`   | The question before leaving with unsaved changes by a link inside the site.                                                                                                                                                                                                                     |
-| `types.ts`      | `EditPhase`, `EditActivity`, `PageStatus`, `EditRole`, `ConflictField`, `PageContext`, `EditView`, `EditRefusal`.                                                                                                                                                                               |
+| `types.ts`      | The types these share, `EditPhase`, `PageContext`, `EditView` and `EditRefusal` among them.                                                                                                                                                                                                     |
 | `fields.ts`     | Reading and writing a form's values, and a conflict's merge.                                                                                                                                                                                                                                    |
+| `edit-url.ts`   | `editUrl`: a page's address in edit mode (`?edit`) or out of it, keeping the rest of its query.                                                                                                                                                                                                 |
 
 Sections that need more than text (place, genres, fees, slots, links) use the site's existing controls (`input`, `chip-toggle`, `select.input`, the place picker) at `btn-sm` height, inside the card the section already has. Fields that don't fit a card in place (plays on, set length, rooms, travel) sit behind one ghost button at the card's foot that opens them in the card.
 
@@ -86,7 +88,7 @@ Saving a draft creates the thing (`parties.start`, `events.create`) with a draft
 
 ## The edit bar
 
-One bar for everyone who can change the page they're on, drawn by the server whenever the page's load gives the viewer a capability on it, or the viewer is staff. Nobody else's page data says the bar exists (the same rule as the staff toolbar's `pageSubject`).
+One bar for everyone who can change the page they're on, drawn by the server whenever the page's load gives the viewer a capability on it, or the viewer is staff. Nobody else's page data says the bar exists.
 
 - **Place.** Fixed to the bottom. On a phone it's full width with the safe-area inset; from 640 px it's a floating card, `max-w-3xl`, 16 px off the bottom. It never covers the page's end: the body gets the bar's height as bottom padding, drawn with the page, and `scroll-padding-bottom` keeps a focused field from scrolling under it.
 - **One row, one height.** 64 px in every state. Left: what's going on in two lines (title, detail), with an icon for errors and a dot for unsaved. Right: the buttons, the primary last, so Save and Edit are always under the same thumb.
@@ -95,11 +97,11 @@ One bar for everyone who can change the page they're on, drawn by the server whe
 
 ### Owner part
 
-1. **Shows to**: draft (its people), unlisted (its people and staff, with "Ask to list it"), everyone, or for a private event anyone with its link.
-2. **People**: the first few, and Manage, which opens the people panel.
-3. **Inbox**: what's waiting about this page, linking to the inbox filtered to it.
-4. **Dashboard**: bookings, press kits and settings for this thing.
-5. **The page's own rows** (`menu`, drawn with the menu's `row`), like a profile's Find DJs. A link to the page's `#menu` opens the menu as it loads.
+1. Shows to: draft (its people), unlisted (its people and staff, with "Ask to list it"), everyone, or for a private event anyone with its link.
+2. People: the first few, and Manage, which opens the people panel.
+3. Inbox: what's waiting about this page, linking to the inbox filtered to it.
+4. Dashboard: bookings, press kits and settings for this thing.
+5. The page's own rows (`menu`, drawn with the menu's `row`), like a profile's Find DJs. A link to the page's `#menu` opens the menu as it loads.
 
 ### Staff part
 
@@ -121,14 +123,12 @@ Every Edit as staff session is in the audit log, from opening to the last save, 
 
 ### What else the bar could centralize
 
-Proposed, in the order they'd add value:
+Publish state, people and this page's inbox count are in, as rows of the owner part. Editing roles stays in the people panel, and the site header keeps the global inbox count. Still proposed, in the order they'd add value:
 
-1. **Publish state**: in, as above.
-2. **People**: in, as a row linking to the people panel. Editing roles stays in the panel.
-3. **Inbox count for this page**: in, as a row. The site header keeps the global count.
-4. **Flags**: staff part only, as above.
-5. **The switcher** (acting as one of your acts or parties): stays in the header's account menu. It changes who you are on every page, signed in or editing, so it belongs where it's the same everywhere.
-6. **Press kit and booking shortcuts**: later, as owner actions from the registry ("Add an event", "New press kit"), once those pages exist.
+1. Flags: staff part only, as above.
+2. Press kit and booking shortcuts: later, as owner actions from the registry ("Add an event", "New press kit"), once those pages exist.
+
+The switcher (acting as one of your acts or parties) stays in the header's account menu. It changes who you are on every page, signed in or editing, so it belongs where it's the same everywhere.
 
 ## Motion
 
@@ -141,7 +141,7 @@ Short and quiet; nothing on the page itself moves.
 
 ## Keyboard and focus
 
-- **E** opens the editor while the footer's keyboard shortcuts switch is on (ignored while typing), and the Edit button carries `aria-keyshortcuts` only then, as the staff toolbar's Shift+S does.
+- **E** opens the editor while the footer's keyboard shortcuts switch is on (ignored while typing), and the Edit button carries `aria-keyshortcuts` only then.
 - **Cmd/Ctrl+S** saves in edit mode (and saves a draft), and the browser's own save is prevented there.
 - **Escape** closes the bar's panel and returns focus to its button. In edit mode with nothing open it does nothing, so Escape never throws work away.
 - **Entering edit mode** focuses the first field (the name), so typing starts at once.
@@ -156,11 +156,11 @@ Short and quiet; nothing on the page itself moves.
 
 What every visitor downloads, about 173 KiB of uncompressed JavaScript, may grow by 1 KiB in a pull request ([benchmarks/budgets/web.json](../../../benchmarks/budgets/web.json), measured by [scripts/bundle-sizes.ts](../scripts/bundle-sizes.ts)). Edit mode spends almost none of it.
 
-- **In the first load**: nothing. The bar is server-rendered HTML.
-- **In each page's own chunk**: `EditMode`, `EditBar`, `InlineText` and `AddSlot`, which the server draws the bar and a `?edit` form with, and the dynamic import call.
-- **Loaded for editors only**, with `import('./editor.ts')`, when Edit is pressed (prefetched when the pointer or focus reaches it), the menu opens, or a page opens at `?edit`: `EditSession` with `LeaveDialog`, `EditMenu`, `ConflictPanel` and `SaveToast`, one editing chunk. Everything in `src/lib/components/edit/` is kept out of the `shared` group in `vite.config.ts`, so it never reaches what every visitor downloads.
-- **Without scripts**: `?edit` is drawn by the server with plain fields and a submit button, and saving goes through the form action.
-- A build test asserts the editing chunk is not in any visitor's initial load, as it already does for the staff toolbar.
+- In the first load: nothing. The bar is server-rendered HTML.
+- In each page's own chunk: `EditMode`, `EditBar`, `InlineText` and `AddSlot`, which the server draws the bar and a `?edit` form with, and the dynamic import call.
+- Loaded for editors only, with `import('./editor.ts')`, when Edit is pressed (prefetched when the pointer or focus reaches it), the menu opens, or a page opens at `?edit`: `EditSession` with `LeaveDialog`, `EditMenu`, `ConflictPanel` and `SaveToast`, one editing chunk. Everything in `src/lib/components/edit/` is kept out of the `shared` group in `vite.config.ts`, so it never reaches what every visitor downloads.
+- Without scripts: `?edit` is drawn by the server with plain fields and a submit button, and saving goes through the form action.
+- A build test asserts the editing chunk is not in any visitor's initial load.
 
 The CSS follows the same split. Vite gives a chunk loaded with `import()` its own stylesheet, and its preload helper links that stylesheet and waits for it before the import resolves, so the editor's styles are in place when it draws. What a visitor's page gets from edit mode is only what the server-drawn bar needs: `EditBar`'s classes and its rule that keeps the bar's height free at the end of the page.
 
@@ -172,7 +172,7 @@ The CSS follows the same split. Vite gives a chunk loaded with `import()` its ow
 
 Lighthouse fails a page whose cumulative layout shift is over 0.02 ([lighthouserc.cjs](../lighthouserc.cjs)). If the bar or the Edit button appeared after hydration, every editor's page would shift once on each load, and the body padding that keeps the bar off the footer would land late too. So the load works out `can` for the viewer, the server draws the bar and the padding into the first HTML, and hydration only makes it interactive. Visitors get neither, so their pages are unchanged.
 
-Inside the page the same rule holds: each field takes the box its text took, the outline is drawn outside the box (`outline-offset`), and an empty section's `AddSlot` exists only in edit mode, which is a deliberate switch the editor asked for. A signed-in owner run joins the Lighthouse pages (`pages.json` supports `account`) once the first page has edit mode, to check the view phase with the bar.
+Inside the page the same rule holds: each field takes the box its text took, the outline is drawn outside the box (`outline-offset`), and an empty section's `AddSlot` exists only in edit mode, which is a deliberate switch the editor asked for. No Lighthouse page checks the view phase with the bar yet: `pages.json` supports `account`, but it measures the profile pages signed out.
 
 ## Caching
 
@@ -180,7 +180,7 @@ Inside the page the same rule holds: each field takes the box its text took, the
 
 ## What the server adds
 
-From `src/lib/server/edit-mode.ts`. Every page that shows one thing spreads one helper into its load data, which the staff toolbar's staff-only `pageSubject` folds into when it lands:
+From `src/lib/server/edit-mode.ts`. Every page that shows one thing spreads one helper into its load data, which the staff toolbar's staff-only `pageSubject` will fold into when it lands (LOC-514):
 
 ```ts
 const context = pageContext(locals, 'party', uri, can);
@@ -195,7 +195,7 @@ The page's one action is `save`, through `savePage(event, form, save, latest)`: 
 
 ## Order of pages
 
-After this design is approved: profile, act, party and event (built in place from the start), press kit, venue, mix, show.
+Profile, party, event and mix pages have edit mode; party and event pages were built in place from the start. Still to come, in order: act, press kit (its page opens its own editor, `EpkEditor`, at `?edit`, without the edit bar), venue, show.
 
 ## Still to change elsewhere
 

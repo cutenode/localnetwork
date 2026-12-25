@@ -42,7 +42,7 @@ Root is the authority of every space in this table except the planner. Staff rea
 | Events (`event`)                                                   | The party's space                                | Root, for `events.manage` holders or staff       | Its members                     |
 | Venue approvals (`venue.approval`)                                 | The venue's space                                | Root, for `venue.approve` holders or staff       | Its members                     |
 
-Anyone signed in can edit a venue. A performer or party takes `page.edit`.
+Anyone signed in can add a venue. Changing a venue, performer or party takes `page.edit`, and only staff set the listing status.
 
 ## Space policies
 
@@ -62,7 +62,7 @@ Every space is a `com.atproto.memberspace.policy` with `publicRead: false`. Read
 
 ## The audit log
 
-The app records every action: signing in and out, requests and their revisions and decisions, direct edits, visibility, manager and role changes, booking messages and status changes, planner changes, and its own bootstrap. Each entry is written three times:
+The app records every action: signing in and out, requests and their revisions, withdrawals and decisions, direct edits, visibility, manager and role changes, booking messages and status changes, planner changes, and its own bootstrap. Each entry is written three times:
 
 1. Locally, in an outbox row with a SHA-256 hash chain (`hash = sha256(canonical(entry ∪ {prev}))`).
 2. In the actor's repo in root's audit space, with the actor's OAuth session.

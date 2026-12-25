@@ -16,8 +16,10 @@ This installs `locallibrary`. On Linux, the player's audio output needs the ALSA
 Cargo features choose what's built. All four are on unless `--no-default-features` turns them
 off:
 
-- `account`: the Atmosphere account and publishing to it (`account`, `profile publish`, `sets
-  publish`, `settings publish`, `settings import --from-handle` and `--from-account`, posting
+- `account`: the Atmosphere account and publishing to it (`account`, `personal-space`, `profile
+  publish`, `playlist publish` and `unpublish`, `sets publish` without `--to`, `sets share`,
+  `settings publish`, `settings import --from-handle` and `--from-account`, `plugin install` and
+  `plugin remove`, posting
   with `bug`, the player's sign-in, and the sidecar's `account.*`, `*.publish.*` and
   `*.unpublish.*` methods). The AT Protocol sign-in and identity clients and their DNS lookups are
   for this alone, about 40 of the 600 crates the command builds; the HTTP client, async runtime,
@@ -120,4 +122,4 @@ player show it too; `drive fsck`'s report has it), and you should check the resu
 (`locallibrary drive disks`, `locallibrary drive ls`) before trusting a drive to it. Local
 Network can pause formatting, `drive fsck --repair` and `drive rename --label` there with the
 `pauseExperimentalDiskCommands` [feature flag](account.md#feature-flags): while it's on, they
-say they're paused instead of touching the disk, formatting and relabelling before showing a plan.
+say they're paused instead of touching the disk, formatting and relabeling before showing a plan.

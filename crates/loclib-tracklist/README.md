@@ -12,7 +12,7 @@ XML collection with the tags, keys, tempos, beat grids and cues a library keeps 
 [below](#rekordbox-xml-as-a-library)). `match_entries`, or a `Matcher` built
 once for many lists, gives each entry a `Status`: found (and how), ambiguous (with the candidates,
 best first) or missing. `Report` wraps the results with their counts. Entries and results
-serialise with serde. `fold` is how titles and names are compared (but for case, accents,
+serialize with serde. `fold` is how titles and names are compared (but for case, accents,
 punctuation and spacing), and `DURATION_SLACK` how far apart two lengths may be.
 
 ```rust
@@ -73,12 +73,12 @@ table-shaped files.
 
 ## rekordbox XML as a library
 
-`read_xml_library` reads more of a rekordbox XML file (rekordbox's own, or one `locallibrary
-xml` writes): each collection track as an `XmlTrack`, its entry with its genre, label,
+`read_xml_library` reads more of a rekordbox XML file (rekordbox's own, or one
+`locallibrary library export --format rekordbox` writes): each collection track as an `XmlTrack`, its entry with its genre, label,
 remixer, composer, comments, year, rating (0-5 stars), key (`Tonality`, as written) and tempo
 (`AverageBpm`), its beat grid's tempo changes (`TEMPO`: where, the BPM, beats to the bar and which
 beat of it) and its hot cues, memory cues and loops (`POSITION_MARK`: hot cue A-H or none, start
-and end in milliseconds, name, colour). `XmlTrack::beats` expands the tempos into a beat grid,
+and end in milliseconds, name, color). `XmlTrack::beats` expands the tempos into a beat grid,
 from the first beat at or after 0 to the track's end (`TotalTime`). Its `playlists` hold their
 entries as collection tracks by index (`XmlEntry`), so a track listed many times is never
 copied: `XmlLibrary::entry` reads one, `XmlLibrary::playlist` a whole playlist.
@@ -90,7 +90,7 @@ hot cues past H, a loop that doesn't end after it starts) is left out and counte
 `warnings`, a grid stops at `MAX_BEATS`, elements nested more than 64 deep are left out with
 what's in them, and playlists are left out once their folder paths come to `MAX_PATH_BYTES`.
 Fade-in, fade-out and load marks (`Type` 1-3) and meters past 4 beats to the bar aren't
-supported: they're left out and counted apart. Track colours, `Grouping`, `Kind` and the file's
+supported: they're left out and counted apart. Track colors, `Grouping`, `Kind` and the file's
 sizes, bit rates and play counts aren't read.
 
 ```rust
@@ -121,7 +121,7 @@ Each entry is tried in this order:
    `/Contents/A/x.mp3`. A match on the file name alone must also share a word with the entry's
    artist or title, when it has any.
 2. By ISRC, ignoring case and punctuation.
-3. By artist and title, normalised: case, accents, punctuation, "&" against "and", a leading
+3. By artist and title, normalized: case, accents, punctuation, "&" against "and", a leading
    "The", featured artists and generic version names ("Original Mix", "2011 Remaster") don't
    count, but a remix, dub or live version never matches the original. One artist list may
    contain the other ("Daft Punk" matches "Daft Punk, Pharrell Williams"). Durations within 2
@@ -138,7 +138,7 @@ only offered, never found.
 
 ## Features
 
-- `schemars`: JSON Schema (`schemars::JsonSchema`) for the serialisable types.
+- `schemars`: JSON Schema (`schemars::JsonSchema`) for the serializable types.
 
 ## What it doesn't do
 
@@ -151,6 +151,6 @@ only offered, never found.
   is left out, counted.
 - Guess. A weak or tied match is `Ambiguous`, with its candidates, for a person to choose.
 
-## Licence
+## License
 
 MIT.

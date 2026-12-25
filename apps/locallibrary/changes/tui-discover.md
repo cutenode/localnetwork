@@ -5,7 +5,7 @@
 - The first library each version opens names `enter`, `e`, `:` and `?` in the footer until a key.
 - The palette ranks the commands run lately first, kept between runs and in `settings export`. It
   shows each command's key, or `Prepare` where it has none here, and keeps what can't run now in the
-  list, greyed, with the reason.
+  list, grayed, with the reason.
 - `e` opens the actions for the selection in every view, the likeliest first, and enter runs it.
 - A job list (`&`) with a cancel for each job that can still stop, and a note once one can't.
 - A hint setting in the palette: full, compact or off. It's saved, and goes through `settings export`

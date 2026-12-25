@@ -45,7 +45,7 @@ From being spawned to exiting, and what happens to requests still running.
 stateDiagram-v2
     state "Serving" as Serve
     state "Finishing what's running" as Finish
-    state "Cancelling what's running" as Cancel
+    state "Canceling what's running" as Cancel
     [*] --> Serve: spawned
     Serve --> Finish: stdin closes, or shutdown
     Serve --> Cancel: shutdown with cancel, or a signal
@@ -70,11 +70,11 @@ sequenceDiagram
     C->>S: id 7, sync.group.apply
     S-->>C: event job.started, when subscribed
     S->>W: Queue it, listed by jobs.list
-    alt Cancelled while queued
+    alt Canceled while queued
         C->>S: $/cancel id 7
         S-->>C: event job.finished
         S-->>C: Error, data.kind cancelled
-    else Cancelled while running
+    else Canceled while running
         W-->>C: progress, about ten a second
         C->>S: $/cancel id 7
         S->>W: Cancel at the next safe point
@@ -209,7 +209,7 @@ Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/acco
 
 ## Sidecar contract
 
-One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with the files in `docs/rpc` (one for each method and each type), put together at build time and built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `*.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `vault.serve` and `vault.fetch`.
+One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it. It answers with the files in `docs/rpc` (one for each method and each type), put together at build time and built into the binary. A test keeps those files equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `*.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `vault.serve` and `vault.fetch`.
 
 ```mermaid
 flowchart TD

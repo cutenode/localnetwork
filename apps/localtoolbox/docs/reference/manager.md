@@ -24,24 +24,21 @@ downloaded tracks hidden, to see what is still to get.
 
 The short guides for users are [Marks on SoundCloud pages](../marks.md) and [Downloads and gates](../downloads.md), and the other reference pages are listed in the [README](../../README.md#tools).
 
-Lives in `src/tools/manager/`. It keeps a **list of tracks** (its own, held
-in the extension's storage and kept for good, built from playlist pages, Likes
-pages, single track pages and the session queue) and for each of them finds out
-two things: whether SoundCloud itself offers a **Download file** for it, and
+Lives in `src/tools/manager/`. The list is the tool's own, held in the
+extension's storage, and for each track on it the tool finds out two things:
+whether SoundCloud itself offers a **Download file** for it, and
 where its **purchase link** (the "Buy" / "Free Download" button SoundCloud
 shows for tracks whose uploader set one) points. What it lists is every link
 that adds up to, grouped by site.
 
-**It opens on any page, and nothing goes onto the list by itself.** Those two
-are one decision. The panel used to _be_ whichever tab was in front: opening it
+Opening on any page and adding nothing by itself are one decision. The panel
+used to _be_ whichever tab was in front: opening it
 read that page, asked SoundCloud about every track on it, drew the answer, and
 threw the lot away when the popup closed, which meant it had nothing at all to
 say on the gate tab a row had just sent you to (the tab you are on for most of
 the work), and that opening the tool was itself a few hundred requests to
 SoundCloud about tracks nobody had asked about, paid again on every opening.
-Now the page is a source you add from. The bar at the top of the panel says
-what the tab in front is offering and how much of it the list already holds;
-**add** brings it in.
+Now the page is a source you add from.
 
 This tool is not a pure observer: it keeps what the SoundCloud page's own API
 client loads about the page's tracks, and it paints a marker on the SoundCloud
@@ -524,22 +521,22 @@ for a cover art click, described above.
 
 Elements the marker and click detection rely on (verified September 2026):
 
-| What                                      | Selector                                                                                                                                                                                           |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Artwork element to overlay (playlist row) | `.trackItem__image .sc-artwork` (32 × 32, made `position: relative` by the `tbx-mark-host` class the script adds, never by `:has()`, see [Queueing from the page](page.md#queueing-from-the-page)) |
-| Artwork element to overlay (Likes row)    | `.sound__coverArt .sc-artwork` (160 × 160)                                                                                                                                                         |
-| Artwork element to overlay (Likes tile)   | `.playableTile__artwork` (180 × 180, around `a.playableTile__artworkLink`)                                                                                                                         |
-| Track identity                            | `href` of `.trackItem__trackTitle`, `.soundTitle__title`, or `.playableTile__mainHeading` / `.playableTile__artworkLink`                                                                           |
-| Purchase link in a Likes row              | `a.soundActions__purchaseLink` (`href` via `gate.sc`, label in `aria-label`)                                                                                                                       |
-| Purchase link on a track page             | the same, in `.listenEngagement` below the hero (legacy `.sc-buylink`; the link's own text where there is no `aria-label`)                                                                         |
-| More menu button                          | `.sc-button-more` (the menu itself renders detached, appended to `<body>`, so the row whose More button was clicked last is remembered)                                                            |
-| Download file button                      | `.sc-button-download` (inside the More menu)                                                                                                                                                       |
-| Purchase link (click detection)           | `a.soundActions__purchaseLink` (legacy `.sc-buylink` is checked too)                                                                                                                               |
+| What                                      | Selector                                                                                                                                                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Artwork element to overlay (playlist row) | `.trackItem__image .sc-artwork` (32 × 32, made `position: relative` by the `tbx-mark-host` class the script adds, never by `:has()`, see [The markers on the page](page.md#the-markers-on-the-page)) |
+| Artwork element to overlay (Likes row)    | `.sound__coverArt .sc-artwork` (160 × 160)                                                                                                                                                           |
+| Artwork element to overlay (Likes tile)   | `.playableTile__artwork` (180 × 180, around `a.playableTile__artworkLink`)                                                                                                                           |
+| Track identity                            | `href` of `.trackItem__trackTitle`, `.soundTitle__title`, or `.playableTile__mainHeading` / `.playableTile__artworkLink`                                                                             |
+| Purchase link in a Likes row              | `a.soundActions__purchaseLink` (`href` via `gate.sc`, label in `aria-label`)                                                                                                                         |
+| Purchase link on a track page             | the same, in `.listenEngagement` below the hero (legacy `.sc-buylink`; the link's own text where there is no `aria-label`)                                                                           |
+| More menu button                          | `.sc-button-more` (the menu itself renders detached, appended to `<body>`, so the row whose More button was clicked last is remembered)                                                              |
+| Download file button                      | `.sc-button-download` (inside the More menu)                                                                                                                                                         |
+| Purchase link (click detection)           | `a.soundActions__purchaseLink` (legacy `.sc-buylink` is checked too)                                                                                                                                 |
 
 The markers' classes are prefixed `tbx-mark` (`tbx-mark--downloaded`,
 `tbx-mark--nodl`, `tbx-mark--small`), and the queue button's `tbx-queue`
 (`tbx-queue--small`, the resting word in a `tbx-queue__text` span, plus a
-`data-state` of `<variant>:yes` or `<variant>:no` and, where hovering swaps the
+`data-state` of `<variant>:yes`, `<variant>:no` or `small:downloaded` and, where hovering swaps the
 word, a `data-hover` the stylesheet renders in its place); styles for both in
 `content.css`. The artwork they sit in is given `tbx-mark-host`, which is what
 makes it their containing block. Every rule that reaches the queue button
@@ -634,8 +631,10 @@ other tools, so a channel upload searches for the channel.
 - The extension cannot download SoundCloud's own files for you: that goes
   through SoundCloud's signed-in "Download file" button (More menu), which
   the tool points you to and watches.
-- "Downloaded" for an external link means the link was opened; gated pages
-  (follow-to-download and the like) may not end in a download.
+- "Downloaded" for an external link means the extension saved the file from
+  it, or SoundCloud's own purchase link was clicked on the page; behind such a
+  click, gated pages (follow-to-download and the like) may not end in a
+  download. A link opened from this panel queues the track instead.
 - Same rendered-rows rule as the other tools: only tracks present in the DOM
   when a page is added go onto the list. Scroll a long page to the end first,
   or add it twice: a page added again brings in what it has grown since.
@@ -659,12 +658,7 @@ other tools, so a channel upload searches for the channel.
   words (a check mark for downloaded, a ⊘ for no link), and the queue button is a
   plus, a check mark once queued, or a minus under the pointer.
 - The queue button needs the popup to have been opened at least once this
-  browsing session: it is the popup that opens session storage to the content
-  script, and until it has, the page can neither read the queue nor write to
-  it. So until then the page shows no queue button and no sign of what is in
-  the queue. Open the toolbox once and it appears on pages loaded after that;
-  a tab already open gets it at the next change to the queue, or when it is
-  reloaded.
+  browsing session; see [Queueing from the page](page.md#queueing-from-the-page).
 - The queue button follows the cover art, so it reaches only tracks whose art
   is on screen: there is no button in a search result's text row or the
   sidebar's related tracks.

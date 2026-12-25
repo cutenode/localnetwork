@@ -13,5 +13,5 @@
 - `provision --format` shows each of the format's warnings once, under the format's plan. The
   plan's own `warnings` no longer repeats them; the plan's top-level `warnings` still has both.
 - `drive tidy` exits with the partial code (5) when it couldn't remove some files.
-- `setup --role` for the drive that becomes the primary is refused (unless it's `primary`), where
-  it was ignored, even a role that isn't one.
+- `setup --role` for the drive that becomes the primary is refused (unless it's `primary`). It
+  was ignored before, even when the role named wasn't a real one.

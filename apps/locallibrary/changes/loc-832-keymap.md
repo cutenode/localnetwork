@@ -22,8 +22,8 @@
   much of it in the view's actions menu too: in the library `t` gives a My Tag and `w` and `q` save
   or clear the queue; a drive's menu checks all its drives (`a`), syncs them (`g`) and ejects
   (`d`); Recordings opens a recording with `f`; localnetwork signs in with `l`. A click on a column
-  header still sorts. A result or the messages close on `enter` too. In player mode `w` goes round
-  the waveform's colours again, and `b` browses.
+  header still sorts. A result or the messages close on `enter` too. In player mode `w` goes around
+  the waveform's colors again, and `b` browses.
 - **Quitting with a job under way asks first.** `esc` twice, `ctrl-c` and the palette's quit ask
   whether to quit anyway; `y` or a second `ctrl-c` says yes.
 - **A simpler header and footer.** The top row is the same at every size: the tabs by name, what

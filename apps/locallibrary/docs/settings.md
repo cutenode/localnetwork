@@ -2,7 +2,7 @@
 
 `locallibrary settings schema` lists all 46 settings with their values. They fall into three groups:
 player (quantize, sync, auto cue, jog mode, tempo range, hot cue auto load, beat jump, vinyl
-speed adjust...), display (language, LCD/jog/pad brightness, time mode, waveform colour and
+speed adjust...), display (language, LCD/jog/pad brightness, time mode, waveform color and
 position, key format...), and mixer (channel and cross fader curves, headphones, talk over, MIDI,
 beat FX quantize...).
 
@@ -41,16 +41,26 @@ than rekordbox 6. Profiles don't manage them until their meaning is known.
 
 ## Taking your settings to another computer
 
-`settings export` writes everything set here to one JSON file: the settings profile (base and
-per-drive overrides), the players `check` uses, your profile's preferences, the player's
-preferences (theme, colours, icons, columns, sort, visualiser, shuffle, repeat, quantize, single play, auto cue, how keys and waveforms look, the end of track warning, cover art and whether it's in half blocks, the hint settings, the palette's recent commands),
-the largest fingerprint index `mix` keeps (`vault index-limit`), whether `pull` makes copy-on-write copies of rekordbox's collection (`vault copy-on-write`), each plugin's own settings
-(not a folder, a file or a secret, which belong to this computer, nor which of its services and
-schedules are on, or the
-[capabilities you agreed to on their own](plugins.md#capabilities-you-agree-to-on-their-own)), and
-the keys you set in the player (its `keybinds.json`, see
-[Your own keys](player.md#your-own-keys)). Plugins' secrets stay in the keychain, and where the player was (the drive, list and
-queue, its panels and layout, the volume and output) stays on this computer. `settings import FILE` brings it back, here or on another
+`settings export` writes everything set here to one JSON file:
+
+- the settings profile (base and per-drive overrides);
+- the players `check` uses;
+- your profile's preferences;
+- the player's preferences (theme, colors, icons, columns, sort, visualizer, shuffle, repeat, quantize, single play, auto cue, how keys and waveforms look, the end of track warning, cover art and whether it's in half blocks, the hint settings, the palette's recent commands);
+- the largest fingerprint index `mix` keeps (`vault index-limit`);
+- whether `pull` makes copy-on-write copies of rekordbox's collection (`vault copy-on-write`);
+- each plugin's own settings;
+- the keys you set in the player (its `keybinds.json`, see
+  [Your own keys](player.md#your-own-keys)).
+
+These stay on this computer:
+
+- a plugin's setting that's a folder, a file or a secret (secrets stay in the keychain);
+- which of a plugin's services and schedules are on, and the
+  [capabilities you agreed to on their own](plugins.md#capabilities-you-agree-to-on-their-own);
+- where the player was (the drive, list and queue, its panels and layout, the volume and output).
+
+`settings import FILE` brings it back, here or on another
 computer:
 
 ```bash

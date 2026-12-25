@@ -10,7 +10,7 @@
 - A drive's first scan hashes its analysis files and artwork side by side.
 - Copying a big file reads and hashes ahead of the writes, so a drive-to-drive sync no longer waits
   for one drive at a time.
-- `collection export` downloads online-only files a few at a time ahead of the copy. A cancelled
+- `collection export` downloads online-only files a few at a time ahead of the copy. A canceled
   or failed copy stops queued downloads without waiting for an unrelated cloud read to finish.
 - Copies on one APFS, Btrfs or XFS volume are copy-on-write, taking no space or writing until one
   side changes: exports to a folder, imports into the vault, Serato's tagged copies and the copy

@@ -26,7 +26,7 @@ How to add a tool, a locallibrary plugin or a shared library: what to create, wh
    - `oxlint` at the root's exact version;
    - the scripts the root's `pnpm -r` scripts and CI call: `dev`, `build`, `check`, `lint` (`oxlint --type-aware`), `format` and `format:check` (`oxfmt`), `test`, `test:coverage` and `verify`.
 
-   `verify` runs what CI's verify job runs with Node alone: `pnpm format:check`, `pnpm lint`, `pnpm check` and its tests, joined with `&&`. (The website's CI job also checks its Lua and builds Storybook.)
+   `verify` runs what CI's verify job runs with Node alone: `pnpm format:check`, `pnpm lint`, `pnpm check` and its tests, joined with `&&`. (The website's CI job also writes the HappyView types and builds Storybook.)
 
 3. Add its config:
    - an `.oxlintrc.json` that extends `../../.oxlintrc.json`;
@@ -260,10 +260,10 @@ Pull requests, merge queue groups and pushes to `main` run one workflow, `ci.yml
 
 What each part compares and counts:
 
-- On a push, `changes` diffs against the last commit the workflow passed on (`.github/actions/last-passed`). A run that failed, or that a newer push cancelled, leaves its files to the next run.
+- On a push, `changes` diffs against the last commit the workflow passed on (`.github/actions/last-passed`). A run that failed, or that a newer push canceled, leaves its files to the next run.
 - On a merge queue group, it diffs against the commit the group goes on top of.
 - A draft pull request runs nothing until it's marked ready for review.
-- `passed`'s `if` is `always()`, so it never ends skipped, which the ruleset counts as passing. Under `!cancelled()`, a job GitHub cancelled when it got no runner made `cancelled()` true in a run nobody cancelled, and the skipped check let merge queue groups through (LOC-1668). When a newer run on the same commit cancels a pull request's run, the gate ends cancelled, not failed, and the ruleset doesn't count that as passing either.
+- `passed`'s `if` is `always()`, so it never ends skipped, which the ruleset counts as passing. Under `!cancelled()`, a job GitHub canceled when it got no runner made `cancelled()` true in a run nobody canceled, and the skipped check let merge queue groups through (LOC-1668). When a newer run on the same commit cancels a pull request's run, the gate ends canceled, not failed, and the ruleset doesn't count that as passing either.
 - A call's result covers every job in it, so a job skipped because one it needs didn't finish fails its tool's call.
 
 A tool's workflow, `<tool>-ci.yml`:

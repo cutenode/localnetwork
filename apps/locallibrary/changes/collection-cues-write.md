@@ -12,7 +12,7 @@
   player) takes the latest back as a new change, leaving a track whose cue rows changed since. A
   copy places cues on the same beats of the target's own grid. Nothing is written while Cloud
   Library Sync is on, and the refusal says why, as soon as the edit is made (even while rekordbox
-  runs). A cue the edit leaves as it is keeps its row, colour and loop length too.
+  runs). A cue the edit leaves as it is keeps its row, color and loop length too.
 - **`collection repair`** rewrites the cue lists rekordbox keeps for each track (`contentCue`) from
   its cue rows, showing what changes on each track, and can be undone. Lists rekordbox left stale
   are normal and harmless (it shows the rows); this is for tidying only. `--create-missing` gives a
