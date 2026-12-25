@@ -180,10 +180,11 @@ fn export(a: MixExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         None => report::save(&x.vault, &x.reports[0])?,
     };
     // The files point at the audio on one drive: the one most of its tracks were found on (the
-    // first of those), the rest left out as not on it.
+    // first of those), the rest left out as not on it. A drive none was found on has none to give.
     let r = &x.reports[0];
     let plays_on = |i: &usize| (r.plays.iter().filter(|p| p.source == *i).count(), std::cmp::Reverse(*i));
-    let on_drives = (0..x.id.sources.len()).filter(|i| matches!(x.id.sources[*i].source, MixSource::Drive { .. }));
+    let on_drives = (0..x.id.sources.len())
+        .filter(|i| matches!(x.id.sources[*i].source, MixSource::Drive { .. }) && plays_on(i).0 > 0);
     let Some(drive) = on_drives.max_by_key(plays_on) else {
         bail!("--format writes a playlist of a drive's files: plug the drive in, or give --drive");
     };

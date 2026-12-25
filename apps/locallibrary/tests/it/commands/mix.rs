@@ -175,11 +175,19 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     let (_, err) = run(1, &["mix", path(&recording), "--drive", "Nowhere"]);
     assert!(err.contains("Nowhere") && !err.contains("--collection"), "{err}");
 
-    std::fs::remove_dir_all(&demo).unwrap();
+    // Every play from the collection, with a drive mounted: none is on a drive to point at.
+    let at_home_only = env.outside("at home.wav");
+    std::fs::write(&at_home_only, wav(&synth(40, 5 * 7919))).unwrap();
     let traktor = env.outside("traktor");
-    let (_, err) =
-        run(1, &["mix", "export", path(&recording), "--collection", "--format", "traktor", "-o", path(&traktor)]);
-    assert!(err.contains("--format writes a playlist of a drive's files"), "{err}");
+    for drive_mounted in [true, false] {
+        let played = if drive_mounted { &at_home_only } else { &recording };
+        if !drive_mounted {
+            std::fs::remove_dir_all(&demo).unwrap();
+        }
+        let args = ["mix", "export", path(played), "--collection", "--format", "traktor", "-o", path(&traktor)];
+        let (_, err) = run(1, &args);
+        assert!(err.contains("--format writes a playlist of a drive's files"), "{err}");
+    }
 }
 
 /// With none of an export's drives plugged in, a recording is matched against the export as the
