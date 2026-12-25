@@ -44,7 +44,7 @@ flowchart TD
     library -->|"m marks, q plays next, a adds, t shows it"| queue["Queue"]
     queue -->|"save to drive (in e) saves its tracks<br/>on the open drive as a playlist"| queue
     queue -->|"packed onto a drive"| drives
-    queue -->|"its tracks from rekordbox's collection added to a drive<br/>as a playlist, only those it lacks copied"| drives
+    queue -->|"its tracks from rekordbox's collection (played ones too) added<br/>to a drive as a playlist, only those it lacks copied: by pack, or<br/>save to drive with the collection open, nothing open, or none<br/>of the open drive's tracks queued"| drives
 ```
 
 Source: [`src/tui/app.rs`](../../src/tui/app.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/library.rs`](../../src/tui/app/library.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/panes.rs`](../../src/tui/app/panes.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/ui.rs`](../../src/tui/ui.rs), [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/profile.rs`](../../src/tui/profile.rs), [`src/tui/mix.rs`](../../src/tui/mix.rs), [`src/tui/queue_picks.rs`](../../src/tui/queue_picks.rs)

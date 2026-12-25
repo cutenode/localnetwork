@@ -547,7 +547,26 @@ fn the_queue_from_the_collection_packs_onto_a_drive_as_a_playlist() {
         ]
     );
     assert!(!labels.iter().any(|l| l.contains("saved as a playlist first")), "{labels:?}");
+    // Saving the queue there exports it to a drive instead: it can't be saved on the collection.
+    app.perform(Act::QueueSave, None);
+    let Some(Modal::Pick(p)) = app.modal.take() else { panic!("no drives to pick: {}", last_message(&app)) };
+    assert_eq!(p.title, "Add the queue to which drive? (what's on it stays)");
+    // What's played goes too: the queue is the set, not only what's still to play.
+    app.queue_picks.items.iter_mut().for_each(|t| t.played = true);
+    app.export_queue();
+    let Some(Modal::Pick(p)) = app.modal.take() else { panic!("played tracks left out: {}", last_message(&app)) };
+    assert_eq!(p.title, "Add the queue to which drive? (what's on it stays)");
+    app.queue_picks.items.iter_mut().for_each(|t| t.played = false);
+    let queue = app.queue_picks.items.clone();
+    app.queue_picks.clear();
+    app.export_queue();
+    assert_eq!(last_message(&app), "the queue has nothing from rekordbox's collection");
+    app.queue_picks.items = queue;
     app.loaded = None;
+    // With nothing open, it's exported all the same.
+    app.perform(Act::QueueSave, None);
+    let Some(Modal::Pick(p)) = app.modal.take() else { panic!("no drives to pick: {}", last_message(&app)) };
+    assert_eq!(p.title, "Add the queue to which drive? (what's on it stays)");
 
     app.perform(Act::Pack, None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no choice: {}", last_message(&app)) };
