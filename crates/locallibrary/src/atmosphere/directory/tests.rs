@@ -316,10 +316,7 @@ fn prop_a_website_that_cant_be_asked_leaves_a_note(tc: hegel::TestCase) {
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let (website, why) = match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => ("mailto:dj@example.com".to_string(), "\"mailto:dj@example.com\" isn't a URL)".to_string()),
-        1 => {
-            let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-            (format!("http://127.0.0.1:{port}"), "error sending request".to_string())
-        }
+        1 => ("http://127.0.0.1:1".to_string(), "error sending request".to_string()),
         _ => (server(vec![answer("200 OK", &vec![b' '; net::MAX_BODY + 1])]).0, "the answer is over 1 MB".to_string()),
     };
     at(&website);

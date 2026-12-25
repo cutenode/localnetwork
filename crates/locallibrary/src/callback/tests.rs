@@ -102,6 +102,20 @@ fn waits_are_said_in_seconds_then_whole_minutes() {
     );
 }
 
+/// A listener handed over on this thread is listened on at its port, once, in place of binding
+/// the port again, which whoever handed it over still holds.
+#[test]
+fn a_listener_handed_over_is_listened_on_once() {
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    crate::testing::listen_on_this_thread(held.try_clone().unwrap());
+    let (listener, redirect) = bind(port).unwrap();
+    assert_eq!(redirect, format!("http://127.0.0.1:{port}{CALLBACK_PATH}"));
+    drop(listener);
+    let e = bind(port).unwrap_err().to_string();
+    assert!(e.starts_with(&format!("can't listen for the browser on 127.0.0.1:{port}: ")), "{e}");
+}
+
 use hegel::TestCase;
 use hegel::generators as gs;
 

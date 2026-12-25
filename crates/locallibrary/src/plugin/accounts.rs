@@ -342,16 +342,10 @@ impl Plugin {
         asked: shared::Asked,
         vault: &Vault,
     ) -> Result<(String, String, String)> {
-        let signing_in = &self.host.signing_in;
-        if let Some(port) = t.redirect_port {
-            // A sign-in still waiting on its port gives way: the browser comes back to the newest.
-            let on_port = |w: &Waiting| match w {
-                Waiting::Browser(p) => p.listener.local_addr().is_ok_and(|a| a.port() == port),
-                Waiting::Keys { .. } => false,
-            };
-            lock(signing_in).retain(|_, w| !on_port(w));
-        }
-        let (listener, redirect_uri) = callback::bind(t.redirect_port.unwrap_or(0))?;
+        let (listener, redirect_uri) = match t.redirect_port.and_then(|port| self.host.give_way(port)) {
+            Some(listener) => callback::listening(listener)?,
+            None => callback::bind(t.redirect_port.unwrap_or(0))?,
+        };
         let redirect = RedirectUrl::new(redirect_uri.clone()).map_err(|e| Error::Account(e.to_string()))?;
         let client = self.sign_in_client(t, Some(redirect))?;
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
@@ -371,6 +365,17 @@ impl Plugin {
 }
 
 impl Host {
+    /// The listener of the sign-in still waiting on `port`, which gives way to one beginning there:
+    /// the browser comes back to the newest, and no other program takes the port between.
+    fn give_way(&self, port: u16) -> Option<TcpListener> {
+        let on_port = |p: &Pending| p.listener.local_addr().is_ok_and(|a| a.port() == port);
+        let mut pending = lock(&self.signing_in);
+        let id =
+            pending.iter().find_map(|(id, w)| matches!(w, Waiting::Browser(p) if on_port(p)).then(|| id.clone()))?;
+        let Some(Waiting::Browser(p)) = pending.remove(&id) else { return None };
+        Some(p.listener)
+    }
+
     /// Keeps `waiting` with the sign-ins waiting, forgetting those nobody finished in time: its id.
     fn wait(&self, waiting: Waiting) -> String {
         let id = uuid::Uuid::new_v4().simple().to_string();

@@ -5,6 +5,7 @@
 //! Any program on this computer can reach the listener, so only a redirect that carries the
 //! sign-in's `state` ends the wait; anything else is turned away and the wait goes on.
 
+use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -99,13 +100,33 @@ fn decode(s: &str) -> String {
     percent_encoding::percent_decode_str(&spaced).decode_utf8_lossy().into_owned()
 }
 
+thread_local! {
+    /// Listeners handed over for sign-ins on this thread, each for the next at its port (see
+    /// [`crate::testing::listen_on_this_thread`]).
+    pub(crate) static THREAD_LISTENERS: RefCell<Vec<TcpListener>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Bind the listener on 127.0.0.1 at `port`, or any free port with 0: an AT Protocol server (as
 /// RFC 8252 asks) ignores the port when it compares loopback redirect URIs, and a service that
-/// doesn't was registered with one.
+/// doesn't was registered with one. A listener handed over on this thread for `port` is taken in
+/// place of binding it again, so no other program can take the port between.
 pub fn bind(port: u16) -> Result<(TcpListener, String)> {
     let at = if port == 0 { "127.0.0.1".to_string() } else { format!("127.0.0.1:{port}") };
-    let listener = TcpListener::bind(("127.0.0.1", port))
-        .map_err(|e| Error::Account(format!("can't listen for the browser on {at}: {e}")))?;
+    let handed = THREAD_LISTENERS.with_borrow_mut(|handed| {
+        let i = handed.iter().position(|l| l.local_addr().is_ok_and(|a| a.port() == port))?;
+        Some(handed.swap_remove(i))
+    });
+    let listener = match handed {
+        Some(listener) => listener,
+        None => TcpListener::bind(("127.0.0.1", port))
+            .map_err(|e| Error::Account(format!("can't listen for the browser on {at}: {e}")))?,
+    };
+    listening(listener)
+}
+
+/// `listener`, bound on 127.0.0.1, listening for the browser: it, and the address the browser
+/// comes back to.
+pub(crate) fn listening(listener: TcpListener) -> Result<(TcpListener, String)> {
     listener.set_nonblocking(true).map_err(|e| Error::Account(format!("listener: {e}")))?;
     let port = listener.local_addr().map_err(|e| Error::Account(format!("listener: {e}")))?.port();
     Ok((listener, format!("http://127.0.0.1:{port}{CALLBACK_PATH}")))

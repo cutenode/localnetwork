@@ -257,6 +257,13 @@ pub mod testing {
         plugins.account_token(vault, with, subject)
     }
 
+    /// The next sign-in on this thread at `listener`'s port listens for the browser with it, in
+    /// place of binding the port again: a test that held the port till then knows no other program
+    /// took it between.
+    pub fn listen_on_this_thread(listener: std::net::TcpListener) {
+        crate::callback::THREAD_LISTENERS.with_borrow_mut(|handed| handed.push(listener));
+    }
+
     /// Plugins started from this thread are refused as from an elevated process (`Some(true)`),
     /// or not (`Some(false)`), whatever this process is (`None`: as it is).
     pub fn elevated_on_this_thread(elevated: Option<bool>) {

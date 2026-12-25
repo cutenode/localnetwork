@@ -287,8 +287,7 @@ fn prop_a_report_whose_space_cant_be_looked_up_isnt_posted(tc: TestCase) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let pds = format!("http://{}", listener.local_addr().unwrap());
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    crate::testing::directory_on_this_thread(Some(format!("http://127.0.0.1:{port}")));
+    crate::testing::directory_on_this_thread(Some("http://127.0.0.1:1".to_string()));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     crate::vault::Vault::open_or_init(root).unwrap();
