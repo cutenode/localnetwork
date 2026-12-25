@@ -89,6 +89,12 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
   fitted to that same library: fitted to half of it, they scored about the same on the other half
   (LOC-1495). The `phrase_stats` example counts what rekordbox's phrases look like in a folder of
   analysis files (moods, kinds, lengths in bars, how many start on a bar), without the audio.
+  Since then (LOC-1495), the `phrase_experiments` example scores each piece held out by artist on
+  740 tracks with rekordbox phrases: adding the half bars' percussive level and timbre to the
+  bars' novelty took phrase starts within a bar of rekordbox's from an F of 58 to 61 (within a beat,
+  45 to 48) on rekordbox's grid, and 54 to 57 on ours; peak picking on a 4-bar lattice (Zehren et
+  al., ISMIR 2020), per-mood length priors and starting on beat 4 all scored worse. The timbre's
+  recurrence and the hi-hats took the mood's mean agreement per mood from 54% to 57%.
 - Tracks are resampled to 44.1 kHz mono for the analyzer and held in memory whole (about 10 MB a
   minute) while it runs; loudness is measured on every channel at the file's own rate.
 - Clipping is counted as runs of three or more samples in a row at full scale (32767/32768 or

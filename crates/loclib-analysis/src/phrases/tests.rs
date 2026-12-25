@@ -235,9 +235,10 @@ fn the_last_bar_is_measured_up_to_where_the_music_ends() {
     let (mut mono, _) = quiet_loud_quiet(4, 4);
     mono.resize(20 * 2 * RATE as usize, 0.0);
     let t = Track::of(&mono, &grid(80, 1)).unwrap();
-    assert!((48..=49).contains(&t.end), "{}", t.end);
-    let last = *t.starts.last().unwrap();
-    assert_eq!(t.bars.last(), Some(&mean(&t.beats[last..t.end])));
+    let end = t.layout.end;
+    assert!((48..=49).contains(&end), "{end}");
+    let last = *t.layout.starts.last().unwrap();
+    assert_eq!(t.bars.last(), Some(&mean(&t.beats[last..end])));
 }
 
 #[test]
@@ -273,13 +274,14 @@ fn noise(secs: f64, gain: f64) -> Vec<f32> {
 
 #[test]
 fn noise_is_flatter_than_a_tone() {
-    let (_, noisy) = frame_features(&noise(2.0, 0.5));
-    let (_, tonal) = frame_features(&tone(2.0));
+    let noisy = frame_features(&noise(2.0, 0.5)).flatness;
+    let tonal = frame_features(&tone(2.0)).flatness;
     // Noise's power is spread over every bin (its log flatness near Euler's -0.58); a sine's sits
     // in a few.
     assert!((-1.0..0.0).contains(&noisy), "{noisy}");
     assert!(tonal < noisy - 5.0, "{tonal} {noisy}");
-    assert_eq!(frame_features(&[0.0; 100]), (Vec::new(), 0.0));
+    let none = frame_features(&[0.0; 100]);
+    assert!(none.rows.is_empty() && none.spectrum.is_empty() && none.flatness == 0.0);
 }
 
 /// Clicks of noise at `at` (seconds), 10 ms long, in `secs` of silence.
@@ -303,7 +305,7 @@ fn frame_at(secs: f64) -> usize {
 
 #[test]
 fn onsets_are_where_the_clicks_start() {
-    let o = onsets(&clicks_at(&[0.5, 1.0], 1.5));
+    let o: Vec<f64> = onsets(&clicks_at(&[0.5, 1.0], 1.5)).iter().map(|o| o[0]).collect();
     let peak = |near: f64| {
         let f = frame_at(near);
         o[f - 3..f + 4].iter().copied().fold(0.0, f64::max)
@@ -447,21 +449,22 @@ fn prop_bars_and_phrases_stop_where_the_music_does(tc: TestCase) {
         return;
     };
     assert!(music > 0);
-    assert!((music * 4..=music * 4 + 1).contains(&t.end) && t.end <= beats.len(), "{} of {music} bars", t.end);
-    assert_eq!(t.starts[0], 0);
-    assert!(t.starts.windows(2).all(|w| w[0] < w[1]) && t.starts.iter().all(|s| *s < t.end), "{:?}", t.starts);
-    for (i, s) in t.starts.iter().enumerate() {
-        assert_eq!(t.bars[i], mean(&t.beats[*s..t.starts.get(i + 1).copied().unwrap_or(t.end)]));
+    let (starts, end) = (&t.layout.starts, t.layout.end);
+    assert!((music * 4..=music * 4 + 1).contains(&end) && end <= beats.len(), "{} of {music} bars", end);
+    assert_eq!(starts[0], 0);
+    assert!(starts.windows(2).all(|w| w[0] < w[1]) && starts.iter().all(|s| *s < end), "{:?}", starts);
+    for (i, s) in starts.iter().enumerate() {
+        assert_eq!(t.bars[i], mean(&t.beats[*s..starts.get(i + 1).copied().unwrap_or(end)]));
     }
     let mood = tc.draw(gs::sampled_from(vec![None, Some(Mood::High), Some(Mood::Mid), Some(Mood::Low)]));
     let s = phrases(&mono, &beats, mood).unwrap();
     assert!(mood.is_none_or(|m| m == s.mood), "{s:?}");
     assert_eq!(s.phrases[0].start_beat, 1);
-    assert_eq!(usize::from(s.phrases[s.phrases.len() - 1].end_beat), t.end + 1, "{s:?}");
+    assert_eq!(usize::from(s.phrases[s.phrases.len() - 1].end_beat), end + 1, "{s:?}");
     // A phrase every few bars, and one after the music.
     let every = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
-    let mut theirs: Vec<usize> = t.starts.iter().step_by(every).copied().collect();
-    theirs.push(t.end);
+    let mut theirs: Vec<usize> = starts.iter().step_by(every).copied().collect();
+    theirs.push(end);
     let rows = training_rows(&mono, &beats, &theirs).unwrap();
     let which: Vec<usize> = rows.segments.iter().map(|(i, _)| *i).collect();
     assert_eq!(which, (0..theirs.len() - 1).collect::<Vec<_>>());
