@@ -304,7 +304,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   (or, for My Settings, the settings profile changed). Mixes: `mix.index`, `mix.identify` and
   `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. Without
   `drive`, `mix.identify` looks on every mounted rekordbox drive (an export's lead clone for its
-  clones), and refuses with `not_found` when none of their tracks' audio is there. It returns the
+  clones), and refuses with `not_found` when none is mounted. It returns the
   whole `MixReport` (its `sources` list where the tracks were looked for, `{"kind": "drive", "name",
   "id", "export", "tracks", "indexed"}`, and each play's `source` is its index there), plus `audio`: a file a
   browser can play for the mix, the recording or an export next to an Audacity project, `null`
