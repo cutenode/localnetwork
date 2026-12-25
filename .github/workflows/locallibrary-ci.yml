@@ -10,8 +10,9 @@ name: locallibrary CI
 # release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
 # The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
-# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main and runs
-# the CLI's properties that a group's macOS job leaves out.
+# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main, runs
+# the CLI's properties that a group's macOS job leaves out, and runs the pull request jobs nothing
+# on main runs (`warm`) to fill the sccache bucket.
 on:
   workflow_call:
     inputs:
@@ -95,6 +96,11 @@ on:
         description: The commit a merge queue group's budgets are measured over, main's tip when its run started; empty otherwise.
         type: string
         required: true
+      warm:
+        description: Whether locallibrary-cache.yml's nightly run called it, to leave in the sccache bucket what pull requests compile and main doesn't. lint runs only its steps that compile, without the other Linux jobs `linux` starts, and fuzz-targets picks every target.
+        type: boolean
+        required: false
+        default: false
       passes:
         description: ci.yml's pass keys (tools/queue/passes.ts), for a pull request's run to save its leaf jobs' passes under.
         type: string
@@ -153,7 +159,7 @@ jobs:
       - run: rustup toolchain install
       # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
       # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache reads the
-      # bucket, where the build job on main leaves the dependencies it compiles the same way. After
+      # bucket, where locallibrary-cache.yml's nightly run leaves what this job compiles. After
       # rust-cache in the jobs that have both, as rust-cache's key takes in RUSTC_WRAPPER: set first,
       # a fork's pull request, which compiles without it, would miss main's cache.
       - &sccache
@@ -179,10 +185,10 @@ jobs:
       # passes clippy without ALSA's headers, so this runs before they're installed. Its tests and
       # benches too: what only the default features use is dead code here.
       # locallibrary-scheduled.yml runs its tests and every other combination.
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy -p locallibrary-core -p locallibrary --no-default-features --all-targets --locked -- -D warnings
       # On its own: built with the crates above, it gets the features they ask for.
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy -p loclib-interop --no-default-features --all-targets --locked -- -D warnings
       # Which commands the headless sidecar has, only when what decides that changed: it's a build
       # of its own.
@@ -193,18 +199,18 @@ jobs:
       - if: inputs.commands
         run: cargo nextest run -p locallibrary --no-default-features --locked -E 'test(commands_come_with_the_features_built_in)'
       # The TUI's audio output goes through ALSA on Linux.
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
       # nextest doesn't run doctests.
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         run: cargo test --doc --workspace --locked
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -272,7 +278,7 @@ jobs:
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
       # GitHub evicts the least recently used caches past that. sccache reads the bucket, which
-      # merge queue groups write for this target, as main's pushes don't run this job (LOC-1951).
+      # locallibrary-cache.yml's nightly run writes for this target, as main's pushes don't run this job.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -893,8 +899,11 @@ jobs:
         with:
           args: --filter localnetwork-monorepo --ignore-scripts
       - id: select
+        env:
+          # With no base, every target.
+          BASE: ${{ !inputs.warm && 'HEAD^1' || '' }}
         run: |
-          targets=$(node tools/fuzz/cli.ts select HEAD^1)
+          targets=$(node tools/fuzz/cli.ts select ${BASE:+"$BASE"})
           echo "Fuzz targets the changes reach: ${targets:-none}"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
@@ -1237,7 +1246,7 @@ jobs:
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
       # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
-      # which main and merge queue groups write for this toolchain when they run this job.
+      # which locallibrary-cache.yml's nightly run writes for this toolchain.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
