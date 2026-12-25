@@ -21,7 +21,7 @@ const blocks = ['locallibrary', 'localtoolbox', 'web'].flatMap((app) =>
 
 describe('mermaid.parse', () => {
 	it('refuses a block that is broken', async () => {
-		await expect(parse('flowchart TD\n  A[one --> B\n')).rejects.toThrow('Parse error');
+		await expect(parse('flowchart TD\n  A[one --> B\n')).rejects.toThrow('Unclosed node label');
 	});
 
 	it('finds every chart', () => {
