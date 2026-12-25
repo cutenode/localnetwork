@@ -100,6 +100,13 @@ on:
         type: string
         required: false
         default: ''
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID:
+        description: The R2 token .github/actions/sccache compiles with, which the sccache-write and sccache-read environments hold.
+        required: false
+      SCCACHE_R2_SECRET_ACCESS_KEY:
+        description: Its secret access key.
+        required: false
 
 permissions:
   contents: read
@@ -129,6 +136,14 @@ jobs:
     if: inputs.lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The R2 token .github/actions/sccache compiles with: sccache-write's, which reads and writes,
+    # for main (its deployment branch rule allows only main), and sccache-read's, which only reads,
+    # for the rest. A merge queue group only reads: it runs code that may never land.
+    # `deployment: false` takes the environment's secrets without recording a deployment. Every job
+    # that compiles names it.
+    environment: &sccache-environment
+      name: ${{ github.ref == 'refs/heads/main' && 'sccache-write' || 'sccache-read' }}
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,10 +151,15 @@ jobs:
       # dist reads the workspace through cargo too.
       - run: rustup toolchain install
       # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
-      # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). Cold, clippy,
-      # the doctests and the docs took 646 to 879 s in three pull request runs on 2026-12-22, against
-      # a median of 387 s warm in 42 others, and in those three the job still finished at least 24
-      # minutes before the last of the test, coverage and budget jobs.
+      # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache reads the
+      # bucket, where the build job on main leaves the dependencies it compiles the same way. After
+      # rust-cache in the jobs that have both, as rust-cache's key takes in RUSTC_WRAPPER: set first,
+      # a fork's pull request, which compiles without it, would miss main's cache.
+      - &sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - if: inputs.linux
         run: cargo fmt --all --check
       # The fuzz targets are a workspace of their own (fuzz/Cargo.toml), which `--all` and
@@ -242,6 +262,7 @@ jobs:
     if: inputs.clippy-windows
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -249,8 +270,9 @@ jobs:
       - run: rustup toolchain install
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
-      # GitHub evicts the least recently used caches past that. A cold build runs beside the
-      # longer test and coverage jobs.
+      # GitHub evicts the least recently used caches past that. sccache reads the bucket, but only
+      # main writes it, and no job on main builds this target, so for now this job compiles cold.
+      - *sccache
       - uses: ./.github/actions/apt-packages
         with:
           packages: gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
@@ -324,6 +346,7 @@ jobs:
     if: inputs.linux || inputs.cache || inputs.budgets || inputs.tests || inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: *sccache-environment
     outputs:
       # For the budgets job's key: the C some crates build comes from this image's compilers.
       image: ${{ steps.image.outputs.image }}
@@ -337,6 +360,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *sccache
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
@@ -451,6 +475,7 @@ jobs:
       actions: read
       # The pull request's body, for budget-raise lines from before trailers.
       pull-requests: read
+    environment: *sccache-environment
     steps:
       # The base, and main's history before it for the baseline to look back through.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -464,6 +489,7 @@ jobs:
         with:
           shared-key: build
           save-if: false
+      - *sccache
       # nextest lists what's in every binary of the archive, and the CLI's links ALSA. Valgrind is
       # for a frame's instructions.
       - uses: ./.github/actions/apt-packages
@@ -622,6 +648,7 @@ jobs:
       actions: read
       # The bodies of the pull requests, for budget-raise lines from before trailers.
       pull-requests: read
+    environment: *sccache-environment
     steps:
       # The base and a group's pull requests' merge commits, and main's history before them for the
       # baseline to look back through.
@@ -637,6 +664,7 @@ jobs:
         with:
           shared-key: release-budgets
           save-if: false
+      - *sccache
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -881,6 +909,7 @@ jobs:
       # The corpus the weekly run keeps.
       actions: read
       contents: read
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -894,6 +923,8 @@ jobs:
         with:
           targets: ${{ needs.fuzz-targets.outputs.targets }}
           seconds: 60
+          sccache-access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          sccache-secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -914,6 +945,7 @@ jobs:
       # The corpus and numbers the weekly run keeps.
       actions: read
       contents: read
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -944,6 +976,8 @@ jobs:
           targets: ${{ needs.fuzz-targets.outputs.targets }}
           last: ${{ runner.temp }}/fuzz-coverage-last/coverage.json
           out: ${{ runner.temp }}/fuzz-coverage
+          sccache-access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          sccache-secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1099,6 +1133,7 @@ jobs:
       LINT: ${{ matrix.part == 'lint' || matrix.part == 'all' }}
       # The tests this job runs (see above).
       TESTS: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'not test(/^props_cli_/)' || 'all()' }}
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1115,6 +1150,9 @@ jobs:
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
+      # sccache reads the bucket, but only main's Linux jobs write it, so macOS, which has no
+      # rust-cache, compiles cold for now.
+      - *sccache
       # The tests' temporary folders go on a Dev Drive: on the runner's C: drive, Defender scans
       # every file they make and each flush takes milliseconds, which made the tests that write
       # files run several times longer than on macOS or Linux. Defender's performance mode only
@@ -1190,13 +1228,16 @@ jobs:
     env:
       # Wins over rust-toolchain.toml in every step.
       RUSTUP_TOOLCHAIN: "1.97"
+    environment: *sccache-environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
-      # 10 GB, for a check a pull request's next run skips once it passed.
+      # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
+      # but no job on main builds with this toolchain, so for now this job compiles cold.
+      - *sccache
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
