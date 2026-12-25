@@ -381,6 +381,22 @@ deny contains msg if {
 	msg := sprintf("%s: add it to the %s paths filter; CodeQL's results change with it", [path, name])
 }
 
+# What each language's extractor reads beside the code: the toolchain and cargo's config the crates are
+# built with for Rust, and the packages and TypeScript projects imports resolve through for JavaScript.
+codeql_extracts := {
+	"codeql_rust": `^(rust-toolchain\.toml|\.cargo/config\.toml)$`,
+	"codeql_javascript": `(^|/)(package|tsconfig[^/]*)\.json$`,
+}
+
+deny contains msg if {
+	some name in codeql_filters
+	files := codeql_extracts[name]
+	some path in lib.tracked_files
+	regex.match(files, path)
+	not filtered(name, path)
+	msg := sprintf("%s: add it to the %s paths filter; CodeQL's extractor reads it", [path, name])
+}
+
 # A merge queue group's base_sha is the entry ahead of it, so a budget measured over that holds a pull
 # request to what the entry ahead shrank, as #762's was. The caller passes main's tip instead.
 deny contains msg if {
