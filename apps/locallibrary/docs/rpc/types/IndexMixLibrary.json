@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "Default: the only mounted rekordbox drive, or the newest drive of the one export plugged in.",
+      "description": "Default: every mounted export and rekordbox drive (see [`mix_sources`]).",
       "default": null
     },
     "overwrite_archive": {

@@ -18,7 +18,7 @@ use base64::prelude::*;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::report::Drive;
+use super::report::{Drive, Drives, drive_of};
 use super::{MixReport, Play};
 use crate::artwork::{self, Artwork};
 use crate::model::Track;
@@ -269,9 +269,9 @@ fn downsample(values: &[u8], n: usize) -> Vec<u8> {
 }
 
 /// Reshape a report for publishing (see the module docs), with each track's artwork, overview
-/// waveform, cues and phrases from `drive` (without it, the export has none of those) and the
-/// tracks `prefs` hides left unnamed.
-pub fn build(report: &MixReport, drive: Option<Drive<'_>>, prefs: &ProfilePrefs) -> MixExport {
+/// waveform, cues and phrases from the drive it was found on (`drives`, by source: a play from one
+/// not at hand has none of those) and the tracks `prefs` hides left unnamed.
+pub fn build(report: &MixReport, drives: &Drives<'_>, prefs: &ProfilePrefs) -> MixExport {
     let w = &report.waveform;
     let columns = w.low.len().min(MIX_COLUMNS);
     let seconds_per_column = if columns > 0 && w.columns_per_sec > 0.0 {
@@ -302,7 +302,7 @@ pub fn build(report: &MixReport, drive: Option<Drive<'_>>, prefs: &ProfilePrefs)
             mid: downsample(&w.mid, columns),
             high: downsample(&w.high, columns),
         },
-        plays: report.plays.iter().enumerate().map(|(i, p)| play(p, i, drive, prefs)).collect(),
+        plays: report.plays.iter().enumerate().map(|(i, p)| play(p, i, drive_of(drives, p), prefs)).collect(),
         transitions: report
             .transitions
             .iter()

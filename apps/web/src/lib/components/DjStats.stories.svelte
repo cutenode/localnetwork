@@ -22,13 +22,14 @@
 	};
 </script>
 
-<Story name="Every section" globals={desktop} play={oneRow} />
+<Story name="Every section" globals={desktop} tags={['desktop-only']} play={oneRow} />
 
 <!-- A profile with only its era on file shows that and the credit line. -->
 <Story
 	name="Only the era"
 	args={{ profile: djProfileSchema.parse({ generatedAt: '2026-10-01T00:00:00Z', era: { medianYear: 2018 } }) }}
 	globals={desktop}
+	tags={['desktop-only']}
 />
 
 <Story name="Phone" globals={phone} />

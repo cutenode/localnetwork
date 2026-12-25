@@ -495,7 +495,7 @@ fn recording(title: &str, tracks: &[&Track]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "Main".into(), id: None }],
+        sources: vec![MixSource::drive("Main", None)],
         library: Default::default(),
         plays: tracks.iter().map(|t| play(t)).collect(),
         transitions: Vec::new(),
