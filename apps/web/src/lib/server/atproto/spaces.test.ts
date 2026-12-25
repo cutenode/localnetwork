@@ -54,8 +54,8 @@ describe('space URIs', () => {
 		expect(parsePublicRecordUri(rootSpaces(ROOT).audit)).toBeNull();
 	});
 
-	it('parses back every space, space record and public record URI it builds, each only as its own kind', () => {
-		fc.assert(
+	it('parses back every space, space record and public record URI it builds, each only as its own kind', async () => {
+		await fc.assert(
 			fc.property(did, nsid, key, did, nsid, key, (authority, type, skey, author, collection, rkey) => {
 				const space = spaceUri(authority, type, skey);
 				const record = spaceRecordUri(space, author, collection, rkey);
@@ -130,8 +130,8 @@ describe('space URIs', () => {
 
 		const anyUri = fc.oneof(nearUri, withFragment, fc.string(), fc.string({ unit: 'binary' }), fc.webUrl());
 
-		it('parses a URI only when its parts build it back exactly, and never throws', () => {
-			fc.assert(
+		it('parses a URI only when its parts build it back exactly, and never throws', async () => {
+			await fc.assert(
 				fc.property(anyUri, (uri) => {
 					const space = parseSpaceUri(uri);
 					const record = parseSpaceRecordUri(uri);
@@ -213,8 +213,8 @@ describe('space URIs', () => {
 		});
 	});
 
-	it('builds the URIs @atproto/syntax builds, and reads them back', () => {
-		fc.assert(
+	it('builds the URIs @atproto/syntax builds, and reads them back', async () => {
+		await fc.assert(
 			fc.property(did, nsid, key, did, nsid, key, (authority, type, skey, author, collection, rkey) => {
 				const space = spaceUri(authority, type, skey);
 				const record = spaceRecordUri(space, author, collection, rkey);
@@ -231,8 +231,8 @@ describe('space URIs', () => {
 		expect(rkeyOf(`at://${ROOT}/`)).toBe('');
 	});
 
-	it('always takes the last segment between slashes', () => {
-		fc.assert(
+	it('always takes the last segment between slashes', async () => {
+		await fc.assert(
 			fc.property(fc.array(fc.string()), fc.string(), (head, last) => {
 				const segment = last.replaceAll('/', '');
 
@@ -247,8 +247,8 @@ describe('space URIs', () => {
 		expect(plannerSpace('did:plc:pat')).toBe('at:space/did:plc:pat/computer.localnetwork.space.planner/self');
 	});
 
-	it("rewrites the alpha's space and record URIs, and nothing else", () => {
-		fc.assert(
+	it("rewrites the alpha's space and record URIs, and nothing else", async () => {
+		await fc.assert(
 			fc.property(did, nsid, key, did, nsid, key, (authority, type, skey, author, collection, rkey) => {
 				const space = spaceUri(authority, type, skey);
 				const record = spaceRecordUri(space, author, collection, rkey);
@@ -261,8 +261,8 @@ describe('space URIs', () => {
 		);
 	});
 
-	it('leaves any string it has rewritten, or that is something else, as it is', () => {
-		fc.assert(
+	it('leaves any string it has rewritten, or that is something else, as it is', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(fc.string(), fc.webUrl(), fc.string({ unit: 'binary' })), (text) => {
 				expect(currentSpaceUri(currentSpaceUri(text))).toBe(currentSpaceUri(text));
 			})
@@ -293,12 +293,12 @@ describe('space URIs', () => {
 		});
 	});
 
-	it("names a space as an audit entry might: now, and in the alpha's form", () => {
+	it("names a space as an audit entry might: now, and in the alpha's form", async () => {
 		const space = rootSpaces(ROOT).audit;
 
 		expect(writtenAs(space)).toEqual([space, `at://${ROOT}/space/computer.localnetwork.space.audit/main`]);
 		expect(writtenAs(publicRecordUri(ROOT, 'a.b.c', '1'))).toEqual([publicRecordUri(ROOT, 'a.b.c', '1')]);
-		fc.assert(
+		await fc.assert(
 			fc.property(did, nsid, key, (authority, type, skey) => {
 				const uri = spaceUri(authority, type, skey);
 

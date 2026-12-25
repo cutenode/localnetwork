@@ -80,8 +80,8 @@ describe('completePalette', () => {
 		expect(completePalette(SITE_PALETTES.dark)).toEqual(SITE_PALETTES.dark);
 	});
 
-	test('muted text worked out from a readable palette reads too', () => {
-		fc.assert(
+	test('muted text worked out from a readable palette reads too', async () => {
+		await fc.assert(
 			fc.property(hex, hex, (background, text) => {
 				fc.pre(contrast(text, background) >= 7);
 				const full = completePalette({ background, text, accent: text, onAccent: background });
@@ -151,7 +151,7 @@ describe('contrastProblems', () => {
 		).toEqual(['art']);
 	});
 
-	test('a palette with no problems really reaches every ratio', () => {
+	test('a palette with no problems really reaches every ratio', async () => {
 		// About 1 in 140 random palettes passes every pair, too few for fast-check's skip budget. Moving text and accent to
 		// 5:1 on the page, past 4.5:1 so they still pass on the cards mixed toward the text, and text on accent to its
 		// ratio, leaves about 1 in 10 passing. The rest are still skipped.
@@ -166,7 +166,7 @@ describe('contrastProblems', () => {
 			};
 		});
 
-		fc.assert(
+		await fc.assert(
 			fc.property(readable, (dark) => {
 				fc.pre(contrastProblems({ name: '', defaultScheme: 'dark', dark }).length === 0);
 				const full = completePalette(dark);
@@ -179,8 +179,8 @@ describe('contrastProblems', () => {
 });
 
 describe('nudge', () => {
-	test('gives a shade that reaches the ratio', () => {
-		fc.assert(
+	test('gives a shade that reaches the ratio', async () => {
+		await fc.assert(
 			fc.property(hex, hex, fc.constantFrom(3, 4.5), (fg, bg, min) => {
 				expect(contrast(nudge(fg, bg, min), bg)).toBeGreaterThanOrEqual(min);
 			})

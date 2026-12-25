@@ -96,8 +96,8 @@ const anyTracks = () => fc.array(anyTrack(), { maxLength: 12 });
 // ---------------------------------------------------------------------------
 
 describe('the search box (filter.js)', () => {
-	it('normalizes anything without throwing, into single-spaced trimmed text', () => {
-		fc.assert(
+	it('normalizes anything without throwing, into single-spaced trimmed text', async () => {
+		await fc.assert(
 			fc.property(bytes(), (text) => {
 				const out = normalize(text);
 				expect(out).toBeTypeOf('string');
@@ -109,8 +109,8 @@ describe('the search box (filter.js)', () => {
 
 	// The panels pass whatever a track carries, which is a string or nothing;
 	// these are the shapes a missing or half-read field really arrives as.
-	it('normalizes a missing or non-string field into text', () => {
-		fc.assert(
+	it('normalizes a missing or non-string field into text', async () => {
+		await fc.assert(
 			fc.property(
 				fc.oneof(
 					fc.constant(null),
@@ -128,8 +128,8 @@ describe('the search box (filter.js)', () => {
 		);
 	});
 
-	it('matches every text against the empty query, and every text against itself', () => {
-		fc.assert(
+	it('matches every text against the empty query, and every text against itself', async () => {
+		await fc.assert(
 			fc.property(bytes(), (text) => {
 				expect(matches(text, '')).toBe(true);
 				expect(matches(text, '   ')).toBe(true);
@@ -141,8 +141,8 @@ describe('the search box (filter.js)', () => {
 
 	// "glue bicep" finds "Bicep — Glue": the words of a query are looked for one
 	// by one, not as a phrase, so any of a text's own words, in any order, find it.
-	it('matches any of a text’s own words, in any order', () => {
-		fc.assert(
+	it('matches any of a text’s own words, in any order', async () => {
+		await fc.assert(
 			fc.property(
 				fc
 					.array(words(), { minLength: 1, maxLength: 5 })
@@ -155,8 +155,8 @@ describe('the search box (filter.js)', () => {
 		);
 	});
 
-	it('does not lose a match when more text is added around it', () => {
-		fc.assert(
+	it('does not lose a match when more text is added around it', async () => {
+		await fc.assert(
 			fc.property(words(), words(), words(), (before, text, after) => {
 				fc.pre(matches(text, text) && normalize(text) !== '');
 				expect(matches(`${before} ${text} ${after}`, text)).toBe(true);
@@ -165,8 +165,8 @@ describe('the search box (filter.js)', () => {
 		);
 	});
 
-	it('ignores case and accents', () => {
-		fc.assert(
+	it('ignores case and accents', async () => {
+		await fc.assert(
 			fc.property(words(), (text) => {
 				fc.pre(normalize(text) !== '');
 				expect(matches(text.toUpperCase(), normalize(text))).toBe(true);
@@ -179,8 +179,8 @@ describe('the search box (filter.js)', () => {
 // ---------------------------------------------------------------------------
 
 describe('counting and summarising (soundcloud.js)', () => {
-	it('pluralises every whole number but one', () => {
-		fc.assert(
+	it('pluralises every whole number but one', async () => {
+		await fc.assert(
 			fc.property(fc.integer({ min: -50, max: 5000 }), (n) => {
 				expect(count(n, 'track')).toBe(`${n} ${n === 1 ? 'track' : 'tracks'}`);
 			}),
@@ -188,8 +188,8 @@ describe('counting and summarising (soundcloud.js)', () => {
 		);
 	});
 
-	it('summarises any page without throwing, always naming the track count', () => {
-		fc.assert(
+	it('summarises any page without throwing, always naming the track count', async () => {
+		await fc.assert(
 			fc.property(
 				fc.record({
 					title: fc.option(bytes(), { nil: '' }),
@@ -211,8 +211,8 @@ describe('counting and summarising (soundcloud.js)', () => {
 		);
 	});
 
-	it('always has something to say about a page with no tracks', () => {
-		fc.assert(
+	it('always has something to say about a page with no tracks', async () => {
+		await fc.assert(
 			fc.property(
 				fc.record({
 					pageType: fc.constantFrom('playlist', 'likes', 'other', '', 'unknown'),
@@ -268,8 +268,8 @@ function parseCsv(text: string) {
 }
 
 describe('the text formats (formats.js)', () => {
-	it('renders every format for any tracks, as a string', () => {
-		fc.assert(
+	it('renders every format for any tracks, as a string', async () => {
+		await fc.assert(
 			fc.property(anyTracks(), (tracks) => {
 				for (const format of FORMATS) expect(format.render(tracks)).toBeTypeOf('string');
 			}),
@@ -294,8 +294,8 @@ describe('the text formats (formats.js)', () => {
 	// line break.
 	const csvText = () => fc.oneof(fc.string(), fc.string({ unit: fc.constantFrom(...Array.from('a é,";\n\r')) }));
 
-	it('round-trips artist and title through CSV, whatever they contain', () => {
-		fc.assert(
+	it('round-trips artist and title through CSV, whatever they contain', async () => {
+		await fc.assert(
 			fc.property(fc.array(trackOf(csvText(), csvText()), { maxLength: 10 }), (tracks) => {
 				const csv = formatFor('csv').render(tracks);
 				const [header, ...rows] = parseCsv(csv);
@@ -306,8 +306,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('round-trips artist and title through JSON, whatever they contain', () => {
-		fc.assert(
+	it('round-trips artist and title through JSON, whatever they contain', async () => {
+		await fc.assert(
 			fc.property(anyTracks(), (tracks) => {
 				const parsed = JSON.parse(formatFor('json').render(tracks));
 				expect(parsed).toEqual(tracks.map(({ artist, title }) => ({ artist, title })));
@@ -316,8 +316,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('numbers every track exactly once, in order', () => {
-		fc.assert(
+	it('numbers every track exactly once, in order', async () => {
+		await fc.assert(
 			fc.property(fc.array(anyTrack(), { minLength: 1, maxLength: 20 }), (tracks) => {
 				const lines = formatFor('numbered')
 					.render(tracks)
@@ -332,8 +332,8 @@ describe('the text formats (formats.js)', () => {
 
 	// Whatever a restored queue put in a title, a line format is a track a line
 	// and TSV a track a row of exactly two fields.
-	it('keeps a track to a line, and TSV to two fields, whatever the text holds', () => {
-		fc.assert(
+	it('keeps a track to a line, and TSV to two fields, whatever the text holds', async () => {
+		await fc.assert(
 			fc.property(fc.array(anyTrack(), { minLength: 1, maxLength: 12 }), (tracks) => {
 				for (const value of ['artist-title', 'title-artist', 'title-only', 'numbered']) {
 					expect(
@@ -356,8 +356,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('falls back to the first format for any value it does not know', () => {
-		fc.assert(
+	it('falls back to the first format for any value it does not know', async () => {
+		await fc.assert(
 			fc.property(bytes(), (value) => {
 				fc.pre(!FORMATS.some((f) => f.value === value));
 				expect(formatFor(value)).toBe(FORMATS[0]);
@@ -366,8 +366,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('splits a title at most into two halves, both taken out of the title', () => {
-		fc.assert(
+	it('splits a title at most into two halves, both taken out of the title', async () => {
+		await fc.assert(
 			fc.property(anyTrack(), (track) => {
 				const split = splitTitleArtist(track);
 				expect(split.artist).toBeTypeOf('string');
@@ -384,8 +384,8 @@ describe('the text formats (formats.js)', () => {
 
 	// Every separator starts with a space, so a first half with no space in it
 	// cannot hold one, and the title splits exactly where the two were joined.
-	it('splits "Artist - Title" where the separator is, whichever dash it uses', () => {
-		fc.assert(
+	it('splits "Artist - Title" where the separator is, whichever dash it uses', async () => {
+		await fc.assert(
 			fc.property(
 				bytes().map((text) => text.replace(/ /g, '')),
 				fc.constantFrom(' - ', ' – ', ' — '),
@@ -400,12 +400,12 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('dedupes to a subsequence, idempotently, keeping one of each track', () => {
+	it('dedupes to a subsequence, idempotently, keeping one of each track', async () => {
 		// Few enough names that a list repeats itself, in either case, and puts
 		// the artist/title boundary in different places: "a" + "b c" and "a b" +
 		// "c" are two tracks, not one.
 		const name = () => fc.constantFrom('a', 'A', 'a b', 'b', 'b c', 'B C', 'c', '');
-		fc.assert(
+		await fc.assert(
 			fc.property(fc.array(trackOf(name(), name()), { maxLength: 12 }), (tracks) => {
 				const once = dedupeTracks(tracks);
 				// A subsequence: same objects, same order, nothing added.
@@ -421,8 +421,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('processes tracks under every combination of options', () => {
-		fc.assert(
+	it('processes tracks under every combination of options', async () => {
+		await fc.assert(
 			fc.property(anyTracks(), fc.boolean(), fc.boolean(), (tracks, splitTitle, dedupe) => {
 				const out = processTracks(tracks, { splitTitle, dedupe });
 				expect(Array.isArray(out)).toBe(true);
@@ -435,8 +435,8 @@ describe('the text formats (formats.js)', () => {
 	});
 
 	// A queued track may name neither (see QueueEntry): absent is what '' is.
-	it('reads a missing artist or title as empty, under every option and format', () => {
-		fc.assert(
+	it('reads a missing artist or title as empty, under every option and format', async () => {
+		await fc.assert(
 			fc.property(
 				fc.array(fc.record({ artist: bytes(), title: bytes() }, { requiredKeys: [] }), {
 					maxLength: 12
@@ -458,8 +458,8 @@ describe('the text formats (formats.js)', () => {
 		);
 	});
 
-	it('slugifies anything into a usable filename stem', () => {
-		fc.assert(
+	it('slugifies anything into a usable filename stem', async () => {
+		await fc.assert(
 			fc.property(bytes(), (title) => {
 				const slug = slugify(title);
 				expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -487,8 +487,8 @@ const artworkUrl = () =>
 const SIZES = fc.constantFrom(FULL_SIZE, 't500x500', 't120x120');
 
 describe('artwork URLs (artwork.js)', () => {
-	it('rewrites only the size token, and always to the size asked for', () => {
-		fc.assert(
+	it('rewrites only the size token, and always to the size asked for', async () => {
+		await fc.assert(
 			fc.property(artworkUrl(), SIZES, (url, size) => {
 				const out = artworkUrlAtSize(url, size);
 				expect(out).toContain(`-${size}.`);
@@ -499,8 +499,8 @@ describe('artwork URLs (artwork.js)', () => {
 		);
 	});
 
-	it('is idempotent, and asking for a second size is the same as asking once', () => {
-		fc.assert(
+	it('is idempotent, and asking for a second size is the same as asking once', async () => {
+		await fc.assert(
 			fc.property(artworkUrl(), SIZES, SIZES, (url, a, b) => {
 				const once = artworkUrlAtSize(url, a);
 				expect(artworkUrlAtSize(once, a)).toBe(once);
@@ -510,8 +510,8 @@ describe('artwork URLs (artwork.js)', () => {
 		);
 	});
 
-	it('passes any URL it does not recognise through untouched', () => {
-		fc.assert(
+	it('passes any URL it does not recognise through untouched', async () => {
+		await fc.assert(
 			fc.property(bytes(), SIZES, (url, size) => {
 				fc.pre(!/-(t\d+x\d+|original|large|crop|badge|small|tiny|mini)\.(jpg|jpeg|png|gif)$/i.test(url));
 				expect(artworkUrlAtSize(url, size)).toBe(url);
@@ -524,8 +524,8 @@ describe('artwork URLs (artwork.js)', () => {
 // ---------------------------------------------------------------------------
 
 describe('download links (links.js)', () => {
-	it('reads a host out of anything, or says there is none', () => {
-		fc.assert(
+	it('reads a host out of anything, or says there is none', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(fc.webUrl(), bytes()), (url) => {
 				const host = hostOf(url);
 				expect(host).toBeTypeOf('string');
@@ -536,8 +536,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('reduces a host to a suffix of itself', () => {
-		fc.assert(
+	it('reduces a host to a suffix of itself', async () => {
+		await fc.assert(
 			fc.property(fc.domain(), (host) => {
 				const domain = domainOf(host);
 				expect(host.endsWith(domain)).toBe(true);
@@ -548,8 +548,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('unwraps a gate.sc link back to what was wrapped, and leaves the rest alone', () => {
-		fc.assert(
+	it('unwraps a gate.sc link back to what was wrapped, and leaves the rest alone', async () => {
+		await fc.assert(
 			fc.property(fc.webUrl(), (url) => {
 				const wrapped = `https://gate.sc?url=${encodeURIComponent(url)}&token=abc`;
 				expect(unwrapGate(wrapped)).toBe(url);
@@ -559,8 +559,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('leaves a link that is not a gate.sc one untouched', () => {
-		fc.assert(
+	it('leaves a link that is not a gate.sc one untouched', async () => {
+		await fc.assert(
 			fc.property(fc.webUrl(), (url) => {
 				fc.pre(hostOf(url) !== 'gate.sc');
 				expect(unwrapGate(url)).toBe(url);
@@ -569,8 +569,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('never throws unwrapping arbitrary text', () => {
-		fc.assert(
+	it('never throws unwrapping arbitrary text', async () => {
+		await fc.assert(
 			fc.property(bytes(), (text) => {
 				expect(unwrapGate(text)).toBeTypeOf('string');
 			}),
@@ -600,8 +600,8 @@ describe('download links (links.js)', () => {
 			domPurchaseTitle: fc.option(words(), { nil: undefined })
 		}) as fc.Arbitrary<ListedEntry>;
 
-	it('builds entries that always carry a usable host, and never more than two', () => {
-		fc.assert(
+	it('builds entries that always carry a usable host, and never more than two', async () => {
+		await fc.assert(
 			fc.property(detailedTrack(), (track) => {
 				const entries = entriesFor(track);
 				expect(entries.length).toBeLessThanOrEqual(2);
@@ -634,8 +634,8 @@ describe('download links (links.js)', () => {
 		}
 	});
 
-	it('leads with one link and trails the rest, best first', () => {
-		fc.assert(
+	it('leads with one link and trails the rest, best first', async () => {
+		await fc.assert(
 			fc.property(detailedTrack(), (track) => {
 				const entries = entriesFor(track);
 				const { ordered, primary, secondary } = splitEntries(entries);
@@ -649,8 +649,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('leads with the SoundCloud link where there are both, unless it is spent', () => {
-		fc.assert(
+	it('leads with the SoundCloud link where there are both, unless it is spent', async () => {
+		await fc.assert(
 			fc.property(detailedTrack(), (track) => {
 				const entries = entriesFor(track);
 				fc.pre(entries.length === 2);
@@ -661,8 +661,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('groups every entry exactly once, soundcloud.com first', () => {
-		fc.assert(
+	it('groups every entry exactly once, soundcloud.com first', async () => {
+		await fc.assert(
 			fc.property(fc.array(detailedTrack(), { maxLength: 15 }), (tracks) => {
 				const all = tracks.flatMap(entriesFor);
 				const groups = buildGroups(tracks);
@@ -690,8 +690,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('lists every listed track exactly once, in the order the list holds them', () => {
-		fc.assert(
+	it('lists every listed track exactly once, in the order the list holds them', async () => {
+		await fc.assert(
 			fc.property(fc.array(detailedTrack(), { maxLength: 15 }), (tracks) => {
 				const rows = buildListOrder(tracks);
 				// Every one of them, unconditionally: what is on the list is there
@@ -711,8 +711,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('never calls a track link-less while it still has an entry', () => {
-		fc.assert(
+	it('never calls a track link-less while it still has an entry', async () => {
+		await fc.assert(
 			fc.property(detailedTrack(), (track) => {
 				fc.pre(isWithoutLinks(track));
 				expect(entriesFor(track)).toHaveLength(0);
@@ -721,8 +721,8 @@ describe('download links (links.js)', () => {
 		);
 	});
 
-	it('notes exactly the tracks the page had not loaded, and the ones it read only in part', () => {
-		fc.assert(
+	it('notes exactly the tracks the page had not loaded, and the ones it read only in part', async () => {
+		await fc.assert(
 			fc.property(fc.array(detailedTrack(), { maxLength: 15 }), (tracks) => {
 				const notes = pageNotes({ tracks });
 
@@ -741,8 +741,8 @@ describe('download links (links.js)', () => {
 // ---------------------------------------------------------------------------
 
 describe('saving files (save.js)', () => {
-	it('makes any name into one path segment Chrome accepts', () => {
-		fc.assert(
+	it('makes any name into one path segment Chrome accepts', async () => {
+		await fc.assert(
 			fc.property(bytes(), (name) => {
 				const safe = safeName(name);
 				expect(safe).not.toMatch(/[/\\]/);
@@ -754,8 +754,8 @@ describe('saving files (save.js)', () => {
 		);
 	});
 
-	it('is idempotent, so a name already made safe is not chewed twice', () => {
-		fc.assert(
+	it('is idempotent, so a name already made safe is not chewed twice', async () => {
+		await fc.assert(
 			fc.property(bytes({ maxLength: 60 }), (name) => {
 				expect(safeName(safeName(name))).toBe(safeName(name));
 			}),
@@ -778,8 +778,8 @@ describe('saving files (save.js)', () => {
 			)
 			.map(([host, path, segment, ext]) => `https://${host}${path}/${segment.join('')}.${ext}`);
 
-	it('never returns a filename that could escape its folder', () => {
-		fc.assert(
+	it('never returns a filename that could escape its folder', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(encodedFileUrl(), fc.webUrl(), bytes()), (url) => {
 				const name = filenameOf(url);
 				expect(name).not.toMatch(/[/\\]/);
@@ -794,8 +794,8 @@ describe('saving files (save.js)', () => {
 			.tuple(fc.domain(), safePath(), fc.constantFrom('mp3', 'wav', 'flac', 'aiff', 'zip'))
 			.map(([host, path, ext]) => `https://${host}${path}.${ext}`);
 
-	it('takes an audio URL’s name from its path', () => {
-		fc.assert(
+	it('takes an audio URL’s name from its path', async () => {
+		await fc.assert(
 			fc.property(audioUrl(), (url) => {
 				expect(filenameOf(url)).not.toBe('');
 			}),
@@ -803,8 +803,8 @@ describe('saving files (save.js)', () => {
 		);
 	});
 
-	it('recovers the filename a signed link carries in its Content-Disposition', () => {
-		fc.assert(
+	it('recovers the filename a signed link carries in its Content-Disposition', async () => {
+		await fc.assert(
 			fc.property(words(), fc.constantFrom('mp3', 'wav', 'flac'), (stem, ext) => {
 				const wanted = `${stem}.${ext}`;
 
@@ -827,8 +827,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 			.tuple(fc.constantFrom(...CLAIMED), fc.constantFrom('', 'www.'), safePath())
 			.map(([host, www, path]) => `https://${www}${host}${path}`);
 
-	it('matches every host every site claims, with or without www', () => {
-		fc.assert(
+	it('matches every host every site claims, with or without www', async () => {
+		await fc.assert(
 			fc.property(claimedUrl(), (url) => {
 				const site = siteFor(url);
 				expect(site).not.toBeNull();
@@ -838,8 +838,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 		);
 	});
 
-	it('never matches a scheme a fetch could not follow', () => {
-		fc.assert(
+	it('never matches a scheme a fetch could not follow', async () => {
+		await fc.assert(
 			fc.property(
 				fc.constantFrom('ftp', 'javascript', 'data', 'file', 'chrome-extension'),
 				fc.constantFrom(...CLAIMED),
@@ -851,8 +851,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 		);
 	});
 
-	it('pulls gate links out of any surrounding prose, and only gate links', () => {
-		fc.assert(
+	it('pulls gate links out of any surrounding prose, and only gate links', async () => {
+		await fc.assert(
 			fc.property(
 				fc.array(claimedUrl(), { maxLength: 4 }),
 				fc.constantFrom(' ', '\n', ', ', ' — ', '\t'),
@@ -864,8 +864,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 		);
 	});
 
-	it('drops the sentence’s punctuation from the end of a link', () => {
-		fc.assert(
+	it('drops the sentence’s punctuation from the end of a link', async () => {
+		await fc.assert(
 			fc.property(claimedUrl(), fc.constantFrom('.', ',', ')', '].', '",'), (url, tail) => {
 				fc.pre(!/[)\]},.;'"]$/.test(url));
 				expect(extractGateUrls(`see ${url}${tail} thanks`)).toEqual([url]);
@@ -874,8 +874,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 		);
 	});
 
-	it('finds nothing in text that holds no gate link, and never throws', () => {
-		fc.assert(
+	it('finds nothing in text that holds no gate link, and never throws', async () => {
+		await fc.assert(
 			fc.property(bytes(), (text) => {
 				const found = extractGateUrls(text);
 				expect(Array.isArray(found)).toBe(true);
@@ -885,8 +885,8 @@ describe('matching links to gate sites (sites/index.js)', () => {
 		);
 	});
 
-	it('labels any link with something non-empty', () => {
-		fc.assert(
+	it('labels any link with something non-empty', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(fc.webUrl(), bytes({ minLength: 1 })), (url) => {
 				expect(labelOfUrl(url).length).toBeGreaterThan(0);
 			}),

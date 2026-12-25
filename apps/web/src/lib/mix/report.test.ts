@@ -241,8 +241,8 @@ describe('parseMixReport on any input', () => {
 			? { ok: true, report: JSON.parse(JSON.stringify(result.report)) }
 			: { ok: false, error: expect.stringMatching(knownError) };
 
-	it('settles any JSON value', () => {
-		fc.assert(
+	it('settles any JSON value', async () => {
+		await fc.assert(
 			fc.property(fc.jsonValue(), (value) => {
 				const result = parseMixReport(value);
 
@@ -251,8 +251,8 @@ describe('parseMixReport on any input', () => {
 		);
 	});
 
-	it('settles any text or bytes', () => {
-		fc.assert(
+	it('settles any text or bytes', async () => {
+		await fc.assert(
 			fc.property(
 				fc.oneof(
 					fc.string(),
@@ -268,8 +268,8 @@ describe('parseMixReport on any input', () => {
 		);
 	});
 
-	it('settles any change to a valid report', () => {
-		fc.assert(
+	it('settles any change to a valid report', async () => {
+		await fc.assert(
 			fc.property(mutatedReport, (report) => {
 				for (const result of [parseMixReport(report), parseMixReportText(JSON.stringify(report))])
 					expect(readBack(result)).toEqual(settled(result));
@@ -373,11 +373,11 @@ describe('display helpers', () => {
 		]);
 	});
 
-	it('never puts two plays that overlap by more than half a second in one lane', () => {
+	it('never puts two plays that overlap by more than half a second in one lane', async () => {
 		// Parsed once: parsing the whole report for every span is what makes a run slow.
 		const [base] = parsed().plays;
 
-		fc.assert(
+		await fc.assert(
 			fc.property(fc.array(fc.tuple(fc.nat({ max: 7200 }), fc.nat({ max: 600 }))), (spans) => {
 				const plays = spans
 					.toSorted(([a], [b]) => a - b)
@@ -429,8 +429,8 @@ describe('display helpers', () => {
 	});
 
 	// From three ticks asked for, the step is shorter than the range, so a multiple of it always falls inside.
-	it('always gives round ticks in order within the range', () => {
-		fc.assert(
+	it('always gives round ticks in order within the range', async () => {
+		await fc.assert(
 			fc.property(
 				fc.double({ min: -1e6, max: 1e6, noNaN: true }),
 				fc.double({ min: 1e-3, max: 1e6, noNaN: true }),

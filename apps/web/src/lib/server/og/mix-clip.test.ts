@@ -66,8 +66,8 @@ describe("a mix clip's timeline", () => {
 		fc.integer({ min: 0, max: 86_400 })
 	);
 
-	it('runs six seconds in at most 37 frames, each a while, whatever times the report gives', () => {
-		fc.assert(
+	it('runs six seconds in at most 37 frames, each a while, whatever times the report gives', async () => {
+		await fc.assert(
 			fc.property(
 				anyTime,
 				fc.array(anyTime, { maxLength: 2000 }),

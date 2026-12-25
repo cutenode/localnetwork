@@ -45,8 +45,8 @@ describe('a staff preview cookie', () => {
 		expect(openPreview(sealed({ parityCanary: true, retired: true }), TOKEN, DID, NOW)).toEqual({ parityCanary: true });
 	});
 
-	it('never opens with a signature it did not make', () => {
-		fc.assert(
+	it('never opens with a signature it did not make', async () => {
+		await fc.assert(
 			fc.property(fc.string(), fc.string(), (payload, signature) => {
 				expect(openPreview(`${payload}.${signature}`, TOKEN, DID, NOW)).toBeNull();
 			})

@@ -338,8 +338,8 @@ describe('sniffImage on any bytes', () => {
 		fc.oneof(fc.constantFrom(...signatures.keys()), otherType)
 	);
 
-	it('names a type only when the bytes start with its signature', () => {
-		fc.assert(
+	it('names a type only when the bytes start with its signature', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(unsigned, signed), ([bytes, type]) => {
 				const signature = signatures.get(type);
 
@@ -348,8 +348,8 @@ describe('sniffImage on any bytes', () => {
 		);
 	});
 
-	it('refuses a signature with any one of its bytes changed', () => {
-		fc.assert(
+	it('refuses a signature with any one of its bytes changed', async () => {
+		await fc.assert(
 			fc.property(
 				fc.uint8Array({ minLength: 12, maxLength: 12 }),
 				fc.integer({ min: 1, max: 255 }),
