@@ -10,6 +10,9 @@ type Gate = { if: string; steps: Step[] };
 /** `needs`, by job id: each job's result, and the changes job's outputs. */
 type Needs = Record<string, { result: string; outputs?: Record<string, string> }>;
 
+/** A page of a run's jobs, as the Actions API lists them. */
+type Jobs = { total_count: number; jobs: { name: string; conclusion: string; runner_name: string }[] };
+
 const gate = (path: string) => load<{ jobs: { passed: Gate } }>(path).jobs.passed;
 
 const RUN_ID = '50941334574';
@@ -17,8 +20,9 @@ const RUN_ID = '50941334574';
 const HEAD_SHA = '4272687a43c6780666a7d4a60a07904bc315eff4';
 
 // gh records its arguments in CALLS. Asked for the workflow's runs on the commit, it answers with this
-// run, and a newer one when NEWER is true; asked to force-cancel, it fails, as a fork's token does, so
-// the step goes on without waiting for a cancel that never comes.
+// run, and a newer one when NEWER is true; asked for this run's jobs, it answers with JOBS; asked to
+// force-cancel, it fails, as a fork's token does, so the step goes on without waiting for a cancel
+// that never comes.
 const bin = standIns({
 	gh: [
 		'#!/usr/bin/env node',
@@ -26,6 +30,7 @@ const bin = standIns({
 		"require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
 		`const runs = [{ id: ${RUN_ID} }, ...(process.env.NEWER === "true" ? [{ id: ${RUN_ID} + 1 }] : [])];`,
 		`if (/^repos\\/cutenode\\/localnetwork\\/actions\\/workflows\\/(ci|pr-issue)\\.yml\\/runs\\?head_sha=${HEAD_SHA}&event=pull_request$/.test(args[1])) process.stdout.write(JSON.stringify({ workflow_runs: runs }));`,
+		`else if (args[1] === "repos/cutenode/localnetwork/actions/runs/${RUN_ID}/jobs?per_page=100" && process.env.JOBS) process.stdout.write(process.env.JOBS);`,
 		'else process.exit(1);',
 		''
 	].join('\n')
@@ -44,7 +49,7 @@ const FORCE_CANCEL = ['api', '-X', 'POST', `repos/cutenode/localnetwork/actions/
  * `context`, or undefined when they pass. They run from a folder with only what the job's checkout
  * holds: its sparse paths, each a file or a folder whole.
  */
-function failure(job: Gate, needs: Needs, context: Context = {}, newer = false) {
+function failure(job: Gate, needs: Needs, context: Context = {}, newer = false, jobs?: Jobs) {
 	const start = process.cwd();
 	const tree = mkdtempSync(join(tmpdir(), 'gate-checkout-'));
 
@@ -57,7 +62,7 @@ function failure(job: Gate, needs: Needs, context: Context = {}, newer = false) 
 	try {
 		runSteps(
 			job.steps,
-			{ ...bin.env, NEWER: String(newer) },
+			{ ...bin.env, NEWER: String(newer), JOBS: jobs && JSON.stringify(jobs) },
 			{
 				'toJSON(needs)': JSON.stringify(needs),
 				'github.event_name': 'merge_group',
@@ -94,7 +99,13 @@ describe("ci.yml's CI passed", () => {
 		'prune-caches': { result: 'skipped' }
 	} satisfies Needs;
 
-	const errors = (needs: Needs, work: Record<string, string> = WORK, context: Context = {}, newer = false) =>
+	const errors = (
+		needs: Needs,
+		work: Record<string, string> = WORK,
+		context: Context = {},
+		newer = false,
+		jobs?: Jobs
+	) =>
 		failure(
 			job,
 			needs,
@@ -103,7 +114,8 @@ describe("ci.yml's CI passed", () => {
 				'needs.changes.outputs.draft': work.draft,
 				...context
 			},
-			newer
+			newer,
+			jobs
 		);
 
 	const ci = (...args: Parameters<typeof errors>) => errors(...args) === undefined;
@@ -158,6 +170,62 @@ describe("ci.yml's CI passed", () => {
 		ci({ ...PASSED, locallibrary: { result: 'cancelled' } });
 
 		expect(bin.calls()).toEqual([]);
+	});
+
+	// Run 51823115542 (#1412's group): GitHub never gave its macOS job a runner (job 160216285974,
+	// "not acquired") while Windows passed, and locallibrary-ci.yml's macos-retry ran it again.
+	describe('when the call ran a job GitHub never gave a runner again', () => {
+		const RETRIED = { ...PASSED, locallibrary: { result: 'abandoned', outputs: { retried: 'true' } } };
+
+		const ran = (name: string, conclusion: string) => ({ name, conclusion, runner_name: 'GitHub Actions 1000132148' });
+
+		const MACOS = 'locallibrary / other-os (macos-latest, all)';
+		const RETRY = 'locallibrary / other-os (macos-latest, all, retry)';
+
+		const lost = (name: string) => ({ name, conclusion: 'cancelled', runner_name: '' });
+
+		const LISTED = [
+			ran('changes', 'success'),
+			ran('locallibrary / other-os (windows-latest, 1)', 'success'),
+			ran('locallibrary / other-os (windows-latest, lint)', 'success'),
+			ran('locallibrary / semver', 'skipped'),
+			lost(MACOS),
+			ran('locallibrary / macos-lost', 'success'),
+			ran(RETRY, 'success'),
+			ran('repo-checks / policy', 'success')
+		];
+
+		const page = (jobs: Jobs['jobs'], total = jobs.length) => ({ total_count: total, jobs });
+
+		const JOBS = page(LISTED);
+
+		const swapped = (name: string, replacement: Jobs['jobs'][number]) =>
+			page(LISTED.map((each) => (each.name === name ? replacement : each)));
+
+		it('passes when the job passed when run again', () => {
+			expect(errors(RETRIED, WORK, {}, false, JOBS)).not.toBeDefined();
+		});
+
+		it.each([
+			['the retry failed', swapped(RETRY, ran(RETRY, 'failure'))],
+			['the retry got no runner either', swapped(RETRY, lost(RETRY))],
+			['the retry never ran', page(LISTED.filter((each) => each.name !== RETRY))],
+			['another of its jobs failed', swapped('locallibrary / semver', ran('locallibrary / semver', 'failure'))],
+			// A job canceled once it had a runner (its timeout, or a cancel) isn't GitHub's capacity.
+			['the job it ran again had a runner', swapped(MACOS, ran(MACOS, 'cancelled'))],
+			// A call named otherwise than its jobs' prefix has none to show for it.
+			["none of the run's jobs are the call's", page(LISTED.filter((each) => !each.name.startsWith('locallibrary / ')))]
+		])('fails when %s', (_, jobs) => {
+			expect(ci(RETRIED, WORK, {}, false, jobs)).toBe(false);
+		});
+
+		it("fails when the API's page doesn't hold every job", () => {
+			expect(ci(RETRIED, WORK, {}, false, page(LISTED, LISTED.length + 1))).toBe(false);
+		});
+
+		it('still fails on the other calls', () => {
+			expect(ci({ ...RETRIED, 'repo-checks': { result: 'failure' } }, WORK, {}, false, JOBS)).toBe(false);
+		});
 	});
 
 	describe("in a pull request's run", () => {
