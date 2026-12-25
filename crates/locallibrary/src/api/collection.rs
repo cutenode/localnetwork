@@ -2,6 +2,7 @@
 //! against it, and exporting it to a drive or folder.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,7 @@ use crate::device::Device;
 use crate::error::{Action, Reason};
 use crate::import::{self, MatchKind, Matcher, Status};
 use crate::merge::{self, MergeOptions, PlaylistMode};
+use crate::mix::SourceLibrary;
 use crate::model::{Library, TrackRef};
 use crate::op::{AnyPlanned, Operation, Planned, Probe, Touched, bytes};
 use crate::progress::Ctx;
@@ -71,6 +73,14 @@ pub(crate) fn collection_path(db: Option<&Path>) -> Result<PathBuf> {
         )));
     }
     Ok(path)
+}
+
+/// The collection `req` names, as a place a mix's tracks are looked for: read from
+/// [`crate::mix::COLLECTION_ROOT`], its audio where it is on this computer.
+pub fn collection_source(req: &CollectionRef) -> Result<SourceLibrary> {
+    let c = open_collection(req)?;
+    let library = c.library_from_root(&CloudFolders::this_computer());
+    SourceLibrary::collection(Arc::new(library), Arc::new(c.cues))
 }
 
 pub fn collection_info(req: &CollectionRef) -> Result<CollectionInfo> {

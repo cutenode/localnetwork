@@ -317,13 +317,18 @@ fn extras_come_from_the_drive_by_file() {
         active_loop: false,
     };
     let analyses = [TrackAnalysis { cues: vec![cue(1), cue(200)], ..Default::default() }];
-    let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
+    let drive = Drive { analyses: Some(&analyses), ..Drive::new(&device, &library) };
     let labels = |e: PlayExtras| e.cues.into_iter().map(|c| c.label).collect::<Vec<_>>();
     let p = play(track(1, "A", "One", "/Contents/one.mp3"));
     assert_eq!(labels(extras(drive, &p, 0, false)), ["B · drop", "? · drop"]);
     assert_eq!(labels(extras(drive, &p, 0, true)), ["B", "?"]);
     let elsewhere = play(track(7, "B", "Two", "/Contents/two.mp3"));
     assert_eq!(extras(drive, &elsewhere, 0, false), PlayExtras::default());
+
+    // rekordbox's collection keeps its cues in master.db, read with the rest of it.
+    let kept = crate::mix::Cues::from([(7, vec![cue(3)])]);
+    let collection = Drive { cues: Some(&kept), ..Drive::new(&device, &library) };
+    assert_eq!(labels(extras(collection, &p, 0, false)), ["C · drop"]);
 
     // A set's plays each take theirs from their own drive: none from one that isn't mounted.
     let mut r = report("Friday");
@@ -624,7 +629,7 @@ fn prop_extras_carry_each_hot_cue_and_on_the_page_the_cover(tc: TestCase) {
         .collect();
     let library = Library { tracks: vec![t.clone()], ..Default::default() };
     let analyses = [TrackAnalysis { cues: cues.clone(), ..Default::default() }];
-    let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
+    let drive = Drive { analyses: Some(&analyses), ..Drive::new(&device, &library) };
     let page = tc.draw(gs::booleans());
     let e = extras(drive, &play(t), 0, page);
 

@@ -509,7 +509,7 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
     common::isolate(dir.path(), None);
     let main = common::demo_drive(&dir.path().join("volumes"), "Main");
     let ctx = Ctx::silent();
-    let index = api::mix_index(&vault, &api::IndexMixLibrary { drive: None }, &ctx).unwrap();
+    let index = api::mix_index(&vault, &api::IndexMixLibrary::default(), &ctx).unwrap();
     assert_eq!((index.tracks, index.indexed, index.failed.len()), (2, 0, 2), "placeholder audio doesn't decode");
     let cache = api::LibraryCache::new(1);
     let mut saved = Vec::new();
@@ -525,8 +525,13 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
             image::RgbImage::from_pixel(16, 16, image::Rgb([200, 40, 90])).save(&cover).unwrap();
             cover
         });
-        let identify =
-            api::IdentifyMix { mix: mix.clone(), drive: Some(path(&main)), tempo_range: None, cover: cover.clone() };
+        let identify = api::IdentifyMix {
+            mix: mix.clone(),
+            drive: Some(path(&main)),
+            collection: None,
+            tempo_range: None,
+            cover: cover.clone(),
+        };
         // The first is kept, so there's always one to read back.
         let save = n == 0 || tc.draw(gs::booleans());
         let req = api::IdentifyMixRequest { identify: identify.clone(), extras: tc.draw(gs::booleans()), save };
@@ -574,7 +579,7 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
     fs::remove_dir_all(&reports).unwrap();
     fs::write(&reports, b"").unwrap();
     let mix = dir.path().join("Set 0.wav");
-    let identify = api::IdentifyMix { mix, drive: Some(path(&main)), tempo_range: None, cover: None };
+    let identify = api::IdentifyMix { mix, drive: Some(path(&main)), collection: None, tempo_range: None, cover: None };
     let warnings = common::Warnings::default();
     let save = tc.draw(gs::booleans());
     let req = api::IdentifyMixRequest { identify, extras: false, save };

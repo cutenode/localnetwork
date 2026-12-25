@@ -23,12 +23,13 @@ fn a_recordings_report_is_kept_and_read_back() {
     std::fs::write(&mix, wav_of(44_100, 16, 2, 2.0)).unwrap();
     let ctx = Ctx::silent();
 
-    let index = api::mix_index(&vault, &api::IndexMixLibrary { drive: None }, &ctx).unwrap();
+    let index = api::mix_index(&vault, &api::IndexMixLibrary::default(), &ctx).unwrap();
     assert_eq!((index.tracks, index.indexed), (2, 0));
     assert_eq!(index.failed.len(), 2, "placeholder audio doesn't decode");
 
     let cache = LibraryCache::new(1);
-    let identify = IdentifyMix { mix: mix.clone(), drive: Some(path(&main)), tempo_range: None, cover: None };
+    let identify =
+        IdentifyMix { mix: mix.clone(), drive: Some(path(&main)), collection: None, tempo_range: None, cover: None };
     let req = api::IdentifyMixRequest { identify: identify.clone(), extras: true, save: true };
     let found = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap();
     assert!(found.report.plays.is_empty() && found.extras.is_empty());
@@ -75,7 +76,8 @@ fn a_given_cover_goes_into_the_report() {
     let cover = dir.path().join("cover.png");
     image::RgbImage::from_pixel(32, 32, image::Rgb([200, 40, 90])).save(&cover).unwrap();
     let (cache, ctx) = (LibraryCache::new(1), Ctx::silent());
-    let identify = |cover| IdentifyMix { mix: mix.clone(), drive: Some(path(&main)), tempo_range: None, cover };
+    let identify =
+        |cover| IdentifyMix { mix: mix.clone(), drive: Some(path(&main)), collection: None, tempo_range: None, cover };
 
     let req = api::IdentifyMixRequest { identify: identify(Some(cover.clone())), extras: false, save: false };
     let found = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap();
@@ -93,4 +95,39 @@ fn a_given_cover_goes_into_the_report() {
     let req = api::IdentifyMixRequest { identify: identify(Some(notes)), extras: false, save: false };
     let err = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap_err();
     assert!(err.to_string().contains("notes.txt can't be a cover"), "{err}");
+}
+
+/// Asked to, a recording is matched against rekordbox's collection too, after the drives, or on
+/// its own with none mounted; its report keeps it as a source of its own.
+#[test]
+fn a_recording_is_matched_against_the_collection_when_asked() {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().join("volumes")]));
+    let db = dir.path().join("master.db");
+    std::fs::write(&db, loclib_rekordbox_db::test_util::sample().encrypted(DEFAULT_KEY)).unwrap();
+    let collection = api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) };
+    let mix = dir.path().join("Friday night.wav");
+    std::fs::write(&mix, wav_of(44_100, 16, 2, 2.0)).unwrap();
+    let ctx = Ctx::silent();
+
+    assert!(matches!(api::mix_libraries(None, None), Err(locallibrary::Error::NotFound(_))), "nothing to look in");
+    let kinds = |sources: Vec<locallibrary::mix::SourceLibrary>| -> Vec<String> {
+        sources.iter().map(|s| s.source.label()).collect()
+    };
+    assert_eq!(kinds(api::mix_libraries(None, Some(&collection)).unwrap()), ["rekordbox's collection"]);
+    common::demo_drive(&dir.path().join("volumes"), "Main");
+    assert_eq!(kinds(api::mix_libraries(None, Some(&collection)).unwrap()), ["Main", "rekordbox's collection"]);
+
+    let cache = LibraryCache::new(1);
+    let identify = IdentifyMix { mix, drive: None, tempo_range: None, cover: None, collection: Some(collection) };
+    let req = api::IdentifyMixRequest { identify, extras: false, save: true };
+    let found = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap();
+    let json = serde_json::to_value(&found.report.sources).unwrap();
+    assert_eq!(json[1]["kind"], "collection", "{json}");
+    assert!(json[1]["tracks"].as_u64().unwrap() > 0, "{json}");
+    let id = found.saved.expect("kept");
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: false }).unwrap();
+    assert_eq!(got.report.sources, found.report.sources, "read back as it was kept");
 }

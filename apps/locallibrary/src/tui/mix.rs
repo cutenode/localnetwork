@@ -16,7 +16,7 @@ use locallibrary::mix::export;
 use locallibrary::mix::index::Cache;
 use locallibrary::mix::prefs::MixPrefs;
 use locallibrary::mix::report::{self, Drive, ShownFields};
-use locallibrary::mix::{self, Identifier, MixReport, MixSource, MixWaveform, Play, SourceLibrary, Transition};
+use locallibrary::mix::{self, Cues, Identifier, MixReport, MixSource, MixWaveform, Play, SourceLibrary, Transition};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase};
 use locallibrary::tokens::bands;
@@ -98,11 +98,20 @@ fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string())
 }
 
+/// One of a set's sources: where it's read from, its library, and for rekordbox's collection its
+/// cues.
+#[derive(Clone)]
+pub struct Place {
+    pub root: PathBuf,
+    pub library: Arc<Library>,
+    pub cues: Option<Arc<Cues>>,
+}
+
 /// An identified set, and what drawing it needs from the drive.
 pub struct Opened {
     pub report: MixReport,
-    /// Where each of the report's sources is, and its export, in the order of its sources.
-    pub sources: Vec<(PathBuf, Arc<Library>)>,
+    /// Where each of the report's sources is, in the order of its sources.
+    pub sources: Vec<Place>,
     /// Each play's analysis files from the drive (waveform, cues, phrases), in play order.
     pub analyses: Arc<[TrackAnalysis]>,
     pub cover: Option<Art>,
@@ -467,7 +476,7 @@ pub fn open(app: &mut App, path: PathBuf) {
         app.toast("open a drive in the library first: the set's tracks are looked for in its export", Level::Info);
         return;
     };
-    let (root, library) = (l.root().to_path_buf(), l.library.clone());
+    let open = Place { root: l.root().to_path_buf(), library: l.library.clone(), cues: l.collection_cues.clone() };
     let vault_root = app.vault_root.clone();
     let t = &mut app.mix;
     t.cancel();
@@ -483,8 +492,7 @@ pub fn open(app: &mut App, path: PathBuf) {
     });
     let tx = t.tx.clone();
     let job = move || {
-        let r = identify(&vault_root, &root, library, &path, &progress, cancel)
-            .map_err(|e| format!("{}: {e}", file_name(&path)));
+        let r = identify(&vault_root, open, &path, &progress, cancel).map_err(|e| format!("{}: {e}", file_name(&path)));
         Msg::Mix(generation, Box::new(r))
     };
     super::app::worker(tx, job, move |e| Msg::Mix(generation, Box::new(Err(e))));
@@ -492,8 +500,7 @@ pub fn open(app: &mut App, path: PathBuf) {
 
 fn identify(
     vault_root: &Path,
-    root: &Path,
-    library: Arc<Library>,
+    open: Place,
     path: &Path,
     progress: &Mutex<Progress>,
     cancel: CancelToken,
@@ -512,26 +519,34 @@ fn identify(
     let ctx = Ctx::new(&on_event, cancel);
     // Fingerprints are cached in the vault, made here if there's none yet.
     let vault = Vault::open_or_init(vault_root)?;
-    let id = Identifier::of(sources(root, library)?, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, &ctx)?;
+    let id = Identifier::of(sources(open)?, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, &ctx)?;
     let report = id.identify(path, &mix::Options::default(), &ctx)?;
-    let analyses = report.plays.iter().map(|p| api::analysis_of(&id.sources[p.source].device, &p.track)).collect();
+    let analyses = report.plays.iter().map(|p| id.sources[p.source].analysis(&p.track)).collect();
     let cover = report.mix.cover.as_ref().and_then(|c| c.read().ok()).and_then(|b| Art::decode(&b));
     // The player plays the recording itself; for a project, the audio exported from it.
     let audio = match loclib_aup::is_project(&report.mix.path) {
         true => report::project_audio(&report.mix.path),
         false => Some(report.mix.path.clone()),
     };
-    let sources = id.sources.iter().map(|s| (s.device.root().to_path_buf(), s.library.clone())).collect();
+    let sources = (id.sources.iter())
+        .map(|s| Place { root: s.device.root().to_path_buf(), library: s.library.clone(), cues: s.cues.clone() })
+        .collect();
     Ok(Opened { report, sources, analyses, cover, audio })
 }
 
-/// Where a set's tracks are looked for: the drive or collection open at `root` (its export read
+/// Where a set's tracks are looked for: the drive or rekordbox's collection open (its library read
 /// already), then every other mounted export (see [`api::mix_sources`]). The open drive stands for
 /// its export.
-fn sources(root: &Path, library: Arc<Library>) -> locallibrary::Result<Vec<SourceLibrary>> {
-    let (open, export) = api::mix_sources(Some(&root.display().to_string()))?.remove(0);
-    let export_id = open.state().and_then(|s| s.export_id);
-    let mut sources = vec![SourceLibrary::with_library(open, library, export)];
+fn sources(open: Place) -> locallibrary::Result<Vec<SourceLibrary>> {
+    let (first, export_id) = match open.cues {
+        Some(cues) => (SourceLibrary::collection(open.library, cues)?, None),
+        None => {
+            let (device, export) = api::mix_sources(Some(&open.root.display().to_string()))?.remove(0);
+            let export_id = device.state().and_then(|s| s.export_id);
+            (SourceLibrary::with_library(device, open.library, export), export_id)
+        }
+    };
+    let mut sources = vec![first];
     // With none mounted, the open one is enough.
     for (d, export) in api::mix_sources(None).unwrap_or_default() {
         let its = d.state().and_then(|s| s.export_id);
@@ -681,24 +696,26 @@ fn jump(app: &mut App, forward: bool) {
 fn locate(app: &mut App) {
     let Some(Ok(o)) = &app.mix.opened else { return };
     let Some(p) = app.mix.selected_play() else { return };
-    let Some((root, _)) = o.sources.get(p.source) else { return };
-    let (root, path) = (root.clone(), p.track.file_path.clone());
+    let Some(place) = o.sources.get(p.source) else { return };
+    let (root, path) = (place.root.clone(), p.track.file_path.clone());
     app.locate(&root, &path);
 }
 
 /// What writing the set's report or export (to the vault's reports folder, as `locallibrary mix
 /// --open` and `mix export` do) needs, read on a worker: the vault, the DJ's profile choices and the
-/// drives the set was matched against, each of which must still be the one at its root.
+/// drives the set was matched against, each of which must still be the one at its root (and
+/// rekordbox's collection, read from its own).
 fn for_writing(
     vault_root: &Path,
     report: &MixReport,
-    sources: &[(PathBuf, Arc<Library>)],
+    sources: &[Place],
 ) -> Result<(Vault, ProfilePrefs, Vec<Device>), String> {
     let mut devices = Vec::new();
-    for ((root, _), source) in sources.iter().zip(&report.sources) {
-        let device = Device::open(root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
-        if !source.is(&device) {
-            return Err(format!("the drive at {} isn't the one the set was matched against", root.display()));
+    for (place, source) in sources.iter().zip(&report.sources) {
+        let device = Device::open(&place.root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
+        if matches!(source, MixSource::Drive { .. }) && !source.is(&device) {
+            let root = place.root.display();
+            return Err(format!("the drive at {root} isn't the one the set was matched against"));
         }
         devices.push(device);
     }
@@ -710,15 +727,18 @@ fn for_writing(
 /// The set's drives as its report and export take them, with each play's analysis read already.
 fn drives<'a>(
     devices: &'a [Device],
-    sources: &'a [(PathBuf, Arc<Library>)],
+    sources: &'a [Place],
     analyses: &'a [TrackAnalysis],
     fields: Option<ShownFields<'a>>,
 ) -> Vec<Option<Drive<'a>>> {
-    devices
-        .iter()
-        .zip(sources)
-        .map(|(device, (_, library))| Some(Drive { device, library, analyses: Some(analyses), fields }))
-        .collect()
+    let drive = |(device, place): (&'a Device, &'a Place)| Drive {
+        device,
+        library: &place.library,
+        analyses: Some(analyses),
+        fields,
+        cues: place.cues.as_deref(),
+    };
+    devices.iter().zip(sources).map(drive).map(Some).collect()
 }
 
 /// Save the set as data for Local Network (as `locallibrary mix export` does), in the
