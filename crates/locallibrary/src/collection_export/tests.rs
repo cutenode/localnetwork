@@ -298,8 +298,7 @@ fn exporting_again_copies_only_what_changed() {
 
     // Audio rekordbox's collection points at another file.
     std::fs::write(pc.dir.path().join("Music/One More Time.mp3"), b"remastered").unwrap();
-    filetime::set_file_mtime(pc.dir.path().join("Music/One More Time.mp3"), filetime::FileTime::from_unix_time(1, 0))
-        .unwrap();
+    fsutil::set_mtime(&pc.dir.path().join("Music/One More Time.mp3"), 1).unwrap();
     let (changed, _) = pc.export(&mut target, &CollectionExportOptions::default());
     assert_eq!(
         changed.copies.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
@@ -1081,7 +1080,7 @@ fn prop_a_library_source_exports_its_tracks_as_checked(tc: hegel::TestCase) {
                 let meta = std::fs::metadata(&t.file_path).unwrap();
                 let c = Checked {
                     size: meta.len() + u64::from(Some(t.id) == off),
-                    mtime: mtime(&meta),
+                    mtime: fsutil::mtime_secs(&meta),
                     cues: match kind {
                         Brings::CueAndGrid => vec![cue("Drop".into())],
                         Brings::UnwritableCue => vec![cue("x".repeat(0x10001))],

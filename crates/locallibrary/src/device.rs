@@ -718,7 +718,8 @@ impl Device {
     /// Mark the drive as being modified by `op`, with the undo copy it made first (the marker
     /// survives a crash, so the next run can tell). The caller holds the drive's lock; the
     /// identity file is read again, as another process may have written it since this one opened
-    /// the drive.
+    /// the drive. On a drive that isn't marked, a note of new files an earlier write left goes
+    /// first (see `crate::writing`).
     ///
     /// A drive marked already was cut off in the middle of something. Copying a whole library onto
     /// it (sync, push, pack) or putting an undo copy back finishes or replaces whatever that was: it
@@ -733,7 +734,10 @@ impl Device {
         self.reload_state()?;
         let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
         let (started, player) = match self.state.as_ref().and_then(|s| s.pending.as_ref()) {
-            None => (loclib_model::timestamp::now(), None),
+            None => {
+                crate::writing::forget_stale(self)?;
+                (loclib_model::timestamp::now(), None)
+            }
             Some(p) if copies(op) || op == LineageOp::Restore || (p.undo_copy.is_none() && !copies(p.op)) => {
                 let kept = (p.started, p.player.clone());
                 crate::tidy::remove_leftovers(self)?;
@@ -1030,7 +1034,7 @@ fn list_dirs(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// Mounted drives that hold a rekordbox export or were adopted by locallibrary.
+/// Mounted drives that hold a rekordbox export, were adopted by locallibrary or have a `PIONEER` folder.
 /// With `include_blank`, every mounted volume is returned (for picking a sync target).
 pub fn detect(include_blank: bool) -> Vec<Device> {
     mounted_volumes()

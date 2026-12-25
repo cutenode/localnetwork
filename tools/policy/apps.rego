@@ -83,6 +83,7 @@ setup := {
 	"actions/setup-node",
 	"actions/setup-go",
 	"Swatinem/rust-cache",
+	"./.github/actions/sccache",
 	"taiki-e/install-action",
 	"./.github/actions/apt-packages",
 	"./.github/actions/install-dist",

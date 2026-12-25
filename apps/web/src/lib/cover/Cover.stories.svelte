@@ -37,8 +37,8 @@
 
 <Story name="Thumbnails" globals={desktop} asChild>
 	<div class="flex flex-wrap gap-3">
-		{#each COVER_STYLES as style (style)}<Cover cover={{ style, seed: 11 }} kind="thumbnail" class="w-24 rounded-sm" />{/each}
-		{#each COVER_STYLES as style (style)}<Cover cover={{ style, seed: 11 }} kind="thumbnail" class="w-12 rounded-xs" />{/each}
+		{#each COVER_STYLES as style (style)}<div class="w-24"><Cover cover={{ style, seed: 11 }} kind="thumbnail" class="rounded-sm" /></div>{/each}
+		{#each COVER_STYLES as style (style)}<div class="w-12"><Cover cover={{ style, seed: 11 }} kind="thumbnail" class="rounded-xs" /></div>{/each}
 	</div>
 </Story>
 

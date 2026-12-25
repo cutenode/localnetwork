@@ -92,6 +92,24 @@
       "format": "uint",
       "minimum": 0,
       "description": "Recorded edits a rekordbox export replaced (see [`super::exported_over_edits`]): 0, or how\nmany `locallibrary refresh` (or `edits replay`) makes again."
+    },
+    "copy_of": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CopyOf"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A blank drive's (one with no rekordbox export): what `provision` makes it a copy of (see\n[`copy_of`]). `None` for a drive with an export, or when the vault has none to copy."
+    },
+    "behind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Another clone of its export plugged in that's newer than this one, as `diff --summary`\ntells (its name): syncing the export brings this one up to it. Only for a clone level with\nthe vault or behind it."
     }
   },
   "required": [
@@ -106,7 +124,9 @@
     "read_only",
     "low_space",
     "log",
-    "exported_over_edits"
+    "exported_over_edits",
+    "copy_of",
+    "behind"
   ],
   "description": "A mounted drive's status, with what the registry knows about it."
 }
