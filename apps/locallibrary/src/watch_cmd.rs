@@ -48,7 +48,7 @@ pub struct WatchArgs {
     /// With --install: only pull, without syncing the rest of the group
     #[arg(long, requires = "install", conflicts_with = "sync_group")]
     no_sync_group: bool,
-    /// Stop running it at log in
+    /// Stop running it at log in, for this vault
     #[arg(long, conflicts_with_all = ["pull", "sync_group", "once"])]
     uninstall: bool,
 }

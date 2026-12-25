@@ -167,10 +167,10 @@ and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refus
 goes on the machine's scheduler either, which would run locallibrary without the switch:
 `watch --install`, `setup --watch` and turning a plugin's schedule on refuse, and `setup` doesn't
 offer the login agent. Every command warns when it's set. Tests sharing a process name their
-folders for their own thread (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
-player plays through no device, reading what plays as fast as one would and dropping it, so the
-playhead and visualisers move with nothing heard (the AT Store screenshots, `pnpm atstore` at the
-repository root, play tracks this way).
+folders for their own thread (`locallibrary::testing::volumes_on_this_thread`).
+`LOCALLIBRARY_AUDIO=silent` is another: the player plays through no device, reading what plays as
+fast as one would and dropping it, so the playhead and visualizers move with nothing heard (the AT
+Store screenshots, `pnpm atstore` at the repository root, play tracks this way).
 
 ```bash
 cargo test -p locallibrary-core --test it         # the library's integration tests
