@@ -116,7 +116,7 @@ railway ssh --service localnetwork -- node scripts/db-backup.ts restore latest  
 railway service restart --service localnetwork --yes
 ```
 
-A restore needs the key the backup was encrypted with. In production that's the `BACKUP_ENCRYPTION_KEY` variable on Railway, and its only other copy is in the maintainers' 1Password. The bucket never holds it. Without the key no backup can be decrypted, so losing it loses every backup. To restore on another machine, put the same key in `.env.local` before `pnpm db:restore`.
+A restore also needs the encryption key the backup was made with. In production that's the `BACKUP_ENCRYPTION_KEY` variable on Railway, and its only other copy is in the maintainers' 1Password. The bucket never holds it. Without the encryption key no backup can be decrypted, so losing it loses every backup. To restore on another machine, put the same key in `.env.local` before `pnpm db:restore`.
 
 [Backups](docs/deploying.md#backups) says what a restore keeps and what to turn back on after one.
 
