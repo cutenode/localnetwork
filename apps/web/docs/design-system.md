@@ -15,7 +15,7 @@ The site imports its components and its mode switch as `@localnetwork/ui/<file>`
 - A story also fails on a WCAG 2.2 AA violation or a console error.
 - A play function can check what a form submits with `submit` from `src/lib/testing/submits.ts`. Nothing answers a story's submit, because `.storybook/preview.ts` keeps Storybook's `formAction` mock pending. The form stays in its pending state, and a story that needs an answer sets one in its own `beforeEach`.
 
-Files a story loads, like press kit photos, live in `.storybook/static/`. The tools' captures there were encoded once in a Linux container, because sharp encodes a capture to different pixels on a Mac and on CI. After adding or changing one, run `pnpm fixtures:captures` and commit what it writes to `.storybook/captures.json` and `.storybook/static/captures/`. Its stories fail until you do.
+Files a story loads, like press kit photos, live in `.storybook/static/`. The tools' captures there were encoded once in a Linux container, because sharp encodes a capture to different pixels on a Mac and on CI. After adding or changing one, run `pnpm fixtures:captures` and commit what it writes to `.storybook/captures.json` and `.storybook/static/captures/`. Its stories and the e2e tests fail until you do.
 
 ## Screenshots
 
