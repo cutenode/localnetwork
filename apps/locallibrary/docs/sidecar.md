@@ -73,7 +73,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
   without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
-  name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes an export's name
+  name, writes, drive}`), `clones`, `untouched_clones` (when it has any) and `planned_at`. A request's `drive` takes an export's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
   particular drive: its identity, role, health, space, undo copies and player name (`drive.info`,
   `drive.rename`, `drive.verify`, `drive.space`, `player.*`...), `push.*`, `provision.*` and
@@ -81,7 +81,14 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   library is made on that drive and copied onto the export's other drives plugged in when it's
   applied: `clones` lists them, each `{name, root}`, with `left_alone` saying why one isn't copied
   onto (it's newer, diverged or back from a set; also among the `warnings`), and `drives` includes
-  those it's copied onto. The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
+  those it's copied onto. A plan that moves the drive it writes to another export (an undo past a
+  sync from another export's drive) copies onto none of them: `untouched_clones` names them
+  instead, and `undo.plan`'s `rejoins` names the export the drive goes back to. A `sync.plan`,
+  `push.plan` or `provision.plan` that makes a drive a drive of another export has `replaces`
+  (`{drive, export, becomes, loses, others, snapshot}`; its text is among the `warnings`) and is
+  `destructive`, and so is a `sync.many.plan` with such a target (`replaces` is on that one of its
+  `targets`). Ask for each `replaces.drive` typed before applying it, as the CLI does: the
+  `*.apply` methods don't check it. The sidecar keeps the plan: `*.apply {"plan_id": "..."}`
   applies exactly that plan, once, and fails with `stale_plan` if anything it touches changed since
   (the drive was written, rekordbox exported again, or it would copy other files now), if it was
   applied already, or if it's gone (the newest 64 plans are kept for 30 minutes, shared by every

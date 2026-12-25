@@ -306,6 +306,11 @@ pub mod testing {
     pub fn fail_undo_copy_seal(yes: bool) {
         crate::undo_copy::FAIL_SEAL.set(yes);
     }
+
+    /// Marking a drive as being written on this thread fails (`true`), as on a failing disk, or works.
+    pub fn fail_write_marker(yes: bool) {
+        crate::device::FAIL_BEGIN.set(yes);
+    }
 }
 
 pub use loclib_model::{harmony, identity, model, theme, tokens};

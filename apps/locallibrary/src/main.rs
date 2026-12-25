@@ -65,6 +65,7 @@ use locallibrary::Vault;
 use locallibrary::api::{self, Direction, TrackSelector};
 use locallibrary::format::Filesystem;
 use locallibrary::merge::{MatchMode, MergeOptions, PlaylistMode};
+use locallibrary::printable::printable;
 use locallibrary::progress::{CancelToken, Ctx};
 
 use crate::output::{Outcome, Output};
@@ -674,6 +675,10 @@ pub struct SyncFlags {
     /// Show the plan without changing anything
     #[arg(long)]
     dry_run: bool,
+    /// The name the confirmation asks for typed when this makes a drive a drive of another
+    /// export (the drive's): for scripts
+    #[arg(long, value_name = "NAME")]
+    erase: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -1215,9 +1220,11 @@ fn failed(e: &anyhow::Error, json: bool) -> ExitCode {
     if json {
         print_error(kind, library.map(locallibrary::Error::detail).unwrap_or_default(), &message);
     } else {
+        // Printable line by line: a message can list what it means on lines of their own.
+        let message = message.lines().map(printable).collect::<Vec<_>>().join("\n");
         eprintln!("{} {message}", console::style("error:").red().bold());
         for hint in library.map(hints::hints).unwrap_or_default() {
-            eprintln!("  {} {hint}", console::style("hint:").dim());
+            eprintln!("  {} {}", console::style("hint:").dim(), printable(&hint));
         }
     }
     match kind {
@@ -1486,7 +1493,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             if drives.len() == 2 {
                 let (right, left) = (drives.pop().unwrap(), drives.pop().unwrap());
                 let req = sync_request(left, right, Direction::Auto, &opts, allow_guess);
-                return run_sync(&cli.vault, req, opts.dry_run, opts.eject, out, &ctx);
+                return run_sync(&cli.vault, req, &opts, out, &ctx);
             }
             return run_sync_many(&cli.vault, drives, &opts, allow_guess, out, &ctx);
         }
@@ -1740,7 +1747,7 @@ fn mirror(
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let req = sync_request(source, target, Direction::LeftToRight, opts, false);
-    run_sync(vault, req, opts.dry_run, opts.eject, out, ctx)
+    run_sync(vault, req, opts, out, ctx)
 }
 
 fn sync_request(
@@ -1766,11 +1773,11 @@ fn sync_request(
 fn run_sync(
     vault: &Option<PathBuf>,
     req: api::SyncRequest,
-    dry_run: bool,
-    eject: bool,
+    opts: &SyncFlags,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
+    let (dry_run, eject) = (opts.dry_run, opts.eject);
     locallibrary::op::allow_measuring(out.will_decide(dry_run));
     let preview = api::sync_plan(&req, ctx)?;
     let Some(plan) = &preview.plan.plan else {
@@ -1797,12 +1804,14 @@ fn run_sync(
         }
         render::sync_plan(plan);
         output::estimate(&preview.estimate);
+        preview.replaces.iter().for_each(|r| output::warn(r.warning()));
     }
     if plan.is_noop() {
         return Ok(out.nothing(&preview, "nothing to copy"));
     }
     let target = preview.target.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-    if let Some(o) = out.decide(dry_run, &format!("Update {target}?")) {
+    let replaces = preview.replaces.as_ref();
+    if let Some(o) = out.decide_replacing(replaces, dry_run, opts.erase.as_deref(), &format!("Update {target}?")) {
         return Ok(out.not_applied(&preview, o));
     }
     // The confirmed plan: the same direction and files, or nothing.
@@ -1819,6 +1828,7 @@ fn run_sync(
         if let Some(g) = preview.after_set.as_ref().filter(|_| !result.saved.is_empty()) {
             hints::new_sessions(g.back_from_set.history_lists.len());
         }
+        output::left_without(replaces);
     });
     if eject {
         drive_cmd::eject_after(vault, vec![source, target], out);
@@ -1858,10 +1868,9 @@ pub(crate) fn many_targets(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let pending: usize = previews
-        .iter()
-        .map(|p| p.targets.iter().filter(|t| t.plan.as_ref().is_some_and(|p| !p.is_noop())).count())
-        .sum();
+    let writes = || previews.iter().flat_map(|p| &p.targets).filter(|t| t.plan.as_ref().is_some_and(|p| !p.is_noop()));
+    let pending = writes().count();
+    let replaces = || writes().filter_map(|t| t.replaces.as_ref());
     if !out.json {
         for preview in &previews {
             output::heading(&format!("{} is the newest", preview.source_name));
@@ -1872,6 +1881,7 @@ pub(crate) fn many_targets(
                 }
             }
         }
+        replaces().for_each(|r| output::warn(r.warning()));
     }
     let shown = match previews.as_slice() {
         [one] => serde_json::to_value(one)?,
@@ -1880,7 +1890,9 @@ pub(crate) fn many_targets(
     if pending == 0 {
         return Ok(out.not_applied(&shown, if left_out { Outcome::Partial } else { Outcome::NothingToDo }));
     }
-    if let Some(o) = out.decide(f.dry_run, &format!("Update {pending} drive(s)?")) {
+    if let Some(o) =
+        out.decide_replacing(replaces(), f.dry_run, f.erase.as_deref(), &format!("Update {pending} drive(s)?"))
+    {
         return Ok(out.not_applied(&shown, o));
     }
     let vault = open_vault(vault_path).ok();
@@ -1892,14 +1904,13 @@ pub(crate) fn many_targets(
     let outcome = if failed { Outcome::Partial } else { Outcome::Applied };
     let code = out.applied(&shown, &results, outcome, || {
         drive_cmd::target_results(&results);
+        let written =
+            || writes().filter(|t| results.iter().any(|r| r.report.is_some() && Some(&r.target) == t.target.as_ref()));
         // Drives back from a set were saved before they were overwritten.
-        let saved = previews
-            .iter()
-            .flat_map(|p| &p.targets)
-            .filter(|t| results.iter().any(|r| r.report.is_some() && Some(&r.target) == t.target.as_ref()));
         hints::new_sessions(
-            saved.filter_map(|t| t.after_set.as_ref()).map(|g| g.back_from_set.history_lists.len()).sum(),
+            written().filter_map(|t| t.after_set.as_ref()).map(|g| g.back_from_set.history_lists.len()).sum(),
         );
+        written().for_each(|t| output::left_without(t.replaces.as_ref()));
     });
     if f.eject {
         let mut all: Vec<String> = previews.iter().map(|p| p.source.display().to_string()).collect();
@@ -1947,7 +1958,7 @@ fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: 
                 || Ok(api::settings_set(&open_vault(vault_path)?, &req)?),
                 |_| {
                     for s in &set {
-                        output::ok(format!("{s} {}", output::dim(&scope)));
+                        output::ok_styled(format!("{} {}", printable(s), output::dim(printable(&scope))));
                     }
                     crate::output::hint("Run `locallibrary settings apply` to write the profile to your drives.");
                 },

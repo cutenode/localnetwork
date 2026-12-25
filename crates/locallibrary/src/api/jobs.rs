@@ -1525,22 +1525,9 @@ pub fn lead_clone(vault: Option<&Vault>, group: &DriveGroup, ctx: &Ctx<'_>) -> R
 /// set, which a sync of the two sorts out first.
 pub(crate) fn clones_of(lead: &Device, touched: &[&Path], ctx: &Ctx<'_>) -> Result<Vec<(Device, Option<String>)>> {
     let mut clones = Vec::new();
-    let (Some(export), Some(vault)) = (lead.state().and_then(|s| s.export_id), registry()) else {
-        return Ok(clones);
-    };
-    let set = fleet::sets(Some(&vault), &known_drives(false))?
-        .into_iter()
-        .find(|s| s.export_id == Some(export) && s.members.iter().any(|m| m == lead.root()));
-    let others = set.map(|s| s.members).unwrap_or_default().into_iter().filter(|m| !touched.contains(&m.as_path()));
     let name = lead.name();
-    for root in others {
-        let clone = Device::open(&root)?;
-        // A drive of the export holding no export (emptied, or set up and not written yet) is
-        // filled by a sync or `provision`, not by a change to the export.
-        if !clone.has_export() {
-            continue;
-        }
-        let left_alone = match super::sync_endpoints(&pair(lead.root(), &root), ctx) {
+    for clone in mates_of(lead, touched)? {
+        let left_alone = match super::sync_endpoints(&pair(lead.root(), clone.root()), ctx) {
             Ok(e) if e.after_set.is_some() => Some(format!(
                 "not copying {name} onto {}: one of them came back from a set (sync the two first, which keeps \
                  the players' changes in the vault)",
@@ -1554,6 +1541,27 @@ pub(crate) fn clones_of(lead: &Device, touched: &[&Path], ctx: &Ctx<'_>) -> Resu
         clones.push((clone, left_alone));
     }
     Ok(clones)
+}
+
+/// The other mounted drives of `lead`'s export that hold an export, but those in `touched`
+/// (archive and retired ones aren't among them, see [`fleet::sets`]).
+pub(crate) fn mates_of(lead: &Device, touched: &[&Path]) -> Result<Vec<Device>> {
+    let (Some(export), Some(vault)) = (lead.state().and_then(|s| s.export_id), registry()) else {
+        return Ok(Vec::new());
+    };
+    let set = fleet::sets(Some(&vault), &known_drives(false))?
+        .into_iter()
+        .find(|s| s.export_id == Some(export) && s.members.iter().any(|m| m == lead.root()));
+    let mut mates = Vec::new();
+    for root in set.map(|s| s.members).unwrap_or_default().iter().filter(|m| !touched.contains(&m.as_path())) {
+        let mate = Device::open(root)?;
+        // A drive of the export holding no export (emptied, or set up and not written yet) is
+        // filled by a sync or `provision`, not by a change to the export.
+        if mate.has_export() {
+            mates.push(mate);
+        }
+    }
+    Ok(mates)
 }
 
 /// Copy `lead` onto its `clones` once a write to it is done (see `Planned::reaching_clones`),

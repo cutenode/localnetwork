@@ -9,6 +9,7 @@ use locallibrary::Vault;
 use locallibrary::api::{self, PlaylistRestorePreview, RestoreSource};
 use locallibrary::local_time;
 use locallibrary::op::Planned;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 
 use crate::edit_cmd::{render_plan, render_report};
@@ -199,17 +200,20 @@ fn render_undo(p: &api::UndoPlan) {
     if !p.later.is_empty() {
         say!("Later changes this takes back too:");
         for b in &p.later {
-            say!("  {}  {}  {}", b.id, local_time(b.created, "%Y-%m-%d %H:%M"), b.reason);
+            say!("  {}  {}  {}", b.id, local_time(b.created, "%Y-%m-%d %H:%M"), printable(&b.reason));
         }
     }
     if let Some(gone) = &p.gone {
         warn(gone);
     }
+    if let Some(export) = &p.rejoins {
+        say!("  {} goes back to {}", printable(&p.drive), printable(export));
+    }
     if p.files.is_empty() {
         say!("  {}", dim("no file differs from the undo copy"));
     }
     for f in p.files.iter().take(20) {
-        say!("  {:<9} {} {}", f.change, f.path, dim(output::bytes(f.bytes)));
+        say!("  {:<9} {} {}", f.change, printable(&f.path), dim(output::bytes(f.bytes)));
     }
     if p.files.len() > 20 {
         say!("  {}", dim(format!("and {} more", p.files.len() - 20)));

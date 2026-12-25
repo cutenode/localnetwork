@@ -310,6 +310,11 @@ impl Library {
         path(&lineage(id, |id| self.playlist(id)))
     }
 
+    /// Every playlist's [`Library::playlist_path`], folders left out.
+    pub fn list_paths(&self) -> Vec<String> {
+        self.playlists.iter().filter(|p| !p.is_folder).map(|p| self.playlist_path(p.id)).collect()
+    }
+
     /// The names of a playlist and the folders above it, top first.
     pub fn playlist_names(&self, id: u32) -> Vec<String> {
         lineage(id, |id| self.playlist(id)).iter().map(|p| p.name.clone()).collect()

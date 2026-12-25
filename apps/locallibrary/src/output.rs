@@ -351,6 +351,24 @@ impl Output {
         }
         None
     }
+
+    /// [`Output::decide`], but a write that makes a drive a drive of another export (`replaces`)
+    /// asks for the drive's name typed, as erasing a disk does ([`Output::confirm_typed`]). With
+    /// several such drives it asks for each in turn, so `erase`, one name, can't confirm them all.
+    pub fn decide_replacing<'a>(
+        &self,
+        replaces: impl IntoIterator<Item = &'a api::Replaced>,
+        dry_run: bool,
+        erase: Option<&str>,
+        question: &str,
+    ) -> Option<Outcome> {
+        let mut replaces = replaces.into_iter().peekable();
+        if dry_run || replaces.peek().is_none() {
+            return self.decide(dry_run, question);
+        }
+        replaces.find_map(|r| self.confirm_typed(&format!("Type {:?} to go ahead:", r.drive), &r.drive, erase))
+    }
+
     pub fn progress(&self) -> CliProgress {
         CliProgress { bar: Arc::default(), enabled: !self.json && !self.quiet && std::io::stderr().is_terminal() }
     }
@@ -504,7 +522,7 @@ pub fn summary(lines: &[String], warnings: &[String]) {
         say!("{} {}", style("•").cyan(), printable(l));
     }
     for w in warnings {
-        warn(printable(w));
+        warn(w);
     }
 }
 
@@ -513,18 +531,27 @@ pub fn summary(lines: &[String], warnings: &[String]) {
 pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
     let about_clones = |w: &String| plan.clones.iter().any(|c| c.left_alone.as_ref() == Some(w));
     for w in plan.warnings.iter().filter(|w| !shown.contains(w) && !about_clones(w)) {
-        warn(printable(w));
+        warn(w);
     }
 }
 
-/// For a plan shown its own way: the export's other clones applying it copies onto, and those
-/// left alone (see `Planned::reaching_clones`).
+/// After a write that made a drive a drive of another export: the export it left, when that has
+/// no drive now.
+pub fn left_without(replaces: Option<&api::Replaced>) {
+    if let Some(note) = replaces.and_then(api::Replaced::left_without) {
+        warn(note);
+    }
+}
+
+/// For a plan shown its own way: the export's other clones applying it copies onto (or, for one
+/// that leaves the export, those it doesn't touch), and those left alone (see
+/// `Planned::reaching_clones`).
 pub fn clones<P, R>(plan: &Planned<P, R>) {
-    if let Some(line) = plan.copied_onto() {
+    if let Some(line) = plan.copied_onto().or_else(|| plan.untouched_line()) {
         say!("  {}", printable(&line));
     }
     for why in plan.clones.iter().filter_map(|c| c.left_alone.as_ref()) {
-        warn(printable(why));
+        warn(why);
     }
 }
 
@@ -547,18 +574,33 @@ pub fn read_entry(what: &str, hidden: bool) -> std::io::Result<String> {
     Ok(entered.trim_end_matches(['\r', '\n']).into())
 }
 
+// These helpers print `s` printable (see `printable`): it names what's on drives, in the vault
+// and on the network, which anyone could have named, so its escape sequences mustn't reach the
+// terminal. That takes out styles in `s` too; a line styling its parts goes to the `_styled`
+// helper with those parts made printable.
+
 pub fn heading(s: &str) {
+    heading_styled(printable(s));
+}
+
+/// [`heading`] for a line that styles its parts, each made printable.
+pub fn heading_styled(s: impl std::fmt::Display) {
     say!("{}", style(s).bold());
 }
 
 pub fn ok(s: impl std::fmt::Display) {
+    ok_styled(printable(&s.to_string()));
+}
+
+/// [`ok`] for a line that styles its parts, each made printable.
+pub fn ok_styled(s: impl std::fmt::Display) {
     say!("{} {s}", style("✓").green().bold());
 }
 
 /// A problem a report found: part of the report, so on stdout with it (on stderr with `--json`,
 /// which keeps stdout for the JSON).
 pub fn warn(s: impl std::fmt::Display) {
-    let line = format!("{} {s}", style("!").yellow().bold());
+    let line = format!("{} {}", style("!").yellow().bold(), printable(&s.to_string()));
     if JSON.load(Ordering::Relaxed) {
         eprintln!("{}", sym(&line));
     } else {
@@ -569,7 +611,7 @@ pub fn warn(s: impl std::fmt::Display) {
 /// Something about the run rather than its result (a warning while working, a platform caveat):
 /// on stderr, with the progress bars.
 pub fn diag(s: impl std::fmt::Display) {
-    eprintln!("{}", sym(&format!("{} {s}", style("!").yellow().bold())));
+    eprintln!("{}", sym(&format!("{} {}", style("!").yellow().bold(), printable(&s.to_string()))));
 }
 
 /// A tip: what to run next, how to undo. Left out with `--quiet`.
@@ -580,7 +622,7 @@ pub fn hint(s: impl std::fmt::Display) {
 /// [`hint`], indented under what it's about.
 pub fn hint_at(indent: &str, s: impl std::fmt::Display) {
     if !quiet() {
-        say!("{indent}{}", dim(s));
+        say!("{indent}{}", dim(printable(&s.to_string())));
     }
 }
 

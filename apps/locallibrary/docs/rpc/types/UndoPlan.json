@@ -55,6 +55,13 @@
         "type": "string"
       },
       "description": "Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it\nback is refused unless forced."
+    },
+    "rejoins": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The export the drive goes back to, by name, when a library of another export was copied\nover it since. Applying it copies onto none of the clones of the export it leaves."
     }
   },
   "required": [

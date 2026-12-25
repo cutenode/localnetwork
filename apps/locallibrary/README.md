@@ -116,7 +116,8 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   mentions and which is removed after ([Speed](docs/drives.md#speed)).
 - Edits, merges and other changes to an export made in place keep an undo copy first, and `locallibrary undo` takes
   the last one back. A `sync` or `export push` keeps no undo copy: it replaces the export, and `undo`
-  refuses after it.
+  refuses after it. One that copies another export over a drive does keep one, and asks you to type
+  the drive's name first, as `drive format` does.
 - It only writes inside the drive's `PIONEER/` and `Contents/` folders (and its own
   `.locallibrary/`), apart from a few commands made for it, such as `drive tidy`, which list what
   they touch. Your other files on the drive are left alone.

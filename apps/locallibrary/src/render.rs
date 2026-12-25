@@ -19,7 +19,7 @@ use locallibrary::vault::SnapshotInfo;
 use locallibrary::{Library, Track};
 
 use crate::each_drive::DriveRead;
-use crate::output::{self, bytes, dim, duration, heading, ok, warn};
+use crate::output::{self, bytes, dim, duration, heading, heading_styled, ok, warn};
 
 /// The drives, under the export each is a clone of, those of none last. A blank one says what
 /// makes it a copy of `copy`.
@@ -583,11 +583,11 @@ pub fn playlist_tree(lib: &Library) {
 }
 
 fn relation_line(c: &Comparison) -> String {
-    let (l, r) = (&c.left.label, &c.right.label);
+    let (l, r) = (printable(&c.left.label), printable(&c.right.label));
     match c.relation {
         Relation::Identical => format!("{l} and {r} are identical"),
-        Relation::LeftNewer => format!("{} is newer than {r}", style(l).bold()),
-        Relation::RightNewer => format!("{} is newer than {l}", style(r).bold()),
+        Relation::LeftNewer => format!("{} is newer than {r}", style(&l).bold()),
+        Relation::RightNewer => format!("{} is newer than {l}", style(&r).bold()),
         Relation::Diverged => format!("{l} and {r} have both changed since they were last in sync"),
         Relation::Unrelated => format!("{l} and {r} hold different exports ({:.0}% overlap)", c.overlap * 100.0),
         Relation::Undetermined => format!("can't tell whether {l} or {r} is newer"),
@@ -610,7 +610,7 @@ pub fn comparison(c: &Comparison) {
         }
         say!(
             "  {:<16} {} tracks, {} playlists{}{}",
-            side.label,
+            printable(&side.label),
             side.tracks,
             side.playlists,
             side.exported_at.map(|t| format!(", exported {}", local_time(t, "%Y-%m-%d %H:%M"))).unwrap_or_default(),
@@ -621,8 +621,8 @@ pub fn comparison(c: &Comparison) {
         say!("{}", style("Evidence").bold());
         for e in &c.evidence {
             let favors = match e.favors {
-                Favors::Left => format!(" (favours {})", c.left.label),
-                Favors::Right => format!(" (favours {})", c.right.label),
+                Favors::Left => format!(" (favors {})", printable(&c.left.label)),
+                Favors::Right => format!(" (favors {})", printable(&c.right.label)),
                 Favors::Neither => String::new(),
             };
             say!("  • {}{}", e.detail, dim(favors));
@@ -676,7 +676,12 @@ pub fn comparison(c: &Comparison) {
 pub fn sync_plan(p: &SyncPlan) {
     let new = p.copies.iter().filter(|c| c.reason == CopyReason::New).count();
     let changed = p.copies.len() - new;
-    say!("{} → {} {}", style(&p.source).bold(), style(&p.target_name).bold(), dim(p.target.display()));
+    say!(
+        "{} → {} {}",
+        style(printable(&p.source)).bold(),
+        style(printable(&p.target_name)).bold(),
+        dim(p.target.display())
+    );
     say!(
         "  copy   {} files ({} new, {} changed), {}  [{} audio, {} analysis, {} artwork, {} database]",
         p.copies.len(),
@@ -705,7 +710,7 @@ pub fn sync_report(r: &SyncReport) {
 }
 
 pub fn merge_plan(p: &MergePlan) {
-    say!("{} → {}", style(&p.source).bold(), p.target.display());
+    say!("{} → {}", style(printable(&p.source)).bold(), p.target.display());
     say!("  {} new track(s), {} already present, {}", p.new_tracks.len(), p.matched_tracks, bytes(p.copy_bytes));
     let new: Vec<String> = p
         .new_tracks
@@ -944,7 +949,7 @@ pub fn profile(p: &SettingsProfile) {
         say!("  {k:<28} {v}");
     }
     for (id, o) in &p.drives {
-        heading(&format!("{} {}", if o.name.is_empty() { "drive" } else { &o.name }, dim(id)));
+        heading_styled(format!("{} {}", printable(if o.name.is_empty() { "drive" } else { &o.name }), dim(id)));
         for (k, v) in &o.values {
             say!("  {k:<28} {v}");
         }

@@ -12,11 +12,12 @@ use locallibrary::doctor::{
 };
 use locallibrary::format::Verdict;
 use locallibrary::paths::FileClass;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 use locallibrary::sound::{AnalysisReport, KeyOutcome, LoudnessProblem, Plausible, TempoFinding, TempoRelation};
 
 use crate::each_drive::{self, Reads};
-use crate::output::{self, Outcome, Output, bytes, cap, dim, heading, ok, warn};
+use crate::output::{self, Outcome, Output, bytes, cap, dim, heading, heading_styled, ok, warn};
 use crate::plugins;
 
 #[derive(Args)]
@@ -356,7 +357,7 @@ fn missing(list: &[BrokenTrack], root: &str) {
 }
 
 pub fn render(r: &DoctorReport) {
-    heading(&format!("{} {}", r.drive, dim(r.root.display())));
+    heading_styled(format!("{} {}", printable(&r.drive), dim(printable(&r.root.display().to_string()))));
     say!("  {} tracks", r.tracks);
     // The commands named give the drive by where it's mounted: two drives can have one name.
     let root = r.root.to_string_lossy();

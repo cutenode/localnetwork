@@ -1198,6 +1198,9 @@ pub struct ProvisionPlan {
     pub format: Option<FormatPlan>,
     /// Its own warnings; the format's are in `format.warnings` (the plan's `warnings` has both).
     pub warnings: Vec<String>,
+    /// What it takes from the drive, when it makes that a drive of another export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<super::Replaced>,
 }
 
 pub fn provision_plan(
@@ -1228,19 +1231,16 @@ pub(super) fn plan_provision(
 ) -> Result<Planned<ProvisionPlan, ProvisionRequest>> {
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
-    let mut touched = None;
+    let mut target = None;
     let mut pushed = None;
     let format = if let Some(p) = format {
         steps.extend(p.steps.iter().cloned());
         Some(p.plan)
     } else {
-        let d = resolve_one_drive(&req.target)?;
-        if d.has_export() {
-            warnings.push(format!("{} already holds a rekordbox library; it will be replaced", d.name()));
-        }
-        touched = Some(Touched::library(&d, true));
+        target = Some(resolve_one_drive(&req.target)?);
         None
     };
+    let touched = target.as_ref().map(|d| Touched::library(d, true));
     // Without a format (whose plan shows the disk), the steps say which drive they're for.
     let it = touched.as_ref().map_or("it".into(), |t| format!("the drive at {}", t.root.display()));
     if let Some(name) = &req.name {
@@ -1251,10 +1251,14 @@ pub(super) fn plan_provision(
         Some(name) => format!("give {it} the name {name:?}"),
         None => format!("give {it} an identity"),
     });
+    let replaces;
     match &req.like {
         Some(spec) => {
             let src = resolve_drive(spec)?;
-            let export = src.state().and_then(|s| s.export_id).map(|id| vault.export_by_id(id)).transpose()?;
+            let id = src.state().and_then(|s| s.export_id);
+            let export = id.map(|id| vault.export_by_id(id)).transpose()?;
+            replaces =
+                target.as_ref().map(|d| super::replacing(Some(vault), d, id, &|| src.library())).transpose()?.flatten();
             steps.push(match export.flatten() {
                 Some(l) => format!("make it another copy of {:?}, from {}", l.name, src.name()),
                 None => format!("copy {}'s export onto it", src.name()),
@@ -1282,6 +1286,13 @@ pub(super) fn plan_provision(
             };
             let head = lib.head.ok_or_else(|| Error::NotFound(format!("export {:?} has no snapshots", lib.name)))?;
             let snap = vault.load_info(&head)?;
+            let written =
+                || Ok(crate::doctor::Databases::from_snapshot(vault, &vault.load_snapshot(&head)?)?.primary().clone());
+            replaces = target
+                .as_ref()
+                .map(|d| super::replacing(Some(vault), d, Some(lib.id), &written))
+                .transpose()?
+                .flatten();
             steps.push(format!(
                 "write {:?}'s latest snapshot ({}, {} tracks) onto it",
                 lib.name, snap.short_id, snap.summary.tracks
@@ -1289,6 +1300,13 @@ pub(super) fn plan_provision(
             // Applied, it pushes the export planned, whatever is plugged in by then.
             pushed = Some(lib.name);
         }
+    }
+    // A library it replaces: what the drive loses, when it leaves an export for another.
+    if let Some(d) = target.as_ref().filter(|d| d.has_export()) {
+        warnings.push(match &replaces {
+            Some(r) => super::Replaced::warning(r),
+            None => format!("{} already holds a rekordbox library; it will be replaced", d.name()),
+        });
     }
     let profile = vault.settings_profile()?;
     if req.settings && !(profile.base.is_empty() && profile.drives.is_empty()) {
@@ -1311,7 +1329,7 @@ pub(super) fn plan_provision(
         warnings.extend(format::untested_here("ejecting"));
     }
     let every: Vec<String> = format.iter().flat_map(|f| f.warnings.iter()).chain(&warnings).cloned().collect();
-    let plan = ProvisionPlan { steps: steps.clone(), format, warnings };
+    let plan = ProvisionPlan { steps: steps.clone(), format, warnings, replaces };
     let pinned = ProvisionRequest { export: pushed.or_else(|| req.export.clone()), ..req.clone() };
     let mut planned = Planned::new("provision", plan, pinned).summary(steps).warnings(every).destructive(destructive);
     if let Some(t) = touched {

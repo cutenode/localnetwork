@@ -161,7 +161,7 @@ flowchart TD
     plan --> stored{"Does the vault hold<br/>every file to copy?"}
     stored -->|no| lacks["Refused, naming the tracks:<br/>see vault verify"]
     stored -->|yes| estimate["A big write to an external drive says how long<br/>it'll take, timing the drive first if it needs to"]
-    estimate --> confirm["Confirm"]
+    estimate --> confirm["Confirm. Over a drive of another export:<br/>its name typed, then an undo copy"]
     confirm --> copy["Copy from the vault's objects,<br/>as a sync copies"]
     copy --> lineage["The drive takes on the snapshot's<br/>lineage and export"]
     lineage --> register["Update the registry"]

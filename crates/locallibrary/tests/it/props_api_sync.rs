@@ -246,7 +246,11 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
         let told = api::sync_plan(&SyncRequest { direction, ..req.clone() }, &ctx).unwrap();
         assert_eq!((told.source.as_ref(), told.target.as_ref()), (Some(source), Some(target)));
         let deletes = told.plan.plan.as_ref().is_some_and(|p| !p.deletes.is_empty());
-        assert_eq!(told.destructive, deletes);
+        assert_eq!(
+            told.destructive,
+            deletes || told.replaces.is_some(),
+            "a copy of another export over a drive is too"
+        );
         assert_eq!(told.summary.iter().any(|l| l.starts_with("delete ")), deletes, "{:?}", told.summary);
         let pinned = SyncRequest { direction, keep_player_changes: true, ..req.clone() };
         match api::sync_plan(&pinned, &ctx) {

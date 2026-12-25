@@ -30,6 +30,7 @@ mod check;
 mod clones;
 mod commit;
 mod convert;
+mod cross_export;
 mod cues;
 mod demos;
 mod diff;
