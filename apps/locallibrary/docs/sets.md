@@ -240,10 +240,11 @@ set's `technique` all agree on that).
 
 Without `--drive`, it looks on every mounted rekordbox drive at once: each export's lead clone
 (the one `sync` would copy from) stands for its other clones, so a track two clones share is
-looked for once. The header says how many tracks came from each (`12 tracks from Home, 3 from
-USB`), and names a drive none could come from because none of its tracks' audio is there
-(`USB: none of its 40 tracks has audio on the drive`). `--drive Home` looks only on Home, and a
-drive named where a recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set
+looked for once. Archive and retired drives are left out; `--drive` looks on one anyway. The
+header says how many tracks came from each (`12 tracks from Home, 3 from USB`), and names a
+drive none could come from because none of its tracks' audio is there (`USB: none of its 40
+tracks has audio on the drive`). `--drive Home` looks only on Home, and a drive named where a
+recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set
 against the drive open, then every other mounted export. `--json` lists where it looked in
 `sources`, with `tracks` and `indexed` for each, and each play's `source` is its index there.
 
@@ -293,7 +294,7 @@ drive or a library (`-l`) reads only that. With nothing played to count, the
 other sections describe the library too, and the same recording on several drives or in several
 files counts once.
 Without drives named, it reads the mounted drives the vault knows (ones you've pulled or synced), so
-a stick someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
+a drive someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
 drive. Transitions are tracks played one after the other: not two either side of a track since
 deleted, nor one track logged twice.
 
