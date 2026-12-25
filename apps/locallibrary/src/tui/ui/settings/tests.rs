@@ -58,3 +58,72 @@ fn a_search_is_under_the_sections_names() {
     assert!(screen(&mut app, 160, 45).contains("No setting has those words."));
     key(&mut app, KeyCode::Esc);
 }
+
+/// Whatever's pressed, at whatever width: the selection stays on a row that's shown (or the
+/// first, with none), the section on one that's listed, what's drawn names the dialog, and each My
+/// Settings row shows what the vault's profile holds (or the default). Enter on a row that opens
+/// something closes the dialog, and esc with nothing typed does too.
+#[hegel::test(test_cases = 40)]
+fn prop_the_settings_dialog_keeps_its_place_and_shows_what_is_kept(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use locallibrary::Vault;
+    use locallibrary::settings::SCHEMA;
+
+    use crate::tui::icons;
+    use crate::tui::keybinds::manifests;
+    use crate::tui::settings::{Kind, Set, rows, sections};
+    use crate::tui::theme;
+
+    const KEYS: [KeyCode; 14] = [
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Tab,
+        KeyCode::BackTab,
+        KeyCode::Enter,
+        KeyCode::PageDown,
+        KeyCode::PageUp,
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::Backspace,
+        KeyCode::Char('o'),
+        KeyCode::Esc,
+    ];
+    let (tier, set) = (theme::chosen_tier(), icons::chosen());
+    let (mut app, _dir) = opened();
+    let plugins = manifests();
+    let n_sections = sections(&plugins).len();
+    let presses = tc.draw(gs::vecs(gs::sampled_from(&KEYS[..])).max_size(30));
+    for code in presses {
+        let screen_ = app.settings.as_ref().unwrap();
+        let shown = rows(screen_, &plugins);
+        let (typed, before) = (screen_.query.clone(), shown.get(screen_.row).map(|r| r.kind.clone()));
+        let opens = !screen_.on_sections && matches!(before, Some(Kind::Run(_) | Kind::Form(_)));
+        key(&mut app, code);
+        let Some(screen_) = app.settings.as_ref() else {
+            assert!(
+                (code == KeyCode::Enter && opens) || (code == KeyCode::Esc && typed.is_empty()),
+                "only enter on a row that opens something, or esc with nothing typed, closes it ({code:?})"
+            );
+            break;
+        };
+        let shown = rows(screen_, &plugins);
+        assert!(screen_.row < shown.len().max(1), "row {} of {}", screen_.row, shown.len());
+        assert!(screen_.section < n_sections);
+        let profile = Vault::open(&app.vault_root).ok().and_then(|v| v.settings_profile().ok()).unwrap_or_default();
+        for r in &shown {
+            if let Kind::Choice { set: Set::MySetting(k), .. } = &r.kind {
+                let d = SCHEMA.iter().find(|d| d.key == *k).unwrap();
+                let id = profile.base.get(*k).map_or(d.default, String::as_str);
+                let want = d.choices.iter().find(|c| c.id == id).unwrap().label;
+                assert_eq!(r.value, want, "{k} shows what's kept");
+            }
+        }
+        let w = tc.draw(gs::sampled_from(&[50u16, 60, 80, 120, 160][..]));
+        let drawn = screen(&mut app, w, 30);
+        assert!(drawn.contains("Settings"), "{drawn}");
+    }
+    theme::choose_tier(tier);
+    icons::choose(set);
+}
