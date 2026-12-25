@@ -244,9 +244,9 @@ looked for once. Archive and retired drives are left out; `--drive` looks on one
 header says how many tracks came from each (`12 tracks from Home, 3 from USB`), and names a
 drive none could come from because none of its tracks' audio is there (`USB: none of its 40
 tracks has audio on the drive`). `--drive Home` looks only on Home, and a drive named where a
-recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set
-against the drive open, then every other mounted export. `--json` lists where it looked in
-`sources`, with `tracks` and `indexed` for each, and each play's `source` is its index there.
+recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set against the drive
+open, then every other mounted export. `--json` lists where it looked in `sources`, with `tracks`
+and `indexed` for each, and each play's `source` is its index there.
 
 `locallibrary mix export RECORDING... -o PATH` writes the same report as data
 (`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
