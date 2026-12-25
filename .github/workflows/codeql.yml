@@ -57,9 +57,16 @@ defaults:
 
 # Actions are pinned to commits (Dependabot keeps them current, see .github/dependabot.yml).
 jobs:
-  # A dispatch's pull request head, its merge base with main, and the languages it didn't change
-  # since, by ci.yml's codeql_* filters (tools/queue/codeql.ts). Git only lists the pull request's
-  # files; the tools that read them are this workflow's own.
+  # A dispatch's pull request head, its merge base with main, the languages it didn't change since,
+  # by ci.yml's codeql_* filters (tools/queue/codeql.ts), and the CodeQL config to analyze it with.
+  # Git only lists the pull request's files; the tools that read them and the config are this
+  # workflow's own, so the head can't pick what it's scanned for.
+  #
+  # The head has to be a branch of this repository. A dispatch runs with main's caches and a token
+  # that writes code scanning results, and Rust's extractor runs `cargo check` for build scripts
+  # and proc macros (load_out_dirs_from_check in github/codeql's rust/extractor/src/config.rs), so
+  # it runs the head's code. Whoever pushed a branch here can already run workflows; a fork's pull
+  # request can't, and gets back in the queue with a push, as before.
   scope:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -70,6 +77,7 @@ jobs:
       sha: ${{ steps.scope.outputs.sha }}
       base: ${{ steps.scope.outputs.base }}
       unchanged: ${{ steps.scope.outputs.unchanged }}
+      config: ${{ steps.config.outputs.config }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,14 +97,27 @@ jobs:
           pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
           git fetch -q --depth=1 origin "refs/pull/$PR/head"
           sha=$(git rev-parse FETCH_HEAD)
+          if ! grep -qx "$sha" < <(git ls-remote --heads origin | cut -f1); then
+            echo "::error title=Not a branch here::Pull request #$PR's head $sha is no branch of this repository's, so it isn't analyzed with this run's token and caches"
+            exit 1
+          fi
           base=$(tools/gh-api.sh "repos/$GH_REPO/compare/main...$sha" | jq -r .merge_base_commit.sha)
           git fetch -q --depth=1 origin "$base"
           echo "Pull request #$PR's head $sha, on main's $base"
+          # NUL-separated, so a path git would quote (a quote, a backslash, a byte past ASCII) reaches
+          # the filters as it is.
           {
             echo "sha=$sha"
             echo "base=$base"
-            git diff --name-only --no-renames "$base" "$sha" | node tools/queue/cli.ts codeql-unchanged
+            git diff -z --name-only --no-renames "$base" "$sha" | node tools/queue/cli.ts codeql-unchanged
           } | tee -a "$GITHUB_OUTPUT"
+      - id: config
+        run: |
+          {
+            echo "config<<CODEQL_CONFIG_END"
+            cat .github/codeql/codeql-config.yml
+            echo "CODEQL_CONFIG_END"
+          } >> "$GITHUB_OUTPUT"
 
   analyze:
     name: Analyze (${{ matrix.language }})
@@ -131,9 +152,15 @@ jobs:
       # (`.github/workflows/ci.yml:analyze` for ci.yml's call of this one), and the rule wants a
       # result for each that main has. A dispatch runs as codeql.yml, so it takes ci.yml's name,
       # whose job this is too; codeql-action reads it from this variable, which it would take even
-      # empty, so it's set on a dispatch only.
+      # empty, so it's set on a dispatch only. A dispatch also saves no overlay database to main's
+      # caches (CODEQL_OVERLAY_DATABASE_MODE, src/config-utils.ts in codeql-action), nor TRAP or
+      # dependency caches (init's inputs below).
       - if: env.HEAD_SHA != ''
-        run: echo "CODEQL_ACTION_ANALYSIS_KEY=.github/workflows/ci.yml:$GITHUB_JOB" >> "$GITHUB_ENV"
+        run: |
+          {
+            echo "CODEQL_ACTION_ANALYSIS_KEY=.github/workflows/ci.yml:$GITHUB_JOB"
+            echo "CODEQL_OVERLAY_DATABASE_MODE=none"
+          } >> "$GITHUB_ENV"
       # An analysis in this language to upload again: a push's own commit's, for Rust, or the base
       # commit's when the code is unchanged. Main's list reaches weeks back, and the list of every ref's, which has
       # the merge queue groups', hours. They're filtered here (see .github/actions/last-passed), to
@@ -176,14 +203,19 @@ jobs:
           category: /language:${{ matrix.language }}
           ref: ${{ env.HEAD_REF }}
           sha: ${{ env.HEAD_SHA }}
-      # Nothing is built: Rust and TypeScript are read from the source, which is also what lets
-      # paths-ignore leave files out.
+      # No build: Rust and TypeScript are read from the source (Rust's extractor runs only `cargo
+      # check`, for build scripts and proc macros), which is also what lets paths-ignore leave files
+      # out. A dispatch takes its config from the scope job, read from this workflow's commit:
+      # `config` wins over `config-file`, and only one is passed.
       - if: steps.reuse.outputs.sarif == ''
         uses: github/codeql-action/init@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          config-file: ./.github/codeql/codeql-config.yml
+          config-file: ${{ env.HEAD_SHA == '' && './.github/codeql/codeql-config.yml' || '' }}
+          config: ${{ needs.scope.outputs.config }}
+          trap-caching: ${{ env.HEAD_SHA != '' && 'false' || '' }}
+          dependency-caching: ${{ env.HEAD_SHA != '' && 'false' || '' }}
       - if: steps.reuse.outputs.sarif == ''
         uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:

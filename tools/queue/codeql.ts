@@ -3,7 +3,7 @@
 // filters, as its scope step decides for the pull request's own run (LOC-1847). Loaded only for
 // this command, as it needs the root's dependencies.
 //
-//   git diff --name-only --no-renames <merge base> <head> | node tools/queue/cli.ts codeql-unchanged
+//   git diff -z --name-only --no-renames <merge base> <head> | node tools/queue/cli.ts codeql-unchanged
 //       prints `unchanged=["actions",...]`
 import { filterPaths, selected } from '../ci-filters.ts';
 

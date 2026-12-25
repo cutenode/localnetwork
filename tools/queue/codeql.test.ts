@@ -1,7 +1,7 @@
 // Which analysis codeql.yml uploads again in place of analysing, from its reuse step's own script, with
 // GitHub stood in for, and which languages a dispatch for a pull request's head reuses one for.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,8 +10,13 @@ import { LANGUAGES, unchanged } from './codeql.ts';
 
 // SAFETY: codeql.yml is the repository's own workflow.
 const codeql = parse(readFileSync('.github/workflows/codeql.yml', 'utf8')) as {
-	jobs: { analyze: { strategy: { matrix: { language: string[] } }; steps: { id?: string; run?: string }[] } };
+	jobs: {
+		analyze: { strategy: { matrix: { language: string[] } }; steps: Step[] };
+		scope: { steps: Step[] };
+	};
 };
+
+type Step = { id?: string; run?: string };
 
 const script = codeql.jobs.analyze.steps.find(({ id }) => id === 'reuse')?.run ?? '';
 
@@ -165,10 +170,87 @@ describe("the languages a dispatch for a pull request's head reuses an analysis 
 	});
 });
 
+const scopeLines = codeql.jobs.scope.steps.find(({ id }) => id === 'scope')?.run?.split('\n') ?? [];
+
+// The scope step's line that lists the head's files for the filters.
+const listing = scopeLines.find((line) => line.includes('codeql-unchanged'))?.trim() ?? '';
+
+// The scope step's check that the head is a branch of the repository's.
+const guardStart = scopeLines.findIndex((line) => line.includes('git ls-remote'));
+
+const guard = scopeLines.slice(guardStart, scopeLines.indexOf('fi', guardStart) + 1).join('\n');
+
 describe('the dispatch', () => {
-	it('prints the languages its pull request leaves alone for the scope step', () => {
+	let repo: string;
+
+	beforeEach(() => {
+		repo = mkdtempSync(join(tmpdir(), 'codeql-head-'));
+		git('init', '-q');
+		git('commit', '-q', '--allow-empty', '-m', 'base');
+	});
+	afterEach(() => {
+		rmSync(repo, { recursive: true });
+	});
+
+	const git = (...args: string[]) =>
+		execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+			cwd: repo,
+			encoding: 'utf8'
+		}).trim();
+
+	/** What the scope step's listing prints for a head that adds `file` on top of the base. */
+	const listed = (file: string) => {
+		mkdirSync(join(repo, 'crates'));
+		writeFileSync(join(repo, file), 'fn main() {}\n');
+		git('add', '--all');
+		git('commit', '-q', '-m', 'head');
+
+		return execFileSync('bash', ['-eo', 'pipefail', '-c', listing], {
+			env: {
+				...process.env,
+				GIT_DIR: join(repo, '.git'),
+				base: git('rev-parse', 'HEAD^'),
+				sha: git('rev-parse', 'HEAD')
+			},
+			encoding: 'utf8'
+		});
+	};
+
+	// git quotes these names in a plain listing ("crates/\303\274ber.rs"), which no filter matches.
+	it.each([
+		['a name past ASCII', 'crates/über.rs'],
+		['a name with a double quote', 'crates/say"hi".rs']
+	])('analyzes Rust for a head that adds %s', (_, file) => {
+		expect(listed(file)).toBe('unchanged=["actions","javascript-typescript"]\n');
+	});
+
+	/** Whether the scope step's check takes `sha` as the head, with the repository as its own origin. */
+	const accepted = (sha: string) => {
+		git('remote', 'add', 'origin', repo);
+
+		try {
+			execFileSync('bash', ['-eo', 'pipefail', '-c', guard], {
+				env: { ...process.env, GIT_DIR: join(repo, '.git'), PR: '7', sha },
+				stdio: 'ignore'
+			});
+
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	it("takes a head that's a branch of the repository's", () => {
+		expect(accepted(git('rev-parse', 'HEAD'))).toBe(true);
+	});
+
+	it("refuses a head no branch points at, as a fork's is", () => {
+		expect(accepted(git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'fork'))).toBe(false);
+	});
+
+	it('prints the languages its NUL-separated files leave alone', () => {
 		const printed = execFileSync('node', ['tools/queue/cli.ts', 'codeql-unchanged'], {
-			input: 'crates/loclib-audio/src/lib.rs\n.github/workflows/labels.yml\n',
+			input: 'crates/loclib-audio/src/lib.rs\0.github/workflows/labels.yml\0',
 			encoding: 'utf8'
 		});
 

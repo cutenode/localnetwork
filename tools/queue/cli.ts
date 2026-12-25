@@ -3,8 +3,8 @@
 // passes ...` prints a pull request's pass keys, `group-passed ...` whether a group's pull request
 // saved a pass for one of its jobs (passes.ts), `wiring ...` the jobs a pull request's change to
 // a reusable workflow can fail (wiring.ts), and `codeql-unchanged` the CodeQL languages that the
-// files on stdin leave alone (codeql.ts). Only those four load the root's dependencies: the Windows
-// step runs on Node alone.
+// NUL-separated files on stdin leave alone (codeql.ts). Only those four load the root's
+// dependencies: the Windows step runs on Node alone.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
@@ -48,7 +48,7 @@ async function group() {
 
 async function codeqlUnchanged() {
 	const { unchanged } = await import('./codeql.ts');
-	const files = (await text(process.stdin)).split('\n').filter(Boolean);
+	const files = (await text(process.stdin)).split('\0').filter(Boolean);
 
 	process.stdout.write(`unchanged=${JSON.stringify(unchanged(files))}\n`);
 }
