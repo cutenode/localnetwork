@@ -451,8 +451,8 @@ export default defineConfig({
 				test: { name: 'docker', environment: 'node', include: ['tests/docker.test.ts'] }
 			},
 			storybookProject('storybook', { tags: { exclude: ['tui'] } }),
-			// Every story again at a phone's width, unless it's tagged `desktop-only` (with why beside it). A story
-			// that pins its own width keeps it.
+			// Every story again at a phone's width, unless it's tagged `desktop-only`: one that pins a wider width (the
+			// story-desktop-only ast-grep rule), which would only be drawn again, or one with why beside it (LOC-1870).
 			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only', 'tui'] } }),
 			// The TUI's stories (tagged `tui`), each screenshotted as its terminal, without reduced motion, which would keep a
 			// moving one's player from starting (src/lib/tui/Cast.svelte). Wide enough for a 160 column widget whole, so

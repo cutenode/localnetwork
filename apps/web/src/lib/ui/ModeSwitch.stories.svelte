@@ -17,13 +17,13 @@
 
 </script>
 
-<Story name="Dark" globals={desktop} />
+<Story name="Dark" globals={desktop} tags={['desktop-only']} />
 
-<Story name="Match system" args={{ scheme: 'auto' }} globals={desktop} />
+<Story name="Match system" args={{ scheme: 'auto' }} globals={desktop} tags={['desktop-only']} />
 
-<Story name="Light" args={{ scheme: 'light' }} globals={desktop} beforeEach={light} />
+<Story name="Light" args={{ scheme: 'light' }} globals={desktop} tags={['desktop-only']} beforeEach={light} />
 
-<Story name="Green" args={{ scheme: 'green' }} globals={desktop} beforeEach={green} />
+<Story name="Green" args={{ scheme: 'green' }} globals={desktop} tags={['desktop-only']} beforeEach={green} />
 
 <Story
 	name="Picking a mode"
