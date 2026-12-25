@@ -8,7 +8,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NodeSqliteDatabase } from '../db/sqlite';
 import { silentLogger } from '../logger';
-import { fakeS3 } from '../testing/s3';
+import { fakeS3, TEST_ENCRYPTION_KEY as encryptionKey } from '../testing/s3';
 import { backupKey, dailyBackups, listBackups, restoreBackup, takeBackup } from './backups';
 import { encrypt } from './encryption';
 import { type BackupStore, createStore } from './store';
@@ -30,9 +30,6 @@ const names = (db: NodeSqliteDatabase) =>
 		.map((row) => row.name);
 
 const keep = { daily: 7, weekly: 8 };
-
-// The fixture key, and the backup options every test shares.
-const encryptionKey = Buffer.alloc(32, 7);
 
 // A row as sensitive as the real ones: a session token.
 const TOKEN = 'oauth-session-token-5f2c9a1e7b3d4c68';
