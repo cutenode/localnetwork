@@ -58,6 +58,18 @@ describe('fonts.css', () => {
 		}
 	);
 
+	// A package's own stylesheet brings every subset it has (JetBrains Mono's adds Cyrillic, Greek and Vietnamese), each
+	// an @font-face rule in every page's CSS, so the theme loads its faces only through fonts.css.
+	it('is the only way the theme loads a face', () => {
+		const theme = readFileSync(join(dirname(fontsCss), 'theme.css'), 'utf8');
+
+		expect(theme.match(/@import\s+'@fontsource[^']*'/g) ?? []).toEqual([]);
+		expect(theme).toContain("@import './fonts.css';");
+		expect(copied.map((face) => basename(face.file))).toEqual(
+			expect.arrayContaining(['jetbrains-mono-latin-ext-wght-normal.woff2', 'jetbrains-mono-latin-wght-normal.woff2'])
+		);
+	});
+
 	it('has a Fallback face for the title and the heading face', () => {
 		expect(fallbacks).toHaveLength(2);
 	});

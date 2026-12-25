@@ -9,7 +9,6 @@
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 @import './fonts.css';
-@import '@fontsource-variable/jetbrains-mono';
 @import '../../tokens/theme.css';
 
 @theme {
