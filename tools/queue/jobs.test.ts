@@ -13,6 +13,7 @@ import { type Entry, ciFilters, selecting } from '../ci-filters.ts';
 import { WEB, checkout, loaded, pageFiles, reaching, resolver } from '../imports/imports.ts';
 import { type Step as RunStep, load, runSteps } from '../policy/run-steps.ts';
 import { reads } from '../reads/reads.ts';
+import { unchanged } from './codeql.ts';
 import { LEAVES } from './passes.ts';
 import type { Narrowed } from './wiring.ts';
 
@@ -230,6 +231,17 @@ describe.skipIf(bash < 4)('the CodeQL analyses a pull request reuses', () => {
 		expect(
 			JSON.parse(reused(modified('apps/web/src/lib/components/ProfileTabs.svelte'), 'bnb/below', below) ?? '')
 		).toEqual(['actions']);
+	});
+
+	// codeql.yml's dispatch for a pull request's head decides with tools/queue/codeql.ts (LOC-1847).
+	it.each([
+		['a tool', modified('tools/linear/fixtures/event.json')],
+		['a workflow', modified('.github/workflows/labels.yml')],
+		['a web component', modified('apps/web/src/lib/components/ProfileTabs.svelte')],
+		['a crate and a workflow', modified('crates/loclib-audio/src/lib.rs', '.github/workflows/labels.yml')],
+		['the CodeQL config', modified('.github/codeql/codeql-config.yml')]
+	])('reuses one for the same languages as a dispatch for its head when it changes %s', (_, files) => {
+		expect(JSON.parse(reused(files) ?? '')).toEqual(unchanged(files.map(([, file]) => file)));
 	});
 });
 
