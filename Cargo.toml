@@ -112,7 +112,7 @@ thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time"] }
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
-walkdir = "2.5"
+walkdir = "3.1"
 # Benchmarks (dev only, `cargo bench`): statistics and saved baselines to compare a change against.
 # CodSpeed's compatibility layer, which is plain criterion under `cargo bench` and lets
 # locallibrary-bench.yml measure the same benches; keep its version in step with cargo-codspeed's
