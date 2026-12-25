@@ -49,6 +49,8 @@ Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chrom
 
 The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run two checkouts at once, or when something else holds a port, set `E2E_APP_PORT`, `E2E_PLC_PORT` and `E2E_PDS_PORT`.
 
+The e2e dev server takes the tools' captures as the stories do, from the committed files (`CAPTURES=committed` in `playwright.config.ts`), since vite-imagetools' dev server encodes a capture again on every request.
+
 ## Fuzzing
 
 `fuzz/` holds [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js) targets for the parsers that read raw bytes from outside:

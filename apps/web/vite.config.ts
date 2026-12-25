@@ -248,6 +248,9 @@ export default defineConfig({
 		// The message functions and locale runtime in src/lib/paraglide, from messages/ (project.inlang/paraglide.config.ts).
 		paraglideVitePlugin({ project: './project.inlang' }),
 		tailwindcss(),
+		// The e2e tests' dev server (playwright.config.ts) takes the tools' captures as committed files: vite-imagetools'
+		// dev server encodes a capture again on every request, which took up to 3.7 s each on CI (LOC-1598).
+		process.env.CAPTURES === 'committed' && captures(),
 		// `?enhanced` images: AVIF and WebP at each width, with their size set so nothing shifts as they load.
 		enhancedImages(),
 		sveltekit({
