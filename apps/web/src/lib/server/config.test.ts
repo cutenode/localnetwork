@@ -140,6 +140,13 @@ describe('loadConfig', () => {
 		expect(() => loadConfig({ ...base, ACTOR_SEARCH: 'bluesky' })).toThrow(/ACTOR_SEARCH/);
 	});
 
+	it("honors Bluesky's moderation service's takedowns unless MODERATION_LABELER names another labeler or none", () => {
+		expect(loadConfig(base).moderationLabeler).toBe('did:plc:ar7c4by46qjdydhdevvrndac');
+		expect(loadConfig({ ...base, MODERATION_LABELER: 'did:plc:labeler' }).moderationLabeler).toBe('did:plc:labeler');
+		expect(loadConfig({ ...base, MODERATION_LABELER: 'none' }).moderationLabeler).toBeUndefined();
+		expect(() => loadConfig({ ...base, MODERATION_LABELER: 'bluesky' })).toThrow(/MODERATION_LABELER/);
+	});
+
 	it('takes a userinput.app space URI, treating an empty one as unset', () => {
 		const space = 'at://did:plc:d42l64gsczg6qh2vo243xv5l/app.userinput.space/3mabc2xyz';
 

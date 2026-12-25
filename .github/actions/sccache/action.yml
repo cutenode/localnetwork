@@ -53,7 +53,7 @@ runs:
         mode=$("$SCCACHE_PATH" --show-stats --stats-format json | jq -r .effective_cache_mode)
         echo "sccache: $SCCACHE_BUCKET, $mode"
         {
-          grep -E '^SCCACHE_(SERVER_PORT|BASEDIRS_VERBATIM_ENV_DEPS)=' .config/sccache.env
+          grep -E '^SCCACHE_(SERVER_PORT|BASEDIRS_VERBATIM_ENV_DEPS|CACHE_PROC_MACROS)=' .config/sccache.env
           echo "RUSTC_WRAPPER=$SCCACHE_PATH"
           # A compile the server can't take runs rustc itself.
           echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"

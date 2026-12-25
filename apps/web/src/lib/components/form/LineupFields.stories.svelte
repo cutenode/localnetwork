@@ -128,13 +128,13 @@
 
 <Story name="Phone" args={{ saved }} globals={phone} />
 
-<Story name="With someone not on Local Network" args={{ saved: withUnclaimed, party }} globals={desktop} play={byName} />
+<Story name="With someone not on Local Network" args={{ saved: withUnclaimed, party }} globals={desktop} tags={['desktop-only']} play={byName} />
 
 <Story name="With someone not on Local Network, phone, light" args={{ saved: withUnclaimed, party }} globals={phone} beforeEach={light} play={byName} />
 
-<Story name="Adding someone not on Local Network" args={{ saved, party }} globals={desktop} beforeEach={serveDjs} play={picking} />
+<Story name="Adding someone not on Local Network" args={{ saved, party }} globals={desktop} tags={['desktop-only']} beforeEach={serveDjs} play={picking} />
 
-<Story name="Adding someone not on Local Network, light" args={{ saved, party }} globals={desktop} beforeEach={serveDjsInLight} play={picking} />
+<Story name="Adding someone not on Local Network, light" args={{ saved, party }} globals={desktop} tags={['desktop-only']} beforeEach={serveDjsInLight} play={picking} />
 
 <Story name="Adding someone not on Local Network, phone" args={{ saved, party }} globals={phone} beforeEach={serveDjs} play={picking} />
 

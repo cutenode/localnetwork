@@ -704,6 +704,13 @@ enum VaultCommand {
         #[arg(value_name = "on|off", value_parser = vault_cmd::parse_switch)]
         on: Option<bool>,
     },
+    /// Whether the player saves the cover a track's file embeds into rekordbox's collection when
+    /// the collection lists none for it, as rekordbox does (on unless turned off): show it, or set it
+    CollectionCovers {
+        /// `on` or `off`
+        #[arg(value_name = "on|off", value_parser = vault_cmd::parse_switch)]
+        on: Option<bool>,
+    },
     /// Label a snapshot ("before NYE"): shown in `export log`, usable as its id, kept by `vault prune`
     Label {
         /// Snapshot id (prefix) or another label
@@ -1613,6 +1620,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 VaultCommand::Unbrowse { path } => return vault_cmd::unbrowse(&existing()?, path, out),
                 VaultCommand::IndexLimit { limit } => return vault_cmd::index_limit(&cli.vault, limit, out),
                 VaultCommand::CopyOnWrite { on } => return vault_cmd::copy_on_write(&cli.vault, on, out),
+                VaultCommand::CollectionCovers { on } => return vault_cmd::collection_covers(&cli.vault, on, out),
                 VaultCommand::Restore { from, exports, dry_run } => {
                     let options = locallibrary::offsite::RestoreOptions { exports, dry_run };
                     return vault_cmd::restore(&vault()?, &from, &options, out, &ctx);

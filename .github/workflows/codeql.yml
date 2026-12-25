@@ -21,6 +21,17 @@ name: CodeQL
 # and the workflows take a minute. The analysis is main's, or the group's that made the commit, which
 # is there before main's push run gets to it. With none of either, or when GitHub's lists or the
 # analysis can't be read, it analyses.
+#
+# The rule wants a result for a pull request's current merge commit or its head before the pull
+# request can join the merge queue. A pull request's run analyzes its merge commit, which GitHub
+# remakes when main moves, so one that leaves the queue (a failed group, or a macOS runner GitHub
+# never started) is refused when queued again: "Code scanning is still expecting N results from
+# CodeQL for <merge commit> or <head>" (#1317 and #1373, LOC-1847). `gh workflow run codeql.yml
+# --ref <its branch> -f pr=<n>` analyzes its head instead, which only a push moves, and then it can
+# be queued without running ci.yml again. The run is the branch's own, so it has the caches and
+# token a push to that branch has, never main's. A language it didn't change reuses main's analysis
+# of its merge base, as a stacked pull request's run does. The queue group still analyzes the
+# commit that goes on main.
 on:
   workflow_call:
     inputs:
@@ -32,6 +43,12 @@ on:
         description: The commit ci.yml diffed a push, a merge queue group or a stacked pull request against (its merge base with main); empty for a pull request into main, whose merge commit's first parent is the one.
         type: string
         required: true
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request whose head to analyze.
+        type: number
+        required: true
 
 permissions: {}
 
@@ -42,8 +59,63 @@ defaults:
 
 # Actions are pinned to commits (Dependabot keeps them current, see .github/dependabot.yml).
 jobs:
+  # A dispatch's pull request head, its merge base with main, and the languages it didn't change
+  # since, by ci.yml's codeql_* filters (tools/queue/codeql.ts).
+  #
+  # The dispatch has to run on the pull request's head. Rust's extractor runs `cargo check` for
+  # build scripts and proc macros (load_out_dirs_from_check in github/codeql's
+  # rust/extractor/src/config.rs), so the analysis runs the head's code, which mustn't happen in a
+  # run with main's cache scope. On the head's own branch it's what a push there runs. A fork's
+  # branch isn't here to dispatch on, so its pull request gets back in the queue with a push.
+  scope:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.scope.outputs.sha }}
+      base: ${{ steps.scope.outputs.base }}
+      unchanged: ${{ steps.scope.outputs.unchanged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      # The filters need only picomatch and yaml, so the root's packages go in without their install
+      # scripts.
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+        run: |
+          pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+          git fetch -q --depth=1 origin "refs/pull/$PR/head"
+          sha=$(git rev-parse FETCH_HEAD)
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error title=Not the head::This run is on $GITHUB_SHA, and pull request #$PR's head is $sha: dispatch it with --ref set to the pull request's branch"
+            exit 1
+          fi
+          base=$(tools/gh-api.sh "repos/$GH_REPO/compare/main...$sha" | jq -r .merge_base_commit.sha)
+          git fetch -q --depth=1 origin "$base"
+          echo "Pull request #$PR's head $sha, on main's $base"
+          # NUL-separated, so a path git would quote (a quote, a backslash, a byte past ASCII) reaches
+          # the filters as it is.
+          {
+            echo "sha=$sha"
+            echo "base=$base"
+            git diff -z --name-only --no-renames "$base" "$sha" | node tools/queue/cli.ts codeql-unchanged
+          } | tee -a "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: scope
+    # The scope job runs only on a dispatch: a call skips it.
+    if: ${{ !cancelled() && (needs.scope.result == 'success' || needs.scope.result == 'skipped') }}
     runs-on: ubuntu-latest
     # Default setup's Rust analysis took 15 to 19 minutes with the tests in.
     timeout-minutes: 40
@@ -55,25 +127,38 @@ jobs:
       fail-fast: false
       matrix:
         language: [actions, javascript-typescript, rust]
+    env:
+      # What ci.yml passed, or on a dispatch what the scope job found.
+      UNCHANGED_LANGUAGES: ${{ inputs.unchanged || needs.scope.outputs.unchanged }}
+      # Empty but on a dispatch, where the results go to the pull request's head.
+      HEAD_SHA: ${{ needs.scope.outputs.sha }}
+      HEAD_REF: ${{ needs.scope.outputs.sha && format('refs/pull/{0}/head', inputs.pr) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # A pull request's merge commit and its first parent.
           fetch-depth: 2
+      # Code scanning tells analyses apart by the workflow that ran them and the job
+      # (`.github/workflows/ci.yml:analyze` for ci.yml's call of this one), and the rule wants a
+      # result for each that main has. A dispatch runs as codeql.yml, so it takes ci.yml's name,
+      # whose job this is too; codeql-action reads it from this variable, which it would take even
+      # empty, so it's set on a dispatch only.
+      - if: env.HEAD_SHA != ''
+        run: echo "CODEQL_ACTION_ANALYSIS_KEY=.github/workflows/ci.yml:$GITHUB_JOB" >> "$GITHUB_ENV"
       # An analysis in this language to upload again: a push's own commit's, for Rust, or the base
       # commit's when the code is unchanged. Main's list reaches weeks back, and the list of every ref's, which has
       # the merge queue groups', hours. They're filtered here (see .github/actions/last-passed), to
       # the commit and category, and to what ran on main or in its queue.
       - id: reuse
-        if: (github.event_name == 'push' && matrix.language == 'rust') || contains(fromJSON(inputs.unchanged), matrix.language)
+        if: (github.event_name == 'push' && matrix.language == 'rust') || contains(fromJSON(env.UNCHANGED_LANGUAGES), matrix.language)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.sha }}
-          UNCHANGED: ${{ contains(fromJSON(inputs.unchanged), matrix.language) }}
-          BASE: ${{ inputs.base }}
+          UNCHANGED: ${{ contains(fromJSON(env.UNCHANGED_LANGUAGES), matrix.language) }}
+          BASE: ${{ inputs.base || needs.scope.outputs.base }}
           LANGUAGE: ${{ matrix.language }}
         run: |
           commits=()
@@ -101,8 +186,11 @@ jobs:
         with:
           sarif_file: ${{ steps.reuse.outputs.sarif }}
           category: /language:${{ matrix.language }}
-      # Nothing is built: Rust and TypeScript are read from the source, which is also what lets
-      # paths-ignore leave files out.
+          ref: ${{ env.HEAD_REF }}
+          sha: ${{ env.HEAD_SHA }}
+      # No build: Rust and TypeScript are read from the source (Rust's extractor runs only `cargo
+      # check`, for build scripts and proc macros), which is also what lets paths-ignore leave files
+      # out.
       - if: steps.reuse.outputs.sarif == ''
         uses: github/codeql-action/init@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
@@ -113,3 +201,5 @@ jobs:
         uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: /language:${{ matrix.language }}
+          ref: ${{ env.HEAD_REF }}
+          sha: ${{ env.HEAD_SHA }}

@@ -60,11 +60,11 @@
 	};
 </script>
 
-<Story name="From the site's look" args={fresh} globals={desktop} play={shows('Your look')} />
+<Story name="From the site's look" args={fresh} globals={desktop} tags={['desktop-only']} play={shows('Your look')} />
 <Story name="From the site's look, phone, light" args={fresh} globals={phone} beforeEach={light} play={shows('Your look')} />
-<Story name="Editing the look in use" args={inUse} globals={desktop} play={shows('Night Shift')} />
+<Story name="Editing the look in use" args={inUse} globals={desktop} tags={['desktop-only']} play={shows('Night Shift')} />
 <Story name="Editing the look in use, phone, light" args={inUse} globals={phone} beforeEach={light} play={shows('Night Shift')} />
-<Story name="A pair too faint to publish" args={tooFaint} globals={desktop} parameters={asPicked} play={shows('needs 4.5:1')} />
+<Story name="A pair too faint to publish" args={tooFaint} globals={desktop} tags={['desktop-only']} parameters={asPicked} play={shows('needs 4.5:1')} />
 <Story name="A pair too faint to publish, phone, light" args={tooFaint} globals={phone} parameters={asPicked} beforeEach={light} play={shows('needs 4.5:1')} />
-<Story name="Code pasted from a stylesheet" args={pasted} globals={desktop} play={shows('selectors aren')} />
+<Story name="Code pasted from a stylesheet" args={pasted} globals={desktop} tags={['desktop-only']} play={shows('selectors aren')} />
 <Story name="Code pasted from a stylesheet, phone, light" args={pasted} globals={phone} beforeEach={light} play={shows('selectors aren')} />

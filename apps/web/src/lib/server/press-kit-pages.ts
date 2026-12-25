@@ -19,6 +19,7 @@ import { epkFormValues, submittedValues } from './forms/epk';
 import { act, clientIp, keptSearch, requireViewer, text } from './http';
 import { imageResponse, PHOTO_TYPES } from './images';
 import { listed, pressKitMeta } from './meta';
+import { hideTakenDown } from './active-accounts';
 import { hideInactiveAccount, pageAccount } from './profile-page';
 import type { PressKit } from './services/epk';
 import { performerPage, type ShownPerformer } from './shown-performer';
@@ -82,6 +83,7 @@ export async function publishedKit(locals: App.Locals, team: PerformerTeam, rkey
 	const kit = await app.epks.get(team, rkey);
 
 	if (!kit) error(404, 'Press kit not found');
+	await hideTakenDown(app, kit.epk.uri, 'Press kit not found', viewer);
 	const access = await app.epks.accessState(kit, viewer);
 	const seesAll = access.kind === 'manager' || access.kind === 'granted';
 

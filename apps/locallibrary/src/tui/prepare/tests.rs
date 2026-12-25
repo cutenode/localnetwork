@@ -87,6 +87,7 @@ fn two_drives(app: &mut App) -> PathBuf {
     let info = |r: &Path, name: &str| locallibrary::DeviceInfo {
         name: Some(name.into()),
         export_id: Some(home),
+        has_export: true,
         ..locallibrary::Device::open(r).unwrap().info()
     };
     app.drives = vec![info(&root, "DEMO"), info(&sd, "SD")];

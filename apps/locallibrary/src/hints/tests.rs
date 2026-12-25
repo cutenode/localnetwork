@@ -58,7 +58,9 @@ fn values_are_spelled_as_the_command_line_takes_them() {
         .action(Action::call("drive.role", json!({ "role": "backup" }), "Make it a backup"))
         .action(Action::call("convert.plan", json!({ "drive": "A", "to": "device_library" }), "Rebuild"))
         .action(Action::call("convert.plan", json!({ "drive": "A", "to": "one_library" }), "Convert"))
-        .action(Action::call("convert.plan", json!({ "drive": "A", "to": "one_library", "replace": true }), "Redo"));
+        .action(Action::call("convert.plan", json!({ "drive": "A", "to": "one_library", "replace": true }), "Redo"))
+        .action(Action::call("provision.plan", json!({ "target": "SANDISK USB", "like": "CAMPFIRE" }), "Copy"))
+        .action(Action::call("provision.plan", json!({ "target": "B", "export": "Campfire" }), "Copy it"));
     assert_eq!(
         hints(&e),
         [
@@ -68,6 +70,8 @@ fn values_are_spelled_as_the_command_line_takes_them() {
             "Rebuild: locallibrary convert A --to device-library",
             "Convert: locallibrary convert A --to onelibrary",
             "Redo: locallibrary convert A --to onelibrary --replace",
+            "Copy: locallibrary provision \"SANDISK USB\" --like CAMPFIRE",
+            "Copy it: locallibrary provision B --export Campfire",
         ]
     );
 }
@@ -82,7 +86,7 @@ fn sh_words(line: &str) -> Vec<String> {
 
 /// `line`'s words: split as the shell hints are written for splits them (PowerShell on
 /// Windows), and on Unix read the same by a real one, so nothing in them expands.
-fn shell_words(line: &str) -> Vec<String> {
+pub(crate) fn shell_words(line: &str) -> Vec<String> {
     if cfg!(windows) {
         return loclib_format::test_util::powershell_words(line);
     }
@@ -129,6 +133,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "drive.reidentify.apply",
         "snapshot.label",
         "convert.plan",
+        "provision.plan",
         #[cfg(feature = "account")]
         "account.login.begin",
         "accounts.sign_in.begin",
@@ -170,6 +175,14 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
     if again {
         params.insert("account".into(), value(&tc).into());
     }
+    // A blank drive is made a copy of a drive like it, or of an export none of whose drives is in.
+    if method == "provision.plan" {
+        for key in ["like", "export"] {
+            if tc.draw(gs::booleans()) {
+                params.insert(key.into(), value(&tc).into());
+            }
+        }
+    }
     let e =
         locallibrary::Error::Conflict("x".into()).action(Action::call(method, Value::Object(params.clone()), "Do it"));
     let hint = &hints(&e)[0];
@@ -189,6 +202,8 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
     let used: &[&str] = match method {
         "sync.plan" => &["left", "right"],
         "merge.plan" => &["source", "target"],
+        "provision.plan" if params.contains_key("like") => &["target", "like"],
+        "provision.plan" => &["target", "export"],
         "snapshot.label" => &["label"],
         "accounts.sign_in.begin" if again => &["with", "for"],
         "accounts.sign_in.begin" => &["type", "with", "for"],

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "export": {
+      "type": "string"
+    },
+    "like": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its clone plugged in (the primary first), by name, for `provision --like`. `None` when\nnone is: `provision --export` writes the export's latest snapshot."
+    }
+  },
+  "required": [
+    "export",
+    "like"
+  ],
+  "description": "What a blank drive can be made a copy of: an export, and the clone of it to copy from."
+}

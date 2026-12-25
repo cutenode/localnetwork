@@ -54,6 +54,22 @@ pub struct FleetDrive {
     /// Recorded edits a rekordbox export replaced (see [`super::exported_over_edits`]): 0, or how
     /// many `locallibrary refresh` (or `edits replay`) makes again.
     pub exported_over_edits: usize,
+    /// A blank drive's (one with no rekordbox export): what `provision` makes it a copy of (see
+    /// [`copy_of`]). `None` for a drive with an export, or when the vault has none to copy.
+    pub copy_of: Option<CopyOf>,
+    /// Another clone of its export plugged in that's newer than this one, as `diff --summary`
+    /// tells (its name): syncing the export brings this one up to it. Only for a clone level with
+    /// the vault or behind it.
+    pub behind: Option<String>,
+}
+
+/// What a blank drive can be made a copy of: an export, and the clone of it to copy from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CopyOf {
+    pub export: String,
+    /// Its clone plugged in (the primary first), by name, for `provision --like`. `None` when
+    /// none is: `provision --export` writes the export's latest snapshot.
+    pub like: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
@@ -127,12 +143,18 @@ pub fn fleet_status(vault: Option<&Vault>, req: &FleetRequest, ctx: &Ctx<'_>) ->
             low_space,
             same_identity_as,
             status,
+            copy_of: None,
+            behind: None,
         });
         states.push(state);
     }
     let Some(vault) = vault else {
         return Ok(FleetStatus { mounted, offline: Vec::new(), duplicates, exports: Vec::new() });
     };
+    let copy = copy_of_among(vault, &devices, &registry)?;
+    for f in mounted.iter_mut().filter(|f| !f.status.drive.has_export) {
+        f.copy_of = copy.clone();
+    }
     let linked: Vec<Uuid> =
         (mounted.iter()).filter(|f| f.status.export.is_some()).filter_map(|f| f.status.drive.export_id).collect();
     // Reading every export's history for where the drives not plugged in stand takes a while:
@@ -158,6 +180,27 @@ pub fn fleet_status(vault: Option<&Vault>, req: &FleetRequest, ctx: &Ctx<'_>) ->
         if !shown {
             continue;
         }
+        // A clone level with the vault (or behind it) is behind another that holds what the vault
+        // doesn't have yet, or is ahead of it. Only clones holding something else are compared.
+        let device = |i: usize| devices.iter().find(|d| d.root() == mounted[i].status.drive.root);
+        let newer_than = |i: usize, j: usize| {
+            device(i).zip(device(j)).is_some_and(|(a, b)| {
+                crate::compare::compare_devices(a, b, ctx).is_ok_and(|c| c.relation == Relation::RightNewer)
+            })
+        };
+        let behind: Vec<(usize, String)> = clones
+            .iter()
+            .filter(|&&i| matches!(mounted[i].status.relation, Some(Relation::Identical | Relation::LeftNewer)))
+            .filter_map(|&i| {
+                let other =
+                    |&&j: &&usize| j != i && states[j] != states[i] && mounted[j].status.back_from_set.is_none();
+                let j = *clones.iter().filter(other).find(|&&j| newer_than(i, j))?;
+                Some((i, device(j)?.name()))
+            })
+            .collect();
+        for (i, newer) in behind {
+            mounted[i].behind = Some(newer);
+        }
         let held: Option<Vec<Hash>> = clones.iter().map(|&i| states[i]).collect();
         exports.push(FleetExport {
             id: lib.id,
@@ -174,6 +217,45 @@ pub fn fleet_status(vault: Option<&Vault>, req: &FleetRequest, ctx: &Ctx<'_>) ->
     exports.sort_by_key(|l| l.name.to_lowercase());
     let offline = if req.all { offline } else { Vec::new() };
     Ok(FleetStatus { mounted, offline, duplicates, exports })
+}
+
+/// What `provision` makes a blank drive a copy of, with nothing named: the export of the first
+/// drive plugged in that the vault has (provision's own default when it's the only export plugged
+/// in), from its primary clone plugged in; with none plugged in, the vault's first export, from
+/// its latest snapshot. `None` when the vault has no export.
+pub fn copy_of(vault: &Vault) -> Result<Option<CopyOf>> {
+    copy_of_among(vault, &known_drives(false), &vault.drives()?)
+}
+
+fn copy_of_among(
+    vault: &Vault,
+    devices: &[Device],
+    registry: &indexmap::IndexMap<Uuid, DriveRecord>,
+) -> Result<Option<CopyOf>> {
+    let exports = vault.exports()?;
+    let export_of = |d: &Device| {
+        let id = d.state().and_then(|s| s.export_id).filter(|_| d.has_export())?;
+        exports.iter().find(|l| l.id == id)
+    };
+    let Some(lib) = devices.iter().find_map(export_of) else {
+        return Ok(exports.first().map(|l| CopyOf { export: l.name.clone(), like: None }));
+    };
+    let role = |d: &Device| d.id().and_then(|id| registry.get(&id)).and_then(|r| r.role);
+    let clones = devices.iter().filter(|d| export_of(d).is_some_and(|l| l.id == lib.id));
+    let like = clones.min_by_key(|d| (role(d).is_none(), role(d)));
+    Ok(Some(CopyOf { export: lib.name.clone(), like: like.map(Device::name) }))
+}
+
+/// A blank drive given where a drive with an export is needed, offering to make it a copy of the
+/// library ([`copy_of`]).
+pub(super) fn blank_drive(vault: &Vault, d: &Device) -> Error {
+    let e = Error::NotAnExport(d.root().to_path_buf()).because(Reason::NoExport);
+    let Ok(Some(c)) = copy_of(vault) else { return e };
+    let params = match &c.like {
+        Some(like) => serde_json::json!({ "target": d.name(), "like": like }),
+        None => serde_json::json!({ "target": d.name(), "export": c.export }),
+    };
+    e.action(Action::call("provision.plan", params, format!("It's blank, so make it a copy of {}", c.export)))
 }
 
 /// Every registered drive, mounted or not.

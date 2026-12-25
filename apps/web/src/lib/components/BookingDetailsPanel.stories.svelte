@@ -21,16 +21,16 @@
 	};
 </script>
 
-<Story name="Filled in" args={{ panel: NEON_DETAILS }} globals={desktop} play={says('Read by staff')} />
+<Story name="Filled in" args={{ panel: NEON_DETAILS }} globals={desktop} tags={['desktop-only']} play={says('Read by staff')} />
 
 <Story name="Filled in, phone, light" args={{ panel: NEON_DETAILS }} globals={phone} beforeEach={light} play={says('Read by staff')} />
 
-<Story name="Empty" args={{ panel: empty }} globals={desktop} play={says('No staff have read these.')} />
+<Story name="Empty" args={{ panel: empty }} globals={desktop} tags={['desktop-only']} play={says('No staff have read these.')} />
 
 <Story name="No fee levels, phone, light" args={{ panel: { ...empty, fees: [] } }} globals={phone} beforeEach={light} play={says('Add fee levels to the page')} />
 
-<Story name="Refused" args={{ panel: NEON_DETAILS, form: { error: 'Pick a currency for Festivals' } }} globals={desktop} play={says('Pick a currency for Festivals')} />
+<Story name="Refused" args={{ panel: NEON_DETAILS, form: { error: 'Pick a currency for Festivals' } }} globals={desktop} tags={['desktop-only']} play={says('Pick a currency for Festivals')} />
 
-<Story name="Read by staff" args={{ panel: staff }} globals={desktop} play={says("You're reading these as staff.")} />
+<Story name="Read by staff" args={{ panel: staff }} globals={desktop} tags={['desktop-only']} play={says("You're reading these as staff.")} />
 
 <Story name="Read by staff, phone, light" args={{ panel: staff }} globals={phone} beforeEach={light} play={says("You're reading these as staff.")} />

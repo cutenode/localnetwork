@@ -43,14 +43,14 @@
 	};
 </script>
 
-<Story name="With links" asChild globals={desktop} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
+<Story name="With links" asChild globals={desktop} tags={['desktop-only']} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
 
-<Story name="With links, light" asChild globals={desktop} beforeEach={light} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
+<Story name="With links, light" asChild globals={desktop} tags={['desktop-only']} beforeEach={light} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
 
 <Story name="With links, phone" asChild globals={phone} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
 
 <Story name="With links, phone, light" asChild globals={phone} beforeEach={light} play={cantBook}><UnclaimedDjPage data={base} {params} form={null} /></Story>
 
-<Story name="No links" asChild globals={desktop} play={noLinks}><UnclaimedDjPage data={{ ...base, dj: { ...dj, name: 'Bo', links: [] } }} {params} form={null} /></Story>
+<Story name="No links" asChild globals={desktop} tags={['desktop-only']} play={noLinks}><UnclaimedDjPage data={{ ...base, dj: { ...dj, name: 'Bo', links: [] } }} {params} form={null} /></Story>
 
 <Story name="No links, phone, light" asChild globals={phone} beforeEach={light} play={noLinks}><UnclaimedDjPage data={{ ...base, dj: { ...dj, name: 'Bo', links: [] } }} {params} form={null} /></Story>

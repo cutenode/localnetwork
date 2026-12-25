@@ -33,6 +33,11 @@ jobs:
   fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # locallibrary-ci.yml's values: sccache keys on every CARGO_* variable, and skips a crate cargo
+    # builds incrementally.
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
     # The R2 token .github/actions/sccache compiles with, as in locallibrary-ci.yml.
     environment:
       name: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'sccache-write' || 'sccache-read' }}
