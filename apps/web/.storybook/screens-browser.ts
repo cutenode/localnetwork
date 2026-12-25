@@ -54,8 +54,11 @@ export const PINNED =
  *  CPU, since on the (software) GPU a picture or a gradient came out a level off in places, differently each
  *  launch. Each tile is drawn whole: redrawing only a tile's changed part left a curve's edge (a rounded corner,
  *  a circle) a level off, as Skia steps a curve from the top of the area it draws. It's composited on the CPU
- *  too: on the GPU a page taller than 8192 px started over from its top there. The test run sends them with each
- *  launch (vite.config.ts), and the server takes them since it runs with `--unsafe`. */
+ *  too: on the GPU a page taller than 8192 px started over from its top there. So are 2D canvases: Chromium 160
+ *  (Playwright 1.66) put them on the GPU, and the first shot of a page of covers took about four times as long,
+ *  past the 5 s `toMatchScreenshot` gives two shots to agree, and held up the shots other workers took meanwhile.
+ *  The test run sends them with each launch (vite.config.ts), and the server takes them since it runs with
+ *  `--unsafe`. */
 export const SCREENS_BROWSER_ARGS = [
 	// `gc()` for the stories' setup file (vitest.setup.ts), which needs it to keep a long run's page alive.
 	'--js-flags=--expose-gc',
@@ -66,6 +69,7 @@ export const SCREENS_BROWSER_ARGS = [
 	'--force-color-profile=srgb',
 	'--disable-gpu-rasterization',
 	'--disable-gpu-compositing',
+	'--disable-accelerated-2d-canvas',
 	'--disable-partial-raster',
 	'--disable-audio-output'
 ];
