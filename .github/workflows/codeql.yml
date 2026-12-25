@@ -25,7 +25,7 @@ name: CodeQL
 # The rule wants a result for a pull request's current merge commit or its head before the pull
 # request can join the merge queue. A pull request's run analyzes its merge commit, which GitHub
 # remakes when main moves, so one that leaves the queue (a failed group, or a macOS runner GitHub
-# never started) is refused when queued again: "Code scanning is still expecting 2 results from
+# never started) is refused when queued again: "Code scanning is still expecting N results from
 # CodeQL for <merge commit> or <head>" (#1317 and #1373, LOC-1847). `gh workflow run codeql.yml
 # --ref <its branch> -f pr=<n>` analyzes its head instead, which only a push moves, and then it can
 # be queued without running ci.yml again. The run is the branch's own, so it has the caches and
