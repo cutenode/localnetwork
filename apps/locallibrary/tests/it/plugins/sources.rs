@@ -109,7 +109,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     let dry = build(&["--dry-run"]);
     let said = format!("{}{}", dry.out, dry.err);
     assert_eq!(dry.code, 0, "{said}");
-    assert!(said.contains("analyse 2 track(s) with ") && said.contains(" once confirmed"), "{said}");
+    assert!(said.contains("analyze 2 track(s) with ") && said.contains(" once confirmed"), "{said}");
     assert!(!env.vault.exists(), "a dry run makes no store: {said}");
     assert!(!stick.join("PIONEER").exists(), "a dry run writes nothing");
 
@@ -119,9 +119,9 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     let done = build(&["--yes"]);
     let said = format!("{}{}", done.out, done.err);
     assert_eq!(done.code, 0, "{said}");
-    assert!(said.contains("analysed 1 track(s) with echo.heard"), "{said}");
+    assert!(said.contains("analyzed 1 track(s) with echo.heard"), "{said}");
     assert!(said.contains("give the tracks 1 key(s), 1 BPM(s) the source didn't have"), "{said}");
-    assert!(said.contains("echo.heard couldn't analyse 1 track(s)"), "{said}");
+    assert!(said.contains("echo.heard couldn't analyze 1 track(s)"), "{said}");
     let tracks = env.json(&["tracks", path(&stick)]);
     let mut keyed: Vec<(&str, &str)> = tracks["tracks"]
         .as_array()
@@ -150,7 +150,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
         out["plan"][key].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect()
     };
     assert_eq!(out["applied"], json!(true), "{out}");
-    assert!(lines("warnings").iter().any(|w| w.starts_with("echo.heard couldn't analyse 1 track(s)")), "{out}");
+    assert!(lines("warnings").iter().any(|w| w.starts_with("echo.heard couldn't analyze 1 track(s)")), "{out}");
     assert!(!lines("summary").iter().any(|s| s.ends_with("once confirmed")), "{out}");
 }
 
@@ -286,8 +286,8 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
     assert!(said.contains("the library source echo:folder -> "), "{said}");
     assert!(said.contains(&read_from(&music)), "{said}");
     let analysing = match mode {
-        "--yes" => "analysed 2 track(s) with ",
-        _ => "analyse 2 track(s) with ",
+        "--yes" => "analyzed 2 track(s) with ",
+        _ => "analyze 2 track(s) with ",
     };
     assert_eq!(said.contains(analysing), analyze, "{said}");
 }
@@ -345,7 +345,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     assert_eq!((plan["operation"].as_str(), plan["tracks"].as_u64()), (Some("echo.source.folder"), Some(2)), "{plan}");
     assert_eq!(plan["source"], "echo:folder");
     let summary: Vec<&str> = plan["summary"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    let analysed = summary.iter().any(|l| l.starts_with("analysed 2 track(s) with "));
+    let analysed = summary.iter().any(|l| l.starts_with("analyzed 2 track(s) with "));
     assert_eq!(analysed, analyze, "{summary:?} {}", plan["warnings"]);
     assert_eq!(env.vault.exists(), had_vault || analyze, "a store is made only to analyse");
     if !apply {

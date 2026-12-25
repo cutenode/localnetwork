@@ -17,10 +17,10 @@
 	});
 </script>
 
-<Story name="Beside the page" globals={desktop} />
+<Story name="Beside the page" globals={desktop} tags={['desktop-only']} />
 
 <!-- On the tool's own page, with no guide open. -->
-<Story name="No guide open" args={{ current: undefined }} globals={desktop} />
+<Story name="No guide open" args={{ current: undefined }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Folded on a phone" globals={phone} />
 

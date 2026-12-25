@@ -5,8 +5,14 @@ description: >-
 
 inputs:
   coverage:
-    description: Whether the targets are built for a coverage replay, which needs nightly's llvm-tools and caches nothing.
+    description: Whether the targets are built for a coverage replay, which needs nightly's llvm-tools and has no rust-cache.
     default: "false"
+  sccache-access-key-id:
+    description: The R2 token .github/actions/sccache compiles with; empty for none.
+    default: ""
+  sccache-secret-access-key:
+    description: Its secret access key.
+    default: ""
 
 runs:
   using: composite
@@ -34,6 +40,11 @@ runs:
         workspaces: fuzz
         shared-key: fuzz
         save-if: ${{ github.ref == 'refs/heads/main' }}
+    # After rust-cache, whose key takes in RUSTC_WRAPPER, and before cargo-fuzz's build.
+    - uses: ./.github/actions/sccache
+      with:
+        access-key-id: ${{ inputs.sccache-access-key-id }}
+        secret-access-key: ${{ inputs.sccache-secret-access-key }}
     # install-action has no cargo-fuzz of its own. Its cargo-install fallback builds it from
     # crates.io with the lockfile (rust-cache keeps the binary, except for a replay), where the
     # default would have cargo-binstall download one using the job's token.

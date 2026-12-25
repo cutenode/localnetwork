@@ -130,7 +130,8 @@ jobs:
       # lockfile, `.node-version`, the lint and format configs, its workflow and the local actions
       # it uses). tools/policy/workflows.rego checks that every project is in a filter of its own
       # (not only a catch-all like repo_checks), and that each project's filter has every file its
-      # code reads from outside its folder (tools/reads/reads.ts finds them).
+      # code reads from outside its folder, and every file but code it reads from inside it
+      # (tools/reads/reads.ts finds them).
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -181,6 +182,8 @@ jobs:
               - '.gitattributes'
               - '.github/workflows/locallibrary-ci.yml'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               # What the tests read from other tools' folders: the bug report form, and the
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
@@ -213,12 +216,15 @@ jobs:
             locallibrary_readmes:
               - 'crates/*/README.md'
             # The Markdown the tests read, which locallibrary's `!**/*.md` leaves out: player.md's key
-            # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin, and
-            # loclib-plugin's README its reads.
+            # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin,
+            # commands.md brackets what the command line can leave out, sidecar.md's table has every
+            # command, and loclib-plugin's README its reads.
             locallibrary_md:
               - 'apps/locallibrary/docs/player.md'
               - 'apps/locallibrary/docs/plugins.md'
               - 'apps/locallibrary/docs/how-it-works.md'
+              - 'apps/locallibrary/docs/commands.md'
+              - 'apps/locallibrary/docs/sidecar.md'
               - 'crates/loclib-plugin/README.md'
             # What moves the release binary's size, a frame's instructions and the packages the CLI
             # links (release-budgets): the manifests and lockfile, the Rust that ships and what its
@@ -246,6 +252,8 @@ jobs:
               - '.github/actions/budget-base/**'
               - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
@@ -262,7 +270,8 @@ jobs:
             locallibrary_release_code:
               - *locallibrary_release
               - '!.github/workflows/locallibrary-ci.yml'
-              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.github/actions/{apt-packages,release-budgets,sccache}/**'
+              - '!.config/sccache.env'
               - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
@@ -298,6 +307,8 @@ jobs:
               - 'plugins/**'
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/fuzz/**'
               - 'tools/{ci-filters,outcome}.ts'
               # tools/fuzz/cli.ts runs on it.
@@ -416,15 +427,16 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
               - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and which guides there are (app.e2e.ts opens locallibrary's install guide). The
-            # guides' text is the docs job's: it checks their titles, their order and axe on each.
+            # data, which guides there are (app.e2e.ts opens locallibrary's install guide), and
+            # whether localtoolbox's README, which /privacy renders, is there. The guides' text is
+            # the docs job's: it checks their titles, their order and axe on each.
             # Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
             # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
             web_e2e: &web_e2e
               - 'apps/web/**'
-              - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - 'packages/tokens/**'
               - 'packages/ui/**'
               - 'lexicons/**'
@@ -440,6 +452,8 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # `pnpm happyview:pull` pulls with it.
+              - 'tools/docker/pull.ts'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -458,7 +472,7 @@ jobs:
             # can break the build or the test, which opens install.md's page.
             web_docker: &web_docker
               - 'apps/web/**'
-              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
               - 'packages/ui/**'
@@ -475,6 +489,9 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # What pulls the images the test runs: `pnpm happyview:pull` and the pull-image action.
+              - 'tools/docker/{cli,pull}.ts'
+              - '.github/actions/pull-image/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -506,7 +523,7 @@ jobs:
               - 'apps/web/tsconfig.json'
               - 'apps/web/lighthouserc.cjs'
               - 'apps/web/lighthouse/**'
-              - added|deleted|renamed: 'apps/*/docs/*.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - 'packages/tokens/**'
               - 'packages/ui/**'
               - 'lexicons/**'
@@ -522,6 +539,8 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # `pnpm happyview:pull` pulls with it.
+              - 'tools/docker/pull.ts'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -658,6 +677,8 @@ jobs:
               - 'plugins/**'
               - 'vendor/**'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -734,17 +755,23 @@ jobs:
               - '**/Cargo.toml'
               - '.github/workflows/**'
               - '.github/actions/npm-snapshot/**'
-            # What CodeQL extracts for each language without a build, its config, and the
-            # workflow that pins its version: a language none of them changed for has the same
-            # results as the commit this one is diffed against.
+            # What CodeQL extracts for each language without a build and what its extractor reads to
+            # do it (the toolchain and cargo's config the crates build with, the packages and
+            # TypeScript projects imports resolve through), its config, and the workflow that pins
+            # its version: a language none of them changed for has the same results as the commit
+            # this one is diffed against. tools/policy/workflows.rego checks the extractors' files.
             codeql_rust:
               - '**/*.rs'
               - '**/Cargo.toml'
               - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/config.toml'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
             codeql_javascript:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
+              - '**/package.json'
+              - '**/tsconfig*.json'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
             # The workflows and the actions they run.
@@ -1226,6 +1253,11 @@ jobs:
       hegel: ${{ needs.changes.outputs.locallibrary_hegel == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
       passes: ${{ needs.changes.outputs.passes }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too
+    # (LOC-1351): without these, every job saw the sccache environment's token empty.
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
   web:
     needs: changes
@@ -1273,6 +1305,11 @@ jobs:
     uses: ./.github/workflows/mix-report.yml
     with:
       passes: ${{ needs.changes.outputs.passes }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too
+    # (LOC-1351): without these, every job saw the sccache environment's token empty.
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
   npm-advisories:
     needs: changes

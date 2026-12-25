@@ -263,9 +263,9 @@ fn a_copy_with_cues_the_keeper_lacks_stays() {
         track("Song (twin)", twin, 5, 40, 48_000, 24),
         &fs::read(paths::to_fs(&root, &paths::key(HI_RES))).unwrap(),
     );
-    let mtime = filetime::FileTime::from_unix_time(1_700_000_000, 0);
+    let mtime = 1_700_000_000;
     for p in [HI_RES, twin] {
-        filetime::set_file_mtime(paths::to_fs(&root, &paths::key(p)), mtime).unwrap();
+        locallibrary::fsutil::set_mtime(&paths::to_fs(&root, &paths::key(p)), mtime).unwrap();
     }
     let own = [CuePoint { start_ms: 5_000, ..Default::default() }];
     set_points(&root, hi_res, &own);
@@ -292,9 +292,9 @@ fn the_same_file_in_two_folders_is_one_recording() {
     let audio = recording(7919, 40.0, 44_100, 16, 0, None);
     let a = add(&root, track("Song", "/Contents/A/Song.wav", 1, 40, 44_100, 16), &audio);
     let b = add(&root, track("Song (again)", "/Contents/B/Song.wav", 2, 40, 44_100, 16), &audio);
-    let mtime = filetime::FileTime::from_unix_time(1_700_000_000, 0);
+    let mtime = 1_700_000_000;
     for p in ["Contents/A/Song.wav", "Contents/B/Song.wav"] {
-        filetime::set_file_mtime(paths::to_fs(&root, p), mtime).unwrap();
+        locallibrary::fsutil::set_mtime(&paths::to_fs(&root, p), mtime).unwrap();
     }
     let d = Device::open_export(&root).unwrap();
     let opts = DoctorOptions { by_sound: true, only: vec![Section::Duplicates], ..Default::default() };
