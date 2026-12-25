@@ -260,7 +260,12 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
 
 /// [`TRACK`] playing from 1.23 s in player mode, on a 120 BPM grid from 0.1 s.
 fn playing(app: &mut App) {
-    let track = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.id == TRACK).cloned().unwrap();
+    play(app, TRACK);
+}
+
+/// [`playing`], for the collection's track `id`.
+fn play(app: &mut App, id: u32) {
+    let track = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.id == id).cloned().unwrap();
     app.now = Some(crate::tui::app::NowPlaying {
         id: 1,
         key: None,
@@ -298,6 +303,10 @@ fn rekordbox_settings(dir: &Path, log: Option<&str>) {
     unsafe { std::env::set_var("LOCALLIBRARY_REKORDBOX_SETTINGS", dir.join("Pioneer")) };
 }
 
+/// rekordbox's agent's log saying Cloud Library Sync is off.
+const SYNC_OFF: &str = "[261126T012209.793-0600] I/main\n  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n\
+                        [261126T012213.828-0600] I/sync mode: null => standalone\n";
+
 /// A pad on a collection track sets its hot cue as `cues set collection` does: drawn at once,
 /// then written to `master.db`, with rekordbox and its agent closed (as this test says they are,
 /// whatever runs here), and kept as the collection's cues, for the track played again. `del` and
@@ -305,9 +314,7 @@ fn rekordbox_settings(dir: &Path, log: Option<&str>) {
 #[test]
 fn a_pad_sets_a_hot_cue_on_the_collection() {
     let (mut app, dir, db) = opened_with(Vec::new());
-    let log = "[261126T012209.793-0600] I/main\n  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n\
-               [261126T012213.828-0600] I/sync mode: null => standalone\n";
-    rekordbox_settings(dir.path(), Some(log));
+    rekordbox_settings(dir.path(), Some(SYNC_OFF));
     loclib_rekordbox_db::masterdb::files::test_running(Default::default());
     playing(&mut app);
     let on_deck = |app: &App| app.now.as_ref().unwrap().analysis.cues.iter().any(|c| c.hot_cue == Some(7));
@@ -417,3 +424,5 @@ fn a_refused_pad_on_the_collection_is_taken_back() {
     assert!(app.now.as_ref().unwrap().analysis.cues.iter().all(|c| c.hot_cue != Some(7)), "taken back");
     assert_eq!(std::fs::read(&db).unwrap(), before);
 }
+
+mod covers;
