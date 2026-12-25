@@ -272,25 +272,23 @@ const TRACK_FILES: [&str; 4] = ["file_path", "analyze_path", "artwork_path", "fi
 /// files anywhere on this computer, and a mix matched against it or a set made from that mix keeps
 /// them, where a drive's are in its `Contents` and `PIONEER` folders, which a plugin exporting a
 /// mix or a set needs. Why such a file couldn't be read can name it too, so a track that lost its
-/// file (`{"track", "error"}`) says only that. Whether `v` lost one of its own.
+/// file in a failure (`[track, error]`, see [`crate::audio_cache::TrackFailure`]) says only that.
+/// Whether `v` lost one of its own.
 fn without_computer_files(v: &mut Value) -> bool {
     let on_drive = |p: &str| p.is_empty() || p.starts_with("/Contents/") || p.starts_with("/PIONEER/");
     match v {
         Value::Array(list) => {
-            for v in list {
-                without_computer_files(v);
+            let lost: Vec<bool> = list.iter_mut().map(without_computer_files).collect();
+            if let ([true, _], [_, error @ Value::String(_)]) = (lost.as_slice(), list.as_mut_slice()) {
+                *error = Value::from("its file couldn't be read");
             }
             false
         }
         Value::Object(map) => {
             let had = map.len();
             map.retain(|k, v| !TRACK_FILES.contains(&k.as_str()) || v.as_str().is_none_or(on_drive));
-            let mut track_lost = false;
-            for (k, v) in map.iter_mut() {
-                track_lost |= without_computer_files(v) && k == "track";
-            }
-            if let (true, Some(error)) = (track_lost, map.get_mut("error").filter(|e| e.is_string())) {
-                *error = Value::from("its file couldn't be read");
+            for v in map.values_mut() {
+                without_computer_files(v);
             }
             map.len() < had
         }

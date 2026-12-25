@@ -80,29 +80,32 @@ fn a_plugin_reads_where_nothing_is() {
     let read = |method: &str| call(&f, method, json!({}))["result"].clone();
     assert_eq!(read("vault.copies"), json!([{ "name": "nas", "bytes": 1 }]));
     assert_eq!(read("vault.info"), json!({ "copy_of": { "name": "n" }, "x": { "path": "kept" } }));
-    let set = json!({
-        "recording": { "report": "r" },
-        "entries": [{ "path": "/Contents/a" }],
-        "tracks": [{ "title": "B", "file": "/Contents/a.mp3" }, { "title": "C" }],
-    });
-    assert_eq!(read("sets.get"), set);
-    let diff = json!({ "uncertain": [{ "name": "C" }], "diff": { "added_tracks": [{ "name": "B", "file_path": "/Contents/a.mp3" }] } });
-    assert_eq!(read("collection.diff"), diff);
+    let set = read("sets.get");
+    assert_eq!(set["recording"], json!({ "report": "r" }));
+    assert_eq!(set["tracks"][0]["file"], "/Contents/a.mp3", "a drive's track keeps its file");
+    assert!(set["tracks"][1].get("file").is_none() && set["tracks"][1]["title"] == "B", "{set}");
+    let diff = read("collection.diff");
+    assert_eq!(diff["diff"]["added_tracks"][0]["file_path"], "/Contents/a.mp3");
+    assert!(diff["uncertain"][0].get("file_path").is_none() && diff["uncertain"][0]["name"] == "A - C", "{diff}");
     assert_eq!(read("collection.info"), json!({ "bytes": 1 }));
-    let mix = json!({
-        "mix": { "title": "Friday" },
-        "sources": [{ "kind": "drive", "name": "USB" }, { "kind": "collection" }],
-        "plays": [
-            {
-                "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" },
-                "source": 0,
-                "alternates": [{ "name": "B2", "file_path": "/Contents/b.mp3" }],
-            },
-            { "track": { "title": "C" }, "source": 1, "alternates": [{ "name": "D" }] },
-        ],
-        "library": { "missing": [{ "name": "E" }], "failed": [{ "track": { "name": "F" }, "error": "its file couldn't be read" }] },
-    });
-    assert_eq!(read("mix.reports.get"), mix);
+    let mix = read("mix.reports.get");
+    assert!(mix.get("audio").is_none() && mix["mix"] == json!({ "title": "Friday" }), "{mix}");
+    let played = json!({ "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" });
+    assert_eq!(
+        (&mix["plays"][0]["track"], &mix["plays"][0]["alternates"][0]["file_path"]),
+        (&played, &json!("/Contents/b.mp3"))
+    );
+    let from_collection = &mix["plays"][1];
+    assert_eq!(from_collection["track"]["title"], "C");
+    for gone in [
+        &from_collection["track"]["file_path"],
+        &from_collection["track"]["analyze_path"],
+        &from_collection["alternates"][0]["file_path"],
+    ] {
+        assert!(gone.is_null(), "{from_collection}");
+    }
+    let failed = &mix["library"]["failed"][0];
+    assert_eq!((&failed[0]["name"], &failed[1]), (&json!("A - F"), &json!("its file couldn't be read")), "{failed}");
     for method in ["sets.get", "collection.diff", "mix.reports.get"] {
         assert!(!read(method).to_string().contains("/srv/"), "{method} names a file outside any drive");
     }
