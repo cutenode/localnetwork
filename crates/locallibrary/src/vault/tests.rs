@@ -593,7 +593,6 @@ fn a_snapshot_saved_again_reads_its_new_details() {
 /// manifest was written answer without reading it again.
 #[test]
 fn a_manifest_written_again_in_the_same_tick_reads_its_new_details() {
-    use filetime::{FileTime, set_file_mtime};
     let temporary = Vault::temporary().unwrap();
     let vault = &temporary.vault;
     let from_a =
@@ -601,19 +600,19 @@ fn a_manifest_written_again_in_the_same_tick_reads_its_new_details() {
     let id = vault.save_snapshot(from_a).unwrap().id;
     let path = vault.snapshot_path(&id);
     let drive = || Vault::open(vault.root()).unwrap().load_info(&id).unwrap().source.unwrap().drive_name;
-    let write_again = |drive: &str, modified: FileTime| {
+    let write_again = |drive: &str, modified: std::time::SystemTime| {
         let text = fs::read_to_string(&path).unwrap();
         let (before, after) = text.split_once("\"drive_name\": \"").unwrap();
         fs::write(&path, format!("{before}\"drive_name\": \"{drive}{}", &after[1..])).unwrap();
-        set_file_mtime(&path, modified).unwrap();
+        fsutil::set_modified(&path, modified).unwrap();
     };
-    let written = FileTime::from_last_modification_time(&fs::metadata(&path).unwrap());
+    let written = fs::metadata(&path).unwrap().modified().unwrap();
     assert_eq!(drive(), "A");
     write_again("B", written);
     assert_eq!(drive(), "B");
 
-    let long_ago = FileTime::from_unix_time(1_700_000_000, 0);
-    set_file_mtime(&path, long_ago).unwrap();
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    fsutil::set_modified(&path, long_ago).unwrap();
     assert_eq!(drive(), "B");
     write_again("C", long_ago);
     assert_eq!(drive(), "B", "read from snapshots.idx");
