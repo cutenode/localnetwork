@@ -1,6 +1,6 @@
 /**
  * `pnpm og:gallery <out>`: draws every card in src/lib/server/og/gallery.ts to `<out>/<card>.png` through the server's
- * pipeline. web-ci.yml's link-previews job runs it at a pull request's head and at its base and keeps the cards that
+ * pipeline. web-ci.yml's Lighthouse job runs it at a pull request's head and at its base and keeps the cards that
  * changed. It loads the gallery through Vite, as the app's server would, so the cards' Svelte compiles the same way.
  */
 import { createServer } from 'vite';

@@ -115,7 +115,7 @@ export const GALLERY: GalleryCard[] = [
 			})
 	],
 	[
-		'a cancelled event with a long name',
+		'a canceled event with a long name',
 		'event',
 		() => layoutCard(EventCard, { ...event, name: longName, cancelled: true })
 	],

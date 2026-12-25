@@ -1,4 +1,4 @@
-// web-ci.yml's link-previews job draws every share card (apps/web's og:gallery) at a pull request's head and at its
+// web-ci.yml's Lighthouse job draws every share card (apps/web's og:gallery) at a pull request's head and at its
 // base. This keeps only the cards whose bytes differ, as `before/<card>.png` (the base's) and `after/<card>.png`
 // (the head's) under `out`, for pr-artifacts.yml's "Link previews" page. A card the head drops has only a before, and a
 // new one only an after. Drawing is deterministic on one runner, so equal bytes mean an unchanged card. A base with no

@@ -77,7 +77,7 @@ export const DEPENDENCY_REVIEW: Kind = {
 	artifacts: 'dependency-review-summary'
 };
 
-/** Share cards a pull request changed, drawn at its head and at its base (web-ci.yml's link-previews job). */
+/** Share cards a pull request changed, drawn at its head and at its base (a step in web-ci.yml's Lighthouse job). */
 export const LINK_PREVIEWS: Kind = { page: 'previews', name: 'Link previews', artifacts: 'link-previews' };
 
 /** Stories web-screenshots.yml drew differently from the branch's saved ones. */
