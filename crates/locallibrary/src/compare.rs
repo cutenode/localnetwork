@@ -89,6 +89,9 @@ impl Side {
     pub(crate) fn scanned(device: &Device, ctx: &Ctx<'_>) -> Result<(Side, FileTree)> {
         let library = device.library()?;
         let scanned = device.scan_fingerprinted(Some(&library), ctx)?;
+        // Nearly every file scanned is library data: one allocation holds them all.
+        let mut files = Vec::with_capacity(scanned.tree.entries.len());
+        files.extend(scanned.tree.entries.values().filter(|e| e.class.is_library()).cloned());
         let side = Side {
             label: device.name(),
             id: device.id(),
@@ -105,7 +108,7 @@ impl Side {
                 .and_then(|s| s.pending.as_ref())
                 .is_some_and(|p| matches!(p.op, LineageOp::Sync | LineageOp::Push)),
             packed_from: crate::pack::record(device).ok().flatten().and_then(|r| r.source),
-            files: scanned.tree.entries.values().filter(|e| e.class.is_library()).cloned().collect(),
+            files,
             library_plus: scanned.library_plus,
             on_drive: true,
         };
@@ -345,7 +348,10 @@ pub fn compare(left: &Side, right: &Side) -> Comparison {
     let overlap = track_overlap(&left.library, &right.library);
 
     // A drive a sync or push was cut off on lacks files too: `decide` has it behind the other.
-    let damage = (!left.mid_copy && !right.mid_copy)
+    // Damage leaves the databases as they were, and the fingerprint counts them, so a damaged
+    // drive reads the same library as the other side: comparing those first saves listing the
+    // files of two drives that differ anyway.
+    let damage = (!left.mid_copy && !right.mid_copy && left.library == right.library)
         .then(|| damage_of(left, right, true).or_else(|| damage_of(right, left, false)))
         .flatten();
     let (mut relation, mut confidence) = match &damage {
