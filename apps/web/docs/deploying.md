@@ -42,7 +42,7 @@ locallibrary writes `computer.localnetwork.locallibrary.*`, which is its own, an
 
 ### 3. Set up HappyView
 
-The directory is the hosted HappyView at `https://happyview.localnetwork.computer`. That's its `PUBLIC_URL`, so it's the app's `HAPPYVIEW_URL`. Create an API key in its dashboard with the permissions listed for `HAPPYVIEW_API_KEY` under [Configuration](#configuration).
+The directory is the hosted HappyView at `https://happyview.localnetwork.computer`. That's its `PUBLIC_URL`, so it's the app's `HAPPYVIEW_URL`. Create an API key in its dashboard with the permissions [`.env.example`](../.env.example) lists for `HAPPYVIEW_API_KEY`.
 
 CI deploys the scripts and lexicons ([Deploying the scripts](directory.md#deploying-the-scripts)) with a second key, `HPY_HV_API_KEY` in the `happyview` GitHub environment. It needs exactly these permissions:
 
