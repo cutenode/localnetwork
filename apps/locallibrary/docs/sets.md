@@ -252,8 +252,8 @@ and `indexed` for each, and each play's `source` is its index there.
 its own, with none mounted), for tracks you haven't exported yet: a play from it has the
 waveform, phrases, cover and cues rekordbox keeps for it. The TUI looks there when the
 collection is what's open. `--format` writes a playlist of one drive's files, the one most plays
-were found on, so plays from the collection are left out of it. With none found on a drive, it
-asks for one.
+were found on, so plays from the collection are left out of it. With plays found but none on a
+drive, it asks for one.
 
 `locallibrary mix export RECORDING... -o PATH` writes the same report as data
 (`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
