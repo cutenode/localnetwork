@@ -208,18 +208,23 @@ fn section_rows(i: usize, section: Section, screen: &SettingsScreen, plugins: &[
             listed
                 .iter()
                 .map(|s| {
-                    let value = match (s.kind, now.get(&s.key).or(s.default.as_ref())) {
-                        (SettingType::Secret, Some(_)) => "set".to_string(),
-                        (SettingType::Secret, None) => "not set".to_string(),
-                        (_, Some(Value::String(v))) => v.clone(),
-                        (_, Some(Value::Bool(b))) => if *b { "yes" } else { "no" }.to_string(),
-                        (_, Some(v)) => v.to_string(),
-                        (_, None) => String::new(),
-                    };
+                    let value = told(s.kind, now.get(&s.key).or(s.default.as_ref()));
                     row(&s.title, value, &format!("{name}'s setting: enter opens its settings."), Kind::Form(id))
                 })
                 .collect()
         }
+    }
+}
+
+/// A plugin setting's value as its row shows it: a secret only as set or not.
+fn told(kind: SettingType, value: Option<&Value>) -> String {
+    match (kind, value) {
+        (SettingType::Secret, Some(_)) => "set".to_string(),
+        (SettingType::Secret, None) => "not set".to_string(),
+        (_, Some(Value::String(v))) => v.clone(),
+        (_, Some(Value::Bool(b))) => if *b { "yes" } else { "no" }.to_string(),
+        (_, Some(v)) => v.to_string(),
+        (_, None) => String::new(),
     }
 }
 
@@ -250,13 +255,13 @@ impl App {
     pub(in crate::tui) fn open_settings(&mut self) {
         let vault = Vault::open(&self.vault_root).ok();
         let profile = vault.as_ref().and_then(|v| v.settings_profile().ok()).unwrap_or_default();
-        let plugin_values = match crate::plugins::host() {
-            Ok(host) => host
-                .manifests()
-                .map(|m| (m.id.as_str(), host.settings(&m.id, vault.as_ref()).unwrap_or_default()))
-                .collect(),
-            Err(_) => FxHashMap::default(),
-        };
+        let plugin_values = crate::plugins::host()
+            .map(|host| {
+                host.manifests()
+                    .map(|m| (m.id.as_str(), host.settings(&m.id, vault.as_ref()).unwrap_or_default()))
+                    .collect()
+            })
+            .unwrap_or_default();
         self.settings = Some(SettingsScreen {
             query: String::new(),
             section: 0,
@@ -320,10 +325,8 @@ impl App {
     /// value in the vault's profile.
     fn step_choice(&mut self, screen: &mut SettingsScreen, r: &Row, d: i8) {
         let Kind::Choice { choices, at, set } = &r.kind else { return };
-        let n = choices.len() as isize;
-        if n == 0 {
-            return;
-        }
+        // Every choice row has at least one choice (the tiers, the icon sets, the schema's).
+        let n = choices.len().max(1) as isize;
         let to = (*at as isize + isize::from(d)).rem_euclid(n) as usize;
         match set {
             Set::Colours => self.use_colours(TIERS[to].0),

@@ -52,6 +52,8 @@ fn a_search_is_under_the_sections_names() {
     let drawn = screen(&mut app, 160, 45);
     assert!(drawn.contains("Players · Player"), "{drawn}");
     assert!(drawn.contains("Needle Lock") && drawn.contains("esc clear"), "{drawn}");
+    let narrow = screen(&mut app, 60, 24);
+    assert!(narrow.contains("2 found"), "at 60 columns the line over them counts what's found:\n{narrow}");
     press(&mut app, "zzqx");
     assert!(screen(&mut app, 160, 45).contains("No setting has those words."));
     key(&mut app, KeyCode::Esc);

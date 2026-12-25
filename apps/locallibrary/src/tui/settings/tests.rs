@@ -1,6 +1,7 @@
 //! The Settings dialog's rows and keys, driven as anyone would: by name in `:`, then typed into.
 
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, MouseEventKind};
+use serde_json::json;
 
 use super::*;
 use crate::tui::app::testing::{LEFT, app_with, key, library, mouse, press};
@@ -114,10 +115,17 @@ fn the_arrows_step_the_colours_round() {
     theme::choose_tier(before);
 }
 
-/// The wheel moves, and a click closes it, as on the Keys screen.
+/// The wheel moves three rows at a time, and a click closes it, as on the Keys screen.
 #[test]
-fn a_click_closes_it() {
+fn the_wheel_moves_and_a_click_closes_it() {
     let (mut app, _dir) = opened();
+    press(&mut app, "\t");
+    mouse(&mut app, MouseEventKind::ScrollDown, (1, 1));
+    assert_eq!(app.settings.as_ref().unwrap().section, 3, "three sections down, past Looks, Keys and Players");
+    mouse(&mut app, MouseEventKind::ScrollUp, (1, 1));
+    assert_eq!(app.settings.as_ref().unwrap().section, 0);
+    mouse(&mut app, MouseEventKind::Moved, (1, 1));
+    assert!(app.settings.is_some(), "only a click closes it");
     mouse(&mut app, LEFT, (1, 1));
     assert!(app.settings.is_none());
 }
@@ -146,4 +154,73 @@ fn a_dialog_from_the_background_waits_for_it() {
     assert!(app.input_taken());
     press(&mut app, "\u{1b}");
     assert!(!app.input_taken());
+}
+
+/// ←→ step the icons too.
+#[test]
+fn the_arrows_step_the_icons() {
+    let (mut app, _dir) = opened();
+    let before = icons::chosen();
+    key(&mut app, KeyCode::Down);
+    let was = selected(&app).value;
+    key(&mut app, KeyCode::Right);
+    assert_ne!(selected(&app).value, was);
+    icons::choose(before);
+}
+
+/// Keys that change nothing leave it as it was: → on a row that opens something, enter with nothing
+/// found, and a key that isn't typed.
+#[test]
+fn keys_with_nothing_to_do_change_nothing() {
+    let (mut app, _dir) = opened();
+    press(&mut app, "change the keys");
+    key(&mut app, KeyCode::Right);
+    assert_eq!(selected(&app).label, "Change the keys…");
+    press(&mut app, "zzqx\n");
+    key(&mut app, KeyCode::F(5));
+    let screen = app.settings.as_ref().unwrap();
+    assert_eq!((screen.query.as_str(), app.keys.is_none()), ("change the keyszzqx", true));
+}
+
+/// A plugin's setting opens that plugin's settings form.
+#[test]
+fn enter_on_a_plugins_setting_opens_its_form() {
+    let (mut app, _dir) = opened();
+    let plugins = super::super::keybinds::manifests();
+    let at = sections(&plugins).iter().position(|s| matches!(s, Section::Plugin(_))).expect("a plugin with settings");
+    app.settings.as_mut().unwrap().section = at;
+    assert!(matches!(selected(&app).kind, Kind::Form(_)));
+    press(&mut app, "\n");
+    assert!(app.settings.is_none());
+    assert!(matches!(app.modal, Some(super::super::edits::Modal::Form(_))), "the plugin's settings form");
+}
+
+/// A My Settings value the vault can't keep stays as it was, and says why.
+#[test]
+fn a_setting_the_vault_cant_keep_says_so() {
+    let (mut app, dir) = opened();
+    let file = dir.path().join("not-a-folder");
+    std::fs::write(&file, "").unwrap();
+    app.vault_root = file;
+    press(&mut app, "quantize\n");
+    assert_eq!(selected(&app).value, "On");
+    assert!(
+        app.toast
+            .as_ref()
+            .is_some_and(|(m, level, _)| *level == Level::Error && m.contains("Quantize stays as it was")),
+        "{:?}",
+        app.toast
+    );
+}
+
+/// A plugin setting's value: a secret says only whether it's set.
+#[test]
+fn a_secret_is_told_only_as_set() {
+    assert_eq!(told(SettingType::Secret, Some(&json!("hunter2"))), "set");
+    assert_eq!(told(SettingType::Secret, None), "not set");
+    assert_eq!(told(SettingType::String, Some(&json!("hi"))), "hi");
+    assert_eq!(told(SettingType::Boolean, Some(&json!(true))), "yes");
+    assert_eq!(told(SettingType::Boolean, Some(&json!(false))), "no");
+    assert_eq!(told(SettingType::Number, Some(&json!(3))), "3");
+    assert_eq!(told(SettingType::String, None), "");
 }
