@@ -78,7 +78,7 @@ Start the server once per login, from the checkout. It keeps the token in memory
 Then, in each shell you build in (or its direnv `.envrc`):
 
 ```bash
-export $(grep -E '^SCCACHE_(SERVER_PORT|BASEDIRS_VERBATIM_ENV_DEPS)=' .config/sccache.env) RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=always
+export $(grep -E '^SCCACHE_(SERVER_PORT|BASEDIRS_VERBATIM_ENV_DEPS|CACHE_PROC_MACROS)=' .config/sccache.env) RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=always
 ```
 
 A crate's key takes in every `CARGO_*` variable, so `CARGO_INCREMENTAL=0` and `CARGO_TERM_COLOR=always` are CI's values (and sccache skips a crate cargo builds incrementally). Your home directory and the git root come out of the key, so any checkout's path matches. `sccache --show-stats` counts the hits, and `disk,s3` keeps a copy of each in sccache's local cache too. A build that finds no server running starts one without the bucket, which caches on the local disk alone: `sccache --stop-server` and start it as above to get the bucket back.
