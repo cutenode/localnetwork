@@ -3,7 +3,7 @@
 	import { requestHref } from '#lib/requests.ts';
 	import { requestStanding } from '#lib/request-standing.ts';
 	import type { RequestView } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import EmptyState from './EmptyState.svelte';
 
 	/**

@@ -5,7 +5,7 @@
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDateTime } from '#lib/format.ts';
-	import Card from '#lib/ui/Card.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

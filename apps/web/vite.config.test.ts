@@ -1,9 +1,29 @@
 import { globSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { loadConfigFromFile } from 'vite';
 import { it } from 'vitest';
 import type { TestProjectInlineConfiguration } from 'vitest/config';
 import { createVitest } from 'vitest/node';
 import config from './vite.config.ts';
+
+// The web app's Docker image runs `vite build`, which loads this config, in a build context of only what .dockerignore
+// sends, which has no tools/. When the config imported tools/docker/pull.ts (through .storybook/screens-browser.ts),
+// the image didn't build (LOC-1706). Its packages come from the image's own install, so only this repo's files count.
+it('loads no file of this repo from outside apps/web', async ({ expect }) => {
+	const loaded = await loadConfigFromFile(
+		{ command: 'build', mode: 'production' },
+		join(import.meta.dirname, 'vite.config.ts'),
+		import.meta.dirname,
+		'silent'
+	);
+
+	expect(loaded?.dependencies.length).toBeGreaterThan(0);
+	expect(
+		loaded?.dependencies
+			.map((file) => relative(import.meta.dirname, file))
+			.filter((file) => file.startsWith('..') && !file.split(sep).includes('node_modules'))
+	).toEqual([]);
+});
 
 // The test's own `expect`: the config calls Storybook's plugin, whose presets (from Storybook 11) load
 // `storybook/test`, which swaps Vitest's global `expect` for its own, so Vitest would count none of the global one's

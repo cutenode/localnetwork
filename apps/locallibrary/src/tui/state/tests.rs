@@ -175,6 +175,7 @@ fn preferences_of(saved: &Saved) -> Saved {
         queue_playing: _,
         queue_at_ms: _,
         queue: _,
+        play: _,
         intro_seen: _,
         // The user's preferences.
         sort,
@@ -295,6 +296,7 @@ fn prop_its_preferences_go_to_another_vault_and_where_it_was_stays(tc: hegel::Te
         queue_at_ms: 15_000,
         fill: on(),
         queue: Some(SavedQueue { root: "/Volumes/USB".into(), tracks: vec!["/a.mp3".into()], ..Default::default() }),
+        play: Some(SavedPlay { file: "/a.mp3".into(), started: chrono::DateTime::UNIX_EPOCH }),
     };
     save(&here, &saved);
     let doc = api::settings_export(&vault).unwrap();
@@ -302,7 +304,7 @@ fn prop_its_preferences_go_to_another_vault_and_where_it_was_stays(tc: hegel::Te
     let (all, kept) = (serde_json::to_value(&saved).unwrap(), serde_json::to_value(preferences_of(&saved)).unwrap());
     let session: Vec<&String> =
         all.as_object().unwrap().keys().filter(|k| all[k.as_str()] != kept[k.as_str()]).collect();
-    assert_eq!(session.len(), 15, "{session:?}");
+    assert_eq!(session.len(), 16, "{session:?}");
     assert!(session.iter().all(|k| !doc.player.contains_key(k.as_str())), "{:?}", doc.player);
     let file = dir.path().join("settings.json");
     std::fs::write(&file, serde_json::to_vec(&doc).unwrap()).unwrap();

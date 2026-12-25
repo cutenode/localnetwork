@@ -131,7 +131,7 @@ fn by_hand(fx: &Env, step: &str) {
         "!cover" => {
             let cover = a.join("Contents/Loopmasters/UnknownAlbum/cover.jpg");
             image::RgbImage::from_pixel(300, 300, image::Rgb([200, 30, 30])).save(&cover).unwrap();
-            filetime::set_file_mtime(&cover, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+            locallibrary::fsutil::set_mtime(&cover, 1_790_000_000).unwrap();
         }
         // The vault's folders made read-only, as on a disk that went read-only, and writable
         // again (on Unix; elsewhere they stay as they are).
@@ -731,7 +731,7 @@ fn prop_jobs_say_what_their_json_says(tc: TestCase) {
 /// (26 ms) early matched better at some delays (7 to 20 ms, and 60).
 fn redraw_waveform(ext: &Path, wav: &[u8]) {
     let level: Vec<f64> =
-        wav[44..].chunks_exact(4).map(|s| f64::from(i16::from_le_bytes([s[0], s[1]])).abs()).collect();
+        wav[44..].as_chunks::<4>().0.iter().map(|&[a, b, _, _]| f64::from(i16::from_le_bytes([a, b])).abs()).collect();
     let mut bytes = std::fs::read(ext).unwrap();
     let be = |b: &[u8], at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) as usize;
     let mut at = be(&bytes, 4);

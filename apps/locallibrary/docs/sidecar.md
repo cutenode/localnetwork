@@ -556,6 +556,7 @@ here or a method is misnamed.
 | `smart rm` | `smart.remove` |
 | `status` | `fleet.status` |
 | `vault browse` | none |
+| `vault collection-covers` | none |
 | `vault copies` | `vault.copies` |
 | `vault copy` | `vault.copy`, `plugins.vault.copy` |
 | `vault copy-on-write` | none |
@@ -843,12 +844,15 @@ candidate as it was offered, with the images picked, or all of `images`) answers
 
 ### Library sources
 
-`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?}`
+`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?, analyze?}`
 (`folders`: absolute folders the plugin may read files in, for this build) answers a
 `collection.export.plan`-shaped plan (`<plugin>.source.<source>`, with `source`:
 `<plugin>:<source>`) building the drive or folder `drive` from what the plugin reads: only audio
-files in the folders given are copied, and what's left out is in its `warnings`. Applied by
-`plugins.source.apply {plan_id}`, answering what `collection.export.apply` does.
+files in the folders given are copied, and what's left out is in its `warnings`. With `analyze`,
+the analyzers chosen for beat grids, waveforms, keys and BPMs run on the files lacking them as it
+plans, keeping what they work out in the vault (made if there's none yet), and its `summary` says
+what they gave. Applied by `plugins.source.apply {plan_id}`, answering what
+`collection.export.apply` does.
 
 ### Roles
 

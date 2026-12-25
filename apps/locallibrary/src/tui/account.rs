@@ -96,7 +96,7 @@ impl Account {
             return "copy the sign-in link".into();
         }
         match &self.info {
-            Some(a) if a.due_soon() => format!("sign in again as {}", a.name()),
+            Some(a) if a.due_soon(loclib_model::timestamp::now()) => format!("sign in again as {}", a.name()),
             Some(a) => format!("sign out of {}", a.name()),
             None => "sign in…".into(),
         }
@@ -105,7 +105,7 @@ impl Account {
     /// Signing out, offered beside signing in again while that's what [`Account::action`] does:
     /// in the session's last days, or once it has ended.
     pub fn sign_out_too(&self) -> Option<String> {
-        let a = self.info.as_ref().filter(|a| a.due_soon() && self.sign_in.is_none())?;
+        let a = self.info.as_ref().filter(|a| a.due_soon(loclib_model::timestamp::now()) && self.sign_in.is_none())?;
         Some(format!("sign out of {}", a.name()))
     }
 
@@ -195,18 +195,19 @@ impl Account {
                 }
                 // When the session ends, only once it's close; then the key signs in again.
                 let warning = fg(theme::current().warning);
-                if a.expired() {
+                let now = loclib_model::timestamp::now();
+                if a.expired(now) {
                     parts.push((Span::styled(" · session ended", warning), None));
-                } else if a.due_soon() {
+                } else if a.due_soon(now) {
                     let by = crate::tui::ui::shown_time(a.sign_in_again_by, "%Y-%m-%d");
-                    let left = match a.days_left() {
+                    let left = match a.days_left(now) {
                         0 => "today".to_string(),
                         days => crate::output::plural(days as usize, "day"),
                     };
                     parts.push((Span::styled(format!(" · session ends {by}"), warning), None));
                     parts.push((Span::styled(format!(" ({left})"), warning), Some(2)));
                 }
-                let says = if a.due_soon() { "sign in again" } else { "sign out" };
+                let says = if a.due_soon(now) { "sign in again" } else { "sign out" };
                 parts.extend(account_key(says).into_iter().map(|s| (s, None)));
                 fitted(parts, width)
             }
@@ -286,7 +287,7 @@ pub fn press(app: &mut App) {
         t.sign_in = Some(SignIn::Typing(t.last_handle.clone().unwrap_or_default()));
         return;
     };
-    if a.due_soon() {
+    if a.due_soon(loclib_model::timestamp::now()) {
         start_sign_in(app, crate::account_cmd::again_request(&a, &[]));
         return;
     }

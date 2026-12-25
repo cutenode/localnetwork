@@ -130,7 +130,8 @@ jobs:
       # lockfile, `.node-version`, the lint and format configs, its workflow and the local actions
       # it uses). tools/policy/workflows.rego checks that every project is in a filter of its own
       # (not only a catch-all like repo_checks), and that each project's filter has every file its
-      # code reads from outside its folder (tools/reads/reads.ts finds them).
+      # code reads from outside its folder, and every file but code it reads from inside it
+      # (tools/reads/reads.ts finds them).
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -181,6 +182,8 @@ jobs:
               - '.gitattributes'
               - '.github/workflows/locallibrary-ci.yml'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               # What the tests read from other tools' folders: the bug report form, and the
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
@@ -194,6 +197,7 @@ jobs:
               - *locallibrary
               - 'tools/budgets/**'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               # What tools/budgets imports from the rest of tools/.
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
@@ -212,12 +216,15 @@ jobs:
             locallibrary_readmes:
               - 'crates/*/README.md'
             # The Markdown the tests read, which locallibrary's `!**/*.md` leaves out: player.md's key
-            # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin, and
-            # loclib-plugin's README its reads.
+            # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin,
+            # commands.md brackets what the command line can leave out, sidecar.md's table has every
+            # command, and loclib-plugin's README its reads.
             locallibrary_md:
               - 'apps/locallibrary/docs/player.md'
               - 'apps/locallibrary/docs/plugins.md'
               - 'apps/locallibrary/docs/how-it-works.md'
+              - 'apps/locallibrary/docs/commands.md'
+              - 'apps/locallibrary/docs/sidecar.md'
               - 'crates/loclib-plugin/README.md'
             # What moves the release binary's size, a frame's instructions and the packages the CLI
             # links (release-budgets): the manifests and lockfile, the Rust that ships and what its
@@ -243,7 +250,10 @@ jobs:
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
@@ -260,7 +270,8 @@ jobs:
             locallibrary_release_code:
               - *locallibrary_release
               - '!.github/workflows/locallibrary-ci.yml'
-              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.github/actions/{apt-packages,release-budgets,sccache}/**'
+              - '!.config/sccache.env'
               - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
@@ -296,6 +307,8 @@ jobs:
               - 'plugins/**'
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'tools/fuzz/**'
               - 'tools/{ci-filters,outcome}.ts'
               # tools/fuzz/cli.ts runs on it.
@@ -338,7 +351,7 @@ jobs:
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
             # The web app, and what it reads from outside apps/web but the docs below: the shared
-            # tokens, and the budget check runs tools/budgets.
+            # tokens and design system, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
               - 'tools/{ci-filters,outcome}.ts'
@@ -351,6 +364,7 @@ jobs:
               # The scripts that pull HappyView's and the stories' images pull with it.
               - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -365,6 +379,7 @@ jobs:
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/budget-base/**'
+              - 'tools/{gh-api,pull-request}.sh'
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
@@ -393,10 +408,12 @@ jobs:
               - 'docs/link-matrix/**'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of web but what only verify reads (the website's own docs, the lint and format configs,
-            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use.
+            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use. It keeps one
+            # doc, docs/features/tools/tools.md, since src/lib/tools/docs.test.ts checks it.
+            # lefthook.yml's pre-push skips web's tests by this filter and web_docs.
             web_integration:
               - *web
-              - '!apps/web/{README.md,docs/**}'
+              - '!apps/web/{README.md,docs/**/!(tools.md)}'
               - '!{apps/web/,}.oxlintrc.json'
               - '!.oxfmtrc.json'
               - '!tools/{budgets,oxlint}/**'
@@ -410,16 +427,18 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
               - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and which guides there are (app.e2e.ts opens locallibrary's install guide). The
-            # guides' text is the docs job's: it checks their titles, their order and axe on each.
+            # data, which guides there are (app.e2e.ts opens locallibrary's install guide), and
+            # whether localtoolbox's README, which /privacy renders, is there. The guides' text is
+            # the docs job's: it checks their titles, their order and axe on each.
             # Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
             # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
             web_e2e: &web_e2e
               - 'apps/web/**'
-              - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -433,6 +452,8 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # `pnpm happyview:pull` pulls with it.
+              - 'tools/docker/pull.ts'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -451,9 +472,10 @@ jobs:
             # can break the build or the test, which opens install.md's page.
             web_docker: &web_docker
               - 'apps/web/**'
-              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -467,6 +489,9 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # What pulls the images the test runs: `pnpm happyview:pull` and the pull-image action.
+              - 'tools/docker/{cli,pull}.ts'
+              - '.github/actions/pull-image/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -498,8 +523,9 @@ jobs:
               - 'apps/web/tsconfig.json'
               - 'apps/web/lighthouserc.cjs'
               - 'apps/web/lighthouse/**'
-              - added|deleted|renamed: 'apps/*/docs/*.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},localtoolbox/README,*/docs/*}.md'
               - 'packages/tokens/**'
+              - 'packages/ui/**'
               - 'lexicons/**'
               # A modified flag counts only when more than its description changed (the flags step).
               - 'flags/*'
@@ -513,6 +539,8 @@ jobs:
               - '.github/actions/web-install/**'
               - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
+              # `pnpm happyview:pull` pulls with it.
+              - 'tools/docker/pull.ts'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -649,6 +677,8 @@ jobs:
               - 'plugins/**'
               - 'vendor/**'
               - '.github/actions/apt-packages/**'
+              - '.github/actions/sccache/**'
+              - '.config/sccache.env'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -725,17 +755,23 @@ jobs:
               - '**/Cargo.toml'
               - '.github/workflows/**'
               - '.github/actions/npm-snapshot/**'
-            # What CodeQL extracts for each language without a build, its config, and the
-            # workflow that pins its version: a language none of them changed for has the same
-            # results as the commit this one is diffed against.
+            # What CodeQL extracts for each language without a build and what its extractor reads to
+            # do it (the toolchain and cargo's config the crates build with, the packages and
+            # TypeScript projects imports resolve through), its config, and the workflow that pins
+            # its version: a language none of them changed for has the same results as the commit
+            # this one is diffed against. tools/policy/workflows.rego checks the extractors' files.
             codeql_rust:
               - '**/*.rs'
               - '**/Cargo.toml'
               - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/config.toml'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
             codeql_javascript:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
+              - '**/package.json'
+              - '**/tsconfig*.json'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
             # The workflows and the actions they run.
@@ -763,21 +799,19 @@ jobs:
             done < <(git diff -z --name-only --diff-filter=M "$BASE" HEAD -- 'flags/catalog/*.json')
           fi
           echo "fields=$fields" >> "$GITHUB_OUTPUT"
-      # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
-      # has the pull request as it was when the event was made: #211 was marked ready a second after
-      # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
-      # still said draft. A re-run gets the same event, so only this lets one see that the pull
-      # request is ready, or that the label was added since.
+      # Whether the pull request is a draft, and has the `all-os` or `queue-checks` label, through
+      # tools/pull-request.sh. It reads them from the event, and from the API on a re-run (which gets
+      # the same event) or when the event says draft: #211 was marked ready a second after a push,
+      # GitHub started a run for the push and none for ready_for_review, and the push's event still
+      # said draft.
       - if: github.event_name == 'pull_request'
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh api "repos/$GH_REPO/pulls/$NUMBER" \
-            --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
-              "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
+          tools/pull-request.sh | jq -r '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
+            "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
       # A stacked pull request's merge base with main, and what changed since it, through the same
       # filters, with git (dorny/paths-filter takes `base` for a pull request only without a token). Its
       # base branch is one CodeQL never analyzed, but main analyzed the merge base, so the scope step
@@ -788,7 +822,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-        run: gh api "repos/$GH_REPO/compare/main...$SHA" --jq '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
+        run: tools/gh-api.sh "repos/$GH_REPO/compare/main...$SHA" | jq -r '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''
         id: stack_filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -807,7 +841,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh api "repos/$GH_REPO/commits/main" --jq '"sha=\(.sha)"' >> "$GITHUB_OUTPUT"
+        run: tools/gh-api.sh "repos/$GH_REPO/commits/main" | jq -r '"sha=\(.sha)"' >> "$GITHUB_OUTPUT"
       # Whether the group's pull request passed its Windows jobs on the same files, so the group can
       # skip them (tools/queue/windows.ts). Only `true` skips them. A pull request's pass keys below
       # need Node too.
@@ -852,7 +886,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" --jq '.[].filename' |
+          tools/gh-api.sh --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" | jq -r '.[].filename' |
             node tools/imports/cli.ts reaching >> "$GITHUB_OUTPUT"
       # Whether each key has a marker, without restoring it. The path is the one the markers are saved
       # from, which the cache's version is made of.
@@ -1086,7 +1120,7 @@ jobs:
           # lint, clippy for Windows and msrv run on the switches above, and knip on the policy's, but
           # each gets one of its own, which a pass below can turn off. The crates' READMEs (docs) are
           # their crate docs, which clippy lints with -D warnings and every build compiles in.
-          set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
+          set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
           set_if locallibrary_msrv any locallibrary_linux locallibrary_docs
           # Hegel's coverage runs with the Linux jobs, and in a merge queue group too, on the commit
@@ -1175,7 +1209,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           # Filtered here, not with the list's event and status parameters (see last-passed).
-          gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?per_page=100" --jq '.workflow_runs[]
+          tools/gh-api.sh "repos/$GH_REPO/actions/workflows/ci.yml/runs?per_page=100" | jq -r '.workflow_runs[]
             | select(.event == "merge_group" and .status != "completed") | "\(.id) \(.head_branch)"' |
           while read -r id branch; do
             if [ "$id" = "$RUN_ID" ]; then continue; fi
@@ -1219,6 +1253,11 @@ jobs:
       hegel: ${{ needs.changes.outputs.locallibrary_hegel == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
       passes: ${{ needs.changes.outputs.passes }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too
+    # (LOC-1351): without these, every job saw the sccache environment's token empty.
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
   web:
     needs: changes
@@ -1266,6 +1305,11 @@ jobs:
     uses: ./.github/workflows/mix-report.yml
     with:
       passes: ${{ needs.changes.outputs.passes }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too
+    # (LOC-1351): without these, every job saw the sccache environment's token empty.
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
   npm-advisories:
     needs: changes
@@ -1338,13 +1382,14 @@ jobs:
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
-  # tools/policy/workflows.rego). It fails when a tool's workflow failed or was cancelled, or was
-  # skipped while its changes output was true (it didn't run), or on a draft, and passes otherwise
-  # (.github/actions/gate). A call's result covers every job in it, so a job skipped because one it
-  # needs didn't finish (#88's tests, after its macOS build was cancelled) fails its tool's. It runs
-  # under `always()`, never skipped: under `!cancelled()` a macOS job GitHub cancelled when it got no
-  # runner made `cancelled()` true here, in a run nobody cancelled, and the skipped check let nine
-  # merge queue groups through (LOC-1668).
+  # tools/policy/workflows.rego). It passes only when every tool's workflow succeeded or was skipped
+  # while its changes output was false, and the run isn't a draft's (.github/actions/gate). Any other
+  # result fails it, such as `abandoned` for a call whose macOS job never got a runner (LOC-1703), or
+  # skipped with work to do (it didn't run). A call's result covers every job in it, so a job
+  # skipped because one it needs didn't finish (#88's tests, after its macOS build was cancelled)
+  # fails its tool's. It runs under `always()`, never skipped: under `!cancelled()` a macOS job
+  # GitHub cancelled when it got no runner made `cancelled()` true here, in a run nobody cancelled,
+  # and the skipped check let nine merge queue groups through (LOC-1668).
   passed:
     name: CI passed
     if: always()
@@ -1358,7 +1403,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions/gate
+          sparse-checkout: |
+            /.github/actions/gate/
+            /tools/gh-api.sh
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: ./.github/actions/gate
         with:
@@ -1386,7 +1434,10 @@ jobs:
         with:
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
           persist-credentials: true
-          sparse-checkout: .railway
+          sparse-checkout: |
+            /.railway/
+            /tools/gh-api.sh
+          sparse-checkout-cone-mode: false
       # tools/policy/production-job.test.ts runs this step against a stand-in for gh, with git both
       # stood in and real.
       - env:
@@ -1394,7 +1445,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          state=$(gh api "repos/$GH_REPO/compare/production...$SHA" --jq .status)
+          state=$(tools/gh-api.sh "repos/$GH_REPO/compare/production...$SHA" | jq -r .status)
           case $state in
             # The checkout has main's tip alone, and git refuses a push it can't see is a fast-forward
             # ("fetch first", LOC-1554), so this fetches production and the history between them.

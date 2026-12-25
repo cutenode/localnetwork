@@ -5,9 +5,9 @@
 	import { withDetail } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { FEE_TIERS, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import Card from '#lib/ui/Card.svelte';
-	import Eyebrow from '#lib/ui/Eyebrow.svelte';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Eyebrow from '@localnetwork/ui/Eyebrow.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 	import type { PageProps } from './$types';
 
 	type Slot = { performer: string; slot?: string; status?: string };

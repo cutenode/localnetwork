@@ -352,11 +352,15 @@ says so.
 ## Analysis
 
 An analyzer may also work out a track's beat grid, phrases and waveform (fields of type `beats`,
-`phrases` and `waveform`). They're not columns: locallibrary keeps them in the vault beside the
-analyzer's other values, and the player draws them for a track whose drive has none, marked as not
-on the drive. When several analyzers work one out, it's drawn from the one chosen for it in
-`locallibrary plugin roles` (see [Roles](#roles)) where that one has worked it out for the track,
-else from the first with one.
+`phrases` and `waveform`), and its cover (`cover`). They're not columns: locallibrary keeps them in
+the vault beside the analyzer's other values, and the player draws them for a track whose drive
+has none, marked as not on the drive. A cover is kept as a square JPEG, as large as the image's
+shorter side up to 800 pixels. The player shows it for a track of rekordbox's collection that has
+no cover saved and none in its file, where analysing the track in rekordbox would give it one. On a
+drive it doesn't, since players show only the drive's artwork. Covers aren't written to tracks
+yet. When several analyzers work one out, it's drawn from the one chosen for it in `locallibrary
+plugin roles` (see [Roles](#roles)) where that one has worked it out for the track, else from the
+first with one.
 `locallibrary analyze [EXPORT] --apply grid,phrases,waveform` writes them into the
 tracks' analysis files, planned and confirmed as any edit is (`undo` takes it back, and `edits
 replay` makes it again after rekordbox exports): only where a track has none, unless
@@ -377,11 +381,18 @@ drive on yours before you rely on it.
 track's values once (again only for a changed audio file, or a new version of the analyzer) and
 keeps them in the vault. `locallibrary analyze collection` runs them on rekordbox's collection on
 this computer instead, from its tracks' audio files wherever they are; the player does the same
-with the collection open. What they work out is kept by audio file, so a drive holding the same
-file shows it too. `analyze collection --apply key,bpm` writes an analyzer's keys and BPMs into
-the collection's `master.db`, as a cue edit of it is written (see [Other software](other-software.md)):
+with the collection open. An analyzer that reads a track's tags (the MusicBrainz IDs plugin
+looking up its ISRC) reads the tracks it's handed with `tracks.get`, as the drive `collection`,
+and nothing else of the collection. What they work out is kept by audio file, so a drive holding
+the same file shows it too. `analyze collection --apply key,bpm` writes an analyzer's keys and
+BPMs into the collection's `master.db`, as a cue edit of it is written (see
+[Other software](other-software.md)):
 over a fresh backup, refused while rekordbox or its agent runs or Cloud Library Sync is on, and
-taken back by `collection undo`. Its beat grids, phrases and waveforms aren't written there yet. A
+taken back by `collection undo`. Its beat grids, phrases and waveforms aren't written there yet.
+`collection export --from PLUGIN:SOURCE --analyze` runs the analyzers chosen in `plugin roles` on
+a library source's audio files as a drive is built from them (see [Library sources](#library-sources)):
+there the analyzer is given no drive, each file is a track whose id is its place in the list, from
+1, and its reads of a library are refused, so an analyzer that reads one fails on every track. A
 value worked out with
 nothing to show (silence's key) shows as `-`,
 matches no filter and sorts last. `locallibrary track EXPORT --track ID` shows them under the
@@ -581,10 +592,17 @@ not on the drive itself: it reads each file's length and format itself, hashes i
 it, and checks the copy. What it leaves out (a file elsewhere, one that isn't audio, a cue in a
 slot taken) is listed as a warning, and so is what the plugin says it couldn't read. Cues, beat
 grids and waveforms a track comes with go into analysis files made for it, each read back first.
-A read that comes to more than 64 million beats and cues across its pages (50,000 ten-minute
-tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what changed;
-a library on the drive that wasn't built from that source is only replaced with `--replace`. In the
-player, "build from …" in the palette and a drive's menu asks for the folders and options first.
+With `--analyze`, the analyzers chosen for beat grids, waveforms, keys and BPMs (`plugin roles`)
+work out what the source doesn't give, once for each file, after you confirm the build, and the
+store keeps what they work out by audio file, so building again analyses only new or changed
+files. The plan says how many files each will analyse; a dry run runs none of them and writes
+nothing. A track an analyzer can't analyse is built without it, saying so. The sidecar's
+`plugins.source.plan` with `analyze` runs them as it plans, so the plan it answers is the one
+applied. A read that comes to more than 64 million beats and cues across its pages (50,000
+ten-minute tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what
+changed; a library on the drive that wasn't built from that source is only replaced with
+`--replace`. In the player, "build from …" in the palette and a drive's menu asks for the folders
+and options first; it doesn't analyse yet, which only the command line and the sidecar do.
 
 ## Panels
 
@@ -624,6 +642,21 @@ ISRC found it also gets that recording's title and artist; the album's other tra
 album's details alone. A track without an album is looked up by its title, and gets details only
 from a single of that name, never from an album it's the title track of. One release group found
 by an ISRC scores 0.95, by name 0.9, and one of several 0.5, for you to choose.
+
+Its `cover` analyzer works out a track's cover: the Cover Art Archive's front cover of the release
+group MusicBrainz has the track on, looked up as `coverart.covers` looks an album up and taken
+only when it finds exactly one release group. A track whose audio file has its own (its front
+cover, else its first picture, when that's an image of 16 to 8192 pixels a side) gets no cover,
+only `source` `embedded`, as the player shows the file's own. It reads a track's tags from the
+library when its request names a drive and the track has an id there, and from the audio file
+otherwise. Its `source` field says where the cover is from (`embedded`, `Cover Art Archive`) and
+`release_group` which one it is. Since it goes online, `analyze` runs it only when it's named. The
+player shows its covers on rekordbox's collection alone, so run it there: `analyze collection
+--plugin coverart`. MusicBrainz refusing a search, or the Cover Art Archive out of reach or
+answering anything but an image or 404, fails the track, to be asked again on the next run. A
+track it found no cover for keeps that answer, as any analyzed track does: only the player's
+"reanalyze all tracks" asks again. The musicbrainz plugin's release ID isn't reused: an analyzer
+is handed only the track, not another analyzer's values.
 
 The discogs plugin has one of each too, and searches Discogs once for each album: by its name,
 artist and record label when one of its tracks has a label (read from the library), then by its
@@ -667,11 +700,11 @@ library can retag without changing, so a track takes the IDs only when they were
 ISRC, and the artists' only for its credit, as far as the analyzer says (`isrc`, `credits`);
 `sets publish` looks those tracks up again.
 
-A beat grid, phrases and a waveform are chosen the same way, as `grid`, `phrases` and `waveform`,
-from any analyzer that works one out: `plugin roles waveform PLUGIN.ANALYZER` has the player draw
-that analyzer's waveform (another's for a track it hasn't analysed), and `analyze --apply waveform`
-write it and no other's. With `--none` neither draws or writes any.
-Unchosen, the player draws each from the first analyzer with one for the track, and `--apply`
+A beat grid, phrases, a waveform and a cover are chosen the same way, as `grid`, `phrases`,
+`waveform` and `cover`, from any analyzer that works one out: `plugin roles waveform
+PLUGIN.ANALYZER` has the player draw that analyzer's waveform (another's for a track it hasn't
+analysed), and `analyze --apply waveform` write it and no other's. With `--none`, the player draws
+none and `--apply` writes none. Unchosen, the player draws each from the first analyzer with one for the track, and `--apply`
 asks which analyzer when several have it (`--plugin`, `--analyzer`).
 
 `locallibrary analyze EXPORT --apply key,bpm` writes what the analyzer heard to the tracks, as an
@@ -881,9 +914,12 @@ doesn't know is refused.
 A plugin is refused if it says it's something other than what locallibrary knows it as. It may
 call only the reads its capabilities allow (loclib-plugin's README lists them), naming drives by name or id (never a path), in pages of
 bounded size. Those are the drives known here, and the one a hook under way runs on, a folder
-opened by path too, named as the hook's context names it, until the hook is done. What it gets back, errors too, doesn't say where things are on this computer:
-a drive is said by its name, where the vault's copies, a set's or a mix's recording and
-rekordbox's collection are is left out, and any other path is said from its drive, the vault
+opened by path too, named as the hook's context names it, until the hook is done. An analyzer
+handed rekordbox's collection's tracks reads those tracks with `tracks.get`, as the drive
+`collection`, meanwhile, and nothing else of the collection (that's `collection:read`). What
+it gets back, errors too, doesn't say where things are on this computer: a drive is said by its
+name, where the vault's copies, a set's or a mix's recording and rekordbox's collection are is
+left out, and any other path is said from its drive, the vault
 (`<vault>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
 own files and its tracks' audio are, as backing them up needs, and can read them: its database and settings hold your
 rekordbox and Dropbox sign-in tokens. locallibrary still never writes to rekordbox's folders, and

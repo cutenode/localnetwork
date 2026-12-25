@@ -333,17 +333,32 @@ impl Test {
         if req.analyzer == "heard" {
             // The fields are what the test wrote in the audio file, as JSON, once the files its
             // `blobs` give are in the scratch folder (a waveform's) and the host has answered the
-            // read its `read` names (`[method, params]`).
-            let text =
-                std::fs::read_to_string(&req.track.audio_path).map_err(|e| RpcError::failed("io", e.to_string()))?;
+            // read its `read` names (`[method, params]`, its `drive` null for the context's).
+            // `read_into` (`[field, pointer]`) answers the field with what the read's answer has
+            // there.
+            // A real audio file (a library source's, which must be one) has its answer beside it,
+            // in `<file>.heard`.
+            let beside = PathBuf::from(format!("{}.heard", req.track.audio_path.display()));
+            let file = if beside.is_file() { beside } else { req.track.audio_path.clone() };
+            let text = std::fs::read_to_string(&file).map_err(|e| RpcError::failed("io", e.to_string()))?;
             let mut heard: Value = serde_json::from_str(&text).map_err(|e| RpcError::failed("parse", e.to_string()))?;
             write_blobs(&req.context, &heard)?;
             if let Some(read) = heard.get("read") {
-                host.call::<_, Value>(read[0].as_str().unwrap_or_default(), &read[1])?;
+                let mut params = read[1].clone();
+                if params.get("drive").is_some_and(Value::is_null) {
+                    params["drive"] = json!(req.context.drive);
+                }
+                let answer = host.call::<_, Value>(read[0].as_str().unwrap_or_default(), &params)?;
+                if let Some(Value::Array(into)) = heard.get("read_into").cloned()
+                    && let [Value::String(field), Value::String(at)] = into.as_slice()
+                {
+                    heard[field.as_str()] = answer.pointer(at).cloned().unwrap_or(Value::Null);
+                }
             }
             if let Some(o) = heard.as_object_mut() {
                 o.remove("blobs");
                 o.remove("read");
+                o.remove("read_into");
             }
             return Ok(Analysis { fields: params(heard)? });
         }

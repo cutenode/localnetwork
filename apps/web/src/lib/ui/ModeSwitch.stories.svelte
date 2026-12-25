@@ -3,7 +3,7 @@
 	import { expect, fn, userEvent, within } from 'storybook/test';
 	import { green, light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
-	import ModeSwitch from './ModeSwitch.svelte';
+	import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
 
 	const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 
@@ -17,13 +17,13 @@
 
 </script>
 
-<Story name="Dark" globals={desktop} />
+<Story name="Dark" globals={desktop} tags={['desktop-only']} />
 
-<Story name="Match system" args={{ scheme: 'auto' }} globals={desktop} />
+<Story name="Match system" args={{ scheme: 'auto' }} globals={desktop} tags={['desktop-only']} />
 
-<Story name="Light" args={{ scheme: 'light' }} globals={desktop} beforeEach={light} />
+<Story name="Light" args={{ scheme: 'light' }} globals={desktop} tags={['desktop-only']} beforeEach={light} />
 
-<Story name="Green" args={{ scheme: 'green' }} globals={desktop} beforeEach={green} />
+<Story name="Green" args={{ scheme: 'green' }} globals={desktop} tags={['desktop-only']} beforeEach={green} />
 
 <Story
 	name="Picking a mode"

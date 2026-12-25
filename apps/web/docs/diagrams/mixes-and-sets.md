@@ -94,18 +94,19 @@ flowchart TD
   Visit["/@[handle]/sets/[rkey]"] --> Account{"Names an account?"}
   Account -- "no" --> Miss["404, counted against<br/>the visitor's lookups"]
   Account -- "a DID, or another spelling<br/>of the handle" --> Redirect["302 to /@[handle]/sets/[rkey]"]
-  Account -- "yes" --> Active{"Account active?<br/>getRepoStatus, kept 30 minutes"}
+  Account -- "yes" --> Active{"Account active?<br/>getRepoStatus and takedown<br/>labels, kept 30 minutes"}
   Active -- "deactivated, taken<br/>down or suspended" --> Inactive["404: the account isn't active"]
   Active -- "deleted" --> Deleted["410: the account was deleted"]
   Active -- "yes" --> Set["recordings.set: the dj.set from HappyView"]
   Set -- "none, or it won't parse" --> Gone["404"]
+  Set -- "a takedown label on it" --> Gone
   Set --> Render["Rendered: name, date, place,<br/>player and tracklist"]
   Render -.-> Event["Streamed: the event's name,<br/>when HappyView keeps that event"]
   Render -.-> Mixes["Streamed: mixes on the DJ's profile<br/>that link the set"]
   Mixes --> Report["Each links its listen link"]
 ```
 
-Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts)
+Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/active-accounts.ts`](../../src/lib/server/active-accounts.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts)
 
 ## Charts and artist pages
 

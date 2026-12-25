@@ -98,7 +98,7 @@ fn copy_tree(from: &Path, to: &Path) {
             && let Ok(meta) = fs::metadata(e.path())
             && fs::copy(e.path(), &dst).is_ok()
         {
-            filetime::set_file_mtime(&dst, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
+            locallibrary::fsutil::set_modified(&dst, meta.modified().unwrap()).unwrap();
         }
     }
 }
@@ -114,7 +114,7 @@ fn at_one_instant<T>(look: impl FnOnce() -> T) -> T {
 fn tear(path: &Path) {
     let meta = fs::metadata(path).unwrap();
     fs::write(path, vec![0u8; meta.len() as usize]).unwrap();
-    filetime::set_file_mtime(path, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
+    locallibrary::fsutil::set_modified(path, meta.modified().unwrap()).unwrap();
 }
 
 /// The drive's export still reads, and every file its database references is there.

@@ -1,0 +1,19 @@
+id: design-tokens-only-css
+valid:
+  - |
+    .scroll-slim { scrollbar-color: var(--color-line-strong) transparent; width: 8px; }
+  - |
+    body { @apply bg-bg font-sans text-label; }
+  - |
+    .tag { font-size: var(--text-small); }
+invalid:
+  - |
+    .tag { color: #111111; }
+  - |
+    .tag { background: rgba(0, 0, 0, 0.38); }
+  - |
+    .tag { font-family: Inter, sans-serif; }
+  - |
+    .tag { font-size: 12px; }
+  - |
+    body { font: 16px/1.5 system-ui, sans-serif; }

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
+use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Vault;
@@ -106,7 +107,7 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
         AccountCommand::Login(args) => return login(args, &root, out, ctx),
         AccountCommand::Logout => {
             let r = api::account_logout(&root)?;
-            out.done(&r, |r| {
+            return Ok(out.done(&r, |r| {
                 match &r.account {
                     None => say!("{}", dim("Not signed in to an Atmosphere account.")),
                     Some(a) if r.revoked => ok(format!("Signed out of {}", a.name())),
@@ -120,7 +121,7 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
                         "its secrets are still on this computer ({why}); `locallibrary account logout` tries again"
                     ));
                 }
-            });
+            }));
         }
         AccountCommand::Flags { refresh } => {
             out.emit(&api::account_flags(&root, &api::AccountFlagsRequest { refresh }), render_flags);
@@ -176,11 +177,10 @@ fn login(args: LoginArgs, root: &std::path::Path, out: Output, ctx: &Ctx<'_>) ->
         publish: args.publish,
     };
     let info = sign_in(root, &req, args.browser, out, ctx)?;
-    out.done(&info, |i| {
+    Ok(out.done(&info, |i| {
         ok(format!("Signed in with your Atmosphere account as {}", style(i.name()).bold()));
         render_details(i);
-    });
-    Ok(ExitCode::SUCCESS)
+    }))
 }
 
 /// The browser round trip: open the sign-in page, then wait for it to come back (or for the
@@ -341,13 +341,14 @@ fn render_account(a: &AccountInfo) {
     render_details(a);
 }
 
-/// When `a` is to sign in again: by its day and in how many days, by its time when that's today,
-/// or that its session has likely ended.
-pub fn again(a: &AccountInfo) -> String {
-    if a.days_left() >= 1 {
-        let days = crate::output::plural(a.days_left() as usize, "day");
+/// When `a` is to sign in again, as of `now`: by its day and in how many days, by its time when
+/// that's today, or that its session has likely ended.
+pub fn again(a: &AccountInfo, now: DateTime<Utc>) -> String {
+    let left = a.days_left(now);
+    if left >= 1 {
+        let days = crate::output::plural(left as usize, "day");
         format!("sign in again by {} ({days})", local_time(a.sign_in_again_by, "%Y-%m-%d"))
-    } else if !a.expired() {
+    } else if !a.expired(now) {
         format!("sign in again by {} (today)", local_time(a.sign_in_again_by, "%Y-%m-%d %H:%M"))
     } else {
         "the session has likely ended; sign in again".to_string()
@@ -361,8 +362,9 @@ pub fn host(url: &str) -> &str {
 
 fn render_details(a: &AccountInfo) {
     say!("  {}", dim(format!("{} · data on {} · signed in at {}", a.did, host(&a.pds), host(&a.auth_server))));
-    let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a));
-    match a.due_soon() {
+    let now = loclib_model::timestamp::now();
+    let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a, now));
+    match a.due_soon(now) {
         true => warn(line),
         false => say!("  {line}"),
     }

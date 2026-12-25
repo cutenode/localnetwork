@@ -83,6 +83,77 @@ fn a_drive_is_built_from_a_plugins_library_source() {
     assert!(info.contains("echo:folder") && info.contains("Library sources ("), "{info}");
 }
 
+/// `--analyze` with `--dry-run` says how many files it would analyse and changes nothing, the store
+/// included; confirmed, the analyzers chosen run, and a file one fails on is built without it, saying
+/// so.
+#[test]
+fn collection_export_from_a_source_analyses_only_once_confirmed() {
+    let mut env = Env::new();
+    let fields = json!({ "grid": "beats", "wave": "waveform", "key": "string", "tempo": "number" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": { "key": "key", "bpm": "tempo" } });
+    env.plugins(&[&crate::manifests::adding(&sourcing(), "/contributes/analyzers", heard)]);
+    let music = env.outside("music");
+    std::fs::create_dir_all(&music).unwrap();
+    for name in ["a.wav", "b.wav"] {
+        std::fs::write(music.join(name), recording(1, 1.0, 44_100, 16, 0)).unwrap();
+    }
+    // `heard` answers a key and a tempo for a.wav; with nothing beside b.wav, it fails on it.
+    std::fs::write(music.join("a.wav.heard"), json!({ "key": "11B", "tempo": 126.0 }).to_string()).unwrap();
+    let stick = env.outside("stick");
+    let build = |more: &[&str]| {
+        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--folder", path(&music)];
+        args.extend(["--analyze"].iter().chain(more));
+        env.run(&args)
+    };
+
+    let dry = build(&["--dry-run"]);
+    let said = format!("{}{}", dry.out, dry.err);
+    assert_eq!(dry.code, 0, "{said}");
+    assert!(said.contains("analyze 2 track(s) with ") && said.contains(" once confirmed"), "{said}");
+    assert!(!env.vault.exists(), "a dry run makes no store: {said}");
+    assert!(!stick.join("PIONEER").exists(), "a dry run writes nothing");
+
+    for role in ["key", "bpm", "grid", "waveform"] {
+        env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
+    }
+    let done = build(&["--yes"]);
+    let said = format!("{}{}", done.out, done.err);
+    assert_eq!(done.code, 0, "{said}");
+    assert!(said.contains("analyzed 1 track(s) with echo.heard"), "{said}");
+    assert!(said.contains("give the tracks 1 key(s), 1 BPM(s) the source didn't have"), "{said}");
+    assert!(said.contains("echo.heard couldn't analyze 1 track(s)"), "{said}");
+    let tracks = env.json(&["tracks", path(&stick)]);
+    let mut keyed: Vec<(&str, &str)> = tracks["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| (t["title"].as_str().unwrap(), t["key"].as_str().unwrap()))
+        .collect();
+    keyed.sort();
+    assert_eq!(keyed, [("a", "A"), ("b", "")]);
+
+    // In JSON, the plan answered is the one applied: b.wav is tried again, and fails again.
+    let again = env.run(&[
+        "--json",
+        "--yes",
+        "collection",
+        "export",
+        path(&stick),
+        "--from",
+        "echo:folder",
+        "--folder",
+        path(&music),
+        "--analyze",
+    ]);
+    let out: Value = serde_json::from_str(&again.out).unwrap_or_else(|e| panic!("{e}: {}{}", again.out, again.err));
+    let lines = |key: &str| -> Vec<String> {
+        out["plan"][key].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(out["applied"], json!(true), "{out}");
+    assert!(lines("warnings").iter().any(|w| w.starts_with("echo.heard couldn't analyze 1 track(s)")), "{out}");
+    assert!(!lines("summary").iter().any(|s| s.ends_with("once confirmed")), "{out}");
+}
+
 #[test]
 fn the_sidecar_builds_a_drive_from_a_library_source() {
     let (env, music) = music();
@@ -127,10 +198,11 @@ fn titles(env: &Env, root: &std::path::Path) -> Vec<String> {
 /// For any `collection export --from` drawn (with at most one of these wrong: the source's name,
 /// `--db` beside it, an option it doesn't have, no folder given or one that isn't there; to a
 /// new folder or a drive holding an export, replaced or not; a dry run, `--yes` or neither; in
-/// text or `--json`): what's wrong, or a library not replaced, is refused, saying why, leaving
-/// the drive as it was.
-/// Otherwise a dry run or a run not confirmed writes nothing (the plan says what the source read),
-/// and `--yes` builds the drive from the audio files in the folders given.
+/// text or `--json`; analysing or not): what's wrong, or a library not replaced, is refused, saying
+/// why, leaving the drive as it was.
+/// Otherwise a dry run or a run not confirmed writes nothing, the store included (the plan says what
+/// the source read, and how many files it would analyse), and `--yes` builds the drive from the
+/// audio files in the folders given, analysing them first.
 #[hegel::test(test_cases = 16)]
 fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -150,8 +222,10 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
     let replace = tc.draw(gs::booleans());
     let mode = tc.draw(gs::sampled_from(vec!["--dry-run", "--yes", ""]));
     let as_json = tc.draw(gs::integers::<u8>().max_value(2)) == 0;
+    let analyze = tc.draw(gs::booleans());
     let stick = if on_demo { env.demo("DEMO") } else { env.outside("stick") };
     let before = titles(&env, &stick);
+    let had_vault = env.vault.exists();
     let mut args: Vec<String> = Vec::new();
     args.extend(as_json.then(|| "--json".to_string()));
     args.push("collection".into());
@@ -169,6 +243,7 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         args.extend(["--option".into(), o.into()]);
     }
     args.extend(replace.then(|| "--replace".to_string()));
+    args.extend(analyze.then(|| "--analyze".to_string()));
     args.extend((!mode.is_empty()).then(|| mode.to_string()));
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let r = env.run(&args);
@@ -195,6 +270,9 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         _ => (3, before),
     };
     assert_eq!((r.code, titles(&env, &stick)), wanted, "{args:?}: {}{}", r.out, r.err);
+    if mode != "--yes" {
+        assert_eq!(env.vault.exists(), had_vault, "{args:?}: nothing written, the store included");
+    }
     if as_json {
         let out: Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}", r.out));
         assert_eq!(
@@ -207,12 +285,18 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
     let said = format!("{}{}", r.out, r.err);
     assert!(said.contains("the library source echo:folder -> "), "{said}");
     assert!(said.contains(&read_from(&music)), "{said}");
+    let analysing = match mode {
+        "--yes" => "analyzed 2 track(s) with ",
+        _ => "analyze 2 track(s) with ",
+    };
+    assert_eq!(said.contains(analysing), analyze, "{said}");
 }
 
 /// For any `plugins.source.plan` drawn in the sidecar (at most one thing wrong: the plugin, the
 /// source, no folder given or one that isn't there; any page size; to a new folder
-/// or a drive holding an export, replaced or not): what's wrong, or a library not replaced, is an
-/// error and the drive stays as it was. Otherwise the plan says what the source read, and
+/// or a drive holding an export, replaced or not; analysing or not): what's wrong, or a library not
+/// replaced, is an error and the drive stays as it was. Otherwise the plan says what the source read
+/// (and, analysing, what the analyzers worked out, kept in a store made for it), and
 /// `plugins.source.apply` (when it's applied) builds the drive from the audio files in the folders given.
 #[hegel::test(test_cases = 12)]
 fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
@@ -222,8 +306,10 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     let on_demo = tc.draw(gs::booleans());
     let replace = tc.draw(gs::booleans());
     let apply = tc.draw(gs::booleans());
+    let analyze = tc.draw(gs::booleans());
     let stick = if on_demo { env.demo("DEMO") } else { env.outside("stick") };
     let before = titles(&env, &stick);
+    let had_vault = env.vault.exists();
     let folders = match wrong {
         "no folder" => json!([]),
         "nowhere" => json!([env.outside("nowhere")]),
@@ -237,6 +323,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
         "folders": folders,
         "drive": path(&stick),
         "replace": replace,
+        "analyze": analyze,
     });
     let mut s = Rpc::start(env.command());
     let planned = s.call(1, "plugins.source.plan", req.clone());
@@ -257,6 +344,10 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     let plan = planned.get("result").unwrap_or_else(|| panic!("{req}: {planned}"));
     assert_eq!((plan["operation"].as_str(), plan["tracks"].as_u64()), (Some("echo.source.folder"), Some(2)), "{plan}");
     assert_eq!(plan["source"], "echo:folder");
+    let summary: Vec<&str> = plan["summary"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    let analysed = summary.iter().any(|l| l.starts_with("analyzed 2 track(s) with "));
+    assert_eq!(analysed, analyze, "{summary:?} {}", plan["warnings"]);
+    assert_eq!(env.vault.exists(), had_vault || analyze, "a store is made only to analyse");
     if !apply {
         assert_eq!(titles(&env, &stick), before, "a plan writes nothing");
         return;

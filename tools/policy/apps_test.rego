@@ -58,6 +58,11 @@ test_lefthook_other_command if {
 	"lefthook.yml: set `lefthook: pnpm exec lefthook`, so every worktree's hooks run its own lefthook" in apps.deny with input as fixtures.with_file("lefthook.yml", broken)
 }
 
+test_pre_push_not_piped if {
+	broken := json.remove(fixtures.file("lefthook.yml"), ["pre-push/piped"])
+	"lefthook.yml: set pre-push's `piped: true`, so the first failed job ends the hook" in apps.deny with input as fixtures.with_file("lefthook.yml", broken)
+}
+
 test_missing_hook if {
 	hooks := fixtures.file("lefthook.yml")
 	broken := object.union(hooks, {"pre-push": {"jobs": [{"root": "apps/site/", "run": "pnpm check"}]}})
@@ -120,9 +125,10 @@ test_pre_push_glob_has_the_filter if {
 	count(apps.deny) == 0 with input as with_hooks(repo, site_push)
 }
 
-# The budget jobs read tools/pr-meta for the raises in a body, and no pre-push job does.
+# The budget jobs read tools/pr-meta for the raises in a body, and the pull request through the API
+# helpers, and no pre-push job does.
 test_pre_push_glob_skips_what_only_the_budgets_read if {
-	filter := "site:\n  - 'apps/site/**'\n  - 'tools/pr-meta/{pr-meta,commands,cli}.ts'\n"
+	filter := "site:\n  - 'apps/site/**'\n  - 'tools/pr-meta/{pr-meta,commands,cli}.ts'\n  - 'tools/{gh-api,pull-request}.sh'\n"
 	push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
 		{"name": "check site", "glob": ["apps/site/**"], "run": "cd apps/site/ && pnpm check && pnpm test"},
 		{"root": "packages/kit/", "run": "pnpm check"}, {"root": "packages/kit/", "run": "pnpm test"},
@@ -192,6 +198,23 @@ test_ci_step_missing_from_verify if {
 		".github/workflows/repo-checks.yml: add [\"npm ci\"] (job bombadil) to tools/verify/steps.json, or to ci_only_steps in tools/policy/apps.rego with why",
 		".github/workflows/repo-checks.yml: add [\"npm run check\"] (job bombadil) to tools/verify/steps.json, or to ci_only_steps in tools/policy/apps.rego with why",
 	}
+}
+
+clippy_checks(laptop) := array.concat(
+	[f | some f in ci_checks; not f.path in {"tools/verify/steps.json", ".github/workflows/locallibrary-ci.yml"}],
+	[
+		{"path": "tools/verify/steps.json", "contents": object.union(file_in(ci_checks, "tools/verify/steps.json"), {"verify:rust": [laptop]})},
+		{"path": ".github/workflows/locallibrary-ci.yml", "contents": {"jobs": {"lint": {"steps": [{"run": "cargo clippy --workspace -- -D warnings"}]}}}},
+	],
+)
+
+test_clippy_through_tools_clippy if {
+	count(apps.deny) == 0 with input as clippy_checks("node tools/clippy/cli.ts cargo clippy --workspace -- -D warnings")
+}
+
+test_clippy_through_another_wrapper if {
+	denied := apps.deny with input as clippy_checks("node tools/other/cli.ts cargo clippy --workspace -- -D warnings")
+	denied == {".github/workflows/locallibrary-ci.yml: add [\"cargo clippy --workspace -- -D warnings\"] (job lint) to tools/verify/steps.json, or to ci_only_steps in tools/policy/apps.rego with why"}
 }
 
 test_narrower_verify_step if {

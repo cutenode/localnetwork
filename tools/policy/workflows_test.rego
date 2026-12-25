@@ -99,7 +99,7 @@ test_passed_misnamed if {
 	".github/workflows/site-ci.yml: name the passed job \"<workflow> passed\"; the ruleset requires it by name" in workflows.deny with input as with_ci(broken)
 }
 
-gate_msg := ".github/workflows/site-ci.yml: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails when a job it needs failed or was cancelled"
+gate_msg := ".github/workflows/site-ci.yml: the passed job should run ./.github/actions/gate with `needs: ${{ toJSON(needs) }}`, which fails unless every job it needs succeeded or was skipped with nothing to do"
 
 test_passed_never_fails if {
 	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/steps", "value": [{"run": "echo passed"}]}])
@@ -140,7 +140,7 @@ test_draft_from_event if {
 		{"op": "add", "path": "/jobs/changes/outputs", "value": {"run": "${{ !github.event.pull_request.draft && steps.filter.outputs.run == 'true' }}"}},
 		draft_input,
 	])
-	".github/workflows/site-ci.yml: the changes job's \"run\" output reads draft from the event, which can be stale; read it from the API (see locallibrary-ci.yml)" in workflows.deny with input as with_ci(broken)
+	".github/workflows/site-ci.yml: the changes job's \"run\" output reads draft from the event, which can be stale; read it with tools/pull-request.sh (see ci.yml's pr step)" in workflows.deny with input as with_ci(broken)
 }
 
 test_draft_passes if {
@@ -316,39 +316,35 @@ test_modified_needs_no_renamed if {
 	count(workflows.deny) == 0 with input as with_files_filter("modified") with workflows.reports as reports
 }
 
-reads(list) := fixtures.with_file("/scratch/reads.json", {"reads": list})
+codeql_ci(name, globs) := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\n%s:\n%s", [name, concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}])
 
-test_read_outside_the_filter if {
-	".github/labels.yml: crates/x/src/lib.rs reads it, so add it to the locallibrary paths filter" in workflows.deny with input as reads([{"from": "crates/x/src/lib.rs", "path": ".github/labels.yml"}])
+with_codeql_filter(globs) := with_ci(codeql_ci("codeql_rust", globs))
+
+# The fixture with the codeql_* filter `name` of `globs`, which tracks `files`.
+with_codeql_tracked(name, globs, files) := array.concat(
+	[f | some f in with_ci(codeql_ci(name, globs)); f.path != "/scratch/tracked-files.json"],
+	[{"path": "/scratch/tracked-files.json", "contents": {"files": files}}],
+)
+
+test_codeql_filter_without_what_its_extractor_reads if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_javascript", ["**/*.ts", ".github/codeql/**", ".github/workflows/codeql.yml"], ["package.json", "apps/site/tsconfig.node.json", "apps/site/src/app.ts", "apps/site/package-lock.json"])
+	{msg | some msg in denied; contains(msg, "extractor")} == {
+		"package.json: add it to the codeql_javascript paths filter; CodeQL's extractor reads it",
+		"apps/site/tsconfig.node.json: add it to the codeql_javascript paths filter; CodeQL's extractor reads it",
+	}
 }
 
-test_read_the_filter_excludes if {
-	"crates/y/README.md: apps/locallibrary/src/x.rs reads it, so add it to the locallibrary paths filter" in workflows.deny with input as reads([{"from": "apps/locallibrary/src/x.rs", "path": "crates/y/README.md"}])
+test_codeql_rust_filter_without_the_toolchain if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_rust", ["**/*.rs", ".github/codeql/**", ".github/workflows/codeql.yml"], ["rust-toolchain.toml", ".cargo/mutants.toml"])
+	{msg | some msg in denied; contains(msg, "extractor")} == {"rust-toolchain.toml: add it to the codeql_rust paths filter; CodeQL's extractor reads it"}
 }
 
-test_read_of_a_folder_outside_the_filter if {
-	"docs/: crates/x/tests/a.rs reads it, so add it to the locallibrary paths filter" in workflows.deny with input as reads([{"from": "crates/x/tests/a.rs", "path": "docs/"}])
+test_codeql_filter_with_what_its_extractor_reads if {
+	denied := workflows.deny with input as with_codeql_tracked("codeql_rust", ["**/*.rs", "rust-toolchain.toml", ".cargo/config.toml", ".github/codeql/**", ".github/workflows/codeql.yml"], ["rust-toolchain.toml", ".cargo/config.toml"])
+	every msg in denied {
+		not contains(msg, "codeql_rust")
+	}
 }
-
-# Bombadil is in apps/locallibrary/, but only a weekly run reads what its specs read.
-test_read_from_a_folder_no_pull_request_runs if {
-	count(workflows.deny) == 0 with input as reads([{"from": "apps/locallibrary/bombadil/lib.mjs", "path": "docs/a.pdb"}]) with workflows.reports as reports
-}
-
-test_read_from_the_longest_folder if {
-	"docs/a.pdb: apps/locallibrary/bombadil/lib.mjs reads it, so add it to the locallibrary paths filter" in workflows.deny with input as reads([{"from": "apps/locallibrary/bombadil/lib.mjs", "path": "docs/a.pdb"}])
-		with workflows.readers as {"apps/": set(), "apps/locallibrary/bombadil/": {"locallibrary"}}
-}
-
-test_read_any_of_several_filters_can_have if {
-	"crates/x/README.md: tools/a.test.ts reads it, so add it to the repo_checks or repo_checks_md paths filter" in workflows.deny with input as reads([{"from": "tools/a.test.ts", "path": "crates/x/README.md"}])
-}
-
-test_read_from_a_folder_with_no_filters if {
-	"scripts/a.ts: it reads crates/x/src/lib.rs, so add its folder to workflows.rego's readers with the filters that run its checks" in workflows.deny with input as reads([{"from": "scripts/a.ts", "path": "crates/x/src/lib.rs"}])
-}
-
-with_codeql_filter(globs) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\ncodeql_rust:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}]))
 
 test_codeql_filter_without_its_workflow if {
 	".github/workflows/codeql.yml: add it to the codeql_rust paths filter; CodeQL's results change with it" in workflows.deny with input as with_codeql_filter(["**/*.rs", ".github/codeql/**"])

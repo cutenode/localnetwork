@@ -4,7 +4,7 @@
 	import type { MixReport as Report } from '#lib/mix/report.ts';
 	import type { PlayerSource } from '#lib/mix/source.ts';
 	import type { DjSetView, StrongRef } from '#lib/types.ts';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 	import { isShareable } from '#lib/bluesky-share.page-only.ts';
 	import LinkedSet from '../LinkedSet.svelte';
 	import ShareOnBluesky from '../ShareOnBluesky.page-only.svelte';

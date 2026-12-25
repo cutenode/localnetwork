@@ -179,6 +179,57 @@ fn the_analysis_is_written_as_an_edit() {
     assert!(f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], true).unwrap().noop, "as it is now");
 }
 
+/// The echo manifest with the analyzer `heard` answering a cover alone.
+fn with_cover() -> String {
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": { "art": "cover" } });
+    text(&crate::manifests::push(echo(), "/contributes/analyzers", heard))
+}
+
+/// A PNG of `width` x `height`.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbImage::from_fn(width, height, |x, y| image::Rgb([x as u8, y as u8, 128]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// A cover is kept as a square JPEG, centre-cropped, as large as its shorter side up to 800
+/// pixels; one that isn't an image fails the track. Shown where a track has none, it isn't
+/// written to tracks yet.
+#[test]
+fn a_cover_is_kept_as_a_square_jpeg() {
+    let f = Fixture::new(|dir| vec![spec(dir, &with_cover(), &[])], Options::default());
+    let cover = |bytes: Vec<u8>| json!({ "art": { "blob": "art.png" }, "blobs": { "art.png": bytes } });
+    let tracks = f.hear_all(&[cover(png(1000, 900)), cover(png(300, 200))]);
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
+    assert_eq!((analyzed.analyzed, analyzed.failed), (2, 0));
+    let overlays = OverlayStore::in_vault(&f.vault);
+    for (t, side) in tracks.iter().zip([800, 200]) {
+        let kept = overlays.get(&f.audio(t), &heard()).unwrap().cover.unwrap();
+        assert_eq!(image::guess_format(&kept).unwrap(), image::ImageFormat::Jpeg);
+        let image = image::load_from_memory(&kept).unwrap();
+        assert_eq!((image.width(), image.height()), (side, side));
+    }
+    let shown = overlays.first(&f.audio(&tracks[0]), &[heard()], &PartsChosen::new(), true);
+    assert_eq!(shown.cover_from, Some(heard()));
+    let e = f.apply_analysis(&[AnalysisPart::Cover], false).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "an analyzer's cover isn't written to tracks yet: the player shows it where a track has none"
+    );
+
+    for (bytes, why) in
+        [(b"not an image".to_vec(), "its art isn't an image locallibrary reads"), (png(10, 10), "too small")]
+    {
+        f.hear_all(&[cover(bytes)]);
+        let _ = std::fs::remove_dir_all(f.vault.root().join("cache/fields"));
+        let analyzed =
+            f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.vault, &Ctx::silent()).unwrap();
+        let error = &analyzed.failures[0].error;
+        assert!(error.contains(why), "{error}");
+    }
+}
+
 #[test]
 fn only_what_the_analyzer_works_out_is_written() {
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
@@ -234,11 +285,11 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     let overlays = OverlayStore::in_vault(&f.vault);
     let wave = |n: u8| Some(Bands(vec![[n, n, n]; 300]));
     for t in &tracks {
-        let theirs = Overlay { beats: Some(grid(64, 25)), phrases: Some(phrases()), waveform: wave(1) };
+        let theirs = Overlay { beats: Some(grid(64, 25)), phrases: Some(phrases()), waveform: wave(1), cover: None };
         overlays.put(&f.audio(t), &heard(), &theirs).unwrap();
     }
     // `also` has analysed the first track alone.
-    let ours = Overlay { beats: Some(grid(64, 30)), phrases: None, waveform: wave(2) };
+    let ours = Overlay { beats: Some(grid(64, 30)), phrases: None, waveform: wave(2), cover: None };
     overlays.put(&f.audio(&tracks[0]), &also(), &ours).unwrap();
     let offered = f.plugins.roles();
     let names = |part| offered[&RoleOrPart::Part(part)].iter().map(|r| r.name()).collect::<Vec<_>>();
@@ -316,6 +367,7 @@ fn prop_each_part_is_drawn_from_the_analyzer_chosen_for_it(tc: hegel::TestCase) 
             beats: tc.draw(gs::booleans()).then(|| grid(8, i as u32)),
             phrases: tc.draw(gs::booleans()).then(phrases),
             waveform: tc.draw(gs::booleans()).then(|| Bands(vec![[i as u8; 3]; 4])),
+            cover: tc.draw(gs::booleans()).then(|| vec![i as u8; 4]),
         };
         if !o.is_empty() {
             overlays.put(&audio, a, &o).unwrap();
@@ -339,6 +391,7 @@ fn prop_each_part_is_drawn_from_the_analyzer_chosen_for_it(tc: hegel::TestCase) 
         AnalysisPart::Grid => o.beats.is_some(),
         AnalysisPart::Phrases => o.phrases.is_some(),
         AnalysisPart::Waveform => o.waveform.is_some(),
+        AnalysisPart::Cover => o.cover.is_some(),
     };
     let fallback = tc.draw(gs::booleans());
     let from = |part: AnalysisPart| -> Option<usize> {
@@ -357,6 +410,8 @@ fn prop_each_part_is_drawn_from_the_analyzer_chosen_for_it(tc: hegel::TestCase) 
     assert_eq!(shown.beats_from, named(from(AnalysisPart::Grid)));
     assert_eq!(shown.phrases_from, named(from(AnalysisPart::Phrases)));
     assert_eq!(shown.waveform_from, named(from(AnalysisPart::Waveform)));
+    assert_eq!(shown.cover_from, named(from(AnalysisPart::Cover)));
+    assert_eq!(shown.overlay.cover, from(AnalysisPart::Cover).and_then(|i| kept[i].cover.clone()));
     assert_eq!(shown.overlay.beats, from(AnalysisPart::Grid).and_then(|i| kept[i].beats.clone()));
     assert_eq!(shown.overlay.waveform, from(AnalysisPart::Waveform).and_then(|i| kept[i].waveform.clone()));
     assert_eq!(shown.phrases_grid, from(AnalysisPart::Phrases).and_then(|i| kept[i].beats.clone()));
@@ -421,6 +476,7 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         beats: has(&tc).then(|| own_grid.clone()),
         phrases: has(&tc).then(phrases),
         waveform: has(&tc).then(|| Bands(vec![[9, 9, 9]; 300])),
+        cover: None,
     };
     let from = |given: bool| given.then(|| if has(&tc) { a.clone() } else { b.clone() });
     let shown = Shown {
@@ -428,6 +484,7 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         phrases_from: from(overlay.phrases.is_some()),
         phrases_grid: overlay.beats.clone(),
         waveform_from: from(overlay.waveform.is_some()),
+        cover_from: None,
         overlay: overlay.clone(),
     };
     let mut filled = drive.clone();
@@ -448,8 +505,12 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         wave_in.then_some((300, Some(150.0)))
     );
     let waves = overlay.waveform.is_some();
-    let put_in =
-        Filled { grid: grid_in, preview: waves && drive.preview.is_none(), detail: waves && drive.detail.is_none() };
+    let put_in = Filled {
+        grid: grid_in,
+        preview: waves && drive.preview.is_none(),
+        detail: waves && drive.detail.is_none(),
+        cover: false,
+    };
     assert_eq!(said, put_in, "it says what it put in");
 }
 
@@ -513,9 +574,8 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
         Overlay {
             beats: tc.draw(gs::optional(gs::integers::<usize>().max_value(40))).map(|n| grid(n, 0)),
             phrases: tc.draw(gs::booleans()).then(phrases),
-            waveform: tc
-                .draw(gs::booleans())
-                .then(|| Bands(columns.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect())),
+            waveform: tc.draw(gs::booleans()).then(|| Bands(columns.as_chunks().0.to_vec())),
+            cover: tc.draw(gs::optional(gs::binary().max_size(30))),
         }
     };
     let (first, second) = (drawn(), drawn());
@@ -586,7 +646,7 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
 fn prop_writing_an_analysis_is_refused_for_what_isnt_there(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
-    let parts = tc.draw(gs::vecs(gs::sampled_from(AnalysisPart::ALL.to_vec())).min_size(1).max_size(3));
+    let parts = tc.draw(gs::vecs(gs::sampled_from(AnalysisPart::WRITTEN.to_vec())).min_size(1).max_size(3));
     let req = ApplyAnalysis {
         plugin: Some("echo".into()),
         analyzer: Some("heard".into()),
@@ -752,9 +812,9 @@ fn prop_any_kept_analysis_is_planned_as_asked_and_left_out_as_said(tc: hegel::Te
     let before: Vec<_> = tracks.iter().map(|t| anlz::load(&device, t)).collect();
 
     let mut parts: Vec<AnalysisPart> =
-        AnalysisPart::ALL.into_iter().filter(|_| tc.draw(gs::weighted_booleans(0.6))).collect();
+        AnalysisPart::WRITTEN.into_iter().filter(|_| tc.draw(gs::weighted_booleans(0.6))).collect();
     if parts.is_empty() {
-        parts.push(tc.draw(gs::sampled_from(AnalysisPart::ALL.to_vec())));
+        parts.push(tc.draw(gs::sampled_from(AnalysisPart::WRITTEN.to_vec())));
     }
     let overwrite = tc.draw(gs::weighted_booleans(0.7));
     let only = tc.draw(gs::optional(gs::integers::<usize>().max_value(tracks.len() - 1)));
@@ -906,7 +966,7 @@ fn prop_applying_analysis_to_a_drive_nothing_is_planned_for_fails(tc: hegel::Tes
 #[hegel::test_helper]
 fn prop_applying_analysis_to_a_drive_nothing_is_planned_for_fails_case(tc: &hegel::TestCase, how: Unplannable) {
     use hegel::generators as gs;
-    let parts: Vec<AnalysisPart> = tc.draw(gs::subsequences(AnalysisPart::ALL.to_vec()).min_size(1));
+    let parts: Vec<AnalysisPart> = tc.draw(gs::subsequences(AnalysisPart::WRITTEN.to_vec()).min_size(1));
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
     let (drive, code) = how.make(&f);
     let req = ApplyAnalysis {
@@ -1071,10 +1131,10 @@ fn writes_a_waveform(edit: &Edit) -> bool {
 fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hegel::TestCase, case: u8) {
     use hegel::generators as gs;
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
-    let part = tc.draw(gs::sampled_from(AnalysisPart::ALL.to_vec()));
+    let part = tc.draw(gs::sampled_from(AnalysisPart::WRITTEN.to_vec()));
     match case {
         0 => {
-            for part in AnalysisPart::ALL {
+            for part in AnalysisPart::WRITTEN {
                 let req = ApplyAnalysis {
                     plugin: Some("echo".into()),
                     analyzer: Some("size".into()),

@@ -262,3 +262,58 @@ fn a_drive_group_must_be_chosen_among_several() {
     assert_eq!(err.reason(), Some(Reason::ChooseExport), "{err}");
     assert!(err.to_string().contains("One") && err.to_string().contains("Two"), "{err}");
 }
+
+/// A blank drive is made a copy of the export a plugged-in drive holds, like its primary, or of
+/// the vault's export when none of its drives is in: the fleet says so, and pulling the blank
+/// drive says it instead of only that it holds no export. A clone left behind another names the
+/// newer one, and syncing the group brings it up to it.
+#[test]
+fn a_blank_drive_and_a_clone_left_behind_say_what_brings_them_up() {
+    let f = Fleet::new();
+    // A stick rekordbox has seen (it made PIONEER), so it counts as a rekordbox drive.
+    let stick = common::blank(&f.volumes, "Stick");
+    std::fs::create_dir(stick.join("PIONEER")).unwrap();
+    let pull = api::PullRequest { drive: path(&stick), ..Default::default() };
+    let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
+    assert!(err.detail().actions.is_empty(), "no export to copy yet: {err}");
+
+    let main = f.pulled("Main");
+    let backup = common::blank(&f.volumes, "Backup");
+    api::sync_apply(Some(&f.vault), &common::sync_pair(&main, &backup), &Ctx::silent()).unwrap();
+    f.adopt(&backup, "Backup");
+    api::drive_role(&f.vault, &api::SetRole { drive: "Backup".into(), role: Some("primary".into()) }).unwrap();
+    let of = |root: &Path| {
+        let status = api::fleet_status(Some(&f.vault), &api::FleetRequest::default(), &Ctx::silent()).unwrap();
+        status.mounted.into_iter().find(|d| d.status.drive.root == dunce_canonicalize(root)).unwrap()
+    };
+    let like_backup = Some(api::CopyOf { export: "Main".into(), like: Some("Backup".into()) });
+    assert_eq!((of(&stick).copy_of, of(&main).copy_of), (like_backup.clone(), None));
+    assert_eq!((of(&main).behind, of(&backup).behind), (None, None));
+
+    let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
+    assert!(matches!(err.inner(), Error::NotAnExport(_)) && err.reason() == Some(Reason::NoExport), "{err}");
+    let action = &err.detail().actions[0];
+    assert_eq!(action.method.as_deref(), Some("provision.plan"));
+    assert_eq!(
+        serde_json::Value::Object(action.params.clone()),
+        serde_json::json!({ "target": "Stick", "like": "Backup" })
+    );
+
+    // Backup moves on: Main is behind it, and syncing the group catches Main up.
+    common::export_new_track(&backup, "Artist", "Fresh");
+    assert_eq!((of(&main).behind.as_deref(), of(&backup).behind), (Some("Backup"), None));
+    let group = api::SyncSetRequest { export: Some("Main".into()), ..Default::default() };
+    api::sync_set_apply(&f.vault, &group, &Ctx::silent()).unwrap();
+    assert_eq!(of(&main).behind, None);
+
+    // With none of its drives plugged in, the blank one is made a copy of the export itself.
+    for (root, away) in [(&main, "Main away"), (&backup, "Backup away")] {
+        std::fs::rename(root, f.dir.path().join(away)).unwrap();
+    }
+    assert_eq!(api::copy_of(&f.vault).unwrap(), Some(api::CopyOf { export: "Main".into(), like: None }));
+    let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
+    assert_eq!(
+        serde_json::Value::Object(err.detail().actions[0].params.clone()),
+        serde_json::json!({ "target": "Stick", "export": "Main" })
+    );
+}

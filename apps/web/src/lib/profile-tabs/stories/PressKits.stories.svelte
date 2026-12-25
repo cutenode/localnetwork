@@ -12,6 +12,6 @@
 	const data = { profile: neon, sets: undefined, dj: [], pressKits: NEON_CARDS };
 </script>
 
-<Story name="Press kits" args={{ data }} globals={desktop} />
+<Story name="Press kits" args={{ data }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Press kits, phone, light" args={{ data }} globals={phone} beforeEach={light} />

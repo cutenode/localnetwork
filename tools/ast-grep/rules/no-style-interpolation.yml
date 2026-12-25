@@ -9,6 +9,7 @@ message: 'This style attribute has `{...}` inside quotes, which the browser buil
 note: 'Write the attribute as one expression, like style={`color: ${ink.fg};`}, or build a constant style once in the module script.'
 files:
   - 'apps/web/**/*.svelte'
+  - 'packages/ui/**/*.svelte'
 rule:
   kind: attribute
   all:

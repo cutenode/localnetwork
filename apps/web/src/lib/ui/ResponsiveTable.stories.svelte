@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone, tablet } from '#lib/testing/viewports.ts';
-	import ResponsiveTable from './ResponsiveTable.page-only.svelte';
+	import ResponsiveTable from '@localnetwork/ui/ResponsiveTable.page-only.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Responsive table', component: ResponsiveTable, tags: ['autodocs'] });
 
@@ -33,4 +33,4 @@
 <Story name="Phone" globals={phone} asChild>{@render showTable('3xl', true)}</Story>
 
 <!-- Two short columns fit from xl (36rem), so a tablet already gets the table. -->
-<Story name="Few columns, tablet" globals={tablet} asChild>{@render showTable('xl', false)}</Story>
+<Story name="Few columns, tablet" globals={tablet} tags={['desktop-only']} asChild>{@render showTable('xl', false)}</Story>

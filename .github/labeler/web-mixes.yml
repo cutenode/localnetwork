@@ -4,7 +4,7 @@
 # members who publish mixes, and signed-out visitors who listen
 # ([mix tracklists](apps/web/docs/features/djs/mix-tracklists.md),
 # [set player](apps/web/docs/features/djs/set-player.md),
-# [README](apps/web/README.md#mix-tracklists)).
+# [how tracklists are stored](apps/web/docs/data.md#mix-tracklists)).
 "web: mixes":
   - changed-files:
       - any-glob-to-any-file:

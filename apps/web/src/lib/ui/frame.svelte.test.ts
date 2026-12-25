@@ -8,10 +8,10 @@ import { siteNav } from '#lib/nav.ts';
 import { loadFonts } from '#lib/testing/fonts.ts';
 import { sticksOut } from '#lib/testing/sideways.ts';
 import { largeText } from '#lib/testing/text-size.ts';
-import ModeSwitch from './ModeSwitch.svelte';
-import SectionHeader from './SectionHeader.svelte';
-import SidebarLayout from './SidebarLayout.svelte';
-import SiteHeader from './SiteHeader.svelte';
+import ModeSwitch from '@localnetwork/ui/ModeSwitch.svelte';
+import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
+import SidebarLayout from '@localnetwork/ui/SidebarLayout.svelte';
+import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 // The cursor, the page column and the header's scroll padding come from the site's stylesheet, so the tests draw
 // with it.
 import '../../routes/layout.css';

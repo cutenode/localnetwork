@@ -13,6 +13,7 @@ import { type Entry, ciFilters, selecting } from '../ci-filters.ts';
 import { WEB, checkout, loaded, pageFiles, reaching, resolver } from '../imports/imports.ts';
 import { type Step as RunStep, load, runSteps } from '../policy/run-steps.ts';
 import { reads } from '../reads/reads.ts';
+import { unchanged } from './codeql.ts';
 import { LEAVES } from './passes.ts';
 import type { Narrowed } from './wiring.ts';
 
@@ -102,14 +103,60 @@ describe("the mix report's filter", () => {
 	});
 });
 
+/** A composite action, as the walk below reads it. */
+type Action = { runs: { steps?: { uses?: string; run?: string; with?: Record<string, string> }[] } };
+
+// A path a step names from the repository's root, with the workspace's prefix taken off.
+const WORKSPACE = /\$\{?GITHUB_WORKSPACE\}?\/|\$\{\{\s*github\.workspace\s*\}\}\//g;
+
+/** The files `steps` run from the repository: what their scripts and inputs name, and the local actions they use, with theirs. */
+function stepFiles(steps: Action['runs']['steps'] = []): string[] {
+	return steps.flatMap((each) => {
+		const words =
+			JSON.stringify([each.run, each.with])
+				.replace(WORKSPACE, '')
+				.match(/[\w.@/-]+/g) ?? [];
+
+		const named = words.filter((word) => tree.files.has(word));
+		const action = each.uses?.startsWith('./') ? `${each.uses.slice(2)}/action.yml` : undefined;
+
+		if (action === undefined) return named;
+
+		// SAFETY: a local action of the repository's, whose shape tools/policy/workflows.rego checks.
+		const { runs } = parse(readFileSync(action, 'utf8')) as Action;
+
+		return [...named, action, ...stepFiles(runs.steps)];
+	});
+}
+
+// The website's e2e, Lighthouse and Docker jobs run what the pages load (the reach step's walk), and
+// the local actions their steps use, with the tools those run. Each of those files outside the app
+// starts each job: `pnpm happyview:pull` and the pull-image action pull with tools/docker. The
+// guides' and flags' text is the docs job's and the flags step's, so for those it's which there are.
+describe("the website's page jobs' filters", () => {
+	// SAFETY: web-ci.yml is the repository's own workflow, and tools/policy/workflows.rego checks its shape.
+	const { jobs } = parse(readFileSync('.github/workflows/web-ci.yml', 'utf8')) as {
+		jobs: Record<string, { steps?: Action['runs']['steps'] }>;
+	};
+
+	it.each(WEB_PAGES)('start %s for every file outside the app its job runs', (name) => {
+		const run = loaded(tree, stepFiles(jobs[name.slice('web_'.length)]?.steps));
+		const files = [...new Set([...PAGES, ...run])].filter((file) => !file.startsWith(`${WEB}/`));
+		const status = (file: string) => (/\.md$|^flags\/catalog\//.test(file) ? 'added' : 'modified');
+
+		expect(run).toContain('.github/actions/web-install/action.yml');
+		expect(files.filter((file) => !takes(filters[name] ?? [], [[status(file), file]]))).toEqual([]);
+	});
+});
+
 // For a change to only ci.yml's web_docs paths, web-ci.yml's docs job runs the tests of the files it names and of
 // everything that imports one (`vitest related`). So the filter has every doc the web app reads and nothing it doesn't,
-// and the job names every file that reads one, as tools/reads/reads.ts finds them.
+// and the job names every file that reads one, as tools/reads/reads.ts finds them outside apps/web.
 describe("web's docs filter", () => {
 	const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).trim().split('\n');
 
-	const webReads = reads(tracked, (file) => readFileSync(file, 'utf8')).filter(({ from }) =>
-		from.startsWith(`${WEB}/`)
+	const webReads = reads(tracked, (file) => readFileSync(file, 'utf8')).filter(
+		({ from, path }) => from.startsWith(`${WEB}/`) && !path.startsWith(`${WEB}/`)
 	);
 
 	const isWebDoc = (path: string) => takes(filters.web_docs ?? [], modified(path));
@@ -231,6 +278,17 @@ describe.skipIf(bash < 4)('the CodeQL analyses a pull request reuses', () => {
 			JSON.parse(reused(modified('apps/web/src/lib/components/ProfileTabs.svelte'), 'bnb/below', below) ?? '')
 		).toEqual(['actions']);
 	});
+
+	// codeql.yml's dispatch for a pull request's head decides with tools/queue/codeql.ts (LOC-1847).
+	it.each([
+		['a tool', modified('tools/linear/fixtures/event.json')],
+		['a workflow', modified('.github/workflows/labels.yml')],
+		['a web component', modified('apps/web/src/lib/components/ProfileTabs.svelte')],
+		['a crate and a workflow', modified('crates/loclib-audio/src/lib.rs', '.github/workflows/labels.yml')],
+		['the CodeQL config', modified('.github/codeql/codeql-config.yml')]
+	])('reuses one for the same languages as a dispatch for its head when it changes %s', (_, files) => {
+		expect(JSON.parse(reused(files) ?? '')).toEqual(unchanged(files.map(([, file]) => file)));
+	});
 });
 
 /** Each filter's outcome for `files`, as the filter step's outputs give them. */
@@ -299,13 +357,7 @@ function scope(
 // The jobs with a switch of their own beside the switches they run on, so a pass can turn them off
 // (passes.ts), and the switches they run on, and the ones that only pick lint's steps.
 const OWN = {
-	locallibrary_lint: [
-		'locallibrary_linux',
-		'locallibrary_docs',
-		'locallibrary_cache',
-		'locallibrary_dist',
-		'locallibrary_crates'
-	],
+	locallibrary_lint: ['locallibrary_linux', 'locallibrary_docs', 'locallibrary_dist', 'locallibrary_crates'],
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_hegel: ['locallibrary_linux'],
@@ -547,7 +599,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		['a page', modified('apps/web/src/routes/+page.svelte'), [...WEB_CODE, POLICY]],
 		[
 			'a component a page loads, beside one none does',
-			modified('apps/web/src/lib/ui/SiteHeader.svelte', 'apps/web/src/lib/tui/Terminal.svelte'),
+			modified('packages/ui/src/SiteHeader.svelte', 'apps/web/src/lib/tui/Terminal.svelte'),
 			[...WEB_CODE, POLICY]
 		],
 		[

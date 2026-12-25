@@ -3,7 +3,7 @@
 ## Install
 
 There's no ready-made download yet (see [Releasing](../CONTRIBUTING.md#releasing)), so for now
-you build it from source, with Rust 1.91 or newer:
+you build it from source, with Rust 1.97 or newer:
 
 ```bash
 git clone https://github.com/cutenode/localnetwork.git

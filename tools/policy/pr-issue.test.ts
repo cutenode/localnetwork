@@ -46,7 +46,7 @@ afterAll(() => {
 
 writeFileSync(
 	join(bin, 'gh'),
-	'#!/bin/bash\n[[ "$*" == *closingIssuesReferences* && "$*" == *number=7* ]] || exit 1\necho "$CLOSES"\n'
+	'#!/bin/bash\n[[ "$*" == *closingIssuesReferences* && "$*" == *number=7* ]] || exit 1\necho "{\\"data\\": {\\"repository\\": {\\"pullRequest\\": {\\"closingIssuesReferences\\": {\\"totalCount\\": $CLOSES}}}}}"\n'
 );
 
 chmodSync(join(bin, 'gh'), 0o755);

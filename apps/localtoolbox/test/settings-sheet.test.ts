@@ -668,7 +668,8 @@ describe('when the browser says no', () => {
 describe('the sections', () => {
 	const titles = () => [...settingsSheet()!.querySelectorAll('h3')].map(clean);
 
-	/** Whether something is on screen: a folded section keeps its body, hidden. */
+	/** Whether something is on screen: a folded section keeps its body, hidden once its closing animation has
+	 *  run, a frame or two after the click. */
 	const shown = (node: Element | null | undefined) => !!node && !node.closest('[hidden]');
 
 	/** The button a section's title is, found by its words. */
@@ -689,6 +690,7 @@ describe('the sections', () => {
 
 		await click(toggle('downloads'));
 		expect(toggle('downloads').getAttribute('aria-expanded')).toBe('false');
+		await settleUntil(() => !shown(field('email')));
 		expect(shown(field('email'))).toBe(false);
 		expect(shown(field('mark'))).toBe(false);
 		// The others stay as they were.
@@ -704,6 +706,7 @@ describe('the sections', () => {
 		await openApp();
 		await openSettings();
 		await click(toggle('your data'));
+		await settleUntil(() => !shown(button('import…')));
 		expect(shown(button('import…'))).toBe(false);
 
 		await mountApp();
