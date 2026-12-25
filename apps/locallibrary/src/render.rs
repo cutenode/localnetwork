@@ -65,10 +65,10 @@ fn interrupted(p: &locallibrary::device::PendingOp) -> String {
 /// control character, which a hint mustn't print (anyone can name a drive).
 fn drive_word(d: &DeviceInfo) -> String {
     let name = d.name.as_deref().unwrap_or(&d.volume_name);
-    match (printable(name), d.id) {
-        (std::borrow::Cow::Borrowed(_), _) => name.to_string(),
-        (_, Some(id)) => id.to_string(),
-        (shown, None) => shown.into_owned(),
+    let shown = printable(name);
+    match d.id {
+        Some(id) if shown != name => id.to_string(),
+        _ => shown.into_owned(),
     }
 }
 
@@ -636,16 +636,15 @@ pub fn comparison(c: &Comparison) {
             if flags.is_empty() { String::new() } else { format!(" ({})", flags.join(", ")) }
         );
     }
-    if !c.evidence.is_empty() {
-        say!("{}", style("Evidence").bold());
-        for e in &c.evidence {
-            let favors = match e.favors {
-                Favors::Left => format!(" (favors {})", printable(&c.left.label)),
-                Favors::Right => format!(" (favors {})", printable(&c.right.label)),
-                Favors::Neither => String::new(),
-            };
-            say!("  • {}{}", printable(&e.detail), dim(favors));
-        }
+    // `compare` gives every comparison its evidence.
+    say!("{}", style("Evidence").bold());
+    for e in &c.evidence {
+        let favors = match e.favors {
+            Favors::Left => format!(" (favors {})", printable(&c.left.label)),
+            Favors::Right => format!(" (favors {})", printable(&c.right.label)),
+            Favors::Neither => String::new(),
+        };
+        say!("  • {}{}", printable(&e.detail), dim(favors));
     }
     if let Some(d) = &c.damage {
         say!("{}", style(format!("Damaged on {}", printable(&d.drive))).bold());

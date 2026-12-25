@@ -319,3 +319,29 @@ fn a_clone_back_from_a_set_behind_the_vault_or_of_another_library_says_so() {
         assert_eq!(plain(&render::drive_state(&d)), says);
     }
 }
+
+/// A damaged drive's repair names it as it prints: by its name when that holds no control
+/// character, whatever else it holds, by its id when it does, and by what of the name prints
+/// when it has no id.
+#[test]
+fn a_damaged_drives_repair_names_it_as_it_prints() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut d = mounted(dir.path(), "DNA");
+    d.status.drive.has_export = true;
+    d.status.export = Some("Campfire".into());
+    d.status.relation = Some(Relation::Damaged);
+    let id = Uuid::from_u128(7);
+    for (name, id, word) in [
+        ("£5 DNA", Some(id), "£5 DNA".to_string()),
+        ("D\x1b[2JNA", Some(id), id.to_string()),
+        ("D\x1b[2JNA", None, "DNA".to_string()),
+    ] {
+        (d.status.drive.name, d.status.drive.id) = (Some(name.into()), id);
+        let cmd = render::next_command(&d).unwrap();
+        assert_eq!(
+            crate::hints::tests::shell_words(&cmd)[1..],
+            ["drive", "verify", word.as_str(), "--repair"],
+            "{cmd}"
+        );
+    }
+}
