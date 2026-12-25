@@ -1,15 +1,16 @@
 // Which analysis codeql.yml uploads again in place of analysing, from its reuse step's own script, with
-// GitHub stood in for.
+// GitHub stood in for, and which languages a dispatch for a pull request's head reuses one for.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { LANGUAGES, unchanged } from './codeql.ts';
 
 // SAFETY: codeql.yml is the repository's own workflow.
 const codeql = parse(readFileSync('.github/workflows/codeql.yml', 'utf8')) as {
-	jobs: { analyze: { steps: { id?: string; run?: string }[] } };
+	jobs: { analyze: { strategy: { matrix: { language: string[] } }; steps: { id?: string; run?: string }[] } };
 };
 
 const script = codeql.jobs.analyze.steps.find(({ id }) => id === 'reuse')?.run ?? '';
@@ -143,5 +144,34 @@ esac
 
 	it("never takes a pull request's own commit for its base", () => {
 		expect(reuses([[analysis(1, { commit_sha: 'own' })], []])).toBeUndefined();
+	});
+});
+
+describe("the languages a dispatch for a pull request's head reuses an analysis for", () => {
+	it("names each of codeql.yml's languages", () => {
+		expect(Object.keys(LANGUAGES)).toEqual(codeql.jobs.analyze.strategy.matrix.language);
+	});
+
+	it.each([
+		['nothing', [], ['actions', 'javascript-typescript', 'rust']],
+		['a doc', ['tools/linear/working-with-bnb.md'], ['actions', 'javascript-typescript', 'rust']],
+		['a workflow', ['.github/workflows/labels.yml'], ['javascript-typescript', 'rust']],
+		['a web component', ['apps/web/src/lib/components/ProfileTabs.svelte'], ['actions', 'rust']],
+		['a crate', ['crates/loclib-audio/src/lib.rs'], ['actions', 'javascript-typescript']],
+		['the lockfile', ['Cargo.lock'], ['actions', 'javascript-typescript']],
+		['the CodeQL config', ['.github/codeql/codeql-config.yml'], []]
+	])('reuses one for each language a change to %s leaves alone', (_, files, languages) => {
+		expect(unchanged(files)).toEqual(languages);
+	});
+});
+
+describe('the dispatch', () => {
+	it('prints the languages its pull request leaves alone for the scope step', () => {
+		const printed = execFileSync('node', ['tools/queue/cli.ts', 'codeql-unchanged'], {
+			input: 'crates/loclib-audio/src/lib.rs\n.github/workflows/labels.yml\n',
+			encoding: 'utf8'
+		});
+
+		expect(printed).toBe('unchanged=["javascript-typescript"]\n');
 	});
 });

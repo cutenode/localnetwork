@@ -37,6 +37,7 @@ unlisted := {
 	".github/workflows/web-ci.yml#docs": "the tests of what reads the docs, which pnpm test runs with the rest",
 	".github/workflows/dependency-review.yml#review": "GitHub's review of the dependencies a pull request adds",
 	".github/workflows/codeql.yml#analyze": "GitHub's code scanning",
+	".github/workflows/codeql.yml#scope": "it picks what a dispatch for a pull request's head analyzes, which a pull request's run skips",
 	"actions/upload-artifact": "it hands results to a later job",
 	"actions/download-artifact": "it takes results from an earlier job",
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes (Gates)",
