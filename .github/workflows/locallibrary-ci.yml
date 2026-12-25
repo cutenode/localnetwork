@@ -1273,10 +1273,11 @@ jobs:
 
   # Whether GitHub canceled a group's macOS job because it never found an arm64 runner for it
   # ("not acquired", after about 20 minutes). That isn't the group's fault, and failing it rebuilt
-  # every group behind it: 5 of 13 groups' macOS jobs on 2026-12-25 from 15:43Z, with at most 2 of
-  # the org's 5 macOS slots in use each time (LOC-1983). A job canceled any other way, or in a
-  # group the queue already dropped, isn't run again. Under `always()`, as GitHub's cancel turns
-  # `cancelled()` true for the jobs after it (LOC-1668).
+  # every group behind it: 5 of the 13 group macOS jobs that got a runner or waited that long out
+  # on 2026-12-25 from 15:43Z, with at most 2 of the org's 5 macOS slots in use each time
+  # (LOC-1983). A job canceled any other way, or in a group the queue already dropped, isn't run
+  # again. Under `always()`, as GitHub's cancel turns `cancelled()` true for the jobs after it
+  # (LOC-1668).
   macos-lost:
     needs: macos
     if: always() && inputs.macos && github.event_name == 'merge_group' && needs.macos.result != 'success'
