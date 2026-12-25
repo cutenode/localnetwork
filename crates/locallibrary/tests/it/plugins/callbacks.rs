@@ -70,8 +70,9 @@ fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
 }
 
 /// Nor where anything else is: a vault's copies, a set's or a mix's recording (and its cover),
-/// rekordbox's collection, the files a mix found in it or a drive last mounted are left out, and a
-/// mounted drive is said by its name, in a path or alone. A mix's drive tracks keep their files.
+/// rekordbox's collection, its tracks' files (in a mix, a set or a diff, and why one couldn't be
+/// read) or a drive last mounted are left out, and a mounted drive is said by its name, in a path or
+/// alone. A drive's tracks keep their files.
 #[test]
 fn a_plugin_reads_where_nothing_is() {
     let allowed = with_capabilities(&["drive:info", "vault:read", "sets:read", "collection:read"]);
@@ -79,18 +80,32 @@ fn a_plugin_reads_where_nothing_is() {
     let read = |method: &str| call(&f, method, json!({}))["result"].clone();
     assert_eq!(read("vault.copies"), json!([{ "name": "nas", "bytes": 1 }]));
     assert_eq!(read("vault.info"), json!({ "copy_of": { "name": "n" }, "x": { "path": "kept" } }));
-    assert_eq!(read("sets.get"), json!({ "recording": { "report": "r" }, "entries": [{ "path": "/Contents/a" }] }));
+    let set = json!({
+        "recording": { "report": "r" },
+        "entries": [{ "path": "/Contents/a" }],
+        "tracks": [{ "title": "B", "file": "/Contents/a.mp3" }, { "title": "C" }],
+    });
+    assert_eq!(read("sets.get"), set);
+    let diff = json!({ "uncertain": [{ "name": "C" }], "diff": { "added_tracks": [{ "name": "B", "file_path": "/Contents/a.mp3" }] } });
+    assert_eq!(read("collection.diff"), diff);
     assert_eq!(read("collection.info"), json!({ "bytes": 1 }));
     let mix = json!({
         "mix": { "title": "Friday" },
         "sources": [{ "kind": "drive", "name": "USB" }, { "kind": "collection" }],
         "plays": [
-            { "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" }, "source": 0 },
+            {
+                "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" },
+                "source": 0,
+                "alternates": [{ "name": "B2", "file_path": "/Contents/b.mp3" }],
+            },
             { "track": { "title": "C" }, "source": 1, "alternates": [{ "name": "D" }] },
         ],
-        "library": { "missing": [{ "name": "E" }], "failed": [{ "track": { "name": "F" }, "error": "x" }] },
+        "library": { "missing": [{ "name": "E" }], "failed": [{ "track": { "name": "F" }, "error": "its file couldn't be read" }] },
     });
     assert_eq!(read("mix.reports.get"), mix);
+    for method in ["sets.get", "collection.diff", "mix.reports.get"] {
+        assert!(!read(method).to_string().contains("/srv/"), "{method} names a file outside any drive");
+    }
     let said = json!({
         "offline": [{ "name": "Old" }],
         "duplicates": [{ "roots": ["USB"], "original": "USB" }],

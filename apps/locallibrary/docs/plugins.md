@@ -919,7 +919,7 @@ handed rekordbox's collection's tracks reads those tracks with `tracks.get`, as 
 `collection`, meanwhile, and nothing else of the collection (that's `collection:read`). What
 it gets back, errors too, doesn't say where things are on this computer: a drive is said by its
 name, where the vault's copies, a set's or a mix's recording and rekordbox's collection are is
-left out (a mix's tracks from the collection come without their files' paths), and any other path is said from its drive, the vault
+left out (a track in a mix, a set or a diff comes without its files when they're not on a drive), and any other path is said from its drive, the vault
 (`<vault>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
 own files and its tracks' audio are, as backing them up needs, and can read them: its database and settings hold your
 rekordbox and Dropbox sign-in tokens. locallibrary still never writes to rekordbox's folders, and

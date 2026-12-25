@@ -236,8 +236,8 @@ const MOUNTS: [&str; 2] = ["root", "last_mount"];
 
 /// A read's answer as a plugin gets it, saying nothing of where things are on this computer:
 /// without a drive's mount point ([`MOUNTS`]) or the place of a file outside any drive (a vault
-/// copy's, a set's or a mix's recording and its cover, rekordbox's collection and the files a mix
-/// found in it), and with any other
+/// copy's, a set's or a mix's recording and its cover, rekordbox's collection and its tracks'
+/// files, see [`without_computer_files`]), and with any other
 /// path under one of `roots` said from there (see [`known_roots`]), as errors' are. But for
 /// `collection.locations` and `collection.tracks`, whose answers are where rekordbox's files and
 /// its tracks' audio are.
@@ -258,43 +258,44 @@ pub(crate) fn answer_for_plugin(method: &str, mut answer: Value, roots: &[(Strin
         _ => &[],
     };
     without(&mut answer, None, places);
-    if method == "mix.reports.get" {
-        without_collection_files(&mut answer);
+    if matches!(method, "mix.reports.get" | "sets.list" | "sets.get" | "collection.diff") {
+        without_computer_files(&mut answer);
     }
     scrub_value(&mut answer, roots);
     answer
 }
 
-/// A mix report without where the tracks it found in rekordbox's collection are: the files of its
-/// plays from there, and, as the rest don't say where they're from, of every alternate and every
-/// track it couldn't listen to. A drive's are said from the drive, which a plugin exporting the mix
-/// needs; the collection's are anywhere on this computer.
-fn without_collection_files(report: &mut Value) {
-    fn forget(v: Option<&mut Value>, keys: &[&str]) {
-        if let Some(map) = v.and_then(Value::as_object_mut) {
-            map.retain(|k, _| !keys.contains(&k.as_str()));
+/// Where reads name a track's files: its audio, analysis and artwork, and a set entry's audio.
+const TRACK_FILES: [&str; 4] = ["file_path", "analyze_path", "artwork_path", "file"];
+
+/// `v` without the tracks' files that aren't a drive's. rekordbox's collection has its tracks'
+/// files anywhere on this computer, and a mix matched against it or a set made from that mix keeps
+/// them, where a drive's are in its `Contents` and `PIONEER` folders, which a plugin exporting a
+/// mix or a set needs. Why such a file couldn't be read can name it too, so a track that lost its
+/// file (`{"track", "error"}`) says only that. Whether `v` lost one of its own.
+fn without_computer_files(v: &mut Value) -> bool {
+    let on_drive = |p: &str| p.is_empty() || p.starts_with("/Contents/") || p.starts_with("/PIONEER/");
+    match v {
+        Value::Array(list) => {
+            for v in list {
+                without_computer_files(v);
+            }
+            false
         }
-    }
-    fn list(v: Option<&mut Value>) -> impl Iterator<Item = &mut Value> {
-        v.and_then(Value::as_array_mut).into_iter().flatten()
-    }
-    let Some(sources) = report.get("sources").and_then(Value::as_array) else { return };
-    let from_collection = |(i, s): (usize, &Value)| (s["kind"] == "collection").then_some(i as u64);
-    let collection: Vec<u64> = sources.iter().enumerate().filter_map(from_collection).collect();
-    if collection.is_empty() {
-        return;
-    }
-    for play in list(report.get_mut("plays")) {
-        if play.get("source").and_then(Value::as_u64).is_some_and(|s| collection.contains(&s)) {
-            forget(play.get_mut("track"), &["file_path", "analyze_path", "artwork_path"]);
+        Value::Object(map) => {
+            let had = map.len();
+            map.retain(|k, v| !TRACK_FILES.contains(&k.as_str()) || v.as_str().is_none_or(on_drive));
+            let mut track_lost = false;
+            for (k, v) in map.iter_mut() {
+                track_lost |= without_computer_files(v) && k == "track";
+            }
+            if let (true, Some(error)) = (track_lost, map.get_mut("error").filter(|e| e.is_string())) {
+                *error = Value::from("its file couldn't be read");
+            }
+            map.len() < had
         }
-        list(play.get_mut("alternates")).for_each(|a| forget(Some(a), &["file_path"]));
+        _ => false,
     }
-    let Some(library) = report.get_mut("library") else { return };
-    for name in ["missing", "long"] {
-        list(library.get_mut(name)).for_each(|t| forget(Some(t), &["file_path"]));
-    }
-    list(library.get_mut("failed")).for_each(|f| forget(f.get_mut("track"), &["file_path"]));
 }
 
 /// `v` without [`MOUNTS`] and `places` (see [`answer_for_plugin`]), in an object under `parent`.

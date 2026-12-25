@@ -142,9 +142,17 @@ impl Reads for TestReads {
             "vault.info" => {
                 Ok(json!({ "copy_of": { "path": "/a", "from": "/b", "name": "n" }, "x": { "path": "kept" } }))
             }
-            "sets.get" => Ok(
-                json!({ "recording": { "path": "/rec.wav", "report": "r" }, "entries": [{ "path": "/Contents/a" }] }),
-            ),
+            // A set made from a mix with a track from rekordbox's collection, its file outside the
+            // home folder.
+            "sets.get" => Ok(json!({
+                "recording": { "path": "/rec.wav", "report": "r" },
+                "entries": [{ "path": "/Contents/a" }],
+                "tracks": [{ "title": "B", "file": "/Contents/a.mp3" }, { "title": "C", "file": "/srv/music/c.mp3" }],
+            })),
+            "collection.diff" => Ok(json!({
+                "uncertain": [{ "name": "C", "file_path": "/srv/music/c.mp3" }],
+                "diff": { "added_tracks": [{ "name": "B", "file_path": "/Contents/a.mp3" }] },
+            })),
             "collection.info" => Ok(json!({ "path": "/Pioneer/master.db", "bytes": 1 })),
             "mix.reports.get" => Ok(json!({
                 "mix": { "path": "/rec.wav", "cover": { "kind": "file", "path": "/rec.jpg" }, "title": "Friday" },
@@ -152,7 +160,11 @@ impl Reads for TestReads {
                 "sources": [{ "kind": "drive", "name": "USB" }, { "kind": "collection" }],
                 // A play from rekordbox's collection, its files outside the home folder.
                 "plays": [
-                    { "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" }, "source": 0 },
+                    {
+                        "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" },
+                        "source": 0,
+                        "alternates": [{ "name": "B2", "file_path": "/Contents/b.mp3" }],
+                    },
                     {
                         "track": {
                             "title": "C",
@@ -166,7 +178,10 @@ impl Reads for TestReads {
                 ],
                 "library": {
                     "missing": [{ "name": "E", "file_path": "/srv/music/e.mp3" }],
-                    "failed": [{ "track": { "name": "F", "file_path": "/srv/music/f.mp3" }, "error": "x" }],
+                    "failed": [{
+                        "track": { "name": "F", "file_path": "/srv/music/f.mp3" },
+                        "error": "could not parse /srv/music/f.mp3: no audio track",
+                    }],
                 },
             })),
             "fleet.status" => {
