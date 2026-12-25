@@ -1,6 +1,6 @@
 # Booking inquiries
 
-Booking inquiries open a private thread (its own space) shared only with whoever answers for the performer (`/dashboard/bookings/new?performer=<performer URI>`): a DJ Find DJs lists who turned on Take inquiries, as the thread's performer, with the people in their space who answer bookings. It has show details up front and a status flow (open → negotiating → confirmed / declined / cancelled). The side being booked negotiates, confirms or declines; the promoter can confirm once that side has answered, or withdraw; either side can cancel a confirmed booking. The server refuses any other change (`src/lib/bookings.page-only.ts`).
+A booking inquiry (`/dashboard/bookings/new?performer=<performer URI>`) opens a private thread, a space of its own, shared only with whoever answers for the performer. The performer is a DJ Find DJs lists who turned on Take inquiries, and the thread is shared with them and the people in their space who answer bookings. It has show details up front and a status flow (open → negotiating → confirmed / declined / cancelled). The side being booked negotiates, confirms or declines; the promoter can confirm once that side has answered, or withdraw; either side can cancel a confirmed booking. The server refuses any other change (`src/lib/bookings.page-only.ts`).
 
 Take inquiries is off until the DJ turns it on in their profile's DJ section, which the `/dashboard` checklist asks them to do. Turning it off stops new inquiries and leaves their open threads as they are.
 
