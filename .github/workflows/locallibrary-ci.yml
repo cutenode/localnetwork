@@ -427,6 +427,8 @@ jobs:
       # unpack all 3.4 GB again (44 s).
       - if: steps.shard.outcome == 'success'
         env:
+          # `nextest list` runs the instrumented test binaries, which would otherwise each leave a
+          # default_*.profraw in their package's folder of the checkout.
           LLVM_PROFILE_FILE: ${{ runner.temp }}/list-%m.profraw
         run: |
           unpacked=target/llvm-cov-target/target
