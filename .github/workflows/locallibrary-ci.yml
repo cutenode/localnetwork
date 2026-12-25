@@ -419,9 +419,39 @@ jobs:
         with:
           name: tests
       # cargo-llvm-cov unpacks the archive into target/llvm-cov-target, which has to exist.
-      - run: |
+      - id: shard
+        run: |
           mkdir -p target/llvm-cov-target
           cargo coverage --continuous-mode --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
+      # The shard's report holds every test it ran. Shard 1's XFS run below writes its report to the
+      # same file, which left junit-1 with that run's 50 tests (LOC-1862), so this one is checked and
+      # uploaded first. The list reads the binaries the run above unpacked, where the archive would
+      # unpack all 3.4 GB again (44 s).
+      - if: steps.shard.outcome == 'success'
+        env:
+          # `nextest list` runs the instrumented test binaries, which would otherwise each leave a
+          # default_*.profraw in their package's folder of the checkout.
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/list-%m.profraw
+        run: |
+          unpacked=target/llvm-cov-target/target
+          ran=$(cargo nextest list --partition "count:$SHARD" --message-format json \
+            --cargo-metadata "$unpacked/nextest/cargo-metadata.json" \
+            --binaries-metadata "$unpacked/nextest/binaries-metadata.json" --target-dir-remap "$unpacked" |
+            jq '[.["rust-suites"][].testcases[] | select(.["filter-match"].status == "matches")] | length')
+          reported=$(grep -c '<testcase ' target/nextest/ci/junit.xml || true)
+          if [ "$reported" -lt "$ran" ]; then
+            echo "::error title=junit report::target/nextest/ci/junit.xml holds $reported of the $ran tests shard $SHARD ran"
+            exit 1
+          fi
+          echo "junit.xml holds all $ran tests shard $SHARD ran"
+      # Every test's time and result (the ci profile in .config/nextest.toml), also when one failed.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ matrix.shard }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 14
       # Copy-on-write clones (loclib-model's reflink, which the interop plugin's tagged copies use)
       # only happen on APFS, Btrfs or XFS, and the runner's disk is ext4, where the tests above take
       # the byte-copy fallback. Those tests again with their temp files on an XFS loop device, which
@@ -431,7 +461,10 @@ jobs:
         uses: ./.github/actions/apt-packages
         with:
           packages: xfsprogs
+      # junit-1 is uploaded already, and removing its file keeps junit-xfs from taking it when this
+      # run writes no report.
       - if: matrix.shard == 1
+        id: xfs
         env:
           LLVM_PROFILE_FILE_NAME: xfs-%4m.profraw
         run: |
@@ -440,7 +473,7 @@ jobs:
           sudo mkdir -p /mnt/xfs
           sudo mount -o loop "$RUNNER_TEMP/xfs.img" /mnt/xfs
           sudo chown "$(id -u):$(id -g)" /mnt/xfs
-          rm -rf target/llvm-cov-target/target
+          rm -rf target/llvm-cov-target/target target/nextest/ci/junit.xml
           TMPDIR=/mnt/xfs cargo coverage --continuous-mode --archive-file tests.tar.zst --no-report \
             -E 'test(/^reflink::tests::/) | package(locallibrary-plugin-interop)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -448,11 +481,10 @@ jobs:
           name: profiles-${{ matrix.shard }}
           path: target/llvm-cov-target/*.profraw
           retention-days: 1
-      # Every test's time and result (the ci profile in .config/nextest.toml), also when one failed.
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && (steps.xfs.outcome == 'success' || steps.xfs.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-${{ matrix.shard }}
+          name: junit-xfs
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
           retention-days: 14
