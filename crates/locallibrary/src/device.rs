@@ -1034,7 +1034,7 @@ fn list_dirs(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// Mounted drives that hold a rekordbox export or were adopted by locallibrary.
+/// Mounted drives that hold a rekordbox export, were adopted by locallibrary or have a `PIONEER` folder.
 /// With `include_blank`, every mounted volume is returned (for picking a sync target).
 pub fn detect(include_blank: bool) -> Vec<Device> {
     mounted_volumes()
