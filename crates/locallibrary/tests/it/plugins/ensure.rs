@@ -326,8 +326,8 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
             Declined | Browser => Some(script.clone() as Arc<dyn AskAccess>),
             _ => Some(allowing.clone() as Arc<dyn AskAccess>),
         };
-        // Held here throughout, so no other program takes the port: the first sign-in listens on it
-        // with this listener, and then it's the other program holding it.
+        // Held here throughout, so no other program takes the port. For PortHeld the first sign-in
+        // listens on it with this listener, and then it's the other program holding it.
         let held = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = held.local_addr().unwrap().port();
         if let PortHeld = ensuring {
