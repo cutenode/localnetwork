@@ -675,7 +675,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the export (an export: its newest clone) |
-| `e` | what can be done to the selected drive, as Prepare lists it: player models, save an snapshot, sync, pack, check, eject, bring back an playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 

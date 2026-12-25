@@ -833,7 +833,7 @@ pub static KEYMAP: &[Binding] = &[
     // The Drives view
     // -----------------------------------------------------------------------------------------
     note(S::Drives, "enter", "open the drive in the export (an export: its newest clone)", G::Drives),
-    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: player models, save an snapshot, sync, pack, check, eject, bring back an playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
+    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
     tip(S::Drives, "", A::Activate, 9).label("browse"),
     tip(S::Drives, "", A::DriveActions, 8),
     tip(S::Drives, "", A::Undo, 6),
