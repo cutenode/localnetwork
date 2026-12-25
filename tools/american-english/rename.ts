@@ -5,13 +5,13 @@
 // doesn't pick up as a config of its own. It changes files without committing. Layers, bottom to top,
 // each stacked on the one below:
 //
-//   web       apps/web, packages/, the lexicons but locallibrary's
-//   tooling   localtoolbox, tools/, .github/, flags/ and the root's own files
-//   comments  Rust comments (crates/, then apps/locallibrary and plugins/ if one PR is too big)
+//   web       apps/web, packages/, the lexicons but locallibrary's (their Markdown too)
+//   tooling   localtoolbox, tools/, .github/, flags/ and the root's own files (their Markdown too)
+//   comments  Rust comments (to split it, run it and keep only crates/: `git checkout -- apps/locallibrary plugins`)
 //   canceled  Rust code: cancelled, cancelling, cancellable
 //   analyzed  Rust code: analyse, normalise, recognise and the rest; the mix report's analysedAt everywhere
 //   color     Rust code: colour, and locallibrary's lexicons
-//   docs      the Markdown, last; it moves en-us.toml to _typos.toml and removes this folder
+//   docs      what's left, the Rust areas' Markdown, last; it moves en-us.toml to _typos.toml and removes this folder
 //
 // After each layer, regenerate what it changed:
 //
