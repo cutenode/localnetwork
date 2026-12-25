@@ -154,9 +154,10 @@ jobs:
       # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
       # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache reads the
       # bucket, but the build job on main compiles for coverage, which lint's keys don't match, and
-      # nothing else on main or in a merge queue group runs clippy, so for now lint compiles cold. After
-      # rust-cache in the jobs that have both, as rust-cache's key takes in RUSTC_WRAPPER: set first,
-      # a fork's pull request, which compiles without it, would miss main's cache.
+      # nothing else on main or in a merge queue group runs clippy on Linux (other-os's is macOS's and
+      # Windows'), so for now lint compiles cold. After rust-cache in the jobs that have both, as
+      # rust-cache's key takes in RUSTC_WRAPPER: set first, a fork's pull request, which compiles
+      # without it, would miss main's cache.
       - &sccache
         uses: ./.github/actions/sccache
         with:
