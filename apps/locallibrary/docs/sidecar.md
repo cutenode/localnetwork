@@ -307,9 +307,10 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   lead clone for its clones; archive and retired drives left out), and refuse with `not_found`
   when none is mounted. `mix.identify` returns the whole `MixReport` (its `sources` list where
   the tracks were looked for, `{"kind": "drive", "name", "id", "export", "tracks", "indexed"}`,
-  and each play's `source` is its index there), plus `audio`: a file a browser can play for the mix, the recording or an export next to an Audacity project, `null`
-  when there's none; `extras: true` adds each play's overview waveform, hot cues and phrases in
-  `extras`, in the order of `plays`, so following along needs no `track.analysis` per track;
+  and each play's `source` is its index there), plus `audio`: a file a browser can play for the
+  mix, the recording or an export next to an Audacity project, `null` when there's none;
+  `extras: true` adds each play's overview waveform, hot cues and phrases in `extras`, in the
+  order of `plays`, so following along needs no `track.analysis` per track;
   `save: true` keeps the report in the vault's `reports` folder, its id in `saved` (a report that
   can't be kept still comes back, with a warning); progress phases `fingerprint`, `index`,
   `listen`, `match`. `mix.export` is the same, as the portable export (`output` also writes it to a
