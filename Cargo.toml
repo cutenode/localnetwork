@@ -49,7 +49,7 @@ rekordcrate = { version = "0.3", default-features = false }
 aes = "0.9.3"
 anyhow = "1"
 # Base64 for data URIs, packed waveforms, PowerShell's -EncodedCommand and Serato's cue tag.
-base64 = "0.22"
+base64 = "0.23"
 blake3 = "1.8"
 cbc = "0.2.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
