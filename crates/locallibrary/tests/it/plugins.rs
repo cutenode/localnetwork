@@ -149,7 +149,25 @@ impl Reads for TestReads {
             "mix.reports.get" => Ok(json!({
                 "mix": { "path": "/rec.wav", "cover": { "kind": "file", "path": "/rec.jpg" }, "title": "Friday" },
                 "audio": "/rec.wav",
-                "plays": [{ "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" } }],
+                "sources": [{ "kind": "drive", "name": "USB" }, { "kind": "collection" }],
+                // A play from rekordbox's collection, its files outside the home folder.
+                "plays": [
+                    { "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" }, "source": 0 },
+                    {
+                        "track": {
+                            "title": "C",
+                            "file_path": "/srv/music/c.mp3",
+                            "analyze_path": "/srv/rekordbox/share/c/ANLZ0000.DAT",
+                            "artwork_path": "/srv/rekordbox/share/c.jpg",
+                        },
+                        "source": 1,
+                        "alternates": [{ "name": "D", "file_path": "/srv/music/d.mp3" }],
+                    },
+                ],
+                "library": {
+                    "missing": [{ "name": "E", "file_path": "/srv/music/e.mp3" }],
+                    "failed": [{ "track": { "name": "F", "file_path": "/srv/music/f.mp3" }, "error": "x" }],
+                },
             })),
             "fleet.status" => {
                 let usb = self.volumes.join("USB");

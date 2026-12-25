@@ -78,7 +78,8 @@ metadata is refused, naming it.
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
-   the vault's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
+   the vault's copies, a set's or a mix's recording, rekordbox's collection or the tracks a mix found
+   in it are, and any other path said
    from its drive, `<vault>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
    kind `busy`). The reads each capability allows, and the params a plugin may give each
    (`READS`); any other read or param is refused:

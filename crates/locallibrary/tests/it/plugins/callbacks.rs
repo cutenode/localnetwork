@@ -70,8 +70,8 @@ fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
 }
 
 /// Nor where anything else is: a vault's copies, a set's or a mix's recording (and its cover),
-/// rekordbox's collection or a drive last mounted are left out, and a mounted drive is said by its
-/// name, in a path or alone.
+/// rekordbox's collection, the files a mix found in it or a drive last mounted are left out, and a
+/// mounted drive is said by its name, in a path or alone. A mix's drive tracks keep their files.
 #[test]
 fn a_plugin_reads_where_nothing_is() {
     let allowed = with_capabilities(&["drive:info", "vault:read", "sets:read", "collection:read"]);
@@ -83,7 +83,12 @@ fn a_plugin_reads_where_nothing_is() {
     assert_eq!(read("collection.info"), json!({ "bytes": 1 }));
     let mix = json!({
         "mix": { "title": "Friday" },
-        "plays": [{ "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" } }],
+        "sources": [{ "kind": "drive", "name": "USB" }, { "kind": "collection" }],
+        "plays": [
+            { "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" }, "source": 0 },
+            { "track": { "title": "C" }, "source": 1, "alternates": [{ "name": "D" }] },
+        ],
+        "library": { "missing": [{ "name": "E" }], "failed": [{ "track": { "name": "F" }, "error": "x" }] },
     });
     assert_eq!(read("mix.reports.get"), mix);
     let said = json!({
