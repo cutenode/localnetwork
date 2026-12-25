@@ -69,9 +69,10 @@ jobs:
         with:
           name: localtoolbox-sizes
           path: apps/localtoolbox/sizes.json
-      # svelte-check-native on tsrs beside `pnpm check`, until it replaces svelte-check (LOC-1635). A failure here
+      # svelte-check-native on tsrs beside `pnpm check`, until it replaces svelte-check (LOC-1952). A failure here
       # while `pnpm check` passed is a difference between the two, and doesn't fail the job. It runs last because it
-      # blanks Svelte's `declare module '*.svelte'` in node_modules, which breaks svelte-check after it.
+      # blanks Svelte's `declare module '*.svelte'` in node_modules, which breaks svelte-check after it. It can run
+      # on main: this job's install takes `--ignore-scripts`, so it never saves pnpm's store.
       - name: svelte-check-native (shadow)
         if: ${{ !cancelled() }}
         continue-on-error: true

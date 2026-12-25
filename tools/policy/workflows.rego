@@ -222,8 +222,8 @@ deny contains msg if {
 # job, or a step in it, has `continue-on-error: true` until then.
 report_only := {
 	# svelte-check-native's steps, which run beside svelte-check until they replace it.
-	".github/workflows/localtoolbox-ci.yml#verify": "LOC-1635",
-	".github/workflows/web-ci.yml#verify": "LOC-1635",
+	".github/workflows/localtoolbox-ci.yml#verify": "LOC-1952",
+	".github/workflows/web-ci.yml#verify": "LOC-1952",
 }
 
 # The outside_passed jobs that can't fail, as "<workflow path>#<job id>", so a job elsewhere that
