@@ -278,7 +278,7 @@ _Avoid_: song, tune, recording (a recording is a set's audio)
 
 **Picks**:
 Tracks a DJ put on a public list one by one in locallibrary. Charts are counted from everyone's sets; Picks are one DJ's choice.
-_Avoid_: chart (the site's counted lists), favourites, top tracks
+_Avoid_: chart (the site's counted lists), favorites, top tracks
 
 ## Behind the site
 
@@ -296,7 +296,7 @@ _Avoid_: badge, blue check, claim (a claim is a review request)
 
 **Directory**:
 The list of DJs, acts and parties people browse and search, which only shows what staff have approved.
-_Avoid_: index, catalogue
+_Avoid_: index, catalog
 
 **Record script**:
 Code the directory runs on a record from the network before keeping it, which decides whether it's kept and how much of it.
