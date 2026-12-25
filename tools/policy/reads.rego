@@ -1,5 +1,6 @@
 # Every file a project's code reads from outside its folder, and every file but code it reads from
-# inside it, is in the paths filter of a job that runs that code (.github/NEW_PROJECT.md, "CI"). The filters are the gated workflows' (workflows.rego).
+# inside it, is in the paths filter of a job that runs that code (.github/NEW_PROJECT.md, "CI").
+# The filters are the gated workflows' (workflows.rego).
 package reads
 
 import data.lib

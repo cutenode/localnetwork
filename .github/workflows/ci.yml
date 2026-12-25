@@ -427,8 +427,9 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
               - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and which guides there are (app.e2e.ts opens locallibrary's install guide). The
-            # guides' text is the docs job's: it checks their titles, their order and axe on each.
+            # data, which guides there are (app.e2e.ts opens locallibrary's install guide), and
+            # whether localtoolbox's README, which /privacy renders, is there. The guides' text is
+            # the docs job's: it checks their titles, their order and axe on each.
             # Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
