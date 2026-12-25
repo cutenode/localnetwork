@@ -640,20 +640,21 @@ struct Heard {
     bpm: Option<f64>,
 }
 
-/// What `heard` answers for a track: none (it fails on it), or a grid at 128 BPM or none, a
-/// waveform or none, a key that's a Camelot code, one that isn't, null or none, and a tempo
-/// that's a number, a whole number, zero, null or none.
+/// What `heard` answers for a track: none (it fails on it), or a grid at 128 BPM, an empty one or
+/// none, a waveform or none, a key that's a Camelot code, one that isn't, null or none, and a
+/// tempo that's a number, a whole number, zero, below zero, null or none.
 #[hegel::test_helper]
 fn heard_drawn(tc: &TestCase) -> Option<Heard> {
     if tc.draw(gs::integers::<u8>().max_value(3)) == 0 {
         return None;
     }
     let mut answer = serde_json::Map::new();
-    let grid = tc.draw(gs::booleans());
-    if grid {
-        let at_128: Vec<Beat> = beats(8).into_iter().map(|b| Beat { bpm: 128.0, ..b }).collect();
-        answer.insert("grid".into(), json!(at_128));
-    }
+    let (said, grid) = match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 => (None, false),
+        1 => (Some(json!([])), false),
+        _ => (Some(json!(beats(8).into_iter().map(|b| Beat { bpm: 128.0, ..b }).collect::<Vec<_>>())), true),
+    };
+    answer.extend(said.map(|g| ("grid".to_string(), g)));
     let waveform = tc.draw(gs::booleans());
     if waveform {
         let bands = Bands((0..375).map(|i| [(i % 256) as u8, 100, 200]).collect());
@@ -667,11 +668,12 @@ fn heard_drawn(tc: &TestCase) -> Option<Heard> {
         _ => (Some(Value::Null), ""),
     };
     answer.extend(said.map(|k| ("key".to_string(), k)));
-    let (said, bpm) = match tc.draw(gs::integers::<u8>().max_value(4)) {
+    let (said, bpm) = match tc.draw(gs::integers::<u8>().max_value(5)) {
         0 => (None, None),
         1 => (Some(json!(126.5)), Some(126.5)),
         2 => (Some(json!(126)), Some(126.0)),
         3 => (Some(json!(0)), None),
+        4 => (Some(json!(-1.0)), None),
         _ => (Some(Value::Null), None),
     };
     answer.extend(said.map(|t| ("tempo".to_string(), t)));
@@ -1225,100 +1227,5 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     let none = "no analyzer is chosen for beat grids, waveforms, keys or BPMs (see `locallibrary plugin roles`): nothing analyzed";
     assert!(planned.warnings.iter().any(|w| w == none), "{:?}", planned.warnings);
     assert_eq!(planned.plan.tracks, 1);
-    locallibrary::testing::roles_on_this_thread(None);
-}
-
-/// What a track the source reads is given, and what `heard` answers for its file.
-#[derive(Debug, Clone, Copy)]
-enum Answer {
-    /// No answer beside the file: `heard` fails on it.
-    None,
-    /// An answer of this many beats, a key (in Camelot, or not one) and a tempo.
-    Heard(usize, &'static str, f64),
-    /// As `Heard`, with the tempo a whole number in its JSON.
-    Whole(usize, &'static str, i64),
-}
-
-/// With `analyze`, however many tracks there are, whatever the source gives each and whatever the
-/// analyzer answers: what the source gave is kept; what it lacked is what the analyzer worked out,
-/// when that's a key, a tempo or a grid; a file the analyzer fails on is built without; and
-/// building again analyses only the files it failed on.
-#[hegel::test(test_cases = 8)]
-fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
-    let f = Fixture::analysing();
-    let music = f.folder("music");
-    let answers = gs::sampled_from(vec![
-        Answer::None,
-        Answer::Heard(0, "8A", 126.0),
-        Answer::Heard(12, "11B", 124.0),
-        Answer::Heard(6, "not a key", -1.0),
-        Answer::Whole(4, "8A", 128),
-    ]);
-    let drawn: Vec<(bool, Answer)> = tc.draw(gs::vecs(gs::tuples2(gs::booleans(), answers)).max_size(4));
-    for (i, (gives, answer)) in drawn.iter().enumerate() {
-        let told = match gives {
-            true => json!({ "title": format!("t{i}"), "key": "5A", "bpm": 99.0, "beats": beats(16) }),
-            false => json!({ "title": format!("t{i}") }),
-        };
-        put(&music.join(format!("t{i}.wav")), &wav(10.0), Some(told));
-        let said = match *answer {
-            Answer::None => None,
-            Answer::Heard(n, key, tempo) => Some(heard(n, key, tempo)),
-            Answer::Whole(n, key, tempo) => Some(heard(n, key, tempo)),
-        };
-        if let Some(said) = said {
-            std::fs::write(music.join(format!("t{i}.wav.heard")), said.to_string()).unwrap();
-        }
-    }
-    let planned = f.build_analysing(&[&music], true).unwrap();
-    let failed = drawn.iter().filter(|(_, a)| matches!(a, Answer::None)).count();
-    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyze {failed} track(s)")));
-    assert_eq!(said, failed > 0, "{:?}", planned.warnings);
-    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-
-    let tracks = built(&f.stick());
-    assert_eq!(tracks.len(), drawn.len());
-    for (i, (gives, answer)) in drawn.iter().enumerate() {
-        let (t, a) = tracks.iter().find(|(t, _)| t.title == format!("t{i}")).unwrap();
-        // A whole-number tempo is read as the same number.
-        let answer = match *answer {
-            Answer::Whole(n, key, tempo) => Answer::Heard(n, key, tempo as f64),
-            other => other,
-        };
-        match (gives, &answer) {
-            (false, Answer::Whole(..)) => unreachable!("read as Heard above"),
-            (true, _) => {
-                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("Cm", 99.0, 16), "t{i} keeps what it was given");
-            }
-            (false, Answer::None) => {
-                assert_eq!((t.key.as_str(), t.bpm, a.beats.len()), ("", 0.0, 0), "t{i} is built without");
-                assert!(a.detail.is_none());
-            }
-            (false, Answer::Heard(n, key, tempo)) => {
-                let note = match *key {
-                    "8A" => "Am",
-                    "11B" => "A",
-                    _ => "",
-                };
-                assert_eq!((t.key.as_str(), a.beats.len()), (note, *n), "t{i}");
-                // A tempo that isn't one falls back to the grid's, when there's a grid.
-                let bpm = if *tempo > 0.0 {
-                    *tempo
-                } else if *n > 1 {
-                    120.0
-                } else {
-                    0.0
-                };
-                assert_eq!(t.bpm, bpm, "t{i}");
-                assert!(a.detail.is_some(), "t{i} gets a waveform");
-            }
-        }
-    }
-
-    // The source gives no waveforms, so every file lacks one, but what it worked out before is
-    // kept: only the files it failed on are left to analyse.
-    let again = f.build_analysing(&[&music], false).unwrap();
-    let line = format!("analyze {failed} track(s) with echo.heard once confirmed");
-    assert_eq!(again.summary.iter().any(|s| s == &line), failed > 0, "{:?}", again.summary);
     locallibrary::testing::roles_on_this_thread(None);
 }
