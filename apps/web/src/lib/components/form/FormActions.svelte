@@ -75,7 +75,7 @@
 		};
 	};
 
-	function markField(control: HTMLElement, reason: string) {
+	function markField(owner: HTMLFormElement, control: HTMLElement, reason: string) {
 		const message = document.createElement('p');
 		message.id = `${control.id || control.getAttribute('name')}-refused`;
 		message.className = 'order-last col-span-full mt-1.5 mb-0 basis-full text-label text-critical';
@@ -86,7 +86,15 @@
 		control.setAttribute('aria-invalid', 'true');
 		control.setAttribute('aria-describedby', message.id);
 
+		// The reason sits outside the control, so one that leaves the page (Change opening the city search) takes it along.
+		const gone = new MutationObserver(() => {
+			if (!control.isConnected) clearField();
+		});
+
+		gone.observe(owner, { childList: true, subtree: true });
+
 		clearField = () => {
+			gone.disconnect();
 			message.remove();
 			control.removeAttribute('aria-invalid');
 
@@ -111,7 +119,7 @@
 
 		if (!error) await settle();
 
-		if (control && error) markField(control, error);
+		if (control && error) markField(element, control, error);
 		else if (document.activeElement === document.body) status?.focus({ preventScroll: true });
 	}
 

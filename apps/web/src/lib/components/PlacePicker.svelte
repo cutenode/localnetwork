@@ -161,7 +161,7 @@
 			<button bind:this={changeButton} id="city" type="button" class="btn-ghost btn-sm self-start" aria-describedby="place-label place-line" onclick={change}>Change</button>
 		{:else}
 			<!-- `city` as its id, so a refused place lands on the search. -->
-			<CitySearch id="city" {label} required={required && !city} onpick={choose} bind:input={search} />
+			<CitySearch id="city" {label} required={required && !city} unpicked={needsPoint ? 'Pick a city from the list.' : undefined} onpick={choose} bind:input={search} />
 			<div class="flex flex-wrap gap-2">
 				{#if changing}<button type="button" class="btn-ghost btn-sm" onclick={keep}>Keep {city}</button>{/if}
 				{#if !needsPoint}<button type="button" class="btn-ghost btn-sm" onclick={typeIn}>Type it in yourself</button>{/if}

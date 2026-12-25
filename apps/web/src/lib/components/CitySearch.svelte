@@ -16,6 +16,7 @@
 		hideLabel = false,
 		placeholder = 'Start typing a city…',
 		required = false,
+		unpicked = 'Pick a city from the list, or type it in yourself.',
 		onpick,
 		input = $bindable()
 	}: {
@@ -24,6 +25,8 @@
 		hideLabel?: boolean;
 		placeholder?: string;
 		required?: boolean;
+		/** What the browser says about text left in the box without a pick. */
+		unpicked?: string;
 		onpick: (place: Place) => void;
 		input?: HTMLInputElement;
 	} = $props();
@@ -60,7 +63,7 @@
 			{placeholder}
 			{required}
 			autocomplete="off"
-			{@attach (box) => box.setCustomValidity(query.trim() ? 'Pick a city from the list, or type it in yourself.' : '')}
+			{@attach (box) => box.setCustomValidity(query.trim() ? unpicked : '')}
 		/>
 		<ComboboxOptions combobox={places} label="Places" noun="place" text={placeText} key={placeKey} id="{id}-places" />
 	</div>

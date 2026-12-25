@@ -178,6 +178,18 @@ describe('PlacePicker', () => {
 		expect(page.getByRole('button', { name: 'Type it in yourself' }).elements()).toHaveLength(0);
 	});
 
+	it('says what to do with unpicked text, leaving out typing in where it is not offered', async () => {
+		serve({});
+		const { rerender } = await render(PlacePicker);
+		const unpicked = () => document.querySelector<HTMLInputElement>('input[role=combobox]')?.validationMessage;
+
+		await search().fill('Kaskinen');
+		expect(unpicked()).toBe('Pick a city from the list, or type it in yourself.');
+
+		await rerender({ needsPoint: true });
+		expect(unpicked()).toBe('Pick a city from the list.');
+	});
+
 	it('tells the form a city was picked, as typing would', async () => {
 		serve({ Lis: [lisbon] });
 		const { form } = await renderInForm(PlacePicker, {});

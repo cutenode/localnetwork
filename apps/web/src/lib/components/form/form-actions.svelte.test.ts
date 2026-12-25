@@ -1,10 +1,25 @@
-import { flushSync } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import PlacePicker from '#lib/components/PlacePicker.svelte';
+import type { Place } from '#lib/places.ts';
 import { stubFormAction } from '#lib/testing/form-action.ts';
+import { renderInForm } from '#lib/testing/forms.ts';
+import { serveSearch } from '#lib/testing/search.ts';
 import DeleteRow from './DeleteRow.svelte';
+import FormActions from './FormActions.svelte';
 import FormActionsHarness from './FormActionsHarness.svelte';
+
+const lisbon: Place = {
+	label: 'Lisbon, Portugal',
+	city: 'Lisbon',
+	country: 'PT',
+	latE6: 38_722_300,
+	lngE6: -9_139_300
+};
+
+const send = createRawSnippet(() => ({ render: () => '<button>Send</button>' }));
 
 type Navigation = { willUnload: boolean; cancel: () => void };
 
@@ -192,6 +207,29 @@ describe('FormActions', () => {
 		const shown = page.getByRole('textbox', { name: 'Genres' });
 		await expect.element(shown).toHaveFocus();
 		expect(shown.element().parentElement?.parentElement?.lastElementChild?.textContent).toBe('Add a genre');
+	});
+
+	it('drops the reason with a refused Change once it opens the city search, and none comes back on the pick', async () => {
+		serveSearch('places', { Lis: [lisbon] });
+		const { form } = await renderInForm(PlacePicker, { values: { city: 'Leipzig', country: 'DE' }, needsPoint: true });
+		const bar = await render(FormActions, { target: form, props: { form: null, guardNavigation, children: send } });
+		const change = page.getByRole('button', { name: 'Change' });
+		const refusal = "Pick the venue's city from the search";
+		// The bar's own alert says it too, and stays until the next send.
+		const said = () => page.getByText(refusal, { exact: true }).elements().length;
+
+		await bar.rerender({ submitting: true });
+		await bar.rerender({ submitting: false, form: { error: refusal, field: { name: 'city', row: 0 } } });
+		await expect.element(change).toHaveAccessibleDescription(refusal);
+		expect(said()).toBe(2);
+
+		await change.click();
+		await expect.poll(said).toBe(1);
+
+		await page.getByRole('combobox', { name: 'City' }).fill('Lis');
+		await page.getByRole('option', { name: 'Lisbon, Portugal' }).click();
+		await expect.element(change).not.toHaveAttribute('aria-invalid');
+		expect(said()).toBe(1);
 	});
 
 	it('still says why when the control it names is gone', async () => {
