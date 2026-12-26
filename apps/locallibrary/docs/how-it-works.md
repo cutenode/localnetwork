@@ -92,6 +92,8 @@ plugins/discogs/            the discogs plugin: front covers and track details f
 plugins/interop/            the interop plugin: exporters for Traktor, Serato, Engine DJ and rekordbox XML,
                             writing a drive's export with loclib-interop on this computer, and an importer
                             and a library source reading Traktor's collection.nml back
+plugins/ipod/               the ipod plugin: a library source reading a click-wheel iPod's iTunesDB, its songs
+                            by their files on the iPod, with their tags, ratings and BPMs, and its playlists
 plugins/mixcloud/           the mixcloud plugin: the `show` set destination, a set's recording uploaded to
                             Mixcloud in one form, its tracklist the show's sections
 plugins/musicbrainz/        the musicbrainz plugin: the `ids` analyzer, a track's MusicBrainz recording, release

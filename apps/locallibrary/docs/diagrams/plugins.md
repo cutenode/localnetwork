@@ -68,10 +68,11 @@ flowchart LR
     demos["demos"] --> demoadds["Check tracks, operation clean"]
     tracklist["tracklist"] --> trackadds["Operation import: playlist import<br/>Importer and source for rekordbox XML"]
     interop["interop"] --> interopadds["Exporters traktor, serato, engine, rekordbox<br/>Importer and source for Traktor"]
+    ipod["ipod"] --> ipodadds["Source itunesdb: an iPod's songs<br/>and playlists, from its iTunesDB"]
     rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Schedule backup: each hour, a backup<br/>once every_days have passed"]
 ```
 
-Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
+Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/ipod/locallibrary-plugin.json`](../../../../plugins/ipod/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ## Built-in plugins that publish a set
 

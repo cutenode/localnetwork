@@ -36,6 +36,9 @@ The built-in ones are:
   (`locallibrary library import collection.nml LIBRARY`), or a whole drive built from it
   (`locallibrary collection export DRIVE --from interop:traktor --folder FOLDER --option
   collection=FILE`), see [From Traktor](other-software.md#from-traktor).
+- **ipod**: a click-wheel iPod's songs, ratings and playlists, read from its `iTunesDB`, as a
+  library source to build a drive from (`locallibrary collection export DRIVE --from
+  ipod:itunesdb --folder /Volumes/IPOD`), see [From an iPod](other-software.md#from-an-ipod).
 - **demos**: `locallibrary clean EXPORT` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
   the fix. `refresh` runs it first. The undo copy keeps their files until you agree to
