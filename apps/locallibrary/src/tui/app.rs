@@ -266,6 +266,8 @@ pub struct App {
     pub keybinds_unreadable: bool,
     /// The Keys screen, while it's open.
     pub keys: Option<super::keybinds::KeysScreen>,
+    /// The Settings dialog, while it's open.
+    pub settings: Option<super::settings::SettingsScreen>,
     /// Publishing the keys to the account.
     pub publishing: super::keybinds::Publishing,
     pub job: Option<Job>,
@@ -560,6 +562,7 @@ impl App {
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,
+            settings: None,
             publishing: Default::default(),
             job: None,
             last_undo_copy: None,
