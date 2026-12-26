@@ -6,8 +6,10 @@
 use crate::common::media::wav_of;
 use crate::common::{self, path};
 
+use hegel::TestCase;
+use hegel::generators as gs;
 use locallibrary::api::{self, IdentifyMix, LibraryCache};
-use locallibrary::mix::{CoverSource, MixReport};
+use locallibrary::mix::{CoverSource, MixReport, MixSource};
 use locallibrary::progress::Ctx;
 use locallibrary::vault::Vault;
 
@@ -200,4 +202,72 @@ fn a_name_two_drives_share_is_refused() {
     common::demo_drive(&b, "Main");
     let e = api::mix_libraries(Some("Main"), None).err().expect("refused");
     assert!(matches!(e, locallibrary::Error::Invalid(_)), "{e}");
+}
+
+/// Whichever exports' drives are taken away, a recording is matched against each drive still
+/// plugged in and each other export as the vault keeps it: the export found by its name, its
+/// files read from the vault in any letter case, and a kept report read back from its snapshot.
+#[hegel::test(test_cases = 5)]
+fn prop_each_export_with_no_drive_plugged_in_is_matched_as_the_vault_keeps_it(tc: TestCase) {
+    use locallibrary::sync::{self, PullOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
+    let ctx = Ctx::silent();
+    let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
+    let mut exports = Vec::new();
+    for name in &["Main", "Backup", "Away"][..n] {
+        let root = common::demo_drive(&volumes, name);
+        let mut device = locallibrary::device::Device::open_export(&root).unwrap();
+        sync::pull(&vault, &mut device, &PullOptions::default(), &ctx).unwrap();
+        exports.push((*name, root, tc.draw(gs::booleans())));
+    }
+    for (_, root, _) in exports.iter().filter(|(_, _, away)| *away) {
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    let label = |name: &str, away: bool| if away { format!("{name} in the vault") } else { name.to_string() };
+    let sorted = |mut labels: Vec<String>| {
+        labels.sort_unstable();
+        labels
+    };
+    let labels = |drive| sorted(api::mix_libraries(drive, None).unwrap().iter().map(|s| s.source.label()).collect());
+    assert_eq!(labels(None), sorted(exports.iter().map(|(name, _, away)| label(name, *away)).collect()));
+    let (name, _, away) = &exports[tc.draw(gs::integers::<usize>().max_value(n - 1))];
+    assert_eq!(labels(Some(name)), [label(name, *away)]);
+    assert!(matches!(api::mix_libraries(Some("Elsewhere"), None), Err(locallibrary::Error::NotFound(_))));
+
+    for kept in api::mix_libraries(None, None).unwrap().iter().filter(|s| matches!(s.source, MixSource::Kept { .. })) {
+        for track in &kept.library.tracks {
+            let key = locallibrary::paths::key(&track.file_path);
+            let asked = if tc.draw(gs::booleans()) { key.to_uppercase() } else { key.to_lowercase() };
+            let at = kept.device.path(&asked);
+            assert!(at.starts_with(vault.root()) && at.is_file(), "{asked}");
+            assert_eq!(kept.device.checked_path(&asked).unwrap(), at);
+            assert_eq!(kept.device.file_key(&asked), Some(key));
+        }
+        assert!(matches!(kept.device.checked_path("Contents/elsewhere.mp3"), Err(locallibrary::Error::NotFound(_))));
+    }
+
+    let mix = dir.path().join("Friday night.wav");
+    std::fs::write(&mix, wav_of(44_100, 16, 2, 1.0)).unwrap();
+    let identify = IdentifyMix { mix, drive: None, collection: None, tempo_range: None, cover: None };
+    let req = api::IdentifyMixRequest { identify, extras: false, save: true };
+    let found = api::mix_identify_cached(&LibraryCache::new(1), &vault, &req, &ctx).unwrap();
+    let sources = &found.report.sources;
+    assert_eq!(sorted(sources.iter().map(MixSource::label).collect()), labels(None));
+    for s in sources.iter().filter(|s| matches!(s, MixSource::Kept { .. })) {
+        assert_eq!(s.skipped(), Some(format!("{}: none of its 2 tracks has audio in the vault", s.name())));
+    }
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id: found.saved.clone().unwrap(), extras: true });
+    assert_eq!(&got.unwrap().report.sources, sources);
+
+    // A play from a kept export gets its waveform from the vault's copy of its analysis.
+    let Some(source) = sources.iter().position(|s| matches!(s, MixSource::Kept { .. })) else { return };
+    let libraries = api::mix_libraries(None, None).unwrap();
+    let held = libraries.iter().find(|l| l.source.label() == sources[source].label()).unwrap();
+    let play = locallibrary::mix::Play { source, ..super::report::play(&held.library.tracks[0], 0.0) };
+    let played = MixReport { plays: vec![play], ..found.report };
+    let id = locallibrary::mix::report::save(&vault, &played).unwrap();
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
+    assert!(got.extras[0].wave.is_some(), "{:?}", got.extras);
 }
