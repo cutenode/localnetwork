@@ -2,9 +2,9 @@
 
 Edits name the export (`Home` here). Each is made on its lead clone, the newest of its drives
 plugged in, then copied onto the others in the same plan, which ends "then copied onto BACKUP and
-SD". A drive that's newer, diverged or back from a set is left alone, with a warning (`sync` first),
-and archive and retired drives aren't written. Naming one drive (`REKORDBOX`) works the same way,
-from that drive.
+SD". A drive that's newer, holds audio intact that the lead lost, diverged or back from a set is
+left alone, with a warning (`sync` first), and archive and retired drives aren't written. Naming one
+drive (`REKORDBOX`) works the same way, from that drive.
 
 ## After rekordbox exports
 

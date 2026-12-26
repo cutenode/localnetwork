@@ -17,7 +17,7 @@ fn comparisons_say_which_drive_is_newer_and_what_to_do() {
     let newer = env.ok(&["diff", "A", "B", "--summary"]);
     assert!(newer.starts_with("A is newer than B [high confidence]"), "{newer}");
     assert!(line(&newer, "  A ").contains("2 tracks, 1 playlists, exported "), "{newer}");
-    assert!(newer.contains("Evidence\n  • A previously held B's current state (favours A)"), "{newer}");
+    assert!(newer.contains("Evidence\n  • A previously held B's current state (favors A)"), "{newer}");
     assert!(newer.contains("~ tracks (1):\n    Loopmasters - Demo Track 1 (rating)"), "{newer}");
     assert!(newer.contains("+ playlists (1):\n    Warmup"), "{newer}");
     assert!(newer.ends_with("run `locallibrary sync` with the same two drives to update the older one\n"));
@@ -34,6 +34,69 @@ fn comparisons_say_which_drive_is_newer_and_what_to_do() {
     assert!(unrelated.starts_with("A and Other hold different exports (0% overlap)"), "{unrelated}");
     assert!(unrelated.contains("+ tracks (12):") && unrelated.contains("    ... and 2 more"), "{unrelated}");
     assert!(unrelated.ends_with("use `locallibrary merge <source> <target>` to combine them\n"), "{unrelated}");
+}
+
+/// A drive whose audio was cut short or deleted is damaged, not newer: `diff` names the files and
+/// `status` how to put them back.
+#[test]
+fn a_drive_with_audio_lost_is_damaged_not_newer() {
+    let env = Env::new();
+    let b = env.blank("B");
+    env.demo("A");
+    env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
+    env.ok(&["pull", "Main"]);
+    env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
+    let mut audio: Vec<_> = walkdir::WalkDir::new(b.join("Contents"))
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .collect();
+    audio.sort();
+    let [short, gone] = &audio[..] else { panic!("{audio:?}") };
+    let file = std::fs::File::options().write(true).open(short).unwrap();
+    file.set_len(file.metadata().unwrap().len() / 2).unwrap();
+    std::fs::remove_file(gone).unwrap();
+
+    let said = env.ok(&["diff", "Main", "B", "--summary"]);
+    assert!(
+        said.starts_with("B has 2 damaged or missing audio files that Main has intact [high confidence]"),
+        "{said}"
+    );
+    let key = |p: &std::path::Path| p.strip_prefix(&b).unwrap().to_string_lossy().replace('\\', "/");
+    let lists = format!("Damaged on B\n  missing (1):\n    {}\n  cut short (1):\n    {}\n", key(gone), key(short));
+    assert!(said.contains(&lists), "{said}");
+    assert!(line(&env.ok(&["status"]), "B ").contains("damaged (locallibrary drive verify B --repair)"));
+
+    // The command status names puts the files back.
+    let repaired = env.ok(&["--yes", "drive", "verify", "B", "--repair"]);
+    let status = env.ok(&["status"]);
+    assert!(line(&status, "B ").contains("up to date"), "{repaired}\n{status}");
+}
+
+/// A drive's volume name and paths are anyone's to write: what `diff` and `status` say of a
+/// damaged one prints no control character from either, and the repair hint names it by its id.
+/// Unix only: Windows file names, and so these test drives' names, can't hold them.
+#[cfg(unix)]
+#[test]
+fn a_damaged_drive_named_with_escapes_prints_none_of_them() {
+    let env = Env::new();
+    let b = env.blank("B\x1b]0;owned\x07\x1b[2J");
+    let a = env.demo("A");
+    std::fs::write(a.join("Contents/Loopmasters/UnknownAlbum/x\x1b[2Jy.mp3"), vec![7; 4096]).unwrap();
+    env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
+    env.ok(&["pull", "Main"]);
+    env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
+    let id = line(&env.ok(&["drive", "info", path(&b)]), "  id ").split_whitespace().last().unwrap().to_string();
+    std::fs::remove_file(b.join("Contents/Loopmasters/UnknownAlbum/x\x1b[2Jy.mp3")).unwrap();
+
+    let said = env.ok(&["diff", "Main", path(&b), "--summary"]);
+    let status = env.ok(&["status"]);
+    for out in [&said, &status] {
+        assert!(!out.chars().any(|c| c.is_control() && c != '\n'), "{out:?}");
+    }
+    assert!(said.contains("Damaged on B\n  missing (1):\n    Contents/Loopmasters/UnknownAlbum/xy.mp3\n"), "{said}");
+    assert!(status.contains(&format!("damaged (locallibrary drive verify {id} --repair)")), "{status}");
 }
 
 /// A plan says what it would copy, and applying it what it did; several drives are each planned.

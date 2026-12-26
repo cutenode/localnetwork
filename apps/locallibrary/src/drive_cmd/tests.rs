@@ -251,7 +251,8 @@ fn prop_an_erase_goes_ahead_only_with_what_the_plan_asks_for(tc: TestCase) {
 
 /// A drive's state ends with the command that does what it needs, naming it, and the command runs
 /// as typed: a blank drive is made a copy of the library, one with what the vault lacks is pulled,
-/// a clone behind another is synced with it, and one behind the vault is pushed to.
+/// a clone behind another is synced with it, one behind the vault is pushed to, and a damaged one
+/// is verified and repaired.
 #[hegel::test(test_cases = 100)]
 fn prop_a_drives_state_ends_with_a_command_that_runs(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -260,7 +261,8 @@ fn prop_a_drives_state_ends_with_a_command_that_runs(tc: TestCase) {
     let s = &mut d.status;
     s.drive.has_export = tc.draw(gs::booleans());
     s.export = tc.draw(gs::booleans()).then(|| "Campfire".to_string());
-    let relations = [Relation::Identical, Relation::RightNewer, Relation::LeftNewer, Relation::Diverged];
+    let relations =
+        [Relation::Identical, Relation::RightNewer, Relation::LeftNewer, Relation::Diverged, Relation::Damaged];
     s.relation = tc.draw(gs::optional(gs::sampled_from(&relations[..])));
     s.back_from_set = tc.draw(gs::optional(gs::integers::<usize>().max_value(3)));
     s.error = tc.draw(gs::weighted_booleans(0.1)).then(|| "bad export".to_string());
@@ -280,6 +282,7 @@ fn prop_a_drives_state_ends_with_a_command_that_runs(tc: TestCase) {
         _ => match (relation, &export) {
             (None, None) | (Some(Relation::RightNewer), _) => Some(vec!["pull", name]),
             (Some(Relation::LeftNewer), _) => Some(vec!["export", "push", name]),
+            (Some(Relation::Damaged), _) => Some(vec!["drive", "verify", name, "--repair"]),
             _ => None,
         },
     };
@@ -314,5 +317,31 @@ fn a_clone_back_from_a_set_behind_the_vault_or_of_another_library_says_so() {
     ] {
         (d.status.relation, d.status.back_from_set) = (Some(relation), back_from_set);
         assert_eq!(plain(&render::drive_state(&d)), says);
+    }
+}
+
+/// A damaged drive's repair names it as it prints: by its name when that holds no control
+/// character, whatever else it holds, by its id when it does, and by what of the name prints
+/// when it has no id.
+#[test]
+fn a_damaged_drives_repair_names_it_as_it_prints() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut d = mounted(dir.path(), "DNA");
+    d.status.drive.has_export = true;
+    d.status.export = Some("Campfire".into());
+    d.status.relation = Some(Relation::Damaged);
+    let id = Uuid::from_u128(7);
+    for (name, id, word) in [
+        ("£5 DNA", Some(id), "£5 DNA".to_string()),
+        ("D\x1b[2JNA", Some(id), id.to_string()),
+        ("D\x1b[2JNA", None, "DNA".to_string()),
+    ] {
+        (d.status.drive.name, d.status.drive.id) = (Some(name.into()), id);
+        let cmd = render::next_command(&d).unwrap();
+        assert_eq!(
+            crate::hints::tests::shell_words(&cmd)[1..],
+            ["drive", "verify", word.as_str(), "--repair"],
+            "{cmd}"
+        );
     }
 }

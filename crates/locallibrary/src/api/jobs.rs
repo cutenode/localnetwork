@@ -798,10 +798,12 @@ fn sync_step(
             }
         };
         if p.source.as_deref().is_some_and(|s| s != source.root()) {
-            return Ok(Err(Blocked {
-                reason: format!("{} is newer than {name}", o.name()),
-                warning: format!("{} is newer than {name}: it isn't copied over", o.name()),
-            }));
+            // The other is newer, or holds intact the audio damaged here.
+            let reason = match &p.comparison.damage {
+                Some(d) => format!("{name} {}", d.describe()),
+                None => format!("{} is newer than {name}", o.name()),
+            };
+            return Ok(Err(Blocked { warning: format!("{reason}: it isn't copied over"), reason }));
         }
         if !p.noop {
             step.summary.extend(p.summary.iter().cloned());
@@ -1521,8 +1523,8 @@ pub fn lead_clone(vault: Option<&Vault>, group: &DriveGroup, ctx: &Ctx<'_>) -> R
 /// The other mounted clones of `lead`'s export, which a write to it is copied onto (see
 /// `Planned::reaching_clones`; archive and retired ones aren't clones here, see [`fleet::sets`],
 /// and a write to one stays on it) but the drives the write touches already (`touched`), each
-/// with why it's left alone, if it is: it's newer than `lead`, diverged from it or back from a
-/// set, which a sync of the two sorts out first.
+/// with why it's left alone, if it is: it's newer than `lead`, holds audio intact that `lead`
+/// lost, diverged from it or back from a set, which a sync of the two sorts out first.
 pub(crate) fn clones_of(lead: &Device, touched: &[&Path], ctx: &Ctx<'_>) -> Result<Vec<(Device, Option<String>)>> {
     let mut clones = Vec::new();
     let (Some(export), Some(vault)) = (lead.state().and_then(|s| s.export_id), registry()) else {
@@ -1547,7 +1549,11 @@ pub(crate) fn clones_of(lead: &Device, touched: &[&Path], ctx: &Ctx<'_>) -> Resu
                 clone.name()
             )),
             Ok(e) if e.drives.as_ref().is_none_or(|(source, _)| source.root() == lead.root()) => None,
-            Ok(_) => Some(format!("{} is newer than {name}: it isn't copied over", clone.name())),
+            // The clone is newer, or holds intact the audio damaged on `lead`.
+            Ok(e) => Some(match &e.comparison.damage {
+                Some(d) => format!("{name} {}: it isn't copied over", d.describe()),
+                None => format!("{} is newer than {name}: it isn't copied over", clone.name()),
+            }),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => Some(format!("not copying {name} onto {}: {e}", clone.name())),
         };

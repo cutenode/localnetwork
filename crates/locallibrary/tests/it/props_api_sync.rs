@@ -175,6 +175,7 @@ fn prop_syncs_go_the_way_compare_and_the_changes_say(tc: TestCase) {
         }
         Relation::LeftNewer => Some(&main),
         Relation::RightNewer => Some(&club),
+        Relation::Damaged => Some(if compared.damage.as_ref().unwrap().left { &club } else { &main }),
         Relation::Diverged if back.is_some() => Some(if back == Some(&main) { &club } else { &main }),
         Relation::Diverged | Relation::Undetermined => {
             let e = planned.as_ref().unwrap_err();

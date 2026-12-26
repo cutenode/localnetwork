@@ -79,10 +79,10 @@ written and it says to plan again. A change to an export (an edit to its playlis
 cues or artwork, `clean`, `convert`, `merge` into it, `smart apply`, `edits replay`, `drive restore
 --playlist`, `doctor --fix-orphans`, `undo`) is made on its lead clone, then copied onto its other
 drives plugged in, all in one plan, which ends "then copied onto BACKUP and SD". A drive that's
-newer than the lead, diverged from it or back from a set is left alone, with a warning (`sync` sorts
-it out), and archive and retired drives aren't written. Naming one of the export's drives does the
-same from that drive. My Settings aren't part of the export: `settings apply Home` writes each of
-its drives.
+newer than the lead, holds audio intact that the lead lost, diverged from it or back from a set is
+left alone, with a warning (`sync` sorts it out), and archive and retired drives aren't written.
+Naming one of the export's drives does the same from that drive. My Settings aren't part of the
+export: `settings apply Home` writes each of its drives.
 
 **Everyday**
 
@@ -91,8 +91,8 @@ its drives.
 | `locallibrary setup` | The first run: say which drives hold your library and what to call it, choose their roles, start it, import My Settings, set what players show, remember your player models and save drives as they're plugged in, see [First run](#first-run) |
 | `locallibrary refresh [<export> \| <drive>] [--sync] [--skip STEP] [--then 'PLUGIN.OPERATION KEY=VALUE...']` | rekordbox just exported to a drive: its demo samples out, your recorded edits, rule-based playlists, player name and My Settings back, the plugins' operations `--then` names run, then saved in the vault (`--sync`: and copied onto its export's other drives), one plan, see [After rekordbox exports](editing.md#after-rekordbox-exports) |
 | `locallibrary prep [<export> \| <drive>...] [--players MODEL,...] [--no-eject]` | The night before a set: save the drives in the vault, copy the newest export onto the others, check them for the players, eject them, one plan (the player's `g` in Prepare), see [The night before a set](sets.md#the-night-before-a-set) |
-| `locallibrary status [--all]` | Each export with its drives, plugged in or not: whether those plugged in are identical and saved, where each stands against the export's latest snapshot (up to date / behind the vault or another clone / has new changes / back from a set / diverged / blank), settings drift, roles, write protection, low space and copies; drives of no export last. `--all` adds the exports and drives with none plugged in, see [Your library's drives](drives.md#your-librarys-drives) |
-| `locallibrary sync [<export> \| <a> <b> ...] [--allow-guess]` | Copy the newest drive over the others, all at once (refuses if any diverged or hold different exports, except a drive [back from a set](drives.md#back-from-a-set); `--allow-guess` goes with a low-confidence verdict on which is newer); with no drives, every export plugged in, each from its newest drive, with one question; it copies byte for byte, so for a drive in a form the players play use `pack --transcode` |
+| `locallibrary status [--all]` | Each export with its drives, plugged in or not: whether those plugged in are identical and saved, where each stands against the export's latest snapshot (up to date / behind the vault or another clone / has new changes / back from a set / diverged / damaged: audio missing or cut short that the vault holds intact, which `drive verify --repair` puts back / blank), settings drift, roles, write protection, low space and copies; drives of no export last. `--all` adds the exports and drives with none plugged in, see [Your library's drives](drives.md#your-librarys-drives) |
+| `locallibrary sync [<export> \| <a> <b> ...] [--allow-guess]` | Copy the newest drive over the others, all at once (refuses if any diverged or hold different exports, except a drive [back from a set](drives.md#back-from-a-set); `--allow-guess` goes with a low-confidence verdict on which is newer); a drive missing audio or holding it cut short, with nothing else changed, is copied onto, never from; with no drives, every export plugged in, each from its newest drive, with one question; it copies byte for byte, so for a drive in a form the players play use `pack --transcode` |
 | `locallibrary sync --from <source> <target>` | Copy one drive onto another, overwriting the target's export whichever is newer |
 | `locallibrary pull [<export> \| <drive>] [-m MSG] [--label L]` | Snapshot a drive into the vault (with an export, or no drive, every mounted drive of one export), see [The vault](vault.md) |
 | `locallibrary check [<export> \| <drive>...] [--players MODEL,...] [--audio] [--verbose]` | Check the drives you're taking to a set, down to tracks a player won't load (`--audio`: and audio files cut short; tracks too loud or clipped, once `analyze` or `doctor --analyze` has measured them; what plugins' checks find); exit status 4 on problems, see [Before a set](sets.md#before-a-set) |

@@ -268,8 +268,8 @@ impl Touched {
 pub struct CloneTarget {
     pub name: String,
     pub root: PathBuf,
-    /// Why it isn't copied onto (it's newer, diverged, or back from a set), also among the
-    /// plan's warnings.
+    /// Why it isn't copied onto (it's newer, holds audio intact that the drive written lost,
+    /// diverged, or back from a set), also among the plan's warnings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_alone: Option<String>,
 }

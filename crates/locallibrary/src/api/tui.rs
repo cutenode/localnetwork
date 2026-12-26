@@ -65,13 +65,14 @@ pub fn pull_plan(vault_root: &Path, req: &PullRequest, ctx: &Ctx<'_>) -> Result<
     if let (Some(name), None, false) = (&req.export, &existing, req.new_export) {
         return Err(Error::NotFound(format!("export {name:?} in the vault; pull with new_export to start it")));
     }
-    let (mut relation, mut head) = (None, None);
+    let (mut relation, mut head, mut damage) = (None, None, None);
     if let (Some(vault), Some(lib)) = (&vault, &existing)
         && let Some(id) = lib.head
     {
         let snap = vault.load_snapshot(&id)?;
         let left = Side::from_snapshot(vault, &snap, "vault")?;
-        relation = Some(compare::compare(&left, &Side::from_device(&d, ctx)?).relation);
+        let c = compare::compare(&left, &Side::from_device(&d, ctx)?);
+        (relation, damage) = (Some(c.relation), c.damage);
         head = Some(snap.info());
     }
     let name = d.name();
@@ -95,6 +96,11 @@ pub fn pull_plan(vault_root: &Path, req: &PullRequest, ctx: &Ctx<'_>) -> Result<
         Some(Relation::Diverged) => warnings.push(format!(
             "{name} and the vault's latest snapshot both changed since they were last the same: a pull may be refused (merge or sync first)"
         )),
+        Some(Relation::Damaged) => {
+            let d = damage.expect("a damaged comparison says what's damaged");
+            let verify = crate::command_line::locallibrary(&["drive", "verify", &d.drive, "--repair"]);
+            warnings.push(format!("{name} {} that the vault holds intact: pulling saves the damage (`{verify}` puts them back)", d.describe()));
+        }
         _ => {}
     }
     let plan =

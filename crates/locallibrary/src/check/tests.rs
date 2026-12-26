@@ -657,6 +657,9 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
         pending: false,
         mid_copy: false,
         packed_from: None,
+        files: Vec::new(),
+        library_plus: None,
+        on_drive: true,
     };
     let first = side("Main", tracks(0..overlap), 1);
     let mut second = tracks(0..overlap);
@@ -688,11 +691,53 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
         Relation::Diverged => "Backup and Main have both changed",
         Relation::Unrelated => "holds a different export from Main",
         Relation::Undetermined => "differs from Main",
+        Relation::Damaged => unreachable!("sides with no files have no damage"),
     };
     assert!(message.starts_with(phrase), "{relation:?}: {message}");
     if !matches!(relation, Relation::Identical | Relation::Unrelated) {
         assert!(message.contains(" track(s) and ") && message.contains(" playlist(s) differ"), "{message}");
     }
+}
+
+/// A drive missing audio the first holds is damaged: a sync of the two puts it back.
+#[test]
+fn a_drive_missing_audio_is_damaged_and_a_sync_repairs_it() {
+    let entry = |path: &str, size: u64, hash: Option<crate::Hash>| crate::tree::FileEntry {
+        path: path.into(),
+        size,
+        mtime: 0,
+        class: crate::paths::classify(path).unwrap(),
+        hash,
+    };
+    let db = entry(crate::paths::EXPORT_PDB, 10, Some(crate::Hash::of(b"db")));
+    let full = vec![db.clone(), entry("Contents/a.mp3", 100, None)];
+    let side = |label: &str, files: Vec<crate::tree::FileEntry>| crate::compare::Side {
+        label: label.into(),
+        id: None,
+        export_id: None,
+        fingerprint: crate::device::fingerprint(&files, None).unwrap(),
+        aliases: Vec::new(),
+        lineage: Vec::new(),
+        library: Library::default(),
+        sequence: None,
+        exported_at: None,
+        pending: false,
+        mid_copy: false,
+        packed_from: None,
+        files,
+        library_plus: None,
+        on_drive: true,
+    };
+    let mut found = DriveItems { drive: "Backup".into(), root: "/Volumes/Backup".into(), items: Vec::new() };
+    let (first, other) = (side("Main", full), side("Backup", vec![db]));
+    same_library_item("Main", std::path::Path::new("/Volumes/Main"), &first, &other, &mut found);
+    let [CheckItem { finding, fix, .. }] = found.items.as_slice() else { panic!("{:?}", found.items) };
+    assert_eq!(finding.level, Level::Problem);
+    assert_eq!(
+        finding.message,
+        "Backup is missing 1 audio file, which Main holds intact; `locallibrary sync /Volumes/Main /Volumes/Backup` puts them back"
+    );
+    assert_eq!(fix.as_ref(), Some(&Fix::Host(HostAction::Sync(DriveAction { drive: "Backup".into() }))));
 }
 
 /// On a drive whose file system wasn't checked, every model is fine exactly when the drive has
