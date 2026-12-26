@@ -34,10 +34,19 @@ use crate::plugins::{self, Described, Listed};
 
 pub use analyze::{AnalyzeArgs, analyze, fields, show_fields};
 pub use checks::fix_line;
+#[cfg(test)]
+pub use contributed::Printed;
 pub use contributed::{Contributed, add_to, options, run_contributed, take};
 pub use fetch::{FetchArgs, fetch};
 pub use import::{ImportArgs, import};
 pub use panels::{Rendered, panels, show_panels};
+
+json_output! {
+    "plugin" => Vec<Listed>,
+    "plugin list" => Vec<Listed>,
+    "plugin info" => Described,
+    "plugin serve" => crate::cli_schema::NoDocument,
+}
 
 #[derive(Args)]
 pub struct PluginArgs {

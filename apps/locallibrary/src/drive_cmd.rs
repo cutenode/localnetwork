@@ -26,6 +26,61 @@ use crate::completion::DriveOnly;
 use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, warn};
 use crate::{DRIVE_HELP, FsArg, each_drive, open_vault, parse_size, render};
 
+json_output! {
+    "drive" => Vec<api::ListedDrive> | each_drive::Reads<locallibrary::device::DeviceInfo>,
+    "drive ls" => Vec<KnownDrive> | Vec<api::ListedDrive>,
+    "drive info" => each_drive::Reads<locallibrary::device::DeviceInfo>,
+    "drive adopt" =>
+        output::Envelope<locallibrary::op::Planned<api::AdoptPlan, api::AdoptDrive>, locallibrary::device::DeviceInfo>
+        | output::Envelope<locallibrary::op::Planned<api::AdoptAsPlan, api::AdoptAs>, locallibrary::device::DeviceInfo>,
+    "drive contact" => output::Envelope<
+        locallibrary::op::Planned<api::ContactPlan, api::SetContact>,
+        locallibrary::player::ContactReport,
+    >,
+    "drive disks" => Vec<locallibrary::format::DiskView>,
+    "drive firmware" => output::Envelope<locallibrary::op::Planned<api::FirmwareRemovePlan>, Vec<String>>
+        | output::Envelope<
+            locallibrary::op::Planned<locallibrary::firmware::FirmwarePlan, bool>,
+            locallibrary::firmware::FirmwareReport,
+        >,
+    "drive forget" => output::Envelope<output::OneStep, locallibrary::vault::DriveRecord>,
+    "drive format" =>
+        output::Envelope<locallibrary::op::Planned<FormatPlan, api::FormatRequest>, locallibrary::format::FormatReport>,
+    "drive fsck" => output::Checked<locallibrary::fscheck::FsCheckReport>
+        | output::Envelope<(), locallibrary::fscheck::FsCheckReport>,
+    "drive groups" => Vec<locallibrary::fleet::DriveSet>,
+    "drive log" => locallibrary::vault::DriveRecord,
+    "drive player" => locallibrary::player::PlayerIdentity
+        | output::Envelope<locallibrary::op::Planned<api::PlayerPlan>, locallibrary::player::PlayerIdentity>,
+    "drive recognise" => locallibrary::fleet::Recognition,
+    "drive recordings" => Vec<locallibrary::recordings::Recording>
+        | output::Envelope<
+            locallibrary::op::Planned<api::CollectPlan, CollectOptions>,
+            locallibrary::recordings::CollectReport,
+        >,
+    "drive reidentify" => output::Envelope<
+        locallibrary::op::Planned<api::ReidentifyPlan, api::Reidentify>,
+        locallibrary::device::DeviceInfo,
+    >,
+    "drive rename" => output::Envelope<
+        locallibrary::op::Planned<api::RenamePlan, api::RenameDrive>,
+        locallibrary::fleet::RenameReport,
+    >,
+    "drive retire" => output::Envelope<output::OneStep, locallibrary::vault::DriveRecord>,
+    "drive role" => output::Envelope<output::OneStep, locallibrary::vault::DriveRecord>,
+    "drive space" => each_drive::Reads<SpaceReport>,
+    "drive speed" => api::DriveSpeedReport,
+    "drive tidy" =>
+        output::Envelope<locallibrary::op::Planned<locallibrary::tidy::TidyPlan>, locallibrary::tidy::TidyReport>,
+    "drive verify" => output::Checked<ScrubReport> | output::Envelope<ScrubReport, locallibrary::scrub::RepairReport>,
+    "eject" => output::Envelope<
+        locallibrary::op::Planned<api::EjectPlan, api::EjectDrives>,
+        Vec<locallibrary::eject::EjectReport>,
+    >,
+    "provision" =>
+        output::Envelope<locallibrary::op::Planned<api::ProvisionPlan, api::ProvisionRequest>, api::ProvisionReport>,
+}
+
 /// `locallibrary drive`: with no subcommand, the mounted drives; with a drive, its details.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]

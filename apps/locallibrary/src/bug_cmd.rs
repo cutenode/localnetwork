@@ -18,6 +18,16 @@ use serde_json::Value;
 
 use crate::output::{Output, dim};
 
+#[cfg(feature = "account")]
+json_output! {
+    "bug" => GithubForm | crate::output::Envelope<BugPost, locallibrary::atmosphere::bug_report::Posted>,
+}
+
+#[cfg(not(feature = "account"))]
+json_output! {
+    "bug" => GithubForm,
+}
+
 /// GitHub's bug report form for locallibrary (`.github/ISSUE_TEMPLATE/locallibrary-bug.yml`).
 const NEW_ISSUE: &str = "https://github.com/cutenode/localnetwork/issues/new?template=locallibrary-bug.yml";
 

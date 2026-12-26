@@ -15,6 +15,10 @@ use loclib_model::diff::{Entry, PlaylistDiff};
 use crate::output::{Output, cap, dim, ok};
 use crate::render;
 
+json_output! {
+    "diff" => PlaylistDiff | locallibrary::compare::Comparison,
+}
+
 #[derive(Args)]
 #[command(after_long_help = "Examples:\n  locallibrary diff REKORDBOX BACKUP --playlist Sets/Friday\n  \
 locallibrary diff snapshot:3f9a2c Home\n  \

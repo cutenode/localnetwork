@@ -1,7 +1,9 @@
 // `locallibrary`: keep rekordbox USB drives in sync, backed up, merged and configured. (A plain
 // comment, as src/unit.rs includes this file, and an inner doc comment can't be included.)
 
-// First, for its `say!`.
+// First, for their macros: `json_output!` and `say!`.
+#[macro_use]
+mod cli_schema;
 #[macro_use]
 mod output;
 
@@ -68,6 +70,87 @@ use locallibrary::merge::{MatchMode, MergeOptions, PlaylistMode};
 use locallibrary::progress::{CancelToken, Ctx};
 
 use crate::output::{Outcome, Output};
+
+json_output! {
+    "status" => api::FleetStatus,
+    "tracks" => each_drive::Reads<api::TracksPage>,
+    "sync" => output::Envelope<locallibrary::op::Planned<api::SyncPreview, api::SyncRequest>, api::SyncResult>
+        | output::Envelope<
+            locallibrary::op::Planned<api::SyncManyPreview, api::SyncManyRequest>,
+            Vec<api::TargetResult>,
+        >
+        | output::Envelope<
+            Vec<locallibrary::op::Planned<api::SyncManyPreview, api::SyncManyRequest>>,
+            Vec<api::TargetResult>,
+        >,
+    "merge" => output::Envelope<
+        locallibrary::op::Planned<locallibrary::merge::MergePlan, MergeOptions>,
+        locallibrary::merge::MergeReport,
+    >,
+    "convert" => output::Envelope<
+        locallibrary::op::Planned<locallibrary::convert::ConvertPlan, locallibrary::convert::ConvertOptions>,
+        locallibrary::convert::ConvertReport,
+    >,
+    "vault" => api::VaultInfo,
+    "vault info" => api::VaultInfo,
+    "vault gc" => output::Envelope<
+        locallibrary::op::Planned<locallibrary::vault::GcReport>,
+        locallibrary::vault::GcReport,
+    >,
+    "vault verify" => output::Checked<locallibrary::vault::VerifyReport>,
+    "settings" => locallibrary::settings::SettingsProfile | each_drive::Reads<api::DriveSettingsView>,
+    "settings schema" => Vec<locallibrary::settings::SettingDef>,
+    "settings base" => locallibrary::settings::SettingsProfile,
+    "settings set" => output::Envelope<output::OneStep, locallibrary::settings::SettingsProfile>,
+    "settings unset" => output::Envelope<output::OneStep, locallibrary::settings::SettingsProfile>,
+    "settings show" => each_drive::Reads<api::DriveSettingsView>,
+    "settings apply" => output::Envelope<
+        locallibrary::op::Planned<api::SettingsApplyPlan, bool>,
+        Vec<api::DriveSettingsResult>,
+    >,
+    "settings export" => locallibrary::settings::transfer::SettingsExport
+        | output::Envelope<(), SettingsWritten>,
+    "art" => each_drive::Reads<Vec<locallibrary::model::TrackRef>>,
+    "art missing" => each_drive::Reads<Vec<locallibrary::model::TrackRef>>,
+    "art set" => edit_cmd::Edited,
+    "art auto" => output::Envelope<
+        locallibrary::op::Planned<locallibrary::artwork::AutoArtworkPlan>,
+        locallibrary::artwork::ArtworkReport,
+    >
+        | output::Envelope<
+            Vec<locallibrary::op::Planned<locallibrary::artwork::AutoArtworkPlan>>,
+            Vec<each_drive::DriveWritten<locallibrary::artwork::ArtworkReport>>,
+        >,
+    "art fetch" => edit_cmd::Edited,
+    "art embed" => output::Envelope<locallibrary::op::Planned<api::EmbedPlan>, locallibrary::artwork::EmbedReport>,
+    "art export" => output::Envelope<(), Written<PathBuf>>,
+    "rpc" => output::Envelope<(), Written<Vec<PathBuf>>>,
+}
+
+// From a file or a drive, and with an account from what's published.
+#[cfg(feature = "account")]
+json_output! {
+    "settings import" => output::Envelope<
+        locallibrary::op::Planned<api::ImportSettingsFilePlan>,
+        locallibrary::settings::transfer::SettingsExport,
+    >
+        | output::Envelope<locallibrary::op::Planned<api::ImportSettingsPlan>, locallibrary::settings::SettingsProfile>
+        | output::Envelope<locallibrary::op::Planned<api::SettingsImportPlan>, locallibrary::settings::SettingsProfile>,
+}
+
+#[cfg(not(feature = "account"))]
+json_output! {
+    "settings import" => output::Envelope<
+        locallibrary::op::Planned<api::ImportSettingsFilePlan>,
+        locallibrary::settings::transfer::SettingsExport,
+    >
+        | output::Envelope<locallibrary::op::Planned<api::ImportSettingsPlan>, locallibrary::settings::SettingsProfile>,
+}
+
+#[cfg(feature = "tui")]
+json_output! {
+    "tui" => cli_schema::NoDocument,
+}
 
 /// What a command that writes files prints as its report: the file or folder written (or the
 /// files).

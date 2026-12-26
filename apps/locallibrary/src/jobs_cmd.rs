@@ -27,6 +27,12 @@ use serde_json::Value;
 use crate::autostart;
 use crate::output::{self, Outcome, Output, dim};
 
+json_output! {
+    "refresh" => output::Envelope<Planned<JobPlan>, JobReport>,
+    "prep" => output::Envelope<Planned<JobPlan>, JobReport>,
+    "setup" => output::Envelope<(), SetupReport>,
+}
+
 // ---------------------------------------------------------------------------------------------
 // Which drive
 // ---------------------------------------------------------------------------------------------

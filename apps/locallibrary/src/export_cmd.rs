@@ -20,6 +20,13 @@ use loclib_plugin::{ExportFrom, ExportSource};
 
 use crate::output::{Outcome, Output, bytes, dim, ok, warn};
 
+json_output! {
+    "library export" => crate::output::Envelope<(), api::ExportReport>
+        | crate::output::Envelope<Planned<PluginExport>, loclib_plugin::Exported>,
+    "playlist export" => crate::output::Envelope<(), api::ExportReport>
+        | crate::output::Envelope<Planned<PluginExport>, loclib_plugin::Exported>,
+}
+
 /// `library export` (see [`crate::whole_cmd`]).
 #[derive(Args)]
 #[command(after_long_help = "Examples:

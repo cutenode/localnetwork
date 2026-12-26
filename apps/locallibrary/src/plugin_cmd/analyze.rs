@@ -21,6 +21,12 @@ use crate::jobs_cmd::usage;
 use crate::output::{self, Outcome, Output, heading, ok, warn};
 use crate::plugins::{self, params::cell};
 
+json_output! {
+    "analyze" => output::Envelope<(), Analyzing>
+        | output::Envelope<Planned<locallibrary::edit::EditPlan>, locallibrary::edit::EditReport>
+        | output::Envelope<Planned<ValuesPlan>, locallibrary::collection_write::CollectionWrite>,
+}
+
 /// `analyze`.
 #[derive(Args)]
 pub struct AnalyzeArgs {

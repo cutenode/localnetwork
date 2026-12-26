@@ -17,6 +17,11 @@ use serde::Serialize;
 
 use crate::output::Output;
 
+json_output! {
+    "completions" => Script,
+    "man" => ManPage | crate::output::Envelope<(), crate::Written<PathBuf>>,
+}
+
 /// `completions`.
 #[derive(Args)]
 #[command(after_long_help = "Install:

@@ -15,6 +15,10 @@ use locallibrary::sound::{KeyOutcome, Outcome as Scored, Report, TempoOutcome};
 
 use crate::output::{Outcome, Output, dim, heading, warn};
 
+json_output! {
+    "analysis bench" => crate::output::Checked<BenchReport>,
+}
+
 #[derive(Args)]
 pub struct AnalysisArgs {
     #[command(subcommand)]

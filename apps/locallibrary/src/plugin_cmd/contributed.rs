@@ -23,6 +23,18 @@ use crate::output::{Outcome, Output, heading};
 use crate::plugins::params::{self, Takes, properties, takes};
 use crate::plugins::{self, CHOOSE, DRY_RUN, PARAMS};
 
+/// What a plugin's command prints with `--json` (`contributed` in docs/cli.schema.json): its answer,
+/// a planned command's envelope, or an operation's edit.
+#[cfg(test)]
+#[derive(schemars::JsonSchema)]
+#[serde(untagged)]
+#[allow(dead_code, reason = "only its schema is used: each part is printed as its own type")]
+pub enum Printed {
+    Answer(CommandOutput),
+    Planned(crate::output::Envelope<locallibrary::op::Planned<locallibrary::plugin::PluginCommand>, CommandOutput>),
+    Edited(crate::edit_cmd::Edited),
+}
+
 /// The id of the argument a contributed command's param `name` is given with: never one of the
 /// command's own (`drive`, `params`, `dry_run`).
 fn param_id(name: &str) -> String {

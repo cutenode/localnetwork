@@ -19,6 +19,14 @@ use locallibrary::progress::Ctx;
 use crate::browser::BrowserArgs;
 use crate::output::{Output, dim, heading, ok, warn};
 
+json_output! {
+    "account status" => AccountStatus | AccountInfo,
+    "account login" => crate::output::Envelope<(), AccountInfo>,
+    "account logout" => crate::output::Envelope<(), api::LogoutReport>,
+    "account flags" => api::FlagReport,
+    "account client-metadata" => ClientMetadataWritten,
+}
+
 #[derive(Subcommand)]
 pub(super) enum AccountCommand {
     /// Who's signed in as the DJ account

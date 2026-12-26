@@ -20,6 +20,10 @@ use crate::jobs_cmd::usage;
 use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
+json_output! {
+    "plugin try" => crate::output::Checked<Checked>,
+}
+
 /// What `plugin try` found.
 #[derive(Serialize, schemars::JsonSchema)]
 struct Checked {
