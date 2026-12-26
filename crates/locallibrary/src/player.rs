@@ -2,7 +2,7 @@
 //! contact.
 //!
 //! Players show the Device Name set in rekordbox, not the volume label; a CDJ-3000 shows "NO
-//! DEVICE NAME" until one is set. With identical sticks in two players, the name and colour are
+//! DEVICE NAME" until one is set. With identical drives in two players, the name and color are
 //! how DJs tell them apart over Pro DJ Link. rekordbox keeps them in two places on the drive:
 //!
 //! * OneLibrary's `property` table (`deviceName`, `backGroundColorType`), which the newer
@@ -233,7 +233,7 @@ pub(crate) fn keep_identity(from: &OneLibrary, to: &OneLibrary) -> Result<()> {
 /// database may no longer hold them, and that run may have no database left to replace.
 ///
 /// A drive with no `exportLibrary.db` has no name or colour to keep, and is left with none rather
-/// than the source's: a set stick packed from the main drive shouldn't show up on the players as
+/// than the source's: a set drive packed from the main drive shouldn't show up on the players as
 /// the main drive (see `no_name_note`).
 pub fn stash(device: &mut Device, replaces: bool) -> Result<Option<DbIdentity>> {
     let kept = device.state().and_then(|s| s.pending.as_ref()).and_then(|p| p.player.clone());

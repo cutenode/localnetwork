@@ -227,6 +227,55 @@ fn outputs_by_name_fall_back_to_the_default() {
     assert!((Outputs::NONE.open)(None).is_err() && (Outputs::NONE.list)().unwrap().0.is_empty());
 }
 
+/// Whatever goes wrong with an output or a track is said: an output asked for by name opens when
+/// it's there, else the default does and says why; whatever an output's stream says, the last of
+/// it is told once; and a track ends saying why when it has no audio in it or breaks as it plays,
+/// and says nothing when it plays through. The player's queue test gets to each of these only
+/// when its tracks have opened in time.
+#[hegel::test(test_cases = 20)]
+fn prop_what_goes_wrong_with_an_output_or_a_track_is_said(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    // No output is called this.
+    let missing = tc.draw(gs::from_regex("[A-Za-z ]{0,12}").fullmatch(true)) + " (unplugged)";
+    for (name, device) in [(Some("Phones"), Some("Phones")), (Some(missing.as_str()), None), (None, None)] {
+        let (audio, why) = OUTPUTS.open_preferring(name);
+        assert_eq!(audio.unwrap().device(), device, "{name:?}");
+        let fell_back = name.is_some() && device.is_none();
+        let named_why = why.as_deref().map(|w| w.contains(&missing));
+        assert_eq!(named_why, fell_back.then_some(true), "{name:?}: {why:?}");
+    }
+
+    let (mut audio, mut out) = Audio::offline(8000);
+    let mut last = None;
+    for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
+        let said = (tc.draw(gs::text().alphabet("abc ").max_size(20)), tc.draw(gs::booleans()));
+        audio.stream_failed(&said.0, said.1);
+        last = Some(said);
+    }
+    assert_eq!(audio.stream_error(), last);
+    assert_eq!(audio.stream_error(), None, "told once");
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, n: usize| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, wav(8000, n, 1000)).unwrap();
+        open_file(&path).unwrap()
+    };
+    let frames = tc.draw(gs::integers::<usize>().min_value(1).max_value(400));
+    audio.play(file("empty.wav", 0), false);
+    (&mut out).take(10).for_each(drop);
+    assert_eq!(audio.broken().as_deref(), Some("there's no audio in it"));
+    audio.play(file("whole.wav", frames), false);
+    (&mut out).take(frames + 10).for_each(drop);
+    assert!(audio.finished() && audio.broken().is_none(), "played through");
+    audio.play(file("breaks.wav", frames), false);
+    (&mut out).take(tc.draw(gs::integers::<usize>().max_value(frames - 1))).for_each(drop);
+    let why = tc.draw(gs::text().alphabet("abc ").min_size(1).max_size(20));
+    audio.break_playing(&why);
+    (&mut out).take(frames).for_each(drop);
+    assert_eq!(audio.broken(), Some(why));
+}
+
 /// The silent output plays to no one, at the pace a device would: half a second on, the track
 /// has moved on by about that much, not run to its end.
 #[test]

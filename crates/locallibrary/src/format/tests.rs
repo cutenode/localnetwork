@@ -439,7 +439,7 @@ fn prop_a_plan_formats_only_the_disk_it_was_made_for(tc: TestCase) {
     let pid = format!("{id}s1");
     let size = tc.draw(gs::integers::<u64>().min_value(1 << 30).max_value(1 << 40));
     let info = |size: u64| {
-        json!({ "DeviceIdentifier": id, "ParentWholeDisk": id, "Content": "FDisk_partition_scheme", "MediaName": "Stick",
+        json!({ "DeviceIdentifier": id, "ParentWholeDisk": id, "Content": "FDisk_partition_scheme", "MediaName": "Thumb",
                 "Size": size, "DeviceBlockSize": 512, "Internal": false, "RemovableMediaOrExternalDevice": true,
                 "VirtualOrPhysical": "Physical", "BusProtocol": "USB", "WritableMedia": true })
         .to_string()
@@ -457,7 +457,7 @@ fn prop_a_plan_formats_only_the_disk_it_was_made_for(tc: TestCase) {
     let disk = Disk {
         id: id.clone(),
         device: format!("/dev/{id}"),
-        model: "Stick".into(),
+        model: "Thumb".into(),
         serial: None,
         size,
         sector_size: 512,
@@ -546,7 +546,7 @@ fn prop_only_a_drive_the_capacity_test_found_fake_is_refused(tc: TestCase) {
 /// for it, and a disk that's gone (unplugged since it was listed) has no link speed.
 #[hegel::test(test_cases = 20)]
 fn prop_a_drives_name_is_no_disk_and_a_gone_disk_has_no_speed(tc: TestCase) {
-    let spec = tc.draw(gs::sampled_from(vec!["Backup", "Club Stick", "DNA"]));
+    let spec = tc.draw(gs::sampled_from(vec!["Backup", "Club Drive", "DNA"]));
     assert!(disk_by_id(spec).unwrap().is_none(), "{spec}");
     let unplugged = tc.draw(gs::integers::<u16>());
     let gone = Disk { id: format!("gone{unplugged}"), device: format!("/dev/gone{unplugged}"), ..any_disk(&tc) };
@@ -580,13 +580,13 @@ fn prop_linux_formats_only_the_disk_the_plan_was_made_for(tc: TestCase) {
         let volume = json!({ "name": "sdb1", "path": part, "type": "part", "size": psize, "fstype": "vfat",
                 "fsver": "FAT32", "label": label, "mountpoint": root });
         json!({ "blockdevices": [{ "name": "sdb", "path": dev, "type": "disk", "tran": "usb", "pttype": "dos",
-                "model": "Stick", "size": size, "children": [volume] }] })
+                "model": "Thumb", "size": size, "children": [volume] }] })
     };
     // The disk as lsblk describes it from the listing above.
     let disk = Disk {
         id: dev.clone(),
         device: dev.clone(),
-        model: "Stick".into(),
+        model: "Thumb".into(),
         serial: None,
         size,
         sector_size: 512,

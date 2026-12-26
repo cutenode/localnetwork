@@ -283,6 +283,16 @@ pub(crate) fn and_list(names: &[&str]) -> String {
     }
 }
 
+/// `a, b or c`.
+pub(crate) fn either(parts: impl Iterator<Item = String>) -> String {
+    let parts: Vec<String> = parts.collect();
+    match parts.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
 /// A size for summaries: `840 B`, `12.5 MB`.
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -359,7 +369,7 @@ fn measure(root: &Path, probes: &[Probe], databases: Option<Hash>) -> Hash {
                             h.update(format!("{:?} {}", p.op, p.started).as_bytes());
                         }
                     }
-                    // Blank sticks mount at the same few paths (`/Volumes/NO NAME`): one planned
+                    // Blank drives mount at the same few paths (`/Volumes/NO NAME`): one planned
                     // onto mustn't pass for another mounted there since.
                     None => {
                         if let Ok(volume) = same_file::Handle::from_path(root) {

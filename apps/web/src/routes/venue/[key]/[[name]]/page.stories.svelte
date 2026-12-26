@@ -51,25 +51,25 @@
 	};
 </script>
 
-<Story name="With events" asChild globals={desktop} play={shows('Waiting for the venue')}><VenuePage data={{ ...base, dashboard }} {params} form={null} /></Story>
+<Story name="With events" asChild globals={desktop} tags={['desktop-only']} play={shows('Waiting for the venue')}><VenuePage data={{ ...base, dashboard }} {params} form={null} /></Story>
 
 <Story name="With events, phone, light" asChild globals={phone} beforeEach={light} play={shows('Waiting for the venue')}><VenuePage data={{ ...base, dashboard }} {params} form={null} /></Story>
 
-<Story name="No events" asChild globals={desktop} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
+<Story name="No events" asChild globals={desktop} tags={['desktop-only']} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
 
 <Story name="No events, phone, light" asChild globals={phone} beforeEach={light} play={shows('No upcoming events here yet.')}><VenuePage data={{ ...base, events: [] }} {params} form={null} /></Story>
 
-<Story name="Some events unreadable" asChild globals={desktop} play={shows(unreadable)}><VenuePage data={{ ...base, unreadable: { names: ['Warehouse'], others: 0 } }} {params} form={null} /></Story>
+<Story name="Some events unreadable" asChild globals={desktop} tags={['desktop-only']} play={shows(unreadable)}><VenuePage data={{ ...base, unreadable: { names: ['Warehouse'], others: 0 } }} {params} form={null} /></Story>
 
 <Story name="Some events unreadable, phone, light" asChild globals={phone} beforeEach={light} play={shows(unreadable)}><VenuePage data={{ ...base, events: [], unreadable: { names: ['Warehouse'], others: 0 } }} {params} form={null} /></Story>
 
-<Story name="No coordinates" asChild globals={desktop} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
+<Story name="No coordinates" asChild globals={desktop} tags={['desktop-only']} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
 
 <Story name="No coordinates, phone, light" asChild globals={phone} beforeEach={light} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
 
-<Story name="Credits its datasets" asChild globals={desktop} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
+<Story name="Credits its datasets" asChild globals={desktop} tags={['desktop-only']} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
 
-<Story name="Credits its datasets, light" asChild globals={desktop} beforeEach={light} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
+<Story name="Credits its datasets, light" asChild globals={desktop} tags={['desktop-only']} beforeEach={light} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
 
 <Story name="Credits its datasets, phone" asChild globals={phone} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
 

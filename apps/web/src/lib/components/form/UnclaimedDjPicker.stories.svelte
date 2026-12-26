@@ -85,13 +85,13 @@
 	};
 </script>
 
-<Story name="Empty" globals={desktop} />
+<Story name="Empty" globals={desktop} tags={['desktop-only']} />
 
-<Story name="Empty, light" globals={desktop} beforeEach={light} />
+<Story name="Empty, light" globals={desktop} tags={['desktop-only']} beforeEach={light} />
 
-<Story name="Suggestions by name" globals={desktop} play={suggestions} />
+<Story name="Suggestions by name" globals={desktop} tags={['desktop-only']} play={suggestions} />
 
-<Story name="Suggestions by name, light" globals={desktop} beforeEach={light} play={suggestions} />
+<Story name="Suggestions by name, light" globals={desktop} tags={['desktop-only']} beforeEach={light} play={suggestions} />
 
 <Story name="A link names a DJ, phone" globals={phone} play={knownLink} />
 

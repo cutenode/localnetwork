@@ -80,7 +80,7 @@ fn a_recording_is_identified_into_a_tracklist_a_report_and_data() {
     let out = env.ok(&["mix", path(&recording), "--drive", d, "--html", &folder]);
     let tracklist: Vec<&str> = out.lines().collect();
     assert_eq!(tracklist[0], "friday", "{out}");
-    assert!(tracklist[1].starts_with("1:20 - 1 tracks from Demo - "), "{out}");
+    assert!(tracklist[1].starts_with("1:20 - 1 track from Demo - "), "{out}");
     let play = tracklist.iter().position(|l| l.contains("Loopmasters - Demo Track 1")).unwrap();
     assert!(tracklist[play].starts_with("  1      0:0"), "{out}");
     assert!(tracklist[play].contains("128.0   +0.0%"), "{out}");
@@ -103,6 +103,43 @@ fn a_recording_is_identified_into_a_tracklist_a_report_and_data() {
     assert!(out.contains(&format!("data: {}", data.display())) && !out.contains("fingerprinted"), "{out}");
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&data).unwrap()).unwrap();
     assert_eq!(doc["plays"].as_array().unwrap().len(), 1, "{doc}");
+}
+
+/// Given no drive, a recording is matched against every mounted rekordbox drive at once: the
+/// tracklist says where its tracks were found and why a drive gave none, and its JSON counts each
+/// drive's tracks. A plugin's export points at the drive the tracks were found on. With only that
+/// drive to match against, it still says why; a drive named where a recording goes is pointed at
+/// `--drive`.
+#[test]
+fn a_recording_is_matched_against_every_mounted_drive() {
+    let env = Env::ascii();
+    let (_, recording) = drive_and_recording(&env);
+    // The same export, with none of its tracks' audio, and before Demo in name.
+    env.demo("Archive");
+    let out = env.ok(&["mix", path(&recording)]);
+    let tracklist: Vec<&str> = out.lines().collect();
+    assert!(tracklist[1].starts_with("1:20 - 1 track from Demo - "), "{out}");
+    assert_eq!(tracklist[2], "Archive: none of its 2 tracks has audio on the drive", "{out}");
+    let v = env.json(&["mix", path(&recording)]);
+    let counts =
+        |s: &serde_json::Value| (s["name"].as_str().unwrap().to_string(), s["tracks"].clone(), s["indexed"].clone());
+    let mut sources: Vec<_> = v["result"][0]["sources"].as_array().unwrap().iter().map(counts).collect();
+    sources.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(sources, [("Archive".into(), 2.into(), 0.into()), ("Demo".into(), 2.into(), 2.into())], "{v}");
+
+    // Fingerprinting ahead of time says so too.
+    let out = env.ok(&["mix"]);
+    assert!(out.contains("Archive: none of its 2 tracks has audio on the drive"), "{out}");
+
+    let traktor = env.outside("traktor");
+    env.ok(&["mix", "export", path(&recording), "--format", "traktor", "-o", path(&traktor)]);
+    let nml: String = files_in(&traktor).iter().map(|f| std::fs::read_to_string(traktor.join(f)).unwrap()).collect();
+    assert!(nml.contains("/:Demo/:Contents/:") && !nml.contains("/:Archive/:"), "{nml}");
+
+    let out = env.ok(&["mix", path(&recording), "--drive", "Archive"]);
+    assert!(out.contains("Archive: none of its 2 tracks has audio on the drive"), "{out}");
+    let err = env.fails(2, &["mix", path(&recording), "Archive"]);
+    assert!(err.contains("Archive isn't a recording. To look only in it: --drive Archive"), "{err}");
 }
 
 /// The report shows what analyzers worked out of each track it plays, of the fields they say

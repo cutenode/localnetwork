@@ -17,12 +17,24 @@ it('reads the backup settings alone, with their defaults, and none without a buc
 		accessKeyId: 'key',
 		secretAccessKey: 'secret',
 		pathStyle: false,
-		keep: { daily: 7, weekly: 8 }
+		keep: { daily: 7, weekly: 8 },
+		encryptionKey: undefined
+	});
+	expect(
+		loadBackupSettings({ ...bucket, BACKUP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })
+	).toMatchObject({
+		encryptionKey: Buffer.alloc(32, 7)
 	});
 });
 
 it('says which backup settings are wrong', () => {
 	expect(() => loadBackupSettings({ ...bucket, BACKUP_KEEP_DAILY: '0' })).toThrow(
 		/^Invalid backup configuration:\n {2}BACKUP_KEEP_DAILY: /
+	);
+	expect(() => loadBackupSettings({ ...bucket, BACKUP_ENCRYPTION_KEY: 'not base64!' })).toThrow(
+		/BACKUP_ENCRYPTION_KEY: Invalid base64/
+	);
+	expect(() => loadBackupSettings({ ...bucket, BACKUP_ENCRYPTION_KEY: Buffer.alloc(16).toString('base64') })).toThrow(
+		/BACKUP_ENCRYPTION_KEY: must be 32 bytes in base64/
 	);
 });

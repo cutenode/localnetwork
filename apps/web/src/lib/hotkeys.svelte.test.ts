@@ -115,7 +115,7 @@ describe('hotkeyTarget', () => {
 		expect(hotkeyTarget(keydownIn('<button>Go</button>'), map)).toBe('/shows');
 	});
 
-	it('never acts on a held or modified key', () => {
+	it('never acts on a held or modified key', async () => {
 		// Any mapped key, in either case, with at least one of the flags set.
 		const mappedKey = fc.constantFrom(...Object.keys(map).flatMap((key) => [key, key.toUpperCase()]));
 
@@ -130,7 +130,7 @@ describe('hotkeyTarget', () => {
 			.tuple(fc.constantFrom('repeat', 'ctrlKey', 'metaKey', 'altKey'), flags)
 			.map(([flag, init]) => ({ ...init, [flag]: true }));
 
-		fc.assert(
+		await fc.assert(
 			fc.property(mappedKey, held, (key, init) => {
 				expect(hotkeyTarget(keydown(key, init), map)).toBeNull();
 			})

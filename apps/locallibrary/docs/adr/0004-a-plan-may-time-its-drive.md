@@ -19,7 +19,7 @@ close to what the port can carry.
 ## Considered options
 
 - Estimate from the port alone: wrong by a factor of three or more on every drive timed, since a
-  stick on a 5 Gb/s link writes 150 MB/s and takes 12 ms a file.
+  drive on a 5 Gb/s link writes 150 MB/s and takes 12 ms a file.
 - Time the drive after the user says yes: the point is to know before saying yes.
 - Keep the result when a plan on a new drive is declined: the next plan saves 20 seconds, but
   saying no leaves a hidden folder on a drive locallibrary was told not to write to.

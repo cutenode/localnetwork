@@ -1,0 +1,15 @@
+# The phone story project (storybook-phone in apps/web/vite.config.ts) skips stories tagged `desktop-only`. One
+# that pins a wider width (`globals={desktop}`, `{tablet}` or `{wide}`) is drawn the same in both projects, so in
+# the phone project it's only a second copy, and switching the page from that width back to a phone's left later
+# stories' screenshots a level off on antialiased text (LOC-1870).
+id: story-desktop-only
+language: Html
+severity: error
+message: This story pins a width wider than a phone's without the `desktop-only` tag.
+note: Add `tags={['desktop-only']}`, so the phone project doesn't draw it again.
+files:
+  - 'apps/web/**/*.stories.svelte'
+rule:
+  any: [{ kind: start_tag }, { kind: self_closing_tag }]
+  regex: 'globals=\{(desktop|tablet|wide)\}'
+  not: { regex: '[''"]desktop-only[''"]' }

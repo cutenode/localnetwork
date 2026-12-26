@@ -382,11 +382,11 @@ fn player_names_are_per_drive_and_survive_sync() {
     assert_eq!(c.relation, Relation::Identical);
 }
 
-/// Regression: a sync or pack onto a stick with no exportLibrary.db gave it the source's player
-/// name and colour, as there was none to keep, so a set stick showed up on the players as the main
+/// Regression: a sync or pack onto a drive with no exportLibrary.db gave it the source's player
+/// name and color, as there was none to keep, so a set drive showed up on the players as the main
 /// drive. It's left with none, and the plan says so.
 #[test]
-fn a_stick_without_onelibrary_gets_no_player_name() {
+fn a_drive_without_onelibrary_gets_no_player_name() {
     use locallibrary::pack::{self, PackOptions};
     let dir = tempfile::tempdir().unwrap();
     let a_root = common::bigger_drive(dir.path(), "A");

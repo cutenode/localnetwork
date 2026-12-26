@@ -20,6 +20,6 @@
 	};
 </script>
 
-<Story name="Shows" args={{ data }} globals={desktop} />
+<Story name="Shows" args={{ data }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Shows, phone, light" args={{ data }} globals={phone} beforeEach={light} />

@@ -1,7 +1,8 @@
-// The files each project's code reads from outside its own folder, for the policy that the project's
-// paths filter in ci.yml has them (tools/policy/reads.rego). None of these edges is a package
-// dependency pnpm or Cargo could follow: a test reads an issue form, a doc page, another app's JSON,
-// through a relative path. So this reads them out of the code:
+// The files each project's code reads from outside its own folder, and the files other than code it
+// reads from inside it, for the policy that the project's paths filter in ci.yml has them
+// (tools/policy/reads.rego). None of these edges is a package dependency pnpm or Cargo could follow: a
+// test reads an issue form, a doc page, another app's JSON, through a relative path. So this reads
+// them out of the code:
 //
 // - Rust: include_str!/include_bytes! (from the file's folder), and paths built on
 //   CARGO_MANIFEST_DIR with .join("...") or concat!(..., "/...") (from the crate's folder).
@@ -10,8 +11,9 @@
 //   that also names the repository's root that way, the repository-relative paths it names too.
 // - tsconfig.json: its `include` entries.
 //
-// A read of a folder counts the files in it, or one folder down, whose names the same file spells
-// out (`README.md`, `src/lib.rs`); when it names none, the folder itself is the read, as `<folder>/`.
+// A read of a folder counts the files in it whose names the same file spells out (`player.md`), or
+// for a name it lacks, those one folder down (`README.md`, `src/lib.rs`); when it names none, the
+// folder itself is the read, as `<folder>/`.
 // tools/policy/inputs.ts writes them to reads.json for the policies.
 import { posix } from 'node:path';
 
@@ -74,20 +76,33 @@ export const reads = (files: string[], read: (file: string) => string): Read[] =
 		const own = unit(from, crates);
 		const here = posix.dirname(from);
 		const names = strings(text).filter((s) => NAME.test(s));
-		// A path is the reader's when it's in its own folder, or is that folder or one around it.
-		const outside = (path: string) => path !== '.' && !`${own}/`.startsWith(`${path}/`) && !path.startsWith(`${own}/`);
-		const add = (path: string) => found.set(`${from}\n${path}`, { from, path });
+
+		// In the reader's own folder, only a file that isn't code is a read: a project's paths filter
+		// takes its code whole, but can leave out its docs and assets (locallibrary's `!**/*.md`).
+		const isOwnCode = (path: string) =>
+			path.startsWith(`${own}/`) && (path.endsWith('/') || SCRIPT.test(path) || path.endsWith('.rs'));
+
+		const add = (path: string) => {
+			if (!isOwnCode(path)) found.set(`${from}\n${path}`, { from, path });
+		};
 
 		// `inFolder` is what a read of a folder takes from it, where that's known (a tsconfig's include).
 		const take = (path: string, inFolder?: string) => {
-			if (!outside(path)) return;
+			// The reader's own folder, or one around it, is no read.
+			if (path === '.' || `${own}/`.startsWith(`${path}/`)) return;
 
 			if (GLOB.test(path)) {
-				for (const file of tracked) if (posix.matchesGlob(file, path)) add(file);
+				// Matched only against the files under the pattern's fixed start, since most globs are reads of the reader's own folder.
+				const start = path.slice(0, path.search(GLOB));
+
+				for (const file of tracked) if (file.startsWith(start) && posix.matchesGlob(file, path)) add(file);
 			} else if (tracked.has(path)) {
 				add(path);
 			} else if (dirs.has(path)) {
-				const patterns = inFolder ? [inFolder] : names.map((name) => `{,*/}${name}`);
+				// A name the folder has itself is that file, and otherwise its subfolders' (`crates/<crate>/README.md`).
+				const patterns = inFolder
+					? [inFolder]
+					: names.map((name) => (tracked.has(`${path}/${name}`) ? name : `*/${name}`));
 
 				const named = [...tracked].filter(
 					(file) => file.startsWith(`${path}/`) && patterns.some((p) => posix.matchesGlob(file, `${path}/${p}`))

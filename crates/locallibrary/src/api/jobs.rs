@@ -1704,7 +1704,8 @@ impl DriveGroup {
 /// own. Anything else is refused, listing the candidates.
 pub fn drive_group(vault: Option<&Vault>, export: Option<&str>) -> Result<DriveGroup> {
     let mounted = mounted_exports();
-    if mounted.is_empty() {
+    // An export named says which of its drives to plug in, below.
+    if mounted.is_empty() && export.is_none() {
         return Err(Error::NotFound("a mounted rekordbox drive (plug one in, or give its mount path)".into()));
     }
     let sets = match vault {
@@ -1716,7 +1717,11 @@ pub fn drive_group(vault: Option<&Vault>, export: Option<&str>) -> Result<DriveG
             let vault = vault.ok_or_else(|| Error::NotFound(format!("export {name:?}: there's no vault yet")))?;
             let lib = vault.find_export(name)?.ok_or_else(|| Error::NotFound(format!("export {name:?}")))?;
             let set = sets.into_iter().find(|s| s.export_id == Some(lib.id));
-            Some(set.ok_or_else(|| Error::NotFound(format!("a mounted drive of export {:?}", lib.name)))?)
+            let plug_in = match known_clones(vault, lib.id).as_slice() {
+                [] => String::new(),
+                names => format!(" (plug in {})", op::either(names.iter().cloned())),
+            };
+            Some(set.ok_or_else(|| Error::NotFound(format!("a mounted drive of export {:?}{plug_in}", lib.name)))?)
         }
         None => {
             let mut with_members: Vec<_> = sets.into_iter().filter(|s| !s.members.is_empty()).collect();
@@ -1752,8 +1757,15 @@ pub fn drive_group(vault: Option<&Vault>, export: Option<&str>) -> Result<DriveG
     })
 }
 
+/// The names of the drives the vault knows as clones of `export` but retired ones: which to plug in
+/// for it.
+pub(super) fn known_clones(vault: &Vault, export: Uuid) -> Vec<String> {
+    let drives = vault.drives().unwrap_or_default().into_values();
+    drives.filter(|d| d.export_id == Some(export) && d.log.retired.is_none()).map(|d| d.name).collect()
+}
+
 /// An export's mounted clones as a group, its primary first.
-fn group_of(set: fleet::DriveSet) -> DriveGroup {
+pub(super) fn group_of(set: fleet::DriveSet) -> DriveGroup {
     let mut drives: Vec<PathBuf> = set.primary.iter().cloned().collect();
     drives.extend(set.members.iter().filter(|m| Some(*m) != set.primary.as_ref()).cloned());
     DriveGroup { export: set.export, export_id: set.export_id, drives, excluded: set.excluded }

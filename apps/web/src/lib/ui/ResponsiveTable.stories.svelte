@@ -33,4 +33,4 @@
 <Story name="Phone" globals={phone} asChild>{@render showTable('3xl', true)}</Story>
 
 <!-- Two short columns fit from xl (36rem), so a tablet already gets the table. -->
-<Story name="Few columns, tablet" globals={tablet} asChild>{@render showTable('xl', false)}</Story>
+<Story name="Few columns, tablet" globals={tablet} tags={['desktop-only']} asChild>{@render showTable('xl', false)}</Story>

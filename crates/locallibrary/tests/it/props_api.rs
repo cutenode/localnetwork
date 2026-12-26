@@ -1382,7 +1382,7 @@ fn prop_drives_are_found_by_path_name_and_id(tc: TestCase) {
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let pdb = demo_pdb();
     let volumes: Vec<&str> =
-        tc.draw(gs::vecs(gs::sampled_from(&["USB", "Stick", "Gig", "CLUB"][..])).min_size(1).max_size(4).unique(true));
+        tc.draw(gs::vecs(gs::sampled_from(&["USB", "Thumb", "Gig", "CLUB"][..])).min_size(1).max_size(4).unique(true));
     let mut mounted = Vec::new();
     for v in volumes {
         let root = vols.join(v);
@@ -2108,7 +2108,7 @@ fn prop_a_drive_that_cant_take_the_settings_fails_alone(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vols = common::isolate(dir.path(), None);
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
-    let roots: Vec<PathBuf> = ["USB", "Stick"]
+    let roots: Vec<PathBuf> = ["USB", "Thumb"]
         .iter()
         .map(|n| Device::open(common::demo_drive(&vols, n)).unwrap().root().to_path_buf())
         .collect();

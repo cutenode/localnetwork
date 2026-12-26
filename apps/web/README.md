@@ -60,7 +60,7 @@ The scripts HappyView runs for the directory are a TypeScript project in [`happy
 
 ```bash
 pnpm happyview:check   # hpy checks the project against happyview.lock
-pnpm happyview:types   # hpy writes its types, then a strict tsc over the scripts
+pnpm happyview:types   # hpy writes its types, then a strict tsrs over the scripts
 pnpm happyview:test    # the .test.ts files, in HappyView's own runtime
 ```
 
@@ -108,13 +108,15 @@ pnpm -C apps/web test:docker   # runs that image against the local network and f
 
 ### Backups
 
-With the `BACKUP_S3_*` variables set, the app backs the database up to a bucket once a UTC day and keeps 7 daily and 8 weekly backups. `pnpm db:backup` takes one now, `pnpm db:backups` lists them, and `pnpm db:restore <key> [path]` restores one. To restore production, run the script in the running container, then restart it:
+With the `BACKUP_S3_*` variables and `BACKUP_ENCRYPTION_KEY` set, the app encrypts a backup of the database and uploads it to a bucket once a UTC day, and keeps 7 daily and 8 weekly backups. `pnpm db:backup` takes one now, `pnpm db:backups` lists them, and `pnpm db:restore <key> [path]` restores one. To restore production, run the script in the running container, then restart it:
 
 ```bash
 railway ssh --service localnetwork -- node scripts/db-backup.ts list
 railway ssh --service localnetwork -- node scripts/db-backup.ts restore latest   # or a key from the list
 railway service restart --service localnetwork --yes
 ```
+
+A restore also needs the encryption key the backup was made with. In production that's the `BACKUP_ENCRYPTION_KEY` variable on Railway, and its only other copy is in the maintainers' 1Password. The bucket never holds it. Without the encryption key no backup can be decrypted, so losing it loses every backup. To restore on another machine, put the same key in `.env.local` before `pnpm db:restore`.
 
 [Backups](docs/deploying.md#backups) says what a restore keeps and what to turn back on after one.
 

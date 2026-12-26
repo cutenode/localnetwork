@@ -31,8 +31,8 @@ describe('niceTicks', () => {
 		expect(niceTicks(-high, -low, 3)).toEqual([-1000]);
 	});
 
-	it('keeps zero out of a wide range that stops just short of it', () => {
-		fc.assert(
+	it('keeps zero out of a wide range that stops just short of it', async () => {
+		await fc.assert(
 			fc.property(
 				fc.double({ min: 1e-8, max: 1e-4, noNaN: true }),
 				fc.double({ min: 1e4, max: 1e6, noNaN: true }),
@@ -46,16 +46,16 @@ describe('niceTicks', () => {
 	});
 
 	// Counts of 3 and up get at least one from the bound below.
-	it('always puts a tick in the range, even for a count of 1 or 2', () => {
-		fc.assert(
+	it('always puts a tick in the range, even for a count of 1 or 2', async () => {
+		await fc.assert(
 			fc.property(chartRange(fc.integer({ min: 1, max: 2 })), ({ low, high, count }) => {
 				expect(niceTicks(low, high, count).length).toBeGreaterThan(0);
 			})
 		);
 	});
 
-	it('keeps ticks within the range, up to rounding', () => {
-		fc.assert(
+	it('keeps ticks within the range, up to rounding', async () => {
+		await fc.assert(
 			fc.property(chartRange(anyCount), ({ low, high, count }) => {
 				const slack = (high - low) * 1e-9;
 
@@ -67,8 +67,8 @@ describe('niceTicks', () => {
 		);
 	});
 
-	it('steps through consecutive multiples of 1, 2 or 5 times a power of ten', () => {
-		fc.assert(
+	it('steps through consecutive multiples of 1, 2 or 5 times a power of ten', async () => {
+		await fc.assert(
 			fc.property(
 				chartRange(anyCount).filter(({ low, high, count }) => niceTicks(low, high, count).length > 1),
 				({ low, high, count }) => {
@@ -89,8 +89,8 @@ describe('niceTicks', () => {
 
 	// No more than count + 1, or 3 when a count under 3 has to step down to fit a tick in. The step is under
 	// 2.5 * span / count, so at least count / 2.5 of them.
-	it('gives about `count` ticks', () => {
-		fc.assert(
+	it('gives about `count` ticks', async () => {
+		await fc.assert(
 			fc.property(chartRange(anyCount), ({ low, high, count }) => {
 				const ticks = niceTicks(low, high, count);
 

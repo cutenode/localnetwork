@@ -269,6 +269,18 @@ fn a_mix_is_matched_against_the_one_library_plugged_in() {
     assert_eq!(api::mix_drive(None).unwrap().root(), h.sd, "the newest clone");
 }
 
+/// Every mounted export is looked in for a mix's tracks once, on its lead clone, never its archive.
+#[test]
+fn a_mix_is_looked_for_on_each_exports_lead_clone() {
+    let h = home();
+    let roots = || -> Vec<(PathBuf, Option<String>)> {
+        api::mix_sources(None).unwrap().into_iter().map(|(d, e)| (d.root().to_path_buf(), e)).collect()
+    };
+    assert_eq!(roots(), [(h.main.clone(), Some("Home".into()))], "identical clones: the primary");
+    edit_alone(&h.sd, "SD only");
+    assert_eq!(roots(), [(h.sd.clone(), Some("Home".into()))], "the newest clone");
+}
+
 /// A smart playlist limited to a drive is limited to its export: every clone takes it, so
 /// keeping them identical doesn't undo it. An export's name limits it the same way.
 #[test]

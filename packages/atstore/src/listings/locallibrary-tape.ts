@@ -71,7 +71,7 @@ export function tape(bin: string, env: Record<string, string>, volumes: string, 
 	const open = (drive: string) =>
 		`Type ${JSON.stringify(`clear; locallibrary tui ${join(volumes, drive)}`)}\nEnter\nSleep 5s`;
 
-	// Quit, or the player outlives the recording and keeps the stick from ejecting.
+	// Quit, or the player outlives the recording and keeps the drive from ejecting.
 	const quit = 'Ctrl+C\nSleep 2s';
 
 	const shot = (name: string) =>

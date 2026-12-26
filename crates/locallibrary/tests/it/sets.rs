@@ -80,7 +80,7 @@ pub(crate) fn report(plays: &[(&Track, f64, f64)], date: Option<&str>) -> MixRep
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "Main".into(), id: None }],
+        sources: vec![MixSource::drive("Main", None)],
         library: Default::default(),
         plays: plays.iter().map(play).collect(),
         transitions: Vec::new(),

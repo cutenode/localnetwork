@@ -64,6 +64,8 @@ unlisted := {
 	"Measure the client bundle": "it measures the size the report compares with main",
 	"pnpm zip": "it builds the zip whose size the report compares with main",
 	"Measure the package": "it measures the size the report compares with main",
+	"svelte-check-native (shadow)": "a report-only second checker beside pnpm check, until it replaces svelte-check (LOC-1952)",
+	"Design system svelte-check-native (shadow)": "a report-only second checker beside the design system's pnpm check, until it replaces svelte-check (LOC-1952)",
 }
 
 # The budgets' steps in a job that checks more, which measure on CI's runners and compare with

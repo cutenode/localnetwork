@@ -16,7 +16,7 @@ use super::*;
 
 const MODELS: [&str; 3] = ["CDJ-3000X", "XDJ-AZ", "CDJ-2000NXS2"];
 
-/// Prepare with `n` drives plugged in, the first a Windows stick named SD at `E:\`, and the
+/// Prepare with `n` drives plugged in, the first a Windows drive named SD at `E:\`, and the
 /// names Prepare gives them.
 fn plugged(n: usize) -> (App, TempDir, Vec<PathBuf>, &'static str) {
     let (mut app, dir) = blank(View::Prepare);

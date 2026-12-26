@@ -1,0 +1,25 @@
+id: story-desktop-only
+valid:
+  - |
+    <Story name="Phone" args={{ entries }} globals={phone} />
+  - |
+    <Story name="View" args={view} globals={desktop} tags={['desktop-only']} play={shows('Winter Opening')} />
+  - |
+    <Story name="Your turn on a tablet" asChild globals={tablet} tags={['desktop-only']}>{@render turn()}</Story>
+  - |
+    <Story
+      name="Tracklist open"
+      globals={desktop}
+      tags={['autodocs', 'desktop-only']}
+    />
+invalid:
+  - |
+    <Story name="View" args={view} globals={desktop} play={shows('Winter Opening')} />
+  - |
+    <Story name="Your turn on a tablet" asChild globals={tablet}>{@render turn()}</Story>
+  - |
+    <Story
+      name="Tracklist open"
+      globals={desktop}
+      tags={['no-screenshot']}
+    />

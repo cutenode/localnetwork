@@ -341,6 +341,7 @@ impl App {
         self.keep_queue_pick(|list| list.refresh(new.root(), &new.library));
         self.queue_changed();
         self.loaded = Some(new);
+        self.collection_cues_to_deck();
         self.first_open();
         self.details = None;
         self.details_asked = None;

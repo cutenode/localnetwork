@@ -175,7 +175,7 @@ export function loaded(tree: Tree, entries: string[]): string[] {
 // What the e2e tests, Lighthouse and the Docker image run of the app, beside what it imports: every
 // code file outside src/lib (routes, hooks, scripts, the e2e and Docker tests, the configs), but the
 // unit and integration tests, stories, Storybook (Vite's config loads what the dev server needs of it)
-// and the fuzz targets, which other jobs run.
+// and the fuzz targets and the script that runs them, which other jobs run.
 const isPageEntry = picomatch(`${WEB}/**/*.{ts,js,cjs,mjs,svelte}`, { dot: true });
 
 const isOther = picomatch(
@@ -184,7 +184,7 @@ const isOther = picomatch(
 		`${WEB}/**/*.test.ts`,
 		`${WEB}/**/*.stories.svelte`,
 		`${WEB}/.storybook/**`,
-		`${WEB}/fuzz/**`,
+		`${WEB}/{fuzz/**,scripts/fuzz.ts}`,
 		`${WEB}/tests/integration/**`
 	],
 	{ dot: true }

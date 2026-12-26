@@ -85,7 +85,7 @@ flowchart TD
     read --> diff["collection diff:<br/>what a drive lacks"]
     read --> export["collection export"]
     read --> player["The player: every file as a full path on this<br/>computer, cloud tracks in Dropbox or Google Drive,<br/>cues from master.db (its analysis files have none)"]
-    master -.->|"rekordbox saves: the open<br/>collection is read again"| player
+    master -.->|"rekordbox saves, u, a write or f5: the open<br/>collection is read again, the<br/>playing track's cues with it"| player
     export --> write["Copy what differs, build both databases,<br/>swap them in"]
     write --> target["A drive, or a folder laid out like one"]
     target -->|"pull"| vault[("Vault")]
@@ -179,8 +179,9 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 
 ```mermaid
 flowchart TD
-    tracks["The drive's tracks up to 20 minutes"] --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
-    prints --> index["A hash index for the drive,<br/>kept while under the limit"]
+    drives["--drive, else every mounted export's lead clone<br/>and every drive linked to none"] --> tracks["Their tracks up to 20 minutes"]
+    tracks --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
+    prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those drives,<br/>kept while under the limit"]
     mix["A recording, or an Audacity project"] --> listen["Decoded and fingerprinted"]
     listen --> match["Matcher: where each track sits,<br/>at what speed"]
     index --> match

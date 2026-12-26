@@ -62,7 +62,7 @@ fn report() -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
+        sources: vec![MixSource::drive("DNA", None)],
         library: Default::default(),
         transitions: vec![
             Transition {
@@ -92,13 +92,17 @@ fn report() -> MixReport {
     }
 }
 
+/// A set's one source: the drive at `root`, with no tracks.
+fn sources_at(root: &Path) -> Vec<(PathBuf, Arc<Library>)> {
+    vec![(root.to_path_buf(), Arc::new(Library::default()))]
+}
+
 fn opened_set() -> Opened {
     let r = report();
     let analyses = r.plays.iter().map(|_| TrackAnalysis::default()).collect();
     Opened {
         report: r,
-        root: "/Volumes/DNA".into(),
-        library: Arc::new(Library::default()),
+        sources: sources_at(Path::new("/Volumes/DNA")),
         analyses,
         cover: None,
         audio: Some("/tmp/Sunday Warm-up.wav".into()),
@@ -148,13 +152,49 @@ fn writing_needs_the_drive_it_was_matched_against() {
     let (drive, vault) = (dir.path().join("drive"), dir.path().join("vault"));
     std::fs::create_dir_all(&drive).unwrap();
     let mut r = report();
-    r.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
-    assert!(for_writing(&vault, &r, &dir.path().join("gone")).is_err(), "unplugged");
-    assert!(for_writing(&vault, &r, &drive).is_ok());
+    r.sources = vec![MixSource::drive("drive", None)];
+    assert!(for_writing(&vault, &r, &sources_at(&dir.path().join("gone"))).is_err(), "unplugged");
+    assert!(for_writing(&vault, &r, &sources_at(&drive)).is_ok());
     assert!(vault.join("vault.json").is_file());
-    r.sources = vec![MixSource::Drive { name: "drive".into(), id: Some(uuid::Uuid::new_v4()) }];
-    let err = for_writing(&vault, &r, &drive).err().unwrap();
+    r.sources = vec![MixSource::drive("drive", Some(uuid::Uuid::new_v4()))];
+    let err = for_writing(&vault, &r, &sources_at(&drive)).err().unwrap();
     assert!(err.contains("isn't the one"), "{err}");
+}
+
+/// A set matched against several drives says in its header how many of its tracks each gave, and
+/// why one gave none.
+#[test]
+fn the_header_names_each_drives_tracks() {
+    let mut t = tab();
+    let Some(Ok(o)) = &mut t.opened else { unreachable!() };
+    let r = &mut o.report;
+    let (tracks, indexed) = (Some(3), Some(3));
+    r.sources = vec![
+        MixSource::Drive { name: "CAMPFIRE".into(), id: None, export: Some("Campfire".into()), tracks, indexed },
+        MixSource::Drive { name: "USB".into(), id: None, export: None, tracks, indexed },
+        MixSource::Drive { name: "Keychain".into(), id: None, export: None, tracks: Some(2), indexed: Some(0) },
+    ];
+    r.plays[2].source = 1;
+    let screen = render(&mut t, &quiet(), 200, 40);
+    let said = "2 tracks from Campfire (CAMPFIRE), 1 from USB · 96% identified";
+    assert!(screen.contains(said), "{said}:\n{screen}");
+    assert!(screen.contains("Keychain: none of its 2 tracks has audio on the drive"), "{screen}");
+}
+
+/// A set is matched against the open drive, standing for its export with the library already read,
+/// then every other mounted drive.
+#[test]
+fn a_set_is_matched_against_the_open_drive_then_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let (open, other) = (demo_drive_in(dir.path(), "OPEN"), demo_drive_in(dir.path(), "OTHER"));
+    locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
+    let library = Arc::new(Library::default());
+    let found = sources(&open, library.clone());
+    locallibrary::testing::volumes_on_this_thread(None);
+    let found = found.unwrap();
+    let folders: Vec<_> = found.iter().map(|s| s.device.root().file_name().unwrap()).collect();
+    assert_eq!(folders, [open.file_name().unwrap(), other.file_name().unwrap()]);
+    assert!(Arc::ptr_eq(&found[0].library, &library), "the open drive's library isn't read again");
 }
 
 /// The recordings and the tracklist scrolled down to their selection on a short screen come
@@ -716,8 +756,8 @@ fn the_set_is_exported_from_its_drive() {
 
     app.mix = tab();
     if let Some(Ok(o)) = &mut app.mix.opened {
-        o.root = drive.clone();
-        o.report.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
+        o.sources = sources_at(&drive);
+        o.report.sources = vec![MixSource::drive("drive", None)];
     }
     press(&mut app, "ex");
     assert!(
@@ -755,8 +795,8 @@ fn a_report_that_cant_be_written_says_why() {
     std::fs::create_dir_all(&drive).unwrap();
     app.mix = tab();
     if let Some(Ok(o)) = &mut app.mix.opened {
-        o.root = drive;
-        o.report.sources = vec![MixSource::Drive { name: "drive".into(), id: None }];
+        o.sources = sources_at(&drive);
+        o.report.sources = vec![MixSource::drive("drive", None)];
     }
     let vault = Vault::open_or_init(&app.vault_root).unwrap();
     std::fs::write(vault.root().join("reports"), "not a folder").unwrap();
@@ -1161,22 +1201,22 @@ fn prop_a_sets_data_is_written_only_from_its_drive(tc: hegel::TestCase) {
         1 => {
             app.mix = tab();
             if let Some(Ok(o)) = &mut app.mix.opened {
-                o.root = dir.path().join("gone");
+                o.sources = sources_at(&dir.path().join("gone"));
             }
         }
         _ => {
             std::fs::create_dir_all(&drive).unwrap();
             app.mix = tab();
             if let Some(Ok(o)) = &mut app.mix.opened {
-                o.root = drive.clone();
+                o.sources = sources_at(&drive);
                 // Another drive's set, now and then.
                 let id = tc.draw(gs::booleans()).then(uuid::Uuid::new_v4);
-                o.report.sources = vec![MixSource::Drive { name: "drive".into(), id }];
+                o.report.sources = vec![MixSource::drive("drive", id)];
             }
         }
     }
     let matched = drive.is_dir()
-        && matches!(&app.mix.opened, Some(Ok(o)) if o.report.sources[0] == MixSource::Drive { name: "drive".into(), id: None });
+        && matches!(&app.mix.opened, Some(Ok(o)) if o.report.sources[0] == MixSource::drive("drive", None));
     // What can be in the vault's way: nothing, a file where the vault goes, profile choices that
     // aren't JSON, a file where the reports folder goes.
     let vault = dir.path().join("vault");
