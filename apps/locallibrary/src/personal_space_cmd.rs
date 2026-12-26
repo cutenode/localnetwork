@@ -109,7 +109,7 @@ pub fn run(args: PersonalSpaceArgs, vault_path: &Option<PathBuf>, out: Output) -
 }
 
 /// What `personal-space` says of it: never the copies a sync keeps, which hold everything synced.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, schemars::JsonSchema)]
 struct Status {
     /// The release flag is on for this account.
     available: bool,

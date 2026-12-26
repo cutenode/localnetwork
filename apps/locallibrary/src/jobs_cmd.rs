@@ -21,7 +21,8 @@ use locallibrary::fleet::Role;
 use locallibrary::op::{AnyPlanned, Planned};
 use locallibrary::progress::{Ctx, Event, Progress, Scope};
 use locallibrary::vault::ExportRecord;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::autostart;
 use crate::output::{self, Outcome, Output, dim};
@@ -480,8 +481,45 @@ struct Setup<'a> {
     vault: &'a Vault,
     ctx: &'a Ctx<'a>,
     /// What was done, for `--json`.
-    log: Vec<Value>,
+    log: Vec<SetupStep>,
     notes: Vec<String>,
+}
+
+/// What `setup` did, as `--json` prints it: the drives mounted, each step taken, and what it noted.
+#[derive(Serialize, schemars::JsonSchema)]
+struct SetupReport {
+    mounted: Vec<api::ListedDrive>,
+    steps: Vec<SetupStep>,
+    notes: Vec<String>,
+}
+
+/// A step `setup` took.
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(tag = "step", rename_all = "snake_case")]
+enum SetupStep {
+    /// The drives marked as copies of the library.
+    Names(Applied),
+    /// The primary's My Settings made the profile.
+    Settings(Applied),
+    /// The names players show.
+    Player(Applied),
+    /// The contact details written.
+    Contact(Applied),
+    /// The player models remembered.
+    Players(Applied),
+    /// A drive saved in the vault.
+    Pull { report: locallibrary::sync::PullReport },
+    /// A drive's role.
+    Role { report: locallibrary::vault::DriveRecord },
+    /// `watch` set to run at log in.
+    Watch(crate::watch_cmd::WatchInstalled),
+}
+
+/// A plan `setup` applied, and what applying it did.
+#[derive(Serialize, schemars::JsonSchema)]
+struct Applied {
+    plan: Value,
+    report: Value,
 }
 
 impl Setup<'_> {
@@ -527,8 +565,14 @@ impl Setup<'_> {
         self.notes.push(line);
     }
 
-    /// Show the plans, ask once (in a terminal), apply each. Whether they were applied.
-    fn apply(&mut self, what: &str, question: &str, plans: Vec<Box<dyn AnyPlanned>>) -> Result<bool> {
+    /// Show the plans, ask once (in a terminal), apply each, logged as `step`. Whether they were
+    /// applied.
+    fn apply(
+        &mut self,
+        step: fn(Applied) -> SetupStep,
+        question: &str,
+        plans: Vec<Box<dyn AnyPlanned>>,
+    ) -> Result<bool> {
         let plans: Vec<Box<dyn AnyPlanned>> = plans.into_iter().filter(|p| !p.is_noop()).collect();
         if plans.is_empty() {
             return Ok(true);
@@ -546,7 +590,7 @@ impl Setup<'_> {
         }
         for p in plans {
             let report = p.apply_json(Some(self.vault), self.ctx)?;
-            self.log.push(json!({ "step": what, "plan": p.to_json(), "report": report }));
+            self.log.push(step(Applied { plan: p.to_json(), report }));
         }
         Ok(true)
     }
@@ -814,7 +858,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
         say!();
         output::heading("Your library's drives");
     }
-    s.apply("names", "Mark them as copies of your library?", plans)?;
+    s.apply(SetupStep::Names, "Mark them as copies of your library?", plans)?;
     // Read again (with their identities now), in the order chosen: the first is the primary
     // unless one is given.
     let listed = api::list_drives(&api::ListDrives { all: false });
@@ -899,7 +943,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             ..Default::default()
         };
         let r = api::pull(&vault, &req, ctx)?;
-        s.log.push(json!({ "step": "pull", "report": r }));
+        s.log.push(SetupStep::Pull { report: r.clone() });
         if !out.json {
             output::ok(format!("saved {} in {}", label(primary), r.export));
         }
@@ -913,10 +957,10 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                 };
                 match api::pull(&vault, &req, ctx) {
                     Ok(p) => {
-                        s.log.push(json!({ "step": "pull", "report": p }));
                         if !out.json {
                             output::ok(format!("saved {} in {}", label(d), p.export));
                         }
+                        s.log.push(SetupStep::Pull { report: p });
                     }
                     Err(locallibrary::Error::Cancelled) => return Err(locallibrary::Error::Cancelled.into()),
                     // A drive older than the export a sync from the primary brings up to date; for
@@ -938,7 +982,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                 &vault,
                 &api::SetRole { drive: d.root.display().to_string(), role: Some(role.clone()) },
             )?;
-            s.log.push(json!({ "step": "role", "report": rec }));
+            s.log.push(SetupStep::Role { report: rec });
         }
     } else {
         s.note("no export yet: `locallibrary pull <drive>` starts one");
@@ -962,7 +1006,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                     "Make {}'s My Settings your profile (`settings apply` writes it to drives)?",
                     label(primary)
                 );
-                s.apply("settings", &question, vec![Box::new(plan)])?;
+                s.apply(SetupStep::Settings, &question, vec![Box::new(plan)])?;
             }
         }
     }
@@ -1000,7 +1044,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             let req = api::SetPlayerIdentity { drive: d.root.display().to_string(), name: Some(name), colour: None };
             plans.extend(plan_for(&mut s, d, "Device Name", api::player_set_plan(&req))?);
         }
-        s.apply("player", "Set them?", plans)?;
+        s.apply(SetupStep::Player, "Set them?", plans)?;
     }
     let contact = match &args.contact {
         Some(c) => c.clone(),
@@ -1017,7 +1061,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             let req = api::SetContact { drive: d.root.display().to_string(), contact: contact.clone(), playlist };
             plans.extend(plan_for(&mut s, d, "contact details", api::drive_contact_plan(&req, ctx))?);
         }
-        s.apply("contact", "Write them?", plans)?;
+        s.apply(SetupStep::Contact, "Write them?", plans)?;
     }
 
     // 5. The players `check` tests against.
@@ -1032,7 +1076,7 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
     if !models.is_empty() {
         match api::players_set_plan(Some(&vault), &api::SetPlayers { models, export: None }) {
             Ok(plan) => {
-                s.apply("players", "Remember them?", vec![Box::new(plan)])?;
+                s.apply(SetupStep::Players, "Remember them?", vec![Box::new(plan)])?;
             }
             Err(e) if asking => output::warn(format!(
                 "{e} (`locallibrary players models` lists them; `players set` remembers them later)"
@@ -1051,11 +1095,11 @@ pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
     {
         let command = crate::watch_cmd::agent_args(vault_path, false, crate::watch_cmd::SETTLE)?;
         let path = crate::watch_cmd::install(&command, out)?;
-        s.log.push(json!({ "step": "watch", "installed": path, "command": command }));
+        s.log.push(SetupStep::Watch(crate::watch_cmd::WatchInstalled { installed: path, command }));
         watching = true;
     }
 
-    let report = json!({ "mounted": mounted, "steps": s.log, "notes": s.notes });
+    let report = SetupReport { mounted, steps: s.log, notes: s.notes };
     Ok(out.done(&report, |_| {
         say!();
         output::heading("You're set up. The commands you'll use most:");

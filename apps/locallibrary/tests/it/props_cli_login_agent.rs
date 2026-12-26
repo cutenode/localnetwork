@@ -256,6 +256,34 @@ fn installing_says_where_the_agent_logs() {
     assert!(definition(&home, None, &vault_id(&fx.vault)).exists(), "{stdout}");
 }
 
+/// `setup --watch` installs the login agent as its last step, as `watch --install` would, and its
+/// report says where and what it runs. Without `LOCALLIBRARY_VOLUMES`, the drive is found where
+/// the vault last saw it, and it's named, so no drive of this machine's is set up.
+#[test]
+fn setup_installs_the_login_agent_when_asked() {
+    let fx = Env::new();
+    let tools = Tools::new(&fx);
+    std::fs::write(&tools.fail, "").unwrap();
+    let home = fx.outside("home");
+    std::fs::create_dir(&home).unwrap();
+    let drive = fx.pulled("Main");
+    let mut command = fx.command();
+    command.env("HOME", &home).env("PATH", &tools.bin).env_remove("XDG_CONFIG_HOME").env_remove("LOCALLIBRARY_VOLUMES");
+    let args = ["--json", "--yes", "setup", path(&drive), "--export", "Main", "--no-settings", "--watch"];
+    let out = command.args(args).output().unwrap();
+    let (stdout, stderr) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+    let v: Value = serde_json::from_str(&stdout).unwrap();
+    let steps = v["report"]["steps"].as_array().unwrap();
+    let file = definition(&home, None, &vault_id(&fx.vault));
+    let want = ["--vault", path(&fx.vault), "watch", "--pull", "--sync-group"];
+    assert_eq!(
+        steps.last().unwrap(),
+        &serde_json::json!({ "step": "watch", "installed": path(&file), "command": want })
+    );
+    assert_eq!(agent_arguments(&std::fs::read_to_string(&file).unwrap()), want);
+}
+
 /// While `LOCALLIBRARY_VOLUMES` hides this machine's drives, the login agent isn't installed: the
 /// service manager would run it without the switch, on the machine's own drives. `watch --install`
 /// is refused, as is `setup --watch` before it changes anything, and neither asks the service

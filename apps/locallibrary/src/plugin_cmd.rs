@@ -37,7 +37,7 @@ pub use checks::fix_line;
 pub use contributed::{Contributed, add_to, options, run_contributed, take};
 pub use fetch::{FetchArgs, fetch};
 pub use import::{ImportArgs, import};
-pub use panels::{panels, show_panels};
+pub use panels::{Rendered, panels, show_panels};
 
 #[derive(Args)]
 pub struct PluginArgs {

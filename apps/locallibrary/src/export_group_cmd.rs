@@ -157,9 +157,16 @@ pub fn log(a: LogArgs, vault: &Vault, out: Output) -> Result<ExitCode> {
         all.insert(l.clone(), api::history(vault, &api::HistoryRequest { export: l, limit: a.limit })?);
     }
     all.sort_unstable_keys();
-    // Under a key of its own: an export's name can be anything, `schema` too.
-    out.emit_paged(&serde_json::json!({ "exports": all }), |_| render::log(&all));
+    out.emit_paged(&ExportLog { exports: all }, |l| render::log(&l.exports));
     Ok(ExitCode::SUCCESS)
+}
+
+/// What `export log` prints. The snapshots are under a key of their own, as an export's name can
+/// be anything, `schema` too.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ExportLog {
+    /// Each export's snapshots, newest first, by its name.
+    exports: IndexMap<String, Vec<locallibrary::vault::SnapshotInfo>>,
 }
 
 /// `export push`: a stored snapshot onto a drive.

@@ -17,7 +17,7 @@ const NOT_REVIEWED: &str =
     "nobody has reviewed this plugin: it runs as you, outside any sandbox, and can do anything you can";
 
 /// What `plugin install` would do: the plugin, and everything it asks for.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Plan {
     summary: Vec<String>,
     warnings: Vec<String>,
@@ -27,7 +27,7 @@ struct Plan {
 }
 
 /// What it installed.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Installed {
     id: String,
     version: String,
@@ -119,8 +119,14 @@ pub fn remove(id: &str, out: Output) -> Result<ExitCode> {
         &format!("remove the {id} plugin?"),
         || {
             install::remove(id)?;
-            Ok(serde_json::json!({ "id": id }))
+            Ok(Removed { id: id.into() })
         },
         |_| ok(format!("removed the {id} plugin")),
     )
+}
+
+/// What `plugin remove` removed.
+#[derive(Serialize, schemars::JsonSchema)]
+struct Removed {
+    id: String,
 }

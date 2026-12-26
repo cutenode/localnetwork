@@ -13,7 +13,8 @@ use anyhow::Result;
 use clap::{Args, CommandFactory};
 use locallibrary::progress::Ctx;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::output::{Output, dim};
 
@@ -189,19 +190,37 @@ pub fn run(args: BugArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
     Ok(on_github(&report, args.opens_browser(), out))
 }
 
+/// What `bug` prints when it's reported on GitHub: the form's address, and whether it was opened.
+#[derive(Serialize, schemars::JsonSchema)]
+struct GithubForm {
+    url: String,
+    opened: bool,
+}
+
 /// GitHub's form, filled in: opened in the browser (unless `open` is false or it's `--json`),
 /// and its address printed.
 fn on_github(report: &Report, open: bool, out: Output) -> ExitCode {
     let url = report.github_url();
     let opened = open && !out.json && locallibrary::opener::open_url(&url).is_ok();
-    out.emit(&json!({ "url": url, "opened": opened }), |_| match opened {
+    out.emit(&GithubForm { url, opened }, |f| match f.opened {
         true => {
             say!("Opened GitHub's bug report form in your browser, with this version and system filled in.");
-            say!("{}", dim(format!("If it didn't open: {url}")));
+            say!("{}", dim(format!("If it didn't open: {}", f.url)));
         }
-        false => say!("Report the bug on GitHub (this version and system are filled in):\n  {url}"),
+        false => say!("Report the bug on GitHub (this version and system are filled in):\n  {}", f.url),
     });
     ExitCode::SUCCESS
+}
+
+/// A bug report about to be posted: the account it's from, the space it's posted to, and what
+/// it says.
+#[cfg(feature = "account")]
+#[derive(Serialize, schemars::JsonSchema)]
+struct BugPost {
+    account: String,
+    space: String,
+    title: String,
+    body: String,
 }
 
 /// Post the report from the signed-in account, when there's an account and a space to post it
@@ -235,7 +254,7 @@ fn post(args: &BugArgs, root: &Path, report: &mut Report, out: Output, ctx: &Ctx
         let Some(again) = allow(root, &me, args, out, ctx) else { return Ok(None) };
         me = again;
     }
-    let plan = json!({ "account": me.did, "space": space.uri(), "title": title, "body": body });
+    let plan = BugPost { account: me.did.clone(), space: space.uri(), title, body };
     // The heading named the account, and signing in again says who it's as: the question, on
     // stderr, holds nothing from the account.
     if let Some(o) = out.decide(false, "Post it? Anyone can read it") {
@@ -244,7 +263,7 @@ fn post(args: &BugArgs, root: &Path, report: &mut Report, out: Output, ctx: &Ctx
         }
         return Ok(Some(out.not_applied(&plan, o)));
     }
-    match bug_report::post(root, &me, &space, &title, &body) {
+    match bug_report::post(root, &me, &space, &plan.title, &plan.body) {
         Ok(posted) => Ok(Some(out.applied(&plan, &posted, Outcome::Applied, || {
             ok("posted your bug report");
             say!("  {}", posted.url);
