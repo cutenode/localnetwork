@@ -152,18 +152,19 @@ fn a_recording_is_matched_against_an_export_the_vault_keeps() {
         api::mix_libraries(drive, None).unwrap().iter().map(|s| s.source.label()).collect()
     };
     assert_eq!(labels(None), ["Main"], "a plugged-in drive stands for its export");
+    let key = locallibrary::paths::key(&device.library().unwrap().tracks[0].file_path);
+    assert_eq!(device.file_key(&key.to_uppercase()).as_ref(), Some(&key), "the drive's own spelling");
 
     std::fs::remove_dir_all(&main).unwrap();
     assert_eq!(labels(None), ["Main in the vault"]);
     assert_eq!(labels(Some("Main")), ["Main in the vault"]);
     assert!(matches!(api::mix_libraries(Some("Elsewhere"), None), Err(locallibrary::Error::NotFound(_))));
     // The vault's copy stands in for each of the export's files, found in any letter case under
-    // the drive's own spelling.
-    let kept = &api::mix_libraries(None, None).unwrap()[0];
-    let file = &kept.library.tracks[0].file_path;
-    assert!(kept.device.path(file).starts_with(vault.root()) && kept.device.path(file).is_file(), "{file}");
-    let key = locallibrary::paths::key(file);
-    assert_eq!(kept.device.file_key(&key.to_uppercase()), Some(key));
+    // the drive's own spelling, and a file it doesn't have isn't looked for elsewhere.
+    let kept = &api::mix_libraries(None, None).unwrap()[0].device;
+    assert!(kept.path(&key).starts_with(vault.root()) && kept.path(&key).is_file(), "{key}");
+    assert_eq!(kept.file_key(&key.to_uppercase()), Some(key));
+    assert!(matches!(kept.checked_path("Contents/elsewhere.mp3"), Err(locallibrary::Error::NotFound(_))));
 
     let identify = IdentifyMix { mix, drive: None, collection: None, tempo_range: None, cover: None };
     let req = api::IdentifyMixRequest { identify, extras: false, save: true };
