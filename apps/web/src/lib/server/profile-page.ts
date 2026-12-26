@@ -1,7 +1,7 @@
 import { isValidDid, isValidHandle } from '@atproto/syntax';
 import { error, isRedirect, redirect } from '@sveltejs/kit';
 import { accountLabel, profileHref, stageName } from '#lib/format.ts';
-import type { AccountView } from '#lib/types.ts';
+import type { AccountView, Viewer } from '#lib/types.ts';
 import { hideUnlessActive } from './active-accounts';
 import type { IdentityResolver } from './atproto/identity';
 import { performerExtras } from './performer-extras';
@@ -66,17 +66,30 @@ export async function pageAccount(locals: App.Locals, param: string, rest: strin
 	misses.refund(ip);
 	const who = account.handle ? `@${account.handle}` : 'This account';
 
-	await hideInactiveAccount(locals.app, account.did, who);
+	await hideInactiveAccount(locals.app, account.did, who, locals.viewer);
 
 	return account;
 }
 
-/** Hides a page about `did`'s account, its profile or one of its sets, once it isn't active (ADR 0020). */
-export const hideInactiveAccount = (app: App.Locals['app'], did: string, who = 'This account') =>
-	hideUnlessActive(app, [did], {
-		deleted: { title: `${who} was deleted`, message: 'Their profile and sets are gone.' },
-		inactive: { title: `${who} isn't active`, message: 'Their profile and sets come back when the account does.' }
-	});
+/**
+ * Hides a page about `did`'s account, its profile or one of its sets, once it isn't active (ADR 0020), telling staff
+ * (`viewer`) why.
+ */
+export const hideInactiveAccount = (
+	app: App.Locals['app'],
+	did: string,
+	who = 'This account',
+	viewer: Viewer | null = null
+) =>
+	hideUnlessActive(
+		app,
+		[did],
+		{
+			deleted: { title: `${who} was deleted`, message: 'Their profile and sets are gone.' },
+			inactive: { title: `${who} isn't active`, message: 'Their profile and sets come back when the account does.' }
+		},
+		viewer
+	);
 
 /**
  * A person's profile, the name their pages go by (the profile's stageName, else their Bluesky display name when the directory

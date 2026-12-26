@@ -211,7 +211,7 @@ fn watching(vault: &Path) -> Vec<String> {
 }
 
 /// The agent watching `vault` on `os` in `home`: its name, and its definition's file.
-fn agent(os: &'static str, home: &Path, vault: Option<&Path>) -> (String, PathBuf) {
+fn agent(os: &'static str, home: &Path, vault: &Path) -> (String, PathBuf) {
     record(os, home);
     let s = Scheduler::here().unwrap();
     let a = Agent::of(&s, vault).unwrap();
@@ -226,7 +226,7 @@ fn each_vault_has_an_agent_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
         let (a, b) = (dir.path().join("a"), dir.path().join("b"));
-        let ((a_name, a_file), (b_name, b_file)) = (agent(os, &home, Some(&a)), agent(os, &home, Some(&b)));
+        let ((a_name, a_file), (b_name, b_file)) = (agent(os, &home, &a), agent(os, &home, &b));
         assert_ne!(a_name, b_name, "{os}");
         for (vault, name) in [(&a, &a_name), (&b, &b_name)] {
             assert!(name.contains(&vault_id(vault)), "{os}: {name}");
@@ -256,52 +256,10 @@ fn each_vault_has_an_agent_of_its_own() {
         uninstall(&Some(b)).unwrap();
 
         // Run with no `--vault`, it watches the default vault.
-        let (default_name, default_file) = agent(os, &home, Some(&root(&None)));
+        let (default_name, default_file) = agent(os, &home, &root(&None));
         assert_eq!(install(&args(&["watch", "--pull"])).unwrap().0, default_file, "{os}");
         assert_eq!(record(os, &home), starting(os, &default_name, &default_file), "{os}");
         assert!(installed(&None), "{os}");
-        scheduler_on_this_thread(None);
-    }
-}
-
-/// The agent installed under the one name every vault shared before is this vault's when it
-/// watches it: it counts as installed, and installing or uninstalling takes it out. One watching
-/// another vault is left as it is, asked nothing.
-#[test]
-fn the_shared_agent_goes_only_with_the_vault_it_watches() {
-    for os in OSES {
-        let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().join("home");
-        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
-        let (shared_name, shared_file) = agent(os, &home, None);
-        let (a_name, a_file) = agent(os, &home, Some(&a));
-        let (b_name, b_file) = agent(os, &home, Some(&b));
-        let log = (os == "macos").then(|| home.join("Library/Logs/locallibrary-watch.log"));
-        let watch_a = args(&["--vault", &a.display().to_string(), "watch", "--pull"]);
-        let shared = definition(&shared_name, &args(&["/bin/locallibrary"]), &watch_a, log.as_deref());
-        std::fs::create_dir_all(shared_file.parent().unwrap()).unwrap();
-        std::fs::write(&shared_file, &shared).unwrap();
-        record(os, &home);
-
-        assert!(installed(&Some(a.clone())) && !installed(&Some(b.clone())), "{os}");
-        install(&watching(&b)).unwrap();
-        assert_eq!(record(os, &home), starting(os, &b_name, &b_file), "{os}");
-        assert_eq!(std::fs::read_to_string(&shared_file).unwrap(), shared, "{os}");
-        assert_eq!(uninstall(&Some(b)).unwrap(), Some(b_file), "{os}");
-        record(os, &home);
-
-        install(&watching(&a)).unwrap();
-        let want = [stopping(os, &shared_name), starting(os, &a_name, &a_file)].concat();
-        assert_eq!(record(os, &home), want, "{os}");
-        assert!(!shared_file.exists() && a_file.exists(), "{os}");
-
-        // Uninstalled with only the shared one there, that one goes.
-        std::fs::remove_file(&a_file).unwrap();
-        std::fs::write(&shared_file, &shared).unwrap();
-        record(os, &home);
-        assert_eq!(uninstall(&Some(a.clone())).unwrap(), Some(shared_file.clone()), "{os}");
-        assert_eq!(record(os, &home), stopping(os, &shared_name), "{os}");
-        assert!(!shared_file.exists(), "{os}");
         scheduler_on_this_thread(None);
     }
 }
@@ -331,7 +289,7 @@ fn only_macos_and_linux_have_agents() {
     for os in ["macos", "linux", "windows", "freebsd"] {
         record(os, dir.path());
         let s = Scheduler::here().unwrap();
-        assert_eq!(Agent::of(&s, None).is_some(), OSES.contains(&os), "{os}");
+        assert_eq!(Agent::of(&s, dir.path()).is_some(), OSES.contains(&os), "{os}");
     }
     record("windows", dir.path());
     assert!(!supported());
@@ -350,22 +308,4 @@ fn prop_each_vault_has_its_own_short_name(tc: TestCase) {
     assert_eq!(a_id, vault_id(Path::new(&a)));
     assert!(a_id.len() == 8 && a_id.chars().all(|c| c.is_ascii_hexdigit()), "{a_id}");
     assert_eq!(a_id == b_id, a == b, "{a:?} {b:?}");
-}
-
-/// A definition `watch --install` wrote, launchd's or systemd's, watches exactly the vault it
-/// names after `--vault`, whatever the paths hold; one naming none watches the default vault.
-#[hegel::test(test_cases = 200)]
-fn prop_a_definition_watches_the_vault_it_names(tc: TestCase) {
-    let launchd = tc.draw(gs::booleans());
-    let path = || gs::text().min_size(1).max_size(12);
-    let (named, other) = (tc.draw(path()), tc.draw(path()));
-    tc.assume([&named, &other].iter().all(|p| !p.contains('\n') && !p.contains('\r')));
-    let log = launchd.then(|| Path::new("/logs/watch.log"));
-    let text = |a: &[String]| definition("label", &args(&["/bin/locallibrary"]), a, log);
-    let given = text(&args(&["--vault", &named, "watch", "--pull", "--sync-group"]));
-    assert!(watches(&given, Path::new(&named), launchd), "{given}");
-    assert_eq!(watches(&given, Path::new(&other), launchd), named == other, "{other:?} in {given}");
-    let default = text(&args(&["watch", "--pull"]));
-    assert!(watches(&default, &root(&None), launchd), "{default}");
-    assert!(!watches(&default, Path::new(&other), launchd) || Path::new(&other) == root(&None), "{default}");
 }

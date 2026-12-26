@@ -77,7 +77,7 @@
       "items": {
         "$ref": "#/$defs/PlayExtras"
       },
-      "description": "Each play's overview waveform, hot cues and phrases from the drive, in the order of\n`plays` (asked for with `extras`; empty when the drive isn't mounted)."
+      "description": "Each play's overview waveform, hot cues and phrases from the drive its track was found\non, in the order of `plays` (asked for with `extras`; empty when none is mounted, and a\nplay's own empty when its drive isn't)."
     },
     "saved": {
       "type": [

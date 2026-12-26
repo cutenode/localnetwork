@@ -68,7 +68,7 @@ pub struct WatchArgs {
     /// With --install: only pull, without syncing the rest of the group
     #[arg(long, requires = "install", conflicts_with = "sync_group")]
     no_sync_group: bool,
-    /// Stop running it at log in
+    /// Stop running it at log in, for this vault
     #[arg(long, conflicts_with_all = ["pull", "sync_group", "once"])]
     uninstall: bool,
 }
@@ -97,8 +97,12 @@ pub fn agent_args(vault: &Option<PathBuf>, no_sync_group: bool, settle: u64) -> 
 pub fn install(args: &[String], out: Output) -> Result<PathBuf> {
     let (path, log) = autostart::install(args)?;
     if !out.json {
+        // The uninstall names the vault the agent watches (the `--vault` before `watch`), or it
+        // would stop the default vault's agent instead.
+        let vault = args.iter().map(String::as_str).take_while(|a| *a != "watch");
+        let stop = locallibrary::command_line::locallibrary(&vault.chain(["watch", "--uninstall"]).collect::<Vec<_>>());
         ok("Drives are now saved into the vault as they're plugged in, whenever you're logged in");
-        say!("  {}", dim(format!("log: {log}; `locallibrary watch --uninstall` stops it")));
+        say!("  {}", dim(format!("log: {log}; `{stop}` stops it")));
     }
     Ok(path)
 }

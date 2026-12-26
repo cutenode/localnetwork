@@ -51,7 +51,7 @@
 	const fresh = { ...screen, values: epkFormDefaults };
 </script>
 
-<Story name="Editor" args={editor} globals={desktop} />
+<Story name="Editor" args={editor} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Editor, phone, light" args={editor} globals={phone} beforeEach={light} />
 
@@ -59,13 +59,14 @@
 	name="Editor, sign in again"
 	args={{ ...editor, form: { error: 'Sign in again to save press kits', reauth: true } }}
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		const signIn = within(canvasElement).getByRole('button', { name: 'Sign in again' }).closest('form')!;
 		await expect(new FormData(signIn).get('next')).toBe('/@neon.test/press-kits/3kclubs?edit');
 	}}
 />
 
-<Story name="Published, for its team" args={managing} globals={desktop} />
+<Story name="Published, for its team" args={managing} globals={desktop} tags={['desktop-only']} />
 
 <Story name="New press kit, phone, light" asChild globals={phone} beforeEach={light}><NewKitScreen {...fresh} /></Story>
 
@@ -73,6 +74,7 @@
 	name="New press kit"
 	asChild
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).getByRole('heading', { level: 1, name: 'New press kit' })).toHaveClass('title-cursor');
 	}}

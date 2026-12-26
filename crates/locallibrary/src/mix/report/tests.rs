@@ -70,7 +70,7 @@ pub(crate) fn report(title: &str) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
+        sources: vec![MixSource::drive("DNA", None)],
         library: Default::default(),
         plays: Vec::new(),
         transitions: Vec::new(),
@@ -136,7 +136,7 @@ fn reports_are_kept_in_the_vault_and_listed() {
     assert!(matches!(load(root, "../vault").unwrap_err().inner(), Error::Invalid(_)));
 
     // Without the drive, the page has the report and no tracks' extras.
-    let html = page(&back, None, None, &reports_dir(root).join("x.html"), &ProfilePrefs::default(), false);
+    let html = page(&back, &[], None, &reports_dir(root).join("x.html"), &ProfilePrefs::default(), false);
     assert!(html.contains("<title>") && html.contains("Live at the Warehouse") && html.contains("\"extras\":[]"));
 }
 
@@ -219,7 +219,7 @@ fn ids_are_bounded_and_checked() {
 #[test]
 fn the_page_reads_back_any_title() {
     let title = "a <!-- b </script> c";
-    let html = page(&report(title), None, None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
+    let html = page(&report(title), &[], None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
     let data = html.split_once(r#"<script id="data" type="application/json">"#).unwrap().1;
     let data = data.split_once("</script>").unwrap().0;
     let v: serde_json::Value = serde_json::from_str(data).unwrap_or_else(|e| panic!("{e}: {data}"));
@@ -232,7 +232,7 @@ fn the_page_reads_back_any_title() {
 #[test]
 fn the_page_shares_the_players_colours() {
     use crate::tokens::{Rgb, bands, cues, cues_light, phrases, phrases_light, status};
-    let html = page(&report("x"), None, None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
+    let html = page(&report("x"), &[], None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
     let prop = |name: &str, [r, g, b]: Rgb| format!("--{name}: #{r:02x}{g:02x}{b:02x};");
     assert!(!html.contains("{{TOKENS}}"));
     let light = [
@@ -280,7 +280,7 @@ fn the_page_holds_only_what_it_shows() {
     prefs.hidden_artists.push("Dubplate".into());
 
     let audio = Some(Path::new("/Users/someone/Mixes/friday.wav"));
-    let html = page(&r, None, audio, Path::new("/r/x.html"), &prefs, true);
+    let html = page(&r, &[], audio, Path::new("/r/x.html"), &prefs, true);
     for leak in
         ["/Users/someone", "Mixes", "/Contents/", "promo from a friend", "DNA", "screenshot", "Gone", "Unreleased"]
     {
@@ -293,7 +293,7 @@ fn the_page_holds_only_what_it_shows() {
     assert!(html.contains(r#""audio":"friday.wav","audioName":"friday.wav""#), "{html}");
 
     // The vault's own page, opened here, plays the recording where it is.
-    let kept = page(&r, None, audio, Path::new("/r/x.html"), &prefs, false);
+    let kept = page(&r, &[], audio, Path::new("/r/x.html"), &prefs, false);
     assert!(kept.contains(r#""audio":"../Users/someone/Mixes/friday.wav""#));
 }
 
@@ -324,6 +324,12 @@ fn extras_come_from_the_drive_by_file() {
     assert_eq!(labels(extras(drive, &p, 0, true)), ["B", "?"]);
     let elsewhere = play(track(7, "B", "Two", "/Contents/two.mp3"));
     assert_eq!(extras(drive, &elsewhere, 0, false), PlayExtras::default());
+
+    // A set's plays each take theirs from their own drive: none from one that isn't mounted.
+    let mut r = report("Friday");
+    r.plays = vec![p.clone(), Play { source: 1, ..p }];
+    let got = crate::api::IdentifiedMix::of(r, &[Some(drive), None], true);
+    assert_eq!(got.extras.into_iter().map(labels).collect::<Vec<_>>(), [vec!["B · drop", "? · drop"], vec![]]);
 }
 
 /// A play has the fields its drive shows of its track, and none said when there are none.
@@ -555,7 +561,7 @@ fn prop_the_page_holds_the_report_whatever_it_says(tc: TestCase) {
         prefs.hidden_artists.push("A".into());
     }
     let audio = Some(Path::new("/mixes/set one.wav"));
-    let html = page(&r, drive, audio, Path::new("/r/x.html"), &prefs, shared);
+    let html = page(&r, &[drive], audio, Path::new("/r/x.html"), &prefs, shared);
     let data = html.split_once(r#"<script id="data" type="application/json">"#).unwrap().1;
     let data = data.split_once("</script>").unwrap().0;
     let v: serde_json::Value = serde_json::from_str(data).unwrap_or_else(|e| panic!("{e}: {data}"));
@@ -735,7 +741,7 @@ fn prop_a_page_shows_only_the_cover_the_recording_embeds(tc: TestCase) {
         1 => Some(super::super::CoverSource::Embedded(set.clone())),
         _ => Some(super::super::CoverSource::File(png.clone())),
     };
-    let html = page(&r, None, None, &dir.path().join("set.html"), &ProfilePrefs::default(), true);
+    let html = page(&r, &[], None, &dir.path().join("set.html"), &ProfilePrefs::default(), true);
     let data = html.split_once(r#"<script id="data" type="application/json">"#).unwrap().1;
     let v: serde_json::Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
     match v["cover"].as_str() {
@@ -763,7 +769,7 @@ fn a_page_holds_the_speeds_a_ridden_fader_went_between() {
     let ridden =
         Play { tempo: 1.02, speed_range: Some((1.0, 1.04)), lines, ..play(track(1, "A", "One", "/Contents/one.wav")) };
     r.plays = vec![ridden, play(track(2, "B", "Two", "/Contents/two.wav"))];
-    let html = page(&r, None, None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
+    let html = page(&r, &[], None, Path::new("/r/x.html"), &ProfilePrefs::default(), true);
     let data = html.split_once(r#"<script id="data" type="application/json">"#).unwrap().1;
     let v: serde_json::Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
     let plays = v["report"]["plays"].as_array().unwrap();

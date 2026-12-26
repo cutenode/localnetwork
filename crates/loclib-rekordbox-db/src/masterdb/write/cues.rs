@@ -446,7 +446,7 @@ impl Edit<'_> {
     }
 
     /// Inserts `row` into `table`; a column the table lacks is refused (by SQLite).
-    fn insert(&self, table: &str, row: &[(&str, Value)]) -> Result<()> {
+    pub(super) fn insert(&self, table: &str, row: &[(&str, Value)]) -> Result<()> {
         let names: Vec<String> = row.iter().map(|(n, _)| format!("\"{n}\"")).collect();
         let marks = vec!["?"; row.len()].join(", ");
         let sql = format!("INSERT INTO \"{table}\" ({}) VALUES ({marks})", names.join(", "));
@@ -626,7 +626,7 @@ fn iso_time(t: &str) -> String {
 }
 
 /// A random (version 4) UUID, as rekordbox gives its rows.
-fn new_uuid() -> String {
+pub(super) fn new_uuid() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("the system's random numbers");
     b[6] = (b[6] & 0x0f) | 0x40;

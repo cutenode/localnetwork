@@ -11577,6 +11577,68 @@
         }
       ]
     },
+    "vault collection-covers": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CollectionCoversShown"
+            }
+          ],
+          "properties": {
+            "schema": {
+              "const": 2
+            }
+          },
+          "required": [
+            "schema"
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "properties": {
+                "plan": {
+                  "type": "null"
+                },
+                "report": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/CollectionCoversShown"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "$ref": "#/$defs/Outcome"
+                }
+              },
+              "required": [
+                "plan",
+                "report",
+                "applied",
+                "outcome"
+              ],
+              "description": "What every command that writes prints with `--json`: `{\"schema\", \"plan\", \"report\",\n\"applied\", \"outcome\"}`. `plan` is what was planned (a [`OneStep`] for a change made in one\nstep; `null` for one made without asking, see [`Output::done`]), `report` what applying it did\n(`null` when it wasn't applied)."
+            }
+          ],
+          "properties": {
+            "schema": {
+              "const": 2
+            }
+          },
+          "required": [
+            "schema"
+          ]
+        }
+      ]
+    },
     "vault copies": {
       "type": "object",
       "properties": {
@@ -16914,6 +16976,18 @@
         "deleted"
       ]
     },
+    "CollectionCoversShown": {
+      "type": "object",
+      "properties": {
+        "collection_covers": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "collection_covers"
+      ],
+      "description": "What `vault collection-covers` says."
+    },
     "CollectionCueEdit": {
       "type": "object",
       "description": "A cue edit of the collection's, as it's kept until it's written (see\n[`crate::collection_write`]): its tracks by `djmdContent.ID`, which stays put, and the edit.",
@@ -18215,6 +18289,26 @@
         "fingerprint"
       ],
       "description": "What a conversion made (added, when the drive had the database: see [`ConvertPlan::adds`])."
+    },
+    "CopyOf": {
+      "type": "object",
+      "properties": {
+        "export": {
+          "type": "string"
+        },
+        "like": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its clone plugged in (the primary first), by name, for `provision --like`. `None` when\nnone is: `provision --export` writes the export's latest snapshot."
+        }
+      },
+      "required": [
+        "export",
+        "like"
+      ],
+      "description": "What a blank drive can be made a copy of: an export, and the clone of it to copy from."
     },
     "CopyOnWriteShown": {
       "type": "object",
@@ -23278,6 +23372,24 @@
           "format": "uint",
           "minimum": 0,
           "description": "Recorded edits a rekordbox export replaced (see [`super::exported_over_edits`]): 0, or how\nmany `locallibrary refresh` (or `edits replay`) makes again."
+        },
+        "copy_of": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CopyOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A blank drive's (one with no rekordbox export): what `provision` makes it a copy of (see\n[`copy_of`]). `None` for a drive with an export, or when the vault has none to copy."
+        },
+        "behind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Another clone of its export plugged in that's newer than this one, as `diff --summary`\ntells (its name): syncing the export brings this one up to it. Only for a clone level with\nthe vault or behind it."
         }
       },
       "required": [
@@ -23292,7 +23404,9 @@
         "read_only",
         "low_space",
         "log",
-        "exported_over_edits"
+        "exported_over_edits",
+        "copy_of",
+        "behind"
       ],
       "description": "A mounted drive's status, with what the registry knows about it."
     },
@@ -26763,11 +26877,36 @@
               ],
               "format": "uuid",
               "description": "The drive's identity, to find it again by (absent for a drive locallibrary never\nadopted)."
+            },
+            "export": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The name of the export it's a clone of, when the vault has one."
+            },
+            "tracks": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tracks in its export (absent in a report from before they were counted)."
+            },
+            "indexed": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0,
+              "description": "Of those, the ones whose audio could be fingerprinted."
             }
           }
         }
       ],
-      "description": "Where a mix's tracks were looked for. Only drives for now: tagged by `kind` so others (the\nrekordbox collection) can join."
+      "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for.\nOnly drives for now: tagged by `kind` so others (the rekordbox collection) can join."
     },
     "MixWaveform": {
       "type": "object",
@@ -33161,7 +33300,7 @@
         "vault": {
           "type": "object",
           "additionalProperties": true,
-          "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
+          "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection, and whether the player saves covers into it.",
           "default": {}
         },
         "plugin_host": {

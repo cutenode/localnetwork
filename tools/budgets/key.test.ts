@@ -347,9 +347,15 @@ describe('the budget jobs', () => {
 		uses.startsWith('actions/upload-artifact') && inputs.name === 'frame-profiles';
 
 	// The steps that run for `event` when the cache has the head's measurement (`hit`) or not, and the
-	// base's (`baseHit`), with no run having measured the base unless `found`: in the frames' job, and
-	// with every step passing unless `failed`.
-	const ran = (steps: Step[], event: string, hit: boolean, failed = false, { baseHit = false, found = false } = {}) => {
+	// base's (`baseHit`), with no run having measured the base unless `found`, and the head within
+	// that run's numbers unless `over`: in the frames' job, and with every step passing unless `failed`.
+	const ran = (
+		steps: Step[],
+		event: string,
+		hit: boolean,
+		failed = false,
+		{ baseHit = false, found = false, over = false } = {}
+	) => {
 		const names = new Map([
 			['github.event_name', event],
 			['matrix.part', 'frames'],
@@ -359,11 +365,15 @@ describe('the budget jobs', () => {
 		return steps.filter((step) => {
 			const runs = holds(step.if, names);
 
+			if (step.id !== undefined) names.set(`steps.${step.id}.outcome`, runs ? 'success' : 'skipped');
+
 			if (runs && step.id === 'measured') names.set('steps.measured.outputs.cache-hit', String(hit));
 
 			if (runs && step.id === 'measured-base') names.set('steps.measured-base.outputs.cache-hit', String(baseHit));
 
 			if (runs && step.id === 'baseline') names.set('steps.baseline.outputs.found', String(found));
+
+			if (runs && step.id === 'artifact-check') names.set('steps.artifact-check.outputs.over', String(over));
 
 			return runs;
 		});
@@ -380,14 +390,78 @@ describe('the budget jobs', () => {
 		expect(ran(steps, 'pull_request', false).filter(uploadsProfiles)).toEqual([]);
 	});
 
+	// LOC-1232: a head over only on instruction counts against another run's numbers may be over only
+	// because that run had another CPU.
+	describe("release-budgets, with a head over another run's numbers", () => {
+		const steps = jobs['release-budgets']?.steps ?? [];
+		const baseKey = steps.find((step) => step.id === 'base-key');
+
+		it('measures the base on a miss, saves it, and judges against it', () => {
+			const over = ran(steps, 'pull_request', true, false, { found: true, over: true });
+			const check = steps.findLastIndex((step) => step.run?.includes('cli.ts check'));
+
+			expect(over.filter(measuresBase)).toEqual(steps.filter(measuresBase));
+			expect(over.filter(savesBase)).toEqual(steps.filter(savesBase));
+			expect(over).toContain(steps[check]);
+			expect(over.filter(judges)).toEqual(steps.filter(judges));
+		});
+
+		it('judges the same base again on a hit, and neither measures nor saves it', () => {
+			const hit = ran(steps, 'pull_request', true, false, { baseHit: true, found: true, over: true });
+
+			expect(hit.filter(measuresBase)).toEqual([]);
+			expect(hit.filter(savesBase)).toEqual([]);
+		});
+
+		// Run as the step runs, it prints the base's key for this runner.
+		const keyed = (over: string) => {
+			const temp = mkdtempSync(join(tmpdir(), 'base-key-'));
+
+			writeFileSync(join(temp, 'runner.txt'), 'runner\n');
+			execFileSync('bash', ['-e', '-c', baseKey?.run ?? ''], {
+				env: {
+					...process.env,
+					ARTIFACT: 'release-budgets',
+					BASE: 'HEAD',
+					GITHUB_OUTPUT: join(temp, 'output'),
+					HEAD_KEY: 'measured-release-budgets-head',
+					OVER: over,
+					RUNNER_TEMP: temp
+				}
+			});
+			const output = readFileSync(join(temp, 'output'), 'utf8');
+
+			rmSync(temp, { recursive: true });
+
+			return output;
+		};
+
+		it("keys the base by the head's key only when the head was over, so a base no run measured is reused", () => {
+			expect(baseKey?.env?.OVER).toBe('${{ steps.artifact-check.outputs.over }}');
+			expect(keyed('')).toBe(keyed('false'));
+			expect(keyed('true')).not.toBe(keyed(''));
+			const temp = mkdtempSync(join(tmpdir(), 'runner-'));
+
+			writeFileSync(join(temp, 'runner.txt'), 'runner\n');
+			const plain = run(['key', 'HEAD', 'release-budgets-base', join(temp, 'runner.txt'), 'HEAD']).lines[0];
+
+			rmSync(temp, { recursive: true });
+			expect(keyed('')).toBe(`${plain}\n`);
+		});
+	});
+
 	describe.each(['budgets', 'release-budgets'])('%s', (name) => {
 		const steps = jobs[name]?.steps ?? [];
 		const measuring = steps.filter(measures);
 		const judging = steps.filter(judges);
+		// What judges only when a run measured the base, so not on these runs.
+		const whenFound = (step: Step) => step.id === 'artifact-check';
 		const measuringBase = steps.filter(measuresBase);
 		const notice = steps.filter((step) => step.run?.includes('title=Measurement reused'));
 		const baseNotice = steps.filter((step) => step.run?.includes('title=Base measurement reused'));
 		const check = steps.findIndex((step) => step.run?.includes('cli.ts check'));
+		// The check that judges against a base this job measured.
+		const checkBase = steps.findLastIndex((step) => step.run?.includes('cli.ts check'));
 
 		it('has steps that measure and steps that judge', () => {
 			expect(measuring.length).toBeGreaterThan(0);
@@ -402,7 +476,9 @@ describe('the budget jobs', () => {
 			const save = steps.findIndex(saves);
 
 			expect(missed).toEqual(
-				steps.filter((step) => !notice.includes(step) && !baseNotice.includes(step) && !uploadsProfiles(step))
+				steps.filter(
+					(step) => !notice.includes(step) && !baseNotice.includes(step) && !uploadsProfiles(step) && !whenFound(step)
+				)
 			);
 			expect(save).toBeGreaterThan(Math.max(...measuring.map((step) => steps.indexOf(step))));
 			expect(save).toBeLessThan(check);
@@ -413,7 +489,7 @@ describe('the budget jobs', () => {
 
 			expect(ran(steps, 'pull_request', true).filter(measuresBase)).toEqual(measuringBase);
 			expect(save).toBeGreaterThan(Math.max(...measuringBase.map((step) => steps.indexOf(step))));
-			expect(save).toBeLessThan(check);
+			expect(save).toBeLessThan(checkBase);
 		});
 
 		it('judges the same base again on a hit, and neither measures nor saves it', () => {
@@ -421,7 +497,7 @@ describe('the budget jobs', () => {
 
 			expect(hit.filter(measuresBase)).toEqual([]);
 			expect(hit.filter(savesBase)).toEqual([]);
-			expect(hit.filter(judges)).toEqual(judging);
+			expect(hit.filter(judges)).toEqual(judging.filter((step) => !whenFound(step)));
 			expect(hit).toEqual(expect.arrayContaining(baseNotice));
 		});
 
@@ -440,7 +516,7 @@ describe('the budget jobs', () => {
 			expect(restore?.with).toEqual({ path: 'target/budgets-base', key: '${{ steps.base-key.outputs.key }}' });
 			expect(steps.find(savesBase)?.with).toEqual(restore?.with);
 			expect(steps.find((step) => step.id === 'base-key')?.run).toMatch(
-				/cli\.ts key \S+ "?\S+-base"? "\$RUNNER_TEMP\/runner\.txt" HEAD /
+				/cli\.ts key \S+ "?\S+-base"? "\$RUNNER_TEMP\/(base-)?runner\.txt" HEAD /
 			);
 		});
 
@@ -455,7 +531,7 @@ describe('the budget jobs', () => {
 
 			expect(hit.filter(measures)).toEqual([]);
 			expect(hit.filter(saves)).toEqual([]);
-			expect(hit.filter(judges)).toEqual(judging);
+			expect(hit.filter(judges)).toEqual(judging.filter((step) => !whenFound(step)));
 			expect(hit).toEqual(expect.arrayContaining(notice));
 		});
 

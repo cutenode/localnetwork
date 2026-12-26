@@ -3,7 +3,7 @@ import type { SpaceKind } from '#lib/capabilities.ts';
 import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
-import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
+import { AccountStatuses, repoStatusLookup, withTakedowns } from './atproto/account-status';
 import { getBlob } from './atproto/blob';
 import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
@@ -11,6 +11,7 @@ import { grantsSpaces, OAuthService } from './atproto/oauth';
 import type { RepoClient } from './atproto/repo-client';
 import { RootAccount } from './atproto/root';
 import { rootSpaces } from './atproto/spaces';
+import { cachedTakedowns, labelerQuery, type TakedownLookup, takedownLookup } from './atproto/takedown-labels';
 import { AuditLog } from './audit/log';
 import { WebSessions } from './auth/session';
 import { dailyBackups } from './backup/backups';
@@ -57,7 +58,7 @@ import { ManagerSpaces } from './services/manager-spaces';
 import { PerformerService } from './services/performer-registry';
 import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
-import { ProfileService } from './services/profiles';
+import { ProfileService, profileUri } from './services/profiles';
 import { ThemeService } from './services/themes';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
@@ -240,9 +241,14 @@ export async function createApp(options: CreateAppOptions) {
 		if (unread.length) logger.warn("a reinstated account's records may not all be back", { did, collections: unread });
 	};
 
+	// Takedowns from the moderation labeler: asked afresh with each account's status, and kept for the record pages.
+	const takedowns: TakedownLookup = config.moderationLabeler
+		? takedownLookup(labelerQuery(identity, config.moderationLabeler))
+		: async () => null;
+
 	// Services built after `core` list the directory's accounts, and only from their methods.
 	const accountStatuses = new AccountStatuses({
-		lookup: repoStatusLookup(identity),
+		lookup: withTakedowns(repoStatusLookup(identity), takedowns, (did) => [did, profileUri(did)]),
 		accounts: () => performerRegistry.people(),
 		logger: logger.child({ component: 'account-status' }),
 		reinstated: (did) => void rereadReinstated(did)
@@ -259,6 +265,7 @@ export async function createApp(options: CreateAppOptions) {
 		audit,
 		accounts,
 		accountStatuses,
+		takedowns: cachedTakedowns(takedowns, logger.child({ component: 'takedowns' })),
 		notify: notifications.notify.bind(notifications),
 		// Services only call this from their methods, which run after `syncer` below exists.
 		watchSpace: async (space) => {

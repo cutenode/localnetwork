@@ -72,7 +72,7 @@ pub fn demo_drive(dir: &Path, name: &str) -> PathBuf {
         std::fs::write(&p, format!("audio {}", t.title()).repeat(100)).unwrap();
         // From long before any pull, as a drive's audio is: a snapshot taken within FAT's 2 s of
         // a file's mtime can't tell damage from a rewrite since.
-        filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+        locallibrary::fsutil::set_mtime(&p, 1_790_000_000).unwrap();
     }
     root
 }

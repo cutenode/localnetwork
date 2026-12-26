@@ -79,22 +79,22 @@
 	};
 </script>
 
-<Story name="View" args={view} globals={desktop} play={shows('Winter Opening')} />
+<Story name="View" args={view} globals={desktop} tags={['desktop-only']} play={shows('Winter Opening')} />
 
 <Story name="View, phone, light" args={view} globals={phone} beforeEach={light} play={shows('Hosted by')} />
 
-<Story name="Empty party" args={empty} globals={desktop} play={shows('Night Shift')} />
+<Story name="Empty party" args={empty} globals={desktop} tags={['desktop-only']} play={shows('Night Shift')} />
 
 <Story name="Empty party, phone, light" args={empty} globals={phone} beforeEach={light} play={shows('Night Shift')} />
 
-<Story name="Events unavailable" args={unreadable} globals={desktop} play={shows("Its events can't be read right now. Try again in a few minutes.")} />
+<Story name="Events unavailable" args={unreadable} globals={desktop} tags={['desktop-only']} play={shows("Its events can't be read right now. Try again in a few minutes.")} />
 
 <Story name="Events unavailable, phone, light" args={unreadable} globals={phone} beforeEach={light} play={shows("Its events can't be read right now. Try again in a few minutes.")} />
 
-<Story name="Edit" args={editing} globals={desktop} play={shows('Upcoming events')} />
+<Story name="Edit" args={editing} globals={desktop} tags={['desktop-only']} play={shows('Upcoming events')} />
 
 <Story name="Edit, phone, light" args={editing} globals={phone} beforeEach={light} play={shows('Upcoming events')} />
 
-<Story name="New party, draft" args={started} globals={desktop} play={shows('This is a draft. Only its people can see it.')} />
+<Story name="New party, draft" args={started} globals={desktop} tags={['desktop-only']} play={shows('This is a draft. Only its people can see it.')} />
 
 <Story name="New party, draft, phone, light" args={started} globals={phone} beforeEach={light} play={shows('This is a draft. Only its people can see it.')} />

@@ -352,3 +352,40 @@ fn a_cue_waits_for_the_grid_being_saved() {
     app.next_cue_save();
     assert!(app.cue_saves.is_empty(), "taken once the grid's saved");
 }
+
+/// The playing track's hot cues follow the collection when it's read again (after `u`), but not
+/// while a cue change still waits to be written.
+#[test]
+fn the_deck_takes_the_collections_cues_when_its_read_again() {
+    let (_tmp, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let id = app.now.as_ref().unwrap().track.id;
+    app.now.as_mut().unwrap().analysis.cues = vec![cue(Some(0), 1000, None), cue(Some(1), 2000, None)];
+    let l = app.loaded.as_mut().unwrap();
+    l.collection = Some(root.join("master.db"));
+    let mut cues = indexmap::IndexMap::new();
+    cues.insert(id, vec![cue(Some(1), 2000, None), cue(None, 500, None)]);
+    l.collection_cues = Some(std::sync::Arc::new(cues));
+
+    app.cue_saves.push_back(super::CueSave {
+        root: root.clone(),
+        file: String::new(),
+        id,
+        op: locallibrary::api::CueOp::Copy { from: locallibrary::query::TrackSelector::paths([String::new()]) },
+        what: "hot cue A".into(),
+        undo: super::Undo::Removed(cue(Some(0), 1000, None)),
+    });
+    app.collection_cues_to_deck();
+    assert_eq!(on_deck(&app), [(0, 1000), (1, 2000)]);
+
+    app.cue_saves.clear();
+    app.collection_cues_to_deck();
+    assert_eq!(on_deck(&app), [(1, 2000)]);
+    assert_eq!(app.now.as_ref().unwrap().analysis.cues[0].start_ms, 500, "sorted by time, memory cues kept");
+
+    // Off the collection, nothing changes.
+    app.loaded.as_mut().unwrap().collection = None;
+    app.now.as_mut().unwrap().analysis.cues.clear();
+    app.collection_cues_to_deck();
+    assert!(on_deck(&app).is_empty());
+}

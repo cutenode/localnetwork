@@ -147,6 +147,59 @@ fn the_drive_a_mix_is_matched_against() {
     assert_eq!(api::mix_drive(Some("Other")).unwrap().name(), "Other");
 }
 
+/// A mix's tracks are looked for on every mounted export and every rekordbox drive linked to
+/// none, or only on the one named. With none plugged in, the drives to plug in are named.
+#[test]
+fn the_drives_a_mix_is_looked_for_on() {
+    let dir = volumes();
+    let home = tempfile::tempdir().unwrap();
+    let vault = vault_in(home.path());
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
+    let names = |found: Vec<(Device, Option<String>)>| -> Vec<(String, Option<String>)> {
+        found.into_iter().map(|(d, export)| (d.name(), export)).collect()
+    };
+    let err = api::mix_sources(None).unwrap_err().to_string();
+    assert_eq!(err, "not found: a mounted rekordbox drive (plug one in, or give its mount path)");
+    // Adopted into the vault, so it knows them by name once they're gone.
+    let adopted = |name| {
+        let root = common::demo_drive(dir.path(), name);
+        common::adopt(Some(&vault), &root, name);
+        root
+    };
+    let (main, other) = (adopted("Main"), adopted("Other"));
+    let unlinked = [("Main".to_string(), None), ("Other".to_string(), None)];
+    assert_eq!(names(api::mix_sources(None).unwrap()), unlinked);
+    pull(&vault, &main, "Home");
+    let both = [("Main".to_string(), Some("Home".to_string())), ("Other".to_string(), None)];
+    assert_eq!(names(api::mix_sources(None).unwrap()), both, "an export, then the drive linked to none");
+    pull(&vault, &other, "Away");
+    assert_eq!(names(api::mix_sources(Some("Away")).unwrap()), [("Other".to_string(), Some("Away".to_string()))]);
+    // Archives aren't looked in unless named.
+    let id = |root: &Path| Device::open(root).unwrap().id().unwrap();
+    for root in [&main, &other] {
+        fleet::set_role(&vault, id(root), Some(fleet::Role::Archive)).unwrap();
+    }
+    let err = api::mix_sources(None).unwrap_err().to_string();
+    assert!(err.contains("but archive and retired ones"), "{err}");
+    assert_eq!(names(api::mix_sources(Some("Main")).unwrap()), [("Main".to_string(), Some("Home".to_string()))]);
+
+    std::fs::remove_dir_all(&main).unwrap();
+    std::fs::remove_dir_all(&other).unwrap();
+    let err = api::mix_sources(None).unwrap_err().to_string();
+    assert_eq!(
+        err,
+        "not found: a mounted rekordbox drive (plug in one of Home's drives (Main) or Away's drives (Other), or give \
+         a drive's mount path)"
+    );
+    let err = api::mix_sources(Some("Away")).unwrap_err().to_string();
+    assert!(err.ends_with("a mounted drive of export \"Away\" (plug in Other)"), "{err}");
+    // Once it forgets Away's drive, there's none to name.
+    fleet::forget(&vault, "Other").unwrap();
+    let err = api::mix_sources(Some("Away")).unwrap_err().to_string();
+    assert!(err.ends_with("a mounted drive of export \"Away\""), "{err}");
+    locallibrary::testing::vault_root_on_this_thread(None);
+}
+
 /// A change two copies of a drive hold is refused without one named, offering each; named, it's
 /// taken back there alone.
 #[test]

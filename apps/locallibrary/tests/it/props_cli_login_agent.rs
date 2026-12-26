@@ -83,16 +83,18 @@ fn agent_arguments(text: &str) -> Vec<String> {
     line.split("\" \"").map(|w| w.trim_matches('"').to_string()).skip(1).collect()
 }
 
-/// What `watch --install` prints, without `--json`, once the agent of the vault `id` names is
-/// running for a home `home`: that drives are saved, where it logs, and how to stop it.
-fn installed_message(home: &Path, id: &str) -> String {
+/// What `watch --install` prints, without `--json`, once the agent of the vault at `vault` is
+/// running for a home `home`: that drives are saved, where it logs, and how to stop that vault's.
+fn installed_message(home: &Path, vault: &Path) -> String {
+    let id = vault_id(vault);
     let log = match cfg!(target_os = "macos") {
         true => path(&home.join(format!("Library/Logs/locallibrary-watch-{id}.log"))).to_string(),
         false => format!("journalctl --user -u locallibrary-watch-{id}.service"),
     };
+    let stop = locallibrary::command_line::locallibrary(&["--vault", path(vault), "watch", "--uninstall"]);
     format!(
         "✓ Drives are now saved into the vault as they're plugged in, whenever you're logged in\n  log: \
-         {log}; `locallibrary watch --uninstall` stops it\n"
+         {log}; `{stop}` stops it\n"
     )
 }
 
@@ -230,14 +232,14 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
                 assert_eq!(v["report"]["installed"], path(&file), "{said}");
                 assert_eq!(v["report"]["command"], serde_json::json!(want), "{said}");
             }
-            false => assert_eq!(r.out, installed_message(&home, &id), "{said}"),
+            false => assert_eq!(r.out, installed_message(&home, &fx.vault), "{said}"),
         }
     }
 }
 
 /// Printed rather than as JSON, with the service manager taking every step, `watch --install`
-/// says where the agent logs and how to stop it. The property above draws this case only now and
-/// then.
+/// says where the agent logs and how to stop it, naming the vault it watches. The property above
+/// draws this case only now and then.
 #[test]
 fn installing_says_where_the_agent_logs() {
     let fx = Env::new();
@@ -250,9 +252,8 @@ fn installing_says_where_the_agent_logs() {
     let out = command.args(["watch", "--install"]).output().unwrap();
     let (stdout, stderr) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
-    let id = vault_id(&fx.vault);
-    assert_eq!(stdout, installed_message(&home, &id), "{stderr}");
-    assert!(definition(&home, None, &id).exists(), "{stdout}");
+    assert_eq!(stdout, installed_message(&home, &fx.vault), "{stderr}");
+    assert!(definition(&home, None, &vault_id(&fx.vault)).exists(), "{stdout}");
 }
 
 /// `setup --watch` installs the login agent as its last step, as `watch --install` would, and its
