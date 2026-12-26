@@ -20,7 +20,7 @@ use crate::mix::export::{self, MixExport};
 use crate::mix::index::Cache;
 use crate::mix::prefs::MixPrefs;
 use crate::mix::report;
-use crate::mix::{self, Identifier, MixReport, SourceLibrary};
+use crate::mix::{self, Identifier, MixReport};
 use crate::model::{Library, LibrarySummary, Playlist, Track};
 use crate::paths;
 use crate::profile::ProfilePrefs;
@@ -602,9 +602,10 @@ pub fn track_fields_of(
 // Mixes
 // ---------------------------------------------------------------------------------------------
 
-/// The mix identifier for `req`'s drive (default: every mounted export, see
-/// [`super::mix_sources`]) and collection. One drive's is kept with its library in `cache`; one
-/// for several, or with the collection, is built each time.
+/// The mix identifier for `req`'s drive (default: every mounted export, and those the vault keeps
+/// with none of their drives plugged in or only archive or retired ones, see
+/// [`super::mix_libraries`]) and collection. One drive's is
+/// kept in `cache`; one for several sources is built each time.
 fn identifier(
     cache: &LibraryCache,
     vault: &Vault,
@@ -612,20 +613,14 @@ fn identifier(
     ctx: &Ctx<'_>,
 ) -> Result<std::sync::Arc<Identifier>> {
     let (fingerprints, prefs) = (Cache::in_vault(vault), MixPrefs::load(vault)?);
-    let drive = req.drive.as_deref();
-    if req.collection.is_some() {
-        let sources = super::mix_libraries(drive, req.collection.as_ref())?;
+    let mut sources = super::mix_libraries(req.drive.as_deref(), req.collection.as_ref())?;
+    let one_drive = matches!(sources.as_slice(), [only] if matches!(only.source, mix::MixSource::Drive { .. }));
+    if !one_drive {
         return Ok(Identifier::of(sources, &fingerprints, &prefs, ctx)?.into());
     }
-    let mut drives = super::mix_sources(drive)?;
-    if drives.len() > 1 {
-        return Ok(Identifier::of(super::read_sources(drives)?, &fingerprints, &prefs, ctx)?.into());
-    }
-    let (device, export) = drives.remove(0);
-    let cached = cache.get(&device)?;
-    cached.identifier(vault.root(), ctx, |library| {
-        Identifier::of(vec![SourceLibrary::with_library(device, library.into(), export)], &fingerprints, &prefs, ctx)
-    })
+    let only = sources.remove(0);
+    let cached = cache.get(&only.device)?;
+    cached.identifier(vault.root(), ctx, |_| Identifier::of(vec![only], &fingerprints, &prefs, ctx))
 }
 
 /// `req`'s mix identified (see [`identifier`]), with the cover given for it. The cover is checked

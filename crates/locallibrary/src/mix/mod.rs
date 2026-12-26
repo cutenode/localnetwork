@@ -381,7 +381,7 @@ impl MixReport {
 }
 
 /// Where a mix's tracks were looked for, and how many of its tracks there could be listened for:
-/// a drive, or rekordbox's collection on this computer.
+/// a drive, an export as the vault keeps it, or rekordbox's collection on this computer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MixSource {
@@ -400,6 +400,20 @@ pub enum MixSource {
         /// Of those, the ones whose audio could be fingerprinted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         indexed: Option<usize>,
+    },
+    /// An export with none of its drives plugged in (or only archive or retired ones), as its
+    /// latest snapshot in the vault left it.
+    Kept {
+        /// The export's name.
+        export: String,
+        /// The export's id.
+        export_id: Uuid,
+        /// The snapshot matched against: the export's latest when the report was made.
+        snapshot: crate::hash::Hash,
+        /// Tracks in it.
+        tracks: usize,
+        /// Of those, the ones whose audio could be fingerprinted.
+        indexed: usize,
     },
     /// rekordbox's collection (`master.db`), its tracks' audio where they are on this computer.
     Collection {
@@ -426,20 +440,21 @@ impl MixSource {
         MixSource::Collection { tracks: 0, indexed: 0 }
     }
 
-    /// The drive's name, or `rekordbox's collection`.
+    /// The drive's name, the export's, or `rekordbox's collection`.
     pub fn name(&self) -> &str {
         match self {
-            MixSource::Drive { name, .. } => name,
+            MixSource::Drive { name, .. } | MixSource::Kept { export: name, .. } => name,
             MixSource::Collection { .. } => "rekordbox's collection",
         }
     }
 
     /// How it's named to people: `Campfire (CAMPFIRE)` for a clone of an export named otherwise,
-    /// else its name.
+    /// `Away in the vault` for an export the vault kept, else its name.
     pub fn label(&self) -> String {
-        match self.export() {
-            Some(export) => format!("{export} ({})", self.name()),
-            None => self.name().to_string(),
+        match (self, self.export()) {
+            (MixSource::Kept { export, .. }, _) => format!("{export} in the vault"),
+            (_, Some(export)) => format!("{export} ({})", self.name()),
+            _ => self.name().to_string(),
         }
     }
 
@@ -452,18 +467,19 @@ impl MixSource {
     /// Why nothing could be matched in it, when nothing could: none of its tracks has audio
     /// (`Keychain: none of its 12 tracks has audio on KEYCHAIN`).
     pub fn skipped(&self) -> Option<String> {
-        let (tracks, owner, on) = match self {
+        let (tracks, owner, at) = match self {
             MixSource::Drive { name, tracks: Some(tracks), indexed: Some(0), .. } => match self.export() {
-                Some(export) => (*tracks, export, name.as_str()),
-                None => (*tracks, name.as_str(), "the drive"),
+                Some(export) => (*tracks, export.to_string(), format!("on {name}")),
+                None => (*tracks, name.clone(), "on the drive".into()),
             },
-            MixSource::Collection { tracks, indexed: 0 } => (*tracks, self.name(), "this computer"),
+            MixSource::Kept { export, tracks, indexed: 0, .. } => (*tracks, export.clone(), "in the vault".into()),
+            MixSource::Collection { tracks, indexed: 0 } => (*tracks, self.label(), "on this computer".into()),
             _ => return None,
         };
         Some(match tracks {
-            0 => format!("{owner}: there are no tracks on {on}"),
-            1 => format!("{owner}: its one track has no audio on {on}"),
-            n => format!("{owner}: none of its {n} tracks has audio on {on}"),
+            0 => format!("{owner}: there are no tracks {at}"),
+            1 => format!("{owner}: its one track has no audio {at}"),
+            n => format!("{owner}: none of its {n} tracks has audio {at}"),
         })
     }
 
@@ -472,7 +488,7 @@ impl MixSource {
         match self {
             MixSource::Drive { id: Some(id), .. } => device.id() == Some(*id),
             MixSource::Drive { name, id: None, .. } => device.name() == *name,
-            MixSource::Collection { .. } => false,
+            MixSource::Kept { .. } | MixSource::Collection { .. } => false,
         }
     }
 
@@ -480,6 +496,7 @@ impl MixSource {
     fn key(&self) -> String {
         match self {
             MixSource::Drive { name, id, .. } => id.map_or_else(|| name.clone(), |id| id.to_string()),
+            MixSource::Kept { snapshot, .. } => format!("kept-{}", snapshot.short()),
             MixSource::Collection { .. } => "collection".into(),
         }
     }
@@ -489,7 +506,9 @@ impl MixSource {
             MixSource::Drive { tracks, indexed, .. } => {
                 (*tracks, *indexed) = (Some(report.tracks), Some(report.indexed))
             }
-            MixSource::Collection { tracks, indexed } => (*tracks, *indexed) = (report.tracks, report.indexed),
+            MixSource::Kept { tracks, indexed, .. } | MixSource::Collection { tracks, indexed } => {
+                (*tracks, *indexed) = (report.tracks, report.indexed)
+            }
         }
     }
 }
@@ -528,6 +547,27 @@ impl SourceLibrary {
     pub fn collection(library: Arc<Library>, cues: Arc<Cues>) -> Result<SourceLibrary> {
         let device = Device::open(Path::new(COLLECTION_ROOT))?;
         Ok(SourceLibrary { source: MixSource::collection(), device, library, cues: Some(cues) })
+    }
+
+    /// `export` as its latest snapshot in `vault` left it, when there is one: its files where the
+    /// vault keeps them (see [`Device::kept`]).
+    pub fn kept(vault: &crate::Vault, export: &crate::vault::ExportRecord) -> Result<Option<SourceLibrary>> {
+        let Some(head) = export.head else { return Ok(None) };
+        let snapshot = vault.load_snapshot(&head)?;
+        let library = crate::compare::Side::from_snapshot(vault, &snapshot, export.name.clone())?.library;
+        let source = MixSource::Kept {
+            export: export.name.clone(),
+            export_id: export.id,
+            snapshot: head,
+            tracks: 0,
+            indexed: 0,
+        };
+        Ok(Some(SourceLibrary {
+            source,
+            device: Device::kept(vault, &snapshot),
+            library: Arc::new(library),
+            cues: None,
+        }))
     }
 
     /// `track`'s analysis files, with the collection's cues for one of its tracks.

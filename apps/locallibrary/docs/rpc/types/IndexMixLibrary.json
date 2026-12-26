@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "Default: every mounted export and rekordbox drive (see [`mix_sources`]).",
+      "description": "Default: every mounted export and rekordbox drive, then each export the vault keeps with\nnone of its drives plugged in, or only archive or retired ones (see [`mix_libraries`]).",
       "default": null
     },
     "collection": {

@@ -315,6 +315,16 @@ fn the_header_counts_each_sources_plays() {
     assert_eq!(counted("USB", None, 1, 0).skipped().unwrap(), "USB: its one track has no audio on the drive");
     assert_eq!(counted("USB", None, 0, 0).skipped().unwrap(), "USB: there are no tracks on the drive");
     assert_eq!(MixSource::drive("USB", None).skipped(), None, "a report from before sources were counted");
+    // An export none of whose drives is plugged in is named as the vault keeps it.
+    let kept = |indexed| MixSource::Kept {
+        export: "Away".into(),
+        export_id: uuid::Uuid::nil(),
+        snapshot: crate::hash::Hash::of(b"head"),
+        tracks: 4,
+        indexed,
+    };
+    assert_eq!((kept(4).label(), kept(4).is(&Device::open("/").unwrap())), ("Away in the vault".into(), false));
+    assert_eq!(kept(0).skipped().unwrap(), "Away: none of its 4 tracks has audio in the vault");
     // A drive named as its export is named once; one track is a track.
     r.sources[0] = counted("Campfire", Some("Campfire"), 20, 18);
     r.plays.truncate(1);
@@ -1225,4 +1235,27 @@ fn prop_a_drive_without_a_library_identifies_nothing(tc: TestCase) {
     let cache = Cache::new(dir.path().join("cache"));
     let made = Identifier::new(&device, &cache, &MixPrefs::default(), &Ctx::silent());
     assert!(matches!(made, Err(Error::NotAnExport(_))), "{:?}", made.err());
+}
+
+/// An export the vault keeps is named as it is, said to be in the vault when none of its tracks
+/// has audio there, is no drive's, and reads back as the `kept` source it was written as.
+#[hegel::test(test_cases = 50)]
+fn prop_a_kept_export_is_named_as_the_vault_keeps_it(tc: TestCase) {
+    let export = tc.draw(gs::sampled_from(vec!["Away", "Campfire", "USB 2"]));
+    let tracks = tc.draw(gs::integers::<usize>().max_value(3));
+    let indexed = tc.draw(gs::integers::<usize>().max_value(tracks));
+    let snapshot = crate::hash::Hash::of(export.as_bytes());
+    let kept = MixSource::Kept { export: export.into(), export_id: Uuid::new_v4(), snapshot, tracks, indexed };
+    assert_eq!((kept.name(), kept.label()), (export, format!("{export} in the vault")));
+    let said = match (tracks, indexed) {
+        (_, 1..) => None,
+        (0, _) => Some(format!("{export}: there are no tracks in the vault")),
+        (1, _) => Some(format!("{export}: its one track has no audio in the vault")),
+        (n, _) => Some(format!("{export}: none of its {n} tracks has audio in the vault")),
+    };
+    assert_eq!(kept.skipped(), said);
+    assert!(!kept.is(&Device::open("/").unwrap()));
+    let json = serde_json::to_value(&kept).unwrap();
+    assert_eq!(json["kind"], "kept", "{json}");
+    assert_eq!(serde_json::from_value::<MixSource>(json).unwrap(), kept);
 }

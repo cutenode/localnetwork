@@ -86,7 +86,8 @@ struct MixExportArgs {
 /// How `mix` and `mix export` identify recordings.
 #[derive(Args)]
 struct Identify {
-    /// Export or drive to look in [default: every mounted export and rekordbox drive]
+    /// Export or drive to look in [default: every mounted export and rekordbox drive, and exports
+    /// the vault keeps with none plugged in (or only archive or retired ones)]
     #[arg(long, short)]
     drive: Option<String>,
     /// Also look in rekordbox's collection on this computer, after the drives
