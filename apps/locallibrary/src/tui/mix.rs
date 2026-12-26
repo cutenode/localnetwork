@@ -1364,7 +1364,7 @@ fn put(buf: &mut Buffer, x: u16, y: u16, symbol: &str, fg: [u8; 3], bg: Option<[
 /// The column the playhead is in, if it's in view.
 fn head_x(area: Rect, (from, to): (f64, f64), head: Option<f64>) -> Option<u16> {
     let h = head?;
-    (h >= from && h < to).then(|| (((h - from) / (to - from)) * area.width as f64) as u16).filter(|x| *x < area.width)
+    (h >= from && h < to).then_some((((h - from) / (to - from)) * area.width as f64) as u16).filter(|x| *x < area.width)
 }
 
 /// The set's waveform in rekordbox's three bands, lows at the back and highs in front, each
