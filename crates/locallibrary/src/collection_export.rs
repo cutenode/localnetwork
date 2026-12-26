@@ -44,7 +44,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::analysis_edit::{self, NewAnalysis};
-use crate::anlz::{AnalysisFolder, Bands, Beat, CuePoint, PathSlot};
+use crate::anlz::{self, AnalysisFolder, Bands, Beat, CueFile, CuePoint, PathSlot};
 use crate::artwork::{image_key, medium_variant};
 use crate::device::{Device, LineageEntry, LineageOp};
 use crate::error::IoContext;
@@ -59,7 +59,7 @@ use crate::smart::SmartPlaylist;
 use crate::sync::PullOptions;
 use crate::tags::{DbTags, TagsByTrack};
 use crate::vault::{SnapshotInfo, Vault};
-use crate::{Error, Result, convert, edit, fsutil, hash, merge, undo_copy, workers};
+use crate::{Error, Result, convert, cue_edit, edit, fsutil, hash, merge, undo_copy, workers};
 use loclib_rekordbox_db::masterdb::{CloudFolders, Collection, SmartList, TagCategory};
 
 const RECORD_FILE: &str = "collection.json";
@@ -692,6 +692,14 @@ fn analysis_slots(from: &Collected<'_>, library: &Library) -> FxHashMap<PathBuf,
     workers::map(paths, |p| (export_write::path_slot(&p), p)).into_iter().map(|(slot, p)| (p, slot)).collect()
 }
 
+/// rekordbox's analysis file at `path` (which one, `file` says) holding `cues`, for the audio at
+/// `audio_path` on the target.
+fn with_cues(path: &Path, file: CueFile, cues: &[CuePoint], audio_path: &str) -> Result<Vec<u8>> {
+    let bytes = std::fs::read(path).at(path)?;
+    // What's wrong is said with the track's name, so the file's path isn't needed in it.
+    Ok(anlz::write_cue_points(&bytes, file, cues).and_then(|b| anlz::rewrite_path(&b, audio_path))?)
+}
+
 /// Where the exported library's files go on the target, and where they come from.
 #[derive(Default)]
 struct Layout {
@@ -726,7 +734,7 @@ struct Layout {
 impl Layout {
     fn add(&mut self, from: &Collected<'_>, t: &Track, target: &Device) -> Result<()> {
         match &from.files {
-            Files::Rekordbox { collection, cloud } => self.add_rekordbox(collection, cloud, t),
+            Files::Rekordbox { collection, cloud } => self.add_rekordbox(collection, cloud, t, target),
             Files::Checked(checked) => {
                 let c = checked.get(&t.id).ok_or_else(|| Error::invalid(format!("{} wasn't checked", t.file_path)))?;
                 self.add_checked(t, c, target)
@@ -764,7 +772,16 @@ impl Layout {
         Track { file_path: device_path.into(), analyze_path: String::new(), artwork_path: None, ..t.clone() }
     }
 
-    fn add_rekordbox(&mut self, collection: &Collection, cloud: &CloudFolders, t: &Track) -> Result<()> {
+    /// rekordbox's track `t`: its audio, its analysis files from the `share` folder, the cues the
+    /// collection has for it written into their `.DAT` and `.EXT` (rekordbox's own leave their
+    /// cue lists empty, keeping cues in `master.db` until it exports), and its artwork.
+    fn add_rekordbox(
+        &mut self,
+        collection: &Collection,
+        cloud: &CloudFolders,
+        t: &Track,
+        target: &Device,
+    ) -> Result<()> {
         let audio = collection.audio_file(t, cloud).and_then(|p| std::fs::metadata(&p).ok().map(|m| (p, m)));
         let Some((audio, meta)) = audio.filter(|(_, m)| m.is_file()) else {
             self.missing.push(t.display_name());
@@ -778,8 +795,14 @@ impl Layout {
 
         let mut track = Layout::placed(t, &device_path);
         let (mut syncing, mut unreadable) = (false, false);
+        let cues = collection.cues.get(&t.id).filter(|c| !c.is_empty());
+        let cues: Option<Vec<CuePoint>> =
+            cues.map(|c| c.iter().map(|c| cue_edit::collection::point(&c.into())).collect());
+        let mut cues_error = None;
         if let Some((stem, _)) = t.analyze_path.rsplit_once('.').filter(|_| !t.analyze_path.is_empty()) {
             let to_stem = self.analysis_stem(&device_path);
+            // Without an `.EXT` that goes too, the `.DAT` has to hold hot cues D-H as well.
+            let ext_goes = self.slots.get(&collection.share_file(&format!("{stem}.EXT"))).copied().flatten().is_some();
             for ext in ANALYSIS_EXTENSIONS {
                 let share = format!("{stem}.{ext}");
                 syncing |= collection.still_syncing(&share);
@@ -790,13 +813,33 @@ impl Layout {
                     unreadable = true;
                     continue;
                 };
-                let source = Source::analysed(path, fsutil::mtime_secs(&meta), &device_path, slot);
+                let file = match ext {
+                    "DAT" if ext_goes => Some(CueFile::Dat),
+                    "DAT" => Some(CueFile::DatAlone),
+                    "EXT" => Some(CueFile::Ext),
+                    _ => None,
+                };
+                let source = match (file, &cues) {
+                    (Some(file), Some(cues)) => match with_cues(&path, file, cues, &device_path) {
+                        Ok(bytes) => self.made(&to, &bytes, target)?,
+                        Err(e) => {
+                            cues_error.get_or_insert(e);
+                            Source::analysed(path, fsutil::mtime_secs(&meta), &device_path, slot)
+                        }
+                    },
+                    _ => Source::analysed(path, fsutil::mtime_secs(&meta), &device_path, slot),
+                };
                 self.stems.insert(to_stem);
                 self.files.insert(to.clone(), source);
                 if ext == "DAT" {
                     track.analyze_path = format!("/{to}");
                 }
             }
+        }
+        // Its `.DAT` and `.EXT` usually fail for the same reason (a cue name too long for them), so
+        // the track gets one line.
+        if let Some(e) = cues_error {
+            self.analysis_warnings.push(format!("{}: its cues aren't exported: {e}", t.display_name()));
         }
         if let Some(image) = &t.artwork_path {
             syncing |= collection.still_syncing(image);
