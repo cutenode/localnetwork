@@ -61,8 +61,8 @@ enum Reach {
     TakeDown,
     /// Only these arguments are hidden, and refused when given.
     Args(&'static [&'static str]),
-    /// The command stays listed, as this argument sends it somewhere that runs anyway, and without
-    /// the argument it's refused.
+    /// The command stays listed, as this argument sends it to a plugin's destination, which checks the
+    /// flag itself where it needs one. Without the argument it's refused.
     Unless(&'static str),
 }
 
@@ -71,9 +71,9 @@ enum Reach {
 const HELD: &[Held] = &[
     Held { path: &["profile", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["profile", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
-    // `--to` hands the set to a plugin's destination (YouTube, the Internet Archive, plyr.fm), whose
-    // plan checks the publishing flag itself when it writes to an Atmosphere account
-    // (plugin/destinations/publish.rs).
+    // `--to` hands the set to a plugin's destination (YouTube, Mixcloud, SoundCloud, the Internet
+    // Archive, plyr.fm, or the atmosphere plugin's recording). One that writes to an Atmosphere
+    // account checks the publishing flag in its own plan (plugin/destinations/publish.rs).
     Held { path: &["sets", "publish"], reach: Reach::Unless("to"), gate: PUBLISHING },
     Held { path: &["settings", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["settings", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },

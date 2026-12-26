@@ -49,8 +49,8 @@ fn what_a_flag_holds_back_is_hidden_while_its_off() {
 
 /// Every command named for publishing (a noun's `publish` and `unpublish`), sharing with managers
 /// (`share`) or the personal space, and every argument that reads what an account published, is
-/// hidden while every flag is off: one added later can't be listed before its flag is on. What
-/// runs anyway with one argument (`sets publish --to`) stays listed.
+/// hidden while every flag is off: one added later can't be listed before its flag is on. What one
+/// argument sends to a plugin's destination (`sets publish --to`) stays listed.
 #[test]
 fn nothing_named_for_a_flagged_feature_is_listed_while_its_flag_is_off() {
     fn walk(cmd: &Command, path: &str, listed: &mut Vec<String>) {
