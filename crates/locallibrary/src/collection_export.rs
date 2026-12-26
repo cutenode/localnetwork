@@ -692,10 +692,9 @@ fn analysis_slots(from: &Collected<'_>, library: &Library) -> FxHashMap<PathBuf,
     workers::map(paths, |p| (export_write::path_slot(&p), p)).into_iter().map(|(slot, p)| (p, slot)).collect()
 }
 
-/// rekordbox's analysis file at `path` (its `.DAT` or `.EXT`, as `ext` says) holding `cues`, for
-/// the audio at `audio_path` on the target.
-fn with_cues(path: &Path, ext: &str, cues: &[CuePoint], audio_path: &str) -> Result<Vec<u8>> {
-    let file = if ext == "DAT" { CueFile::Dat } else { CueFile::Ext };
+/// rekordbox's analysis file at `path` (which one, `file` says) holding `cues`, for the audio at
+/// `audio_path` on the target.
+fn with_cues(path: &Path, file: CueFile, cues: &[CuePoint], audio_path: &str) -> Result<Vec<u8>> {
     let bytes = std::fs::read(path).at(path)?;
     // What's wrong is said with the track's name, so the file's path isn't needed in it.
     Ok(anlz::write_cue_points(&bytes, file, cues).and_then(|b| anlz::rewrite_path(&b, audio_path))?)
@@ -799,8 +798,11 @@ impl Layout {
         let cues = collection.cues.get(&t.id).filter(|c| !c.is_empty());
         let cues: Option<Vec<CuePoint>> =
             cues.map(|c| c.iter().map(|c| cue_edit::collection::point(&c.into())).collect());
+        let mut cues_error = None;
         if let Some((stem, _)) = t.analyze_path.rsplit_once('.').filter(|_| !t.analyze_path.is_empty()) {
             let to_stem = self.analysis_stem(&device_path);
+            // Without an `.EXT` that goes too, the `.DAT` has to hold hot cues D-H as well.
+            let ext_goes = self.slots.get(&collection.share_file(&format!("{stem}.EXT"))).copied().flatten().is_some();
             for ext in ANALYSIS_EXTENSIONS {
                 let share = format!("{stem}.{ext}");
                 syncing |= collection.still_syncing(&share);
@@ -811,11 +813,17 @@ impl Layout {
                     unreadable = true;
                     continue;
                 };
-                let source = match (ext, &cues) {
-                    ("DAT" | "EXT", Some(cues)) => match with_cues(&path, ext, cues, &device_path) {
+                let file = match ext {
+                    "DAT" if ext_goes => Some(CueFile::Dat),
+                    "DAT" => Some(CueFile::DatAlone),
+                    "EXT" => Some(CueFile::Ext),
+                    _ => None,
+                };
+                let source = match (file, &cues) {
+                    (Some(file), Some(cues)) => match with_cues(&path, file, cues, &device_path) {
                         Ok(bytes) => self.made(&to, &bytes, target)?,
                         Err(e) => {
-                            self.analysis_warnings.push(format!("{}: its cues aren't exported: {e}", t.display_name()));
+                            cues_error.get_or_insert(e);
                             Source::analysed(path, fsutil::mtime_secs(&meta), &device_path, slot)
                         }
                     },
@@ -827,6 +835,11 @@ impl Layout {
                     track.analyze_path = format!("/{to}");
                 }
             }
+        }
+        // Its `.DAT` and `.EXT` usually fail for the same reason (a cue name too long for them), so
+        // the track gets one line.
+        if let Some(e) = cues_error {
+            self.analysis_warnings.push(format!("{}: its cues aren't exported: {e}", t.display_name()));
         }
         if let Some(image) = &t.artwork_path {
             syncing |= collection.still_syncing(image);

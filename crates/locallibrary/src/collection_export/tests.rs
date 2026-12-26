@@ -1410,7 +1410,12 @@ fn exported_cues(target: &Device) -> Vec<(Option<u8>, u32, Option<u32>, String)>
     let ext = std::fs::read(target.path(&paths::key(&t.analyze_path.replace(".DAT", ".EXT")))).unwrap();
     assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some(t.file_path.as_str()));
     assert_eq!(anlz::read_path(&ext).unwrap().as_deref(), Some(t.file_path.as_str()));
-    let mut cues: Vec<_> = (anlz::read_cue_points(&dat, Some(&ext)).unwrap().into_iter())
+    cues_in(&dat, Some(&ext))
+}
+
+/// The cues in a `.DAT` (and its `.EXT`), sorted: hot cue, start, end, name.
+fn cues_in(dat: &[u8], ext: Option<&[u8]>) -> Vec<(Option<u8>, u32, Option<u32>, String)> {
+    let mut cues: Vec<_> = (anlz::read_cue_points(dat, ext).unwrap().into_iter())
         .map(|c| (c.hot_cue, c.start_ms, c.end_ms, c.comment))
         .collect();
     cues.sort();
@@ -1439,7 +1444,7 @@ fn an_export_writes_the_collections_cues_into_the_analysis_files() {
     let lib = target.library().unwrap();
     let t = lib.tracks.iter().find(|t| t.title == "One More Time").unwrap();
     let hot_a = anlz::load_grid(&target, t).cues.into_iter().find(|c| c.hot_cue == Some(0)).unwrap();
-    assert_eq!(hot_a.color, anlz::hot_cue_palette(1), "its colour, as master.db has it");
+    assert_eq!(hot_a.color, anlz::hot_cue_palette(1), "its color, as master.db has it");
 
     // Exporting again copies nothing: the files written are the ones there.
     let again = plan_from(
@@ -1474,7 +1479,33 @@ fn cues_that_cant_be_written_leave_the_files_as_they_are_saying_so() {
     let pc = Computer::with(&format!("UPDATE djmdCue SET Comment = '{long}' WHERE ID = 'c1';")).without_share_cues();
     let mut target = pc.folder("Export");
     let (plan, _) = pc.export(&mut target, &CollectionExportOptions::default());
-    let said = plan.warnings.iter().any(|w| w.contains("One More Time: its cues aren't exported"));
-    assert!(said, "{:?}", plan.warnings);
+    let said: Vec<_> = plan.warnings.iter().filter(|w| w.contains("One More Time: its cues aren't exported")).collect();
+    assert_eq!(said.len(), 1, "{:?}", plan.warnings);
+    assert!(!said[0].contains("more like it"), "one line for the track, not one a file: {}", said[0]);
     assert!(exported_cues(&target).is_empty(), "the files as rekordbox has them");
+}
+
+/// A track whose `share` folder has a `.DAT` and no `.EXT` (Cloud Library Sync hasn't brought it
+/// yet) has every cue written into its `.DAT`, hot cues D-H too, since no `.EXT` goes to hold them.
+#[test]
+fn a_dat_with_no_ext_beside_it_gets_every_cue() {
+    let hot_d = "INSERT INTO djmdCue (ID, ContentID, InMsec, OutMsec, Kind, ColorTableIndex, Comment) VALUES
+                     ('c9', '84935471', 3000, -1, 5, 0, 'D');";
+    let pc = Computer::with(hot_d).without_share_cues();
+    std::fs::remove_file(pc.dir.path().join("rekordbox/share/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT")).unwrap();
+    let mut target = pc.folder("Export");
+    let (plan, _) = pc.export(&mut target, &CollectionExportOptions::default());
+    assert!(!plan.warnings.iter().any(|w| w.contains("cues")), "{:?}", plan.warnings);
+    let lib = target.library().unwrap();
+    let t = lib.tracks.iter().find(|t| t.title == "One More Time").unwrap();
+    assert!(!target.path(&paths::key(&t.analyze_path.replace(".DAT", ".EXT"))).exists());
+    let dat = std::fs::read(target.path(&paths::key(&t.analyze_path))).unwrap();
+    // A `.DAT`'s cue list has no names: only an `.EXT` holds them.
+    let times = |cues: Vec<(Option<u8>, u32, Option<u32>, String)>| {
+        cues.into_iter().map(|(hot, start, end, _)| (hot, start, end)).collect::<Vec<_>>()
+    };
+    let mut wanted = collection_cues();
+    wanted.push((Some(3), 3000, None, "D".into()));
+    wanted.sort();
+    assert_eq!(times(cues_in(&dat, None)), times(wanted));
 }
