@@ -7,7 +7,7 @@ action(step) := {"runs": {"using": "composite", "steps": [step]}}
 
 store := {"uses": "actions/cache@sha", "with": {"path": "${{ steps.store.outputs.path }}", "key": "pnpm-store-x"}}
 
-off_main := ".github/actions/build/action.yml: save the pnpm store on main only; start the step's `if` with `github.ref == 'refs/heads/main' &&`"
+cached := ".github/actions/build/action.yml: don't cache the pnpm store, whose restore takes longer than the downloads it saves"
 
 test_fixture_passes if {
 	count(caches.deny) == 0 with input as fixtures.repo
@@ -25,26 +25,20 @@ test_setup_node_without_cache if {
 	count(caches.deny) == 0 with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
 }
 
-test_pnpm_store_saved_off_main if {
+test_pnpm_store_cached if {
 	every step in [
 		store,
-		object.union(store, {"if": "github.ref != 'refs/heads/main'"}),
-		object.union(store, {"if": "github.event_name == 'push' || github.ref == 'refs/heads/main'"}),
+		object.union(store, {"if": "github.ref == 'refs/heads/main'"}),
+		object.union(store, {"uses": "actions/cache/restore@sha"}),
 		{"uses": "actions/cache/save@sha", "with": {"path": "~/.local/share/pnpm/store", "key": "deps"}},
 	] {
-		off_main in caches.deny with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
+		cached in caches.deny with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
 	}
 }
 
-test_pnpm_store_saved_on_main if {
-	every step in [
-		object.union(store, {"if": "github.ref == 'refs/heads/main'"}),
-		object.union(store, {"if": "github.ref == 'refs/heads/main' && inputs.args == ''"}),
-		object.union(store, {"uses": "actions/cache/restore@sha"}),
-		{"uses": "actions/cache@sha", "with": {"path": "~/.cache/ms-playwright", "key": "playwright-x"}},
-	] {
-		count(caches.deny) == 0 with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
-	}
+test_other_caches if {
+	step := {"uses": "actions/cache@sha", "with": {"path": "~/.cache/ms-playwright", "key": "playwright-x"}}
+	count(caches.deny) == 0 with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
 }
 
 buildkit := {"uses": "docker/build-push-action@sha", "if": "github.ref == 'refs/heads/main'", "with": {"target": "base", "cache-to": "type=gha,mode=min"}}

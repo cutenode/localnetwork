@@ -189,15 +189,16 @@ flowchart TD
   Due -- "no" --> Wait["Next hour"]
   Due -- "yes" --> Copy["SQLite online backup to a temp file"]
   Copy --> Integrity["Integrity check, gzip"]
-  Integrity --> Upload["localnetwork-db/[time].sqlite.gz"]
-  Upload --> Prune["Delete past BACKUP_KEEP_DAILY<br/>and BACKUP_KEEP_WEEKLY"]
+  Integrity --> Encrypt["Encrypt with BACKUP_ENCRYPTION_KEY"]
+  Encrypt --> Upload["localnetwork-db/[time].sqlite.gz.enc"]
+  Upload --> Prune["Delete past BACKUP_KEEP_DAILY<br/>and BACKUP_KEEP_WEEKLY, and unencrypted ones"]
   Copy -- "any step fails" --> Status["Logged, shown on the System page,<br/>tried again next hour"]
-  Restore["scripts/db-backup.ts restore"] --> Download["Download, gunzip, integrity check"]
+  Restore["scripts/db-backup.ts restore"] --> Download["Download, decrypt, gunzip, integrity check"]
   Download --> Keep["Keep the old one as<br/>localnetwork.db.before-restore"]
   Keep --> Write["Write in with online backup,<br/>then restart the app"]
 ```
 
-Source: [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/backup/retention.ts`](../../src/lib/server/backup/retention.ts), [`scripts/db-backup.ts`](../../scripts/db-backup.ts)
+Source: [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/backup/encryption.ts`](../../src/lib/server/backup/encryption.ts), [`src/lib/server/backup/retention.ts`](../../src/lib/server/backup/retention.ts), [`scripts/db-backup.ts`](../../scripts/db-backup.ts)
 
 ## Link previews and page heads
 

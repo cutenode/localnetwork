@@ -1377,7 +1377,7 @@ describe('readOpsPage', () => {
 		.tuple(page, fc.constantFrom(...FIELDS), fc.option(fc.jsonValue(), { nil: undefined }))
 		.map(([body, field, value]) => withFieldSet(body, field, value));
 
-	it('reads any text as a page, or rejects it as the host failing listRepoOps', () => {
+	it('reads any text as a page, or rejects it as the host failing listRepoOps', async () => {
 		const text = fc.oneof(
 			fc.string(),
 			fc.json(),
@@ -1408,7 +1408,7 @@ describe('readOpsPage', () => {
 			}
 		}
 
-		fc.assert(
+		await fc.assert(
 			fc.property(text, (body) => {
 				const read = outcome(body);
 
@@ -1421,8 +1421,8 @@ describe('readOpsPage', () => {
 		);
 	});
 
-	it('keeps every op of a page that reads, holding back only the values validateRecord refuses as too deep', () => {
-		fc.assert(
+	it('keeps every op of a page that reads, holding back only the values validateRecord refuses as too deep', async () => {
+		await fc.assert(
 			fc.property(page.map(write), (text) => {
 				const sent: { collection: string; value: JsonObject }[] = JSON.parse(text).ops;
 

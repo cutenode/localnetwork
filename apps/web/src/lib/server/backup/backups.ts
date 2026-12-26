@@ -7,15 +7,25 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import type { Logger } from '../logger.ts';
 import type { BackupSettings } from './config.ts';
+import { decrypt, encrypt } from './encryption.ts';
 import { expiredBackups, isBackupDue, type RetentionPolicy, type StoredBackup } from './retention.ts';
 import { type BackupStore, createStore } from './store.ts';
 
 const PREFIX = 'localnetwork-db/';
 
-// The time it was taken, as an ISO timestamp without its separators: localnetwork-db/20261030T001500123Z.sqlite.gz.
-const KEY = /^localnetwork-db\/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\.sqlite\.gz$/;
+// The time it was taken, as an ISO timestamp without its separators: localnetwork-db/20261030T001500123Z.sqlite.gz.enc.
+const KEY = /^localnetwork-db\/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\.sqlite\.gz\.enc$/;
 
-export const backupKey = (takenAt: Date) => `${PREFIX}${takenAt.toISOString().replace(/[-:.]/g, '')}.sqlite.gz`;
+// Backups from before they were encrypted. The next backup deletes them, so the bucket keeps no plaintext.
+const UNENCRYPTED = /^localnetwork-db\/\d{8}T\d{9}Z\.sqlite\.gz$/;
+
+export const backupKey = (takenAt: Date) => `${PREFIX}${takenAt.toISOString().replace(/[-:.]/g, '')}.sqlite.gz.enc`;
+
+function requireKey(encryptionKey: Buffer | undefined): Buffer {
+	if (!encryptionKey) throw new Error("BACKUP_ENCRYPTION_KEY isn't set, and backups are only stored encrypted with it");
+
+	return encryptionKey;
+}
 
 function parseKey(key: string): StoredBackup | undefined {
 	const parts = KEY.exec(key);
@@ -83,10 +93,29 @@ async function withScratch<T>(task: (dir: string) => Promise<T>): Promise<T> {
 	}
 }
 
-type BackupOptions = { databasePath: string; store: BackupStore; keep: RetentionPolicy; logger: Logger; now?: Date };
+type BackupOptions = {
+	databasePath: string;
+	store: BackupStore;
+	keep: RetentionPolicy;
+	encryptionKey: Buffer | undefined;
+	logger: Logger;
+	now?: Date;
+};
 
-/** Snapshots the database, uploads it gzipped, then deletes the backups the retention policy no longer keeps. */
-export async function takeBackup({ databasePath, store, keep, logger, now = new Date() }: BackupOptions) {
+/**
+ * Snapshots the database, uploads it gzipped and encrypted, then deletes the backups the retention
+ * policy no longer keeps and any left from before backups were encrypted.
+ */
+export async function takeBackup({
+	databasePath,
+	store,
+	keep,
+	encryptionKey,
+	logger,
+	now = new Date()
+}: BackupOptions) {
+	const cipherKey = requireKey(encryptionKey);
+
 	if (!existsSync(databasePath)) throw new Error(`${databasePath} doesn't exist, so there's nothing to back up`);
 	const started = performance.now();
 	const key = backupKey(now);
@@ -95,39 +124,45 @@ export async function takeBackup({ databasePath, store, keep, logger, now = new 
 		const snapshot = join(dir, 'snapshot.sqlite');
 		await copyDatabase(databasePath, snapshot);
 		checkIntegrity(snapshot);
-		const gzipped = `${snapshot}.gz`;
-		await pipeline(createReadStream(snapshot), createGzip(), createWriteStream(gzipped));
+		const encrypted = `${snapshot}.gz.enc`;
+		await pipeline(createReadStream(snapshot), createGzip(), encrypt(cipherKey), createWriteStream(encrypted));
 
-		return store.upload(key, gzipped);
+		return store.upload(key, encrypted);
 	});
 
-	const expired = expiredBackups(await listBackups(store), keep);
+	const unencrypted = (await store.list(PREFIX)).filter((stored) => UNENCRYPTED.test(stored));
+	const deleted = [...expiredBackups(await listBackups(store), keep).map((old) => old.key), ...unencrypted];
 
-	for (const old of expired) await store.delete(old.key);
-	logger.info('backed up the database', {
-		key,
-		bytes,
-		ms: Math.round(performance.now() - started),
-		deleted: expired.map((old) => old.key)
-	});
+	for (const old of deleted) await store.delete(old);
+	logger.info('backed up the database', { key, bytes, ms: Math.round(performance.now() - started), deleted });
 
-	return { key, bytes, deleted: expired.map((old) => old.key) };
+	return { key, bytes, deleted };
 }
 
-type RestoreOptions = { key: string; targetPath: string; store: BackupStore; logger: Logger };
+type RestoreOptions = {
+	key: string;
+	targetPath: string;
+	store: BackupStore;
+	encryptionKey: Buffer | undefined;
+	logger: Logger;
+};
 
 /**
  * Writes a backup over the database at `targetPath`, with the same online backup, so it's safe while
  * the app has the database open. The app keeps some state in memory, so restart it afterwards. The
  * database it replaces is kept beside it as `<name>.before-restore`.
  */
-export async function restoreBackup({ key, targetPath, store, logger }: RestoreOptions) {
+export async function restoreBackup({ key, targetPath, store, encryptionKey, logger }: RestoreOptions) {
 	if (!parseKey(key)) throw new Error(`${key} isn't a backup's key (\`list\` shows them)`);
+	const cipherKey = requireKey(encryptionKey);
 
 	await withScratch(async (dir) => {
+		const encrypted = join(dir, 'snapshot.sqlite.gz.enc');
 		const gzipped = join(dir, 'snapshot.sqlite.gz');
 		const snapshot = join(dir, 'snapshot.sqlite');
-		await store.download(key, gzipped);
+		await store.download(key, encrypted);
+		// Decrypted whole before gunzip reads it, so a wrong key fails as one, not as a damaged gzip.
+		await pipeline(createReadStream(encrypted), decrypt(cipherKey), createWriteStream(gzipped));
 		await pipeline(createReadStream(gzipped), createGunzip(), createWriteStream(snapshot));
 		checkIntegrity(snapshot);
 
@@ -174,7 +209,16 @@ export function dailyBackups({ databasePath, settings, logger, startedAt = new D
 				}
 
 				if (!isBackupDue(latest, now)) return undefined;
-				const result = await takeBackup({ databasePath, store, keep: settings.keep, logger, now });
+
+				const result = await takeBackup({
+					databasePath,
+					store,
+					keep: settings.keep,
+					encryptionKey: settings.encryptionKey,
+					logger,
+					now
+				});
+
 				latest = now;
 				lastAttempt = { at: now.toISOString(), error: null };
 

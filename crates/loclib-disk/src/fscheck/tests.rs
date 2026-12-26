@@ -192,7 +192,7 @@ fn prop_every_platform_checks_the_volume_with_its_own_tool(tc: hegel::TestCase) 
     let repair = tc.draw(gs::booleans());
     #[cfg(target_os = "macos")]
     {
-        let root = tc.draw(gs::sampled_from(vec!["/Volumes/USB", "/Volumes/Club Stick"]));
+        let root = tc.draw(gs::sampled_from(vec!["/Volumes/USB", "/Volumes/Club Drive"]));
         let s = steps(Path::new(root), None, None, repair).unwrap();
         assert_eq!(s, Steps::only(Cmd::new("diskutil", &[if repair { "repairVolume" } else { "verifyVolume" }, root])));
     }

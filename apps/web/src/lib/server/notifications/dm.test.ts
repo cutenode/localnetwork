@@ -255,8 +255,8 @@ describe('renderDm', () => {
 			return rest + new TextDecoder().decode(all.slice(from));
 		};
 
-		it("links only the site's own pages, at byte ranges inside the text that cover each link", () => {
-			fc.assert(
+		it("links only the site's own pages, at byte ranges inside the text that cover each link", async () => {
+			await fc.assert(
 				fc.property(fc.array(hostileInboxItem(), { minLength: 1, maxLength: 5 }), (items) => {
 					const message = renderDm(items, url);
 					const size = bytes(message.text).length;
@@ -278,11 +278,11 @@ describe('renderDm', () => {
 			);
 		});
 
-		it("stays within chat's limits for a full batch of the longest titles the lexicons allow", () => {
+		it("stays within chat's limits for a full batch of the longest titles the lexicons allow", async () => {
 			// 300 code points are at most 1,200 bytes, a show title's limit (lexicons/computer/localnetwork/defs.json).
 			const longest = fc.string({ unit: 'binary', maxLength: 300, size: 'max' });
 
-			fc.assert(
+			await fc.assert(
 				fc.property(fc.array(hostileInboxItem(longest), { minLength: 1, maxLength: 20 }), (items) => {
 					const { text } = renderDm(items, url);
 
@@ -291,7 +291,7 @@ describe('renderDm', () => {
 				}),
 				// Shrinking twenty long items, each try segmenting the whole DM, takes minutes, and the first few seconds of it
 				// already give a counterexample to read.
-				{ numRuns: 30, interruptAfterTimeLimit: 4000 }
+				{ numRuns: 30, plugins: [fc.interruptAfterTimeLimit(4000)] }
 			);
 		});
 	});

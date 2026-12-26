@@ -161,7 +161,7 @@ describe('captureStage', () => {
 		expect(sorted(stage.picked)).toEqual([0, 1, 2, 3]);
 	});
 
-	it('only ever shows the first capture or one that settled, and shows the selected one once it has', () => {
+	it('only ever shows the first capture or one that settled, and shows the selected one once it has', async () => {
 		const action = fc.oneof(
 			fc.record({ select: fc.nat({ max: 4 }) }),
 			fc.record({ settle: fc.nat({ max: 4 }) }),
@@ -169,7 +169,7 @@ describe('captureStage', () => {
 			fc.record({ wait: fc.nat() })
 		);
 
-		fc.assert(
+		await fc.assert(
 			fc.property(fc.option(fc.nat(), { nil: undefined }), fc.array(action), (dwell, actions) => {
 				const { stage, select, destroy } = stageOf({ dwell });
 				const settled = new Set<number>();

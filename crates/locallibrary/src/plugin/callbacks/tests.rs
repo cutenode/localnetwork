@@ -843,3 +843,20 @@ fn prop_a_reads_answer_names_no_place_here(tc: TestCase) {
     };
     assert_eq!(answer_for_plugin(method, answer, &[]), expected);
 }
+
+/// For any drive given to a hook whose folder is gone from here by the time a read is answered (a
+/// drive pulled out under way), a path on it still reaches a plugin said from the drive's name:
+/// a root that can't be resolved is known by the path it was given as, and by nothing else.
+#[hegel::test(test_cases = 20)]
+fn prop_a_drive_gone_from_here_is_still_said_by_its_name(tc: TestCase) {
+    let dir = tempfile::tempdir().unwrap();
+    // No drive mounted here is called that.
+    let name = tc.draw(gs::from_regex("[A-Z][A-Z0-9 ]{0,10}").fullmatch(true)) + "-GONE";
+    let gone = dir.path().join(tc.draw(gs::from_regex("[a-z]{1,8}").fullmatch(true)));
+    let rest = tc.draw(gs::sampled_from(vec!["", "/PIONEER/export.pdb", "\\Contents\\a.mp3", " is gone"]));
+    let given = gone.display().to_string();
+    let roots = known_roots(None, &[(name.clone(), gone)]);
+    assert_eq!(scrub(&format!("{given}{rest}"), &roots), format!("{name}{rest}"));
+    let as_named: Vec<&str> = roots.iter().filter(|(_, said)| *said == name).map(|(r, _)| r.as_str()).collect();
+    assert!(as_named.iter().all(|r| *r == given || *r == given.replace('\\', "/")), "{as_named:?}");
+}

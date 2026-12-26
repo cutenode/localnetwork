@@ -165,17 +165,17 @@ describe('validateRecord', () => {
 			expect(() => validateRecord(COLLECTION.profile, nestedProfile(20_000))).toThrow(RecordValidationError);
 		});
 
-		it('accepts a record at any depth up to 32 levels', () => {
-			fc.assert(
+		it('accepts a record at any depth up to 32 levels', async () => {
+			await fc.assert(
 				fc.property(fc.nat({ max: 31 }), (arrays) => {
 					expect(() => validateRecord(COLLECTION.profile, nestedProfile(arrays))).not.toThrow();
 				})
 			);
 		});
 
-		it('rejects a record at any depth past 32 levels', () => {
+		it('rejects a record at any depth past 32 levels', async () => {
 			// Well past the 3,700 or so levels where a recursive walk overflowed, without building huge arrays every run.
-			fc.assert(
+			await fc.assert(
 				fc.property(fc.integer({ min: 32, max: 20_000 }), (arrays) => {
 					expect(() => validateRecord(COLLECTION.profile, nestedProfile(arrays))).toThrow(RecordValidationError);
 				})

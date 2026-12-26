@@ -265,7 +265,7 @@ const SMALL_FILE: u64 = 1 << 20;
 
 /// How many small files [`copy_each`] writes at a time. A file's own creation is most of what it
 /// costs a FAT or exFAT drive, and they take several at once: a third to a half less time per
-/// file on a USB stick and an SD card, with no more to gain past this.
+/// file on a USB drive and an SD card, with no more to gain past this.
 const SMALL_FILE_WRITERS: usize = 8;
 
 /// `copy` of each of `items` (`size` being what it writes): the small ones several at a time, then

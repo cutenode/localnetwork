@@ -25,8 +25,8 @@ describe('toRgb and fromRgb', () => {
 		expect(fromRgb({ r: 0, g: 225, b: 255 })).toBe('#00e1ff');
 	});
 
-	test('round-trip every color', () => {
-		fc.assert(
+	test('round-trip every color', async () => {
+		await fc.assert(
 			fc.property(hex, (color) => {
 				expect(fromRgb(toRgb(color))).toBe(color);
 			})

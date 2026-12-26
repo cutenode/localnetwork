@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KEY_BYTES } from './encryption.ts';
 import type { RetentionPolicy } from './retention.ts';
 
 /** Where the database lives unless DATABASE_PATH says otherwise. */
@@ -14,6 +15,8 @@ export type BackupSettings = {
 	/** Older Railway buckets, and most local S3 stand-ins, only answer path-style URLs. */
 	pathStyle: boolean;
 	keep: RetentionPolicy;
+	/** What each backup is encrypted with (encryption.ts). Unset, backups and restores fail instead. */
+	encryptionKey: Buffer | undefined;
 };
 
 const optional = z
@@ -31,6 +34,13 @@ export const backupVariables = {
 	BACKUP_S3_ACCESS_KEY_ID: optional,
 	BACKUP_S3_SECRET_ACCESS_KEY: optional,
 	BACKUP_S3_PATH_STYLE: z.enum(['true', 'false', '1', '0', 'yes', 'no']).optional(),
+	BACKUP_ENCRYPTION_KEY: optional.pipe(
+		z
+			.base64()
+			.refine((value) => Buffer.from(value, 'base64').length === KEY_BYTES, `must be ${KEY_BYTES} bytes in base64`)
+			.transform((value) => Buffer.from(value, 'base64'))
+			.optional()
+	),
 	// At least one daily backup, so the newest is always kept.
 	BACKUP_KEEP_DAILY: count(7, 1),
 	BACKUP_KEEP_WEEKLY: count(8, 0)
@@ -40,7 +50,10 @@ const backupEnv = z.object(backupVariables);
 
 type BackupEnv = z.infer<typeof backupEnv>;
 
-/** Backups are on once BACKUP_S3_BUCKET is set, and then need the endpoint and both keys too. */
+/**
+ * Backups are on once BACKUP_S3_BUCKET is set, and then need the endpoint and both keys too. A
+ * missing BACKUP_ENCRYPTION_KEY fails each backup rather than the app's start, so the System page says why.
+ */
 export function backupSettings(value: BackupEnv): BackupSettings | undefined {
 	if (!value.BACKUP_S3_BUCKET) return undefined;
 
@@ -58,7 +71,8 @@ export function backupSettings(value: BackupEnv): BackupSettings | undefined {
 		accessKeyId: value.BACKUP_S3_ACCESS_KEY_ID!,
 		secretAccessKey: value.BACKUP_S3_SECRET_ACCESS_KEY!,
 		pathStyle: ['true', '1', 'yes'].includes(value.BACKUP_S3_PATH_STYLE ?? ''),
-		keep: { daily: value.BACKUP_KEEP_DAILY, weekly: value.BACKUP_KEEP_WEEKLY }
+		keep: { daily: value.BACKUP_KEEP_DAILY, weekly: value.BACKUP_KEEP_WEEKLY },
+		encryptionKey: value.BACKUP_ENCRYPTION_KEY
 	};
 }
 

@@ -82,8 +82,8 @@ skips Windows when the pull request passed it on the same files:
 Locally, `cargo nextest run` runs the same tests and `cargo coverage` the same check. CI runs
 nextest with the `ci` profile in `.config/nextest.toml` (`NEXTEST_PROFILE=ci`): a test that runs
 past ten minutes fails, and each test shard and the `hegel` and `other-os` jobs upload a JUnit file
-with every test's time (the `junit-*` artifacts). The test jobs set up what some tests need on
-each OS:
+with every test's time (the `junit-*` artifacts; shard 1's tests on XFS are `junit-xfs`). The test
+jobs set up what some tests need on each OS:
 
 - the `sqlcipher` CLI, which the tests must find (`LOCALLIBRARY_REQUIRE_SQLCIPHER=1`, see the
   fixtures below): apt on Linux, Homebrew on macOS, the runner's MSYS2 on Windows;
@@ -167,10 +167,10 @@ and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refus
 goes on the machine's scheduler either, which would run locallibrary without the switch:
 `watch --install`, `setup --watch` and turning a plugin's schedule on refuse, and `setup` doesn't
 offer the login agent. Every command warns when it's set. Tests sharing a process name their
-folders for their own thread (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
-player plays through no device, reading what plays as fast as one would and dropping it, so the
-playhead and visualisers move with nothing heard (the AT Store screenshots, `pnpm atstore` at the
-repository root, play tracks this way).
+folders for their own thread (`locallibrary::testing::volumes_on_this_thread`).
+`LOCALLIBRARY_AUDIO=silent` is another: the player plays through no device, reading what plays as
+fast as one would and dropping it, so the playhead and visualizers move with nothing heard (the AT
+Store screenshots, `pnpm atstore` at the repository root, play tracks this way).
 
 ```bash
 cargo test -p locallibrary-core --test it         # the library's integration tests

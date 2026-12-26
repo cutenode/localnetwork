@@ -292,8 +292,8 @@ beforeEach(async () => {
 describe('the exported state file (state-transfer.js)', () => {
 	// `parse` hands back what it was given with the absent members filled in,
 	// so this fails exactly when it refuses a file it wrote itself.
-	it('reads back every document it writes', () => {
-		fc.assert(
+	it('reads back every document it writes', async () => {
+		await fc.assert(
 			fc.property(validDocument(), (doc) => {
 				const parsed = TbxState.parse(TbxState.serialize(doc));
 				expect(parsed).toEqual({
@@ -313,8 +313,8 @@ describe('the exported state file (state-transfer.js)', () => {
 	// The settings sheet shows `error.message` to the user, so every refusal has
 	// to be one this file chose to make, never a TypeError from a shape nobody
 	// thought of.
-	it('refuses anything it cannot read with a StateError and a message', () => {
-		fc.assert(
+	it('refuses anything it cannot read with a StateError and a message', async () => {
+		await fc.assert(
 			fc.property(
 				fc.oneof(
 					fc.string({ unit: 'binary' }),
@@ -370,8 +370,8 @@ describe('the exported state file (state-transfer.js)', () => {
 	// Both of the importer's checks that the schema cannot make (see
 	// test/state-schema.test.ts): a permalink that has to agree with another one
 	// never gets through disagreeing, whatever the two paths are.
-	it('never accepts details filed under the wrong track', () => {
-		fc.assert(
+	it('never accepts details filed under the wrong track', async () => {
+		await fc.assert(
 			fc.property(permalink(), permalink(), (filedUnder, claims) => {
 				fc.pre(filedUnder !== claims);
 
@@ -396,8 +396,8 @@ describe('the exported state file (state-transfer.js)', () => {
 		);
 	});
 
-	it('never accepts a queued track whose details name another', () => {
-		fc.assert(
+	it('never accepts a queued track whose details name another', async () => {
+		await fc.assert(
 			fc.property(permalink(), permalink(), (queued, claims) => {
 				fc.pre(queued !== claims);
 

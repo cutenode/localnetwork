@@ -319,8 +319,8 @@ const rowsOf = (checked: Checked[], raised: Raise[]) => [
 ];
 
 describe('the table and the loose lines', () => {
-	it('give the same fields', () => {
-		fc.assert(
+	it('give the same fields', async () => {
+		await fc.assert(
 			fc.property(checks, raises, (checked, raised) => {
 				const lines = `## What and why\n\n${linesOf(checked, raised)}\n`;
 				const tabled = withRows('## What and why\n', rowsOf(checked, raised));
@@ -334,17 +334,17 @@ describe('the table and the loose lines', () => {
 		);
 	});
 
-	it('round-trip any row through the table, unknown ones too', () => {
+	it('round-trip any row through the table, unknown ones too', async () => {
 		const text = fc.string().filter((value) => !/[\r\n]|<!--|--!?>/.test(value) && value.trim() === value);
 
-		fc.assert(
+		await fc.assert(
 			fc.property(fc.array(fc.record({ field: text.filter((f) => f !== ''), value: text })), (rows) => {
 				expect(rowsIn(withRows('Body.', rows))).toEqual(rows);
 			})
 		);
 	});
 
-	it('move once, whatever else the body holds', () => {
+	it('move once, whatever else the body holds', async () => {
 		const line = fc.oneof(
 			why,
 			name.map((n) => `Fixes LOC-${n.length}`),
@@ -354,7 +354,7 @@ describe('the table and the loose lines', () => {
 			fc.constant('--!>')
 		);
 
-		fc.assert(
+		await fc.assert(
 			fc.property(fc.array(line), checks, raises, (prose, checked, raised) => {
 				const once = moved(`${prose.join('\n')}\n${linesOf(checked, raised)}`);
 

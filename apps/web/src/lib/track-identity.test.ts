@@ -21,8 +21,8 @@ describe('trackKey', () => {
 		expect(key ?? null).toBe(c.key);
 	});
 
-	it('should never let the artists’ order change a key', () => {
-		fc.assert(
+	it('should never let the artists’ order change a key', async () => {
+		await fc.assert(
 			fc.property(fc.array(fc.string()), fc.string(), (artists, trackName) => {
 				// Arrange
 				const reversed = artists.toReversed();
@@ -36,8 +36,8 @@ describe('trackKey', () => {
 		);
 	});
 
-	it('should always put a recording ID before an ISRC and the names', () => {
-		fc.assert(
+	it('should always put a recording ID before an ISRC and the names', async () => {
+		await fc.assert(
 			fc.property(fc.uuid(), fc.string(), fc.array(fc.string()), fc.string(), (id, isrc, artists, trackName) => {
 				// Act
 				const key = trackKey({ recordingMbId: `mbid:${id}`, isrc, artists, trackName });
@@ -50,8 +50,8 @@ describe('trackKey', () => {
 });
 
 describe('normalizeName', () => {
-	it('should never leave accents, capitals or doubled spaces', () => {
-		fc.assert(
+	it('should never leave accents, capitals or doubled spaces', async () => {
+		await fc.assert(
 			fc.property(fc.string({ unit: 'grapheme' }), (name) => {
 				// Act
 				const normalized = normalizeName(name);

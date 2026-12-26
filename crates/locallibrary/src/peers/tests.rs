@@ -269,19 +269,21 @@ fn prop_a_fetch_from_a_computer_that_answers_wrong_records_nothing(tc: TestCase)
 }
 
 /// `vault` served on this computer's network on a thread of its own until `cancel` is, with the
-/// share code it printed.
-fn served(vault: &Vault, cancel: &CancelToken) -> (ShareCode, std::thread::JoinHandle<Result<ServeReport>>) {
+/// share code it printed and what it says after.
+fn served(
+    vault: &Vault,
+    cancel: &CancelToken,
+) -> (ShareCode, std::sync::mpsc::Receiver<ServeEvent>, std::thread::JoinHandle<Result<ServeReport>>) {
     let (vault, stop) = (vault.clone(), cancel.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
         let ctx = Ctx::new(&crate::progress::NoProgress, stop);
         serve(&vault, &ServeOptions { local_only: true }, &ctx, &mut |e| {
-            if let ServeEvent::Ready { code } = e {
-                tx.send(code.clone()).unwrap();
-            }
+            let _ = tx.send(e.clone());
         })
     });
-    (rx.recv().unwrap().parse().unwrap(), thread)
+    let Ok(ServeEvent::Ready { code }) = rx.recv() else { panic!("serving says its code first") };
+    (code.parse().unwrap(), rx, thread)
 }
 
 /// What one stream of a connection to `code` gets back for `request` (sent as these bytes): its
@@ -296,22 +298,26 @@ async fn asked(conn: &iroh::endpoint::Connection, request: &[u8]) -> Option<(u8,
 
 /// Serving answers only what the protocol asks, in order: after the hello with its token, a
 /// second hello is refused, a request that isn't one (or is too long to be one) goes unanswered,
-/// and a snapshot or file it doesn't have is not found; the connection stays usable throughout,
-/// whoever else connected and hung up without asking anything.
+/// a snapshot or file it doesn't have is not found, and a file the other end stops reading partway
+/// is given up and not told as sent; the connection stays usable throughout, whoever else
+/// connected and hung up without asking anything.
 /// A vault whose catalog can't be read is said so to the computer that connects, in words a
 /// fetch shows, and one that can't be read before serving isn't served.
 #[hegel::test(test_cases = 4)]
-#[hegel::explicit_test_case(broken = false, strays = vec![0u8, 1, 2, 3], hung_up = true)]
+#[hegel::explicit_test_case(broken = false, strays = vec![0u8, 1, 2, 3, 4], hung_up = true)]
 fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let (vault, snapshots) = there(dir.path());
+    // Bigger than a stream's flow-control window (1.25 MB), so serving is still copying it when
+    // the other end stops reading.
+    let big = vault.import_bytes(&vec![0u8; 4 << 20]).unwrap();
     let broken = tc.draw(gs::booleans());
     let cancel = CancelToken::new();
-    let (code, thread) = served(&vault, &cancel);
+    let (code, events, thread) = served(&vault, &cancel);
     if broken {
         std::fs::remove_file(vault.root().join("vault.json")).unwrap();
     }
-    let strays: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>().max_value(3)).max_size(4));
+    let strays: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>().max_value(4)).max_size(5));
     let hung_up = tc.draw(gs::booleans());
     let token = code.token.clone();
     let answers = runtime().unwrap().block_on(async {
@@ -328,7 +334,13 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
                 0 => hello.clone(),
                 1 => b"not a request".to_vec(),
                 2 => vec![b' '; 5000],
-                _ => serde_json::to_vec(&Request::Object { hash: Hash::of(b"nowhere") }).unwrap(),
+                3 => serde_json::to_vec(&Request::Object { hash: Hash::of(b"nowhere") }).unwrap(),
+                _ => {
+                    let (status, mut recv) = protocol::ask(&conn, &Request::Object { hash: big }).await.unwrap();
+                    recv.stop(0u32.into()).unwrap();
+                    answers.push(Some((status, Vec::new())));
+                    continue;
+                }
             };
             answers.push(asked(&conn, &request).await);
         }
@@ -338,6 +350,13 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
         endpoint.close().await;
         answers
     });
+    // Once the connection is hung up, serving tells what it sent: the latest snapshot only.
+    let sent = std::iter::from_fn(|| events.recv_timeout(std::time::Duration::from_secs(20)).ok())
+        .find_map(|e| match e {
+            ServeEvent::Done { snapshots, files, bytes, .. } => Some((snapshots, files, bytes)),
+            _ => None,
+        })
+        .expect("serving tells of the connection once it's hung up");
     cancel.cancel();
     thread.join().unwrap().unwrap();
 
@@ -356,11 +375,14 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
         match stray {
             0 => assert_eq!(answer.as_ref().map(|a| a.0), Some(REFUSED)),
             1 | 2 => assert_eq!(answer, &None),
-            _ => assert_eq!(answer.as_ref().map(|a| a.0), Some(NOT_FOUND)),
+            3 => assert_eq!(answer.as_ref().map(|a| a.0), Some(NOT_FOUND)),
+            _ => assert_eq!(answer.as_ref().map(|a| a.0), Some(OK)),
         }
     }
     let (status, body) = answers.last().unwrap().clone().unwrap();
-    assert_eq!((status, body), (OK, std::fs::read(vault.snapshot_path(&snapshots[1])).unwrap()));
+    let latest = std::fs::read(vault.snapshot_path(&snapshots[1])).unwrap();
+    assert_eq!(sent, (1, 0, latest.len() as u64));
+    assert_eq!((status, body), (OK, latest));
 }
 
 /// A share code naming a computer this one has no way to reach (no address, and no relays on the

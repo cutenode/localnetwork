@@ -1,6 +1,6 @@
-// Blank USB sticks for locallibrary's fixture drives: each a FAT32 disk image a stick's size,
+// Blank USB drives for copies of locallibrary's fixture drives: each a FAT32 disk image a drive's size,
 // mounted under a folder of the run's own, so locallibrary sees volumes mounted at their own roots
-// with a stick's space, rather than folders on this Mac's disk. Mounted with `nobrowse`, out of
+// with a drive's space, rather than folders on this Mac's disk. Mounted with `nobrowse`, out of
 // /Volumes and the Finder. macOS only (hdiutil and diskutil).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import { run } from './run.ts';
 
 /**
- * A 32 GB stick's size, 32,000,000,000 bytes, in 512-byte sectors (hdiutil's `g` is GiB). The
+ * A 32 GB drive's size, 32,000,000,000 bytes, in 512-byte sectors (hdiutil's `g` is GiB). The
  * images are sparse, so they take only what's written to them.
  */
 const SIZE = '62500000b';
 
-/** Sticks that are mounted, and how to take them out again. */
-export interface Sticks {
+/** Drives that are mounted, and how to take them out again. */
+export interface Drives {
 	/** The folder they're mounted in, `<dir>/Volumes`, each at its name. */
 	volumes: string;
 	/** Ejects every one of them, and says whether they all went. One that wouldn't is logged. */
@@ -47,7 +47,7 @@ interface Attached {
 }
 
 /**
- * Ejects the sticks a run that never got to eject them left mounted, and says whether they all
+ * Ejects the drives a run that never got to eject them left mounted, and says whether they all
  * went: those whose images are in `dir`, as hdiutil has them attached. Nothing else is touched,
  * whatever `dir` holds, so a mount point or a symlink someone else put there ejects nothing.
  */
@@ -65,8 +65,8 @@ export async function ejectLeftovers(dir: string): Promise<boolean> {
 	);
 }
 
-/** Makes a stick for each of `names` (a FAT32 volume name: 11 letters at most) in `dir`, and mounts it. */
-export async function mountSticks(dir: string, names: string[]): Promise<Sticks> {
+/** Makes a drive for each of `names` (a FAT32 volume name: 11 letters at most) in `dir`, and mounts it. */
+export async function mountDrives(dir: string, names: string[]): Promise<Drives> {
 	const volumes = join(dir, 'Volumes');
 	const mounted: string[] = [];
 	const eject = () => ejectAll(mounted.splice(0).toReversed());
@@ -101,7 +101,7 @@ export async function mountSticks(dir: string, names: string[]): Promise<Sticks>
 			mounted.push(mountPoint);
 		}
 	} catch (error) {
-		// The sticks made so far go too, and the error that stopped them is the one that's thrown.
+		// The drives made so far go too, and the error that stopped them is the one that's thrown.
 		await eject();
 		throw error;
 	}

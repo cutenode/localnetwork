@@ -1,8 +1,6 @@
 //! `watch --install`: run `locallibrary watch --pull --sync-group` whenever you log in, as a
 //! launchd agent on macOS or a systemd user service on Linux. Each vault has an agent of its own,
-//! named by a short hash of its folder, so installing one never replaces another vault's. One
-//! installed under the name every vault shared before is taken out when it watches the vault
-//! being installed.
+//! named by a short hash of its folder, so installing one never replaces another vault's.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,18 +19,18 @@ struct Agent {
 }
 
 impl Agent {
-    /// The agent on `s` watching the vault at `root` (absolute), or with `None` the one name every
-    /// vault shared before each had its own. `None` where installing isn't supported.
-    fn of(s: &Scheduler, root: Option<&Path>) -> Option<Agent> {
-        let id = root.map(vault_id);
+    /// The agent on `s` watching the vault at `root` (absolute). `None` where installing isn't
+    /// supported.
+    fn of(s: &Scheduler, root: &Path) -> Option<Agent> {
+        let id = vault_id(root);
         let (name, file) = match s.os {
             "macos" => {
-                let name = format!("local.locallibrary.watch{}", id.map(|i| format!(".{i}")).unwrap_or_default());
+                let name = format!("local.locallibrary.watch.{id}");
                 let file = s.home.join("Library/LaunchAgents").join(format!("{name}.plist"));
                 (name, file)
             }
             "linux" => {
-                let name = format!("locallibrary-watch{}.service", id.map(|i| format!("-{i}")).unwrap_or_default());
+                let name = format!("locallibrary-watch-{id}.service");
                 (name.clone(), s.systemd.join(name))
             }
             _ => return None,
@@ -40,17 +38,9 @@ impl Agent {
         Some(Agent { name, file })
     }
 
-    /// The agent installed under the name every vault shared, when it watches the vault at `root`.
-    fn shared(s: &Scheduler, root: &Path) -> Option<Agent> {
-        let agent = Agent::of(s, None)?;
-        let text = fs::read_to_string(&agent.file).ok()?;
-        watches(&text, root, s.os == "macos").then_some(agent)
-    }
-
-    /// The agents installed that watch the vault at `root`: its own, and the shared one.
-    fn installed(s: &Scheduler, root: &Path) -> Vec<Agent> {
-        let own = Agent::of(s, Some(root)).filter(|a| a.file.exists());
-        own.into_iter().chain(Agent::shared(s, root)).collect()
+    /// The agent watching the vault at `root`, when one is installed.
+    fn installed(s: &Scheduler, root: &Path) -> Option<Agent> {
+        Agent::of(s, root).filter(|a| a.file.exists())
     }
 
     /// Stops it and removes its definition.
@@ -84,23 +74,14 @@ fn root(vault: &Option<PathBuf>) -> PathBuf {
     std::path::absolute(&root).unwrap_or(root)
 }
 
-/// Whether the definition `text` (launchd's, else systemd's), written by `watch --install`, watches
-/// the vault at `root`: it names it after `--vault`, or names none and `root` is the default vault.
-fn watches(text: &str, root: &Path, launchd: bool) -> bool {
-    match text.contains(&written(&["--vault".into()], launchd)) {
-        true => text.contains(&written(&["--vault".into(), root.display().to_string()], launchd)),
-        false => root == self::root(&None),
-    }
-}
-
 /// Whether installing is supported here: on macOS and Linux, with a home folder.
 pub fn supported() -> bool {
-    Scheduler::here().is_ok_and(|s| Agent::of(&s, None).is_some())
+    Scheduler::here().is_ok_and(|s| Agent::of(&s, &root(&None)).is_some())
 }
 
 /// Whether an agent watching the vault `vault` names is installed.
 pub fn installed(vault: &Option<PathBuf>) -> bool {
-    Scheduler::here().is_ok_and(|s| !Agent::installed(&s, &root(vault)).is_empty())
+    Scheduler::here().is_ok_and(|s| Agent::installed(&s, &root(vault)).is_some())
 }
 
 /// Writes the agent running this executable with `args`, named by the vault they name, and starts
@@ -110,15 +91,12 @@ pub fn install(args: &[String]) -> Result<(PathBuf, String)> {
     scheduler::allowed()?;
     let vault = args.iter().position(|a| a == "--vault").and_then(|i| args.get(i + 1)).map(PathBuf::from);
     let (s, root) = (Scheduler::here()?, root(&vault));
-    let Some(agent) = Agent::of(&s, Some(&root)) else {
+    let Some(agent) = Agent::of(&s, &root) else {
         bail!(
             "`watch --install` works on macOS and Linux; on Windows, make a Task Scheduler task that runs \
              `locallibrary watch --pull --sync-group` at log on"
         );
     };
-    if let Some(shared) = Agent::shared(&s, &root) {
-        shared.remove(&s)?;
-    }
     let launchd = s.os == "macos";
     let log = launchd.then(|| s.home.join(format!("Library/Logs/locallibrary-watch-{}.log", vault_id(&root))));
     let definition = definition(&agent.name, &s.program()?, args, log.as_deref());
@@ -188,15 +166,13 @@ pub(crate) fn lasting(exe: &Path) -> PathBuf {
     }
 }
 
-/// Stops the agents watching the vault `vault` names and removes them. Where its own was (else the
-/// shared one), or `None` when none was installed.
+/// Stops the agent watching the vault `vault` names and removes it. Where it was, or `None` when
+/// none was installed.
 pub fn uninstall(vault: &Option<PathBuf>) -> Result<Option<PathBuf>> {
-    let (s, mut removed) = (Scheduler::here()?, None);
-    for agent in Agent::installed(&s, &root(vault)) {
-        agent.remove(&s)?;
-        removed.get_or_insert(agent.file);
-    }
-    Ok(removed)
+    let s = Scheduler::here()?;
+    let Some(agent) = Agent::installed(&s, &root(vault)) else { return Ok(None) };
+    agent.remove(&s)?;
+    Ok(Some(agent.file))
 }
 
 fn launchd_target(s: &Scheduler, label: &str) -> String {

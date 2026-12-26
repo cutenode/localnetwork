@@ -74,8 +74,8 @@ describe('mix links on any address', () => {
 		['Bandcamp', ['bandcamp.com']]
 	]);
 
-	it('embeds only a platform’s player, over https', () => {
-		fc.assert(
+	it('embeds only a platform’s player, over https', async () => {
+		await fc.assert(
 			fc.property(writtenUrl, (url) => {
 				const embed = embedUrl(url);
 
@@ -91,8 +91,8 @@ describe('mix links on any address', () => {
 		);
 	});
 
-	it('names a platform only for its hosts, and any other web address by its host', () => {
-		fc.assert(
+	it('names a platform only for its hosts, and any other web address by its host', async () => {
+		await fc.assert(
 			fc.property(writtenUrl, (url) => {
 				const platform = mixPlatform(url);
 
@@ -120,8 +120,8 @@ describe('mix links on any address', () => {
 		)
 		.map(([prefix, host, id, end]) => `${prefix}://${host}/track/${id}${end}`);
 
-	it('reads a plyr.fm track only from plyr.fm, and only as a number', () => {
-		fc.assert(
+	it('reads a plyr.fm track only from plyr.fm, and only as a number', async () => {
+		await fc.assert(
 			fc.property(fc.oneof(writtenUrl, plyrLink), (url) => {
 				const id = plyrTrackId(url);
 				const host = URL.parse(url)?.hostname.replace(/^www\./, '');

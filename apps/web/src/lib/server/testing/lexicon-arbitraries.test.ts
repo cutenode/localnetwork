@@ -20,8 +20,8 @@ describe('lexicon arbitraries', () => {
 	});
 
 	// About one nearly valid set in forty has 501 tracks, which came to 160 KB or more with every track in full (LOC-1341).
-	it('keeps nearly valid sets small, one with a track too many included', () => {
-		fc.assert(
+	it('keeps nearly valid sets small, one with a track too many included', async () => {
+		await fc.assert(
 			fc.property(nearlyValidRecord('computer.localnetwork.dj.set'), ({ record, path }) => {
 				expect(JSON.stringify(record).length, `broken at ${path}`).toBeLessThan(32_000);
 			}),
@@ -30,8 +30,8 @@ describe('lexicon arbitraries', () => {
 	});
 
 	describe.each(RECORD_COLLECTIONS)('%s', (collection) => {
-		it('makes records validateRecord accepts', () => {
-			fc.assert(
+		it('makes records validateRecord accepts', async () => {
+			await fc.assert(
 				fc.property(validRecord(collection), (record) => {
 					expect(validateRecord(collection, record)).toEqual(record);
 				}),
@@ -44,8 +44,8 @@ describe('lexicon arbitraries', () => {
 			expect(() => nearlyValidRecord(collection)).toThrow('so none is nearly valid');
 		});
 
-		it.runIf(breakable(collection))('makes nearly valid records validateRecord refuses', () => {
-			fc.assert(
+		it.runIf(breakable(collection))('makes nearly valid records validateRecord refuses', async () => {
+			await fc.assert(
 				fc.property(nearlyValidRecord(collection), ({ record, path }) => {
 					expect(() => validateRecord(collection, record), `broken at ${path}`).toThrow(RecordValidationError);
 				}),
@@ -53,8 +53,8 @@ describe('lexicon arbitraries', () => {
 			);
 		});
 
-		it('types any record as the collection, holding only data a repo can', () => {
-			fc.assert(
+		it('types any record as the collection, holding only data a repo can', async () => {
+			await fc.assert(
 				fc.property(anyRecord(collection), (record) => {
 					expect(record.$type).toBe(collection);
 					expect(isLexValue(record)).toBe(true);
@@ -63,8 +63,8 @@ describe('lexicon arbitraries', () => {
 			);
 		});
 
-		it('makes record keys the lexicon allows', () => {
-			fc.assert(
+		it('makes record keys the lexicon allows', async () => {
+			await fc.assert(
 				fc.property(recordKey(collection), (rkey) => {
 					expect(isValidRecordKey(rkey)).toBe(true);
 				}),

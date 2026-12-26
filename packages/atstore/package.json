@@ -13,14 +13,14 @@
 		"test": "vitest run --project unit",
 		"test:coverage": "vitest run --project unit --coverage",
 		"test:repeat": "vitest run --project unit --repeats=1",
-		"test:sticks": "vitest run --project sticks",
+		"test:drives": "vitest run --project drives",
 		"verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test:coverage && pnpm test:repeat"
 	},
 	"devDependencies": {
 		"@atproto/lex-resolver": "^0.3.2",
 		"@fontsource-variable/instrument-sans": "^5.3.1",
 		"@fontsource-variable/jetbrains-mono": "^5.3.1",
-		"@types/node": "^24.19.1",
+		"@types/node": "^24.19.5",
 		"@vitest/coverage-v8": "^5.1.2",
 		"image-size": "^2.4.0",
 		"oxfmt": "^0.83.0",
