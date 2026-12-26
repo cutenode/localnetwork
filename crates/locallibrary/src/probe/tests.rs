@@ -1,5 +1,6 @@
 use super::*;
 
+use loclib_audio::vet_container;
 use loclib_testkit::audio::{be, mp4_atom, mp4_full};
 pub use loclib_testkit::audio::{wav, wav_of};
 

@@ -6,7 +6,7 @@
 //! ([`format()`], [`check_tracks`], mix fingerprinting) and opening it to play happen inside
 //! [`guarded`], so one bad file is that file's error rather than a crash. The player catches a
 //! panic while decoding as it plays on its own audio thread. An MP4 or FLAC claiming more than it
-//! holds would make symphonia abort the process, which nothing can catch: [`vet_container`]
+//! holds would make symphonia abort the process, which nothing can catch: [`vet_file`]
 //! refuses it first.
 
 use rustc_hash::FxHashSet;
@@ -22,7 +22,7 @@ use symphonia::core::formats::{SeekMode, SeekTo};
 use symphonia::core::units::{Time, TimeBase};
 
 /// For the player, which opens files through rodio rather than [`open`].
-pub use loclib_audio::vet_container;
+pub use loclib_audio::vet_file;
 use loclib_audio::{CRASHED, open};
 use loclib_model::audio;
 
@@ -257,14 +257,14 @@ fn whole_size(path: &Path, size: u64, expected_bytes: u64) -> Option<u64> {
 }
 
 /// Whether reading `path`'s headers runs out of file before they say what's in it. An MP4 that
-/// [`vet_container`] refuses isn't read: symphonia would abort on it, and one cut short is
+/// [`vet_file`] refuses isn't read: symphonia would abort on it, and one cut short is
 /// measured by its own boxes ([`mp4_len`]) instead.
 fn runs_out(path: &Path) -> bool {
     use symphonia::core::{formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
-    if vet_container(path).is_err() {
+    let Ok(mut file) = std::fs::File::open(path) else { return false };
+    if vet_file(&mut file, path).is_err() {
         return false;
     }
-    let Ok(file) = std::fs::File::open(path) else { return false };
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);

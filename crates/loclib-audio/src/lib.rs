@@ -92,8 +92,9 @@ pub fn vet_container(path: &Path) -> Result<()> {
     vet_file(&mut File::open(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })?, path)
 }
 
-/// [`vet_container`] for the file `path` is open as, which is left at its start.
-fn vet_file(file: &mut File, path: &Path) -> Result<()> {
+/// [`vet_container`] for the file `path` is open as, which is left at its start: for a caller that
+/// goes on to read that same file, so what it reads is what was vetted.
+pub fn vet_file(file: &mut File, path: &Path) -> Result<()> {
     mp4::vet_file(file, path)?;
     flac::vet_file(file, path)
 }
