@@ -610,7 +610,11 @@ fn prop_a_secret_in_the_query_comes_back_as_its_placeholder(tc: TestCase) {
 #[hegel::test(test_cases = 2)]
 fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec![json!("a"), json!(42)]));
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Held here throughout, so no other program takes the port: the sign-ins listen on it with
+    // this listener, and once they're done it's the other program holding it.
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    locallibrary::testing::listen_on_this_thread(held.try_clone().unwrap());
     let manifests = |server: &str| {
         let manifest = account_plugin(server, &format!("{server}/userinfo"), json!({ "redirect_port": port }));
         vec![manifest, keys_plugin(server, "keyed-accounts", "keyed")]
@@ -626,7 +630,6 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
     assert!(!m.f.plugins.cancel_sign_in(&waiting.id), "the sign-in waiting didn't give way");
     assert!(m.f.plugins.cancel_sign_in(&keyed.id), "the sign-in waiting for keys gave way");
 
-    let _held = TcpListener::bind(("127.0.0.1", port)).unwrap();
     let e = m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &m.f.vault).unwrap_err().to_string();
     assert!(e.starts_with(&format!("can't listen for the browser on 127.0.0.1:{port}: ")), "{e}");
 }

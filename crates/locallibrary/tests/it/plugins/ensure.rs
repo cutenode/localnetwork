@@ -326,7 +326,13 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
             Declined | Browser => Some(script.clone() as Arc<dyn AskAccess>),
             _ => Some(allowing.clone() as Arc<dyn AskAccess>),
         };
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // Held here throughout, so no other program takes the port. For PortHeld the first sign-in
+        // listens on it with this listener, and then it's the other program holding it.
+        let held = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = held.local_addr().unwrap().port();
+        if let PortHeld = ensuring {
+            locallibrary::testing::listen_on_this_thread(held.try_clone().unwrap());
+        }
         let manifest = |server: &str| match ensuring {
             SignedOut => keys_account_plugin(server, None),
             PortHeld => account_plugin(server, &format!("{server}/userinfo"), json!({ "redirect_port": port })),
@@ -360,7 +366,6 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         if let TakenAway = ensuring {
             allowing.forgets.set(m.f.vault.root().into()).unwrap();
         }
-        let _held = matches!(ensuring, PortHeld).then(|| TcpListener::bind(("127.0.0.1", port)).unwrap());
         let asked = json!({ "type": "mock", "scopes": ["write"] });
         let done = match ensuring {
             Unreadable => {
