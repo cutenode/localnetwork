@@ -697,11 +697,8 @@ fn analysis_slots(from: &Collected<'_>, library: &Library) -> FxHashMap<PathBuf,
 fn with_cues(path: &Path, ext: &str, cues: &[CuePoint], audio_path: &str) -> Result<Vec<u8>> {
     let file = if ext == "DAT" { CueFile::Dat } else { CueFile::Ext };
     let bytes = std::fs::read(path).at(path)?;
-    let written = anlz::write_cue_points(&bytes, file, cues).and_then(|b| anlz::rewrite_path(&b, audio_path));
-    written.map_err(|e| match e {
-        anlz::Error::Malformed(message) => Error::parse(path, message),
-        e => e.into(),
-    })
+    // What's wrong is said with the track's name, so the file's path isn't needed in it.
+    Ok(anlz::write_cue_points(&bytes, file, cues).and_then(|b| anlz::rewrite_path(&b, audio_path))?)
 }
 
 /// Where the exported library's files go on the target, and where they come from.

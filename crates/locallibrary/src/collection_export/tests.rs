@@ -1457,7 +1457,7 @@ fn an_export_writes_the_collections_cues_into_the_analysis_files() {
 #[test]
 fn a_queue_added_to_a_drive_brings_its_cues() {
     let pc = Computer::new().without_share_cues();
-    let mut target = pc.folder("Stick");
+    let mut target = pc.folder("Drive");
     let first = QueueExport { playlist: "Sets/Early".into(), tracks: vec![205356547] };
     pc.export(&mut target, &CollectionExportOptions { queue: Some(first), ..Default::default() });
     let late = QueueExport { playlist: "Sets/Late".into(), tracks: vec![84935471] };
