@@ -53,6 +53,18 @@ impl Computer {
         Computer { dir }
     }
 
+    /// rekordbox's analysis files with their cue lists empty, as its `share` folder keeps them:
+    /// it holds cues in `master.db` and writes them into the files only when it exports.
+    fn without_share_cues(self) -> Computer {
+        let share = self.dir.path().join("rekordbox/share/PIONEER/USBANLZ/P016/0000875E");
+        for (ext, file) in [("DAT", anlz::CueFile::Dat), ("EXT", anlz::CueFile::Ext)] {
+            let path = share.join(format!("ANLZ0000.{ext}"));
+            let emptied = anlz::write_cue_points(&std::fs::read(&path).unwrap(), file, &[]).unwrap();
+            std::fs::write(&path, emptied).unwrap();
+        }
+        self
+    }
+
     fn collection(&self) -> Collection {
         masterdb::open(&self.dir.path().join("rekordbox/master.db"), DEFAULT_KEY).unwrap()
     }
@@ -1389,3 +1401,80 @@ fn adding_a_queue_needs_a_queue_and_nothing_else_chosen() {
 }
 
 mod props;
+
+/// One More Time's cues on `target` (hot cue, start, end, name), read from its analysis files.
+fn exported_cues(target: &Device) -> Vec<(Option<u8>, u32, Option<u32>, String)> {
+    let lib = Device::open(target.root()).unwrap().library().unwrap();
+    let t = lib.tracks.iter().find(|t| t.title == "One More Time").unwrap();
+    let dat = std::fs::read(target.path(&paths::key(&t.analyze_path))).unwrap();
+    let ext = std::fs::read(target.path(&paths::key(&t.analyze_path.replace(".DAT", ".EXT")))).unwrap();
+    assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some(t.file_path.as_str()));
+    assert_eq!(anlz::read_path(&ext).unwrap().as_deref(), Some(t.file_path.as_str()));
+    let mut cues: Vec<_> = (anlz::read_cue_points(&dat, Some(&ext)).unwrap().into_iter())
+        .map(|c| (c.hot_cue, c.start_ms, c.end_ms, c.comment))
+        .collect();
+    cues.sort();
+    cues
+}
+
+/// The cues the sample collection has for One More Time (`djmdCue`).
+fn collection_cues() -> Vec<(Option<u8>, u32, Option<u32>, String)> {
+    vec![
+        (None, 500, None, String::new()),
+        (Some(0), 1000, None, "Drop".into()),
+        (Some(1), 2000, Some(4000), "Loop".into()),
+    ]
+}
+
+/// rekordbox's own analysis files hold no cues (it keeps them in `master.db`), so an export
+/// writes the collection's cues into them: the drive's files and databases have every one.
+#[test]
+fn an_export_writes_the_collections_cues_into_the_analysis_files() {
+    let pc = Computer::new().without_share_cues();
+    let mut target = pc.folder("Export");
+    let (plan, report) = pc.export(&mut target, &CollectionExportOptions::default());
+    assert!(!plan.warnings.iter().any(|w| w.contains("cues")), "{:?}", plan.warnings);
+    assert_eq!(exported_cues(&target), collection_cues());
+    assert_eq!(report.cues, 3, "OneLibrary's cue rows");
+    let lib = target.library().unwrap();
+    let t = lib.tracks.iter().find(|t| t.title == "One More Time").unwrap();
+    let hot_a = anlz::load_grid(&target, t).cues.into_iter().find(|c| c.hot_cue == Some(0)).unwrap();
+    assert_eq!(hot_a.color, anlz::hot_cue_palette(1), "its colour, as master.db has it");
+
+    // Exporting again copies nothing: the files written are the ones there.
+    let again = plan_from(
+        &Collected::rekordbox(&pc.collection(), &pc.cloud()),
+        &target,
+        &Default::default(),
+        true,
+        &Ctx::silent(),
+    )
+    .unwrap();
+    assert!(again.written.copies.is_empty(), "{:?}", again.written.copies);
+}
+
+/// The player's queue, added to a drive, brings its tracks' cues from the collection too.
+#[test]
+fn a_queue_added_to_a_drive_brings_its_cues() {
+    let pc = Computer::new().without_share_cues();
+    let mut target = pc.folder("Stick");
+    let first = QueueExport { playlist: "Sets/Early".into(), tracks: vec![205356547] };
+    pc.export(&mut target, &CollectionExportOptions { queue: Some(first), ..Default::default() });
+    let late = QueueExport { playlist: "Sets/Late".into(), tracks: vec![84935471] };
+    let planned = crate::api::queue_planned(&pc.collection(), &pc.cloud(), &target, late, &Ctx::silent()).unwrap();
+    planned.apply(None, &Ctx::silent()).unwrap();
+    assert_eq!(exported_cues(&target), collection_cues());
+}
+
+/// A track whose cues can't be written into its analysis files (a name longer than they hold)
+/// is exported with its files as they are, saying so.
+#[test]
+fn cues_that_cant_be_written_leave_the_files_as_they_are_saying_so() {
+    let long = "x".repeat(anlz::MAX_COMMENT + 1);
+    let pc = Computer::with(&format!("UPDATE djmdCue SET Comment = '{long}' WHERE ID = 'c1';")).without_share_cues();
+    let mut target = pc.folder("Export");
+    let (plan, _) = pc.export(&mut target, &CollectionExportOptions::default());
+    let said = plan.warnings.iter().any(|w| w.contains("One More Time: its cues aren't exported"));
+    assert!(said, "{:?}", plan.warnings);
+    assert!(exported_cues(&target).is_empty(), "the files as rekordbox has them");
+}

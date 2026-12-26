@@ -99,7 +99,8 @@ pub fn entry_cue(e: &CueEntry) -> Cue {
     }
 }
 
-fn point(e: &CueEntry) -> CuePoint {
+/// A cue the collection has, as the analysis files' writer takes it.
+pub(crate) fn point(e: &CueEntry) -> CuePoint {
     let code = e.color.unwrap_or(0);
     let rgb = match e.hot_cue {
         Some(_) => anlz::hot_cue_palette(code).unwrap_or(DEFAULT_HOT_CUE_RGB),
