@@ -302,7 +302,7 @@ The crates the binary and locallibrary-core link.
 flowchart LR
     bin["locallibrary binary<br/>apps/locallibrary"] --> core["locallibrary-core<br/>crates/locallibrary"]
     bin --> plugins["Built-in plugins<br/>plugins/, linked in"]
-    bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
+    bin --> wave["loclib-waveform<br/>the player's widgets, visualizer analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
     core --> pdb["loclib-rekordbox-pdb<br/>export.pdb, rekordbox-pdb fork"]
