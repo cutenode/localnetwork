@@ -3,7 +3,8 @@ name = "locallibrary-core"
 description = "Snapshot, sync, compare, merge and configure rekordbox USB library exports"
 # Not on crates.io: its build reads the repository's flags/catalog/ (build.rs) and it takes the
 # repository's lexicons/ in with include_str!, neither of which a package carries, and it has the
-# test plugin below as a binary. The loclib-* crates (loclib-pdb among them) are its parts that can be.
+# test plugin below as a binary. The loclib-* crates (loclib-rekordbox-pdb among them) are its parts
+# that can be.
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -49,7 +50,7 @@ account = [
 peers = ["dep:iroh", "dep:iroh-tickets"]
 
 [dependencies]
-loclib-pdb.workspace = true
+loclib-rekordbox-pdb.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 directories.workspace = true

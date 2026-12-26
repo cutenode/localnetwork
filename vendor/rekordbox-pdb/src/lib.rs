@@ -1,24 +1,55 @@
-//! Read and write the rekordbox `export.pdb` / `exportExt.pdb` databases that
-//! rekordbox writes to `PIONEER/rekordbox/` on exported USB media.
+//! Reads and edits `export.pdb` and `exportExt.pdb`, the DeviceSQL databases rekordbox writes to
+//! `PIONEER/rekordbox/` on a USB drive for CDJ and XDJ players.
 //!
-//! The on-disk format is a custom page-based store ("DeviceSQL"): a file
-//! header with a table directory, fixed-size 4096-byte pages, a row heap that
-//! grows up from the page header, and a row-offset directory that grows down
-//! from the page end. See `FORMAT.md` for the full byte-level spec.
+//! - [`Database`] reads `export.pdb`: tracks, artists, albums, playlists and the other tables.
+//! - [`PdbEditor`] edits it the way rekordbox does, patching fields in place and appending rows.
+//! - [`ExtDatabase`] and [`ExtEditor`] read and edit `exportExt.pdb`, which holds My Tags.
 //!
-//! This is a port of the Python `rekordbox_pdb` library and reads its verified
-//! fixture values alike; locallibrary's patches (`PATCHES.md`) change what some
-//! edits write and some of what is read (damaged headers, rows and strings are
-//! refused, ISRCs decoded).
+//! This is a fork of fragmede's `rekordbox-pdb` 0.1.0 with locallibrary's patches (`PATCHES.md`).
+//! The patches change what some edits write and some of what is read: damaged headers, rows and
+//! strings are refused with [`PdbError::Malformed`], and ISRCs are decoded.
+//!
+//! # Reading
 //!
 //! ```no_run
 //! use rekordbox_pdb::Database;
-//! let db = Database::from_file("PIONEER/rekordbox/export.pdb").unwrap();
+//!
+//! let db = Database::from_file("PIONEER/rekordbox/export.pdb")?;
 //! for track in &db.tracks {
+//!     // `tempo` is the BPM times 100.
 //!     println!("{} {:.2} {}", track.title(), track.tempo as f64 / 100.0, track.file_path());
 //! }
+//! # Ok::<(), rekordbox_pdb::PdbError>(())
 //! ```
-
+//!
+//! # Editing
+//!
+//! ```no_run
+//! use rekordbox_pdb::{NewTrack, PdbEditor};
+//!
+//! let mut editor = PdbEditor::from_file("PIONEER/rekordbox/export.pdb")?;
+//! let track = editor.add_track(&NewTrack {
+//!     artist: Some("Artist".into()),
+//!     tempo: 12800,
+//!     ..NewTrack::new("My Track", "/Contents/Artist/My Track.mp3")
+//! })?;
+//! let playlist = editor.create_playlist("Warm-up set", 0, false)?;
+//! editor.add_to_playlist(playlist, track, None)?;
+//! editor.save("PIONEER/rekordbox/export.pdb")?;
+//! # Ok::<(), rekordbox_pdb::PdbError>(())
+//! ```
+//!
+//! A row in the database doesn't make a player play a track. The audio file has to be at the
+//! track's `file_path` on the drive, and players expect ANLZ analysis files beside it, which this
+//! crate doesn't write.
+//!
+//! # The format
+//!
+//! DeviceSQL is a store of fixed-size pages, 4096 bytes in rekordbox's exports. The file starts
+//! with a header and a table directory, and each table is a chain of pages. On a page, the row
+//! heap grows up from the page header and a directory of row offsets grows down from the page's
+//! end. The Python `rekordbox-pdb` library, which upstream is a port of, documents every byte in
+//! its `FORMAT.md`.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
@@ -45,7 +76,7 @@ pub(crate) const ROW_GROUP_SIZE: usize = 0x24;
 pub enum PdbError {
     /// Reading or writing the file failed.
     Io(std::io::Error),
-    /// A DeviceSQL string had an unrecognised kind byte.
+    /// A string starts with a byte that isn't one of DeviceSQL's string kinds.
     UnknownString {
         /// The string's first byte.
         kind: u8,
@@ -54,24 +85,24 @@ pub enum PdbError {
     },
     /// No table of the requested type exists in the file.
     NoTable(u32),
-    /// `set_track_field` was given a name that is not an editable fixed field.
+    /// [`PdbEditor::set_track_field`] was given a name it doesn't edit.
     UnknownField(String),
     /// No track with the given id.
     TrackNotFound(u32),
-    /// No playlist with the given id (or the id is a folder).
+    /// No playlist with the given id, or the id is a folder's.
     PlaylistNotFound(u32),
     /// No present row starts at the given file offset.
     RowNotFound(usize),
-    /// The operation doesn't support this table type.
+    /// The edit doesn't work on this table type.
     UnsupportedTable(u32),
-    /// A row's allocation would not fit in a single page.
+    /// A row is too big to fit on one page.
     RowTooLarge {
         /// The bytes the row needs, aligned.
         alloc: usize,
         /// The most a page holds.
         max: usize,
     },
-    /// A numeric field value does not fit in its on-disk width.
+    /// A number is too large for its field.
     ValueOutOfRange {
         /// The field's name.
         field: String,
@@ -80,16 +111,15 @@ pub enum PdbError {
         /// The field's width, in bytes.
         size: usize,
     },
-    /// A page would exceed the 511-slot count encoding limit.
+    /// A page can't count more than 511 row slots.
     TooManySlots,
-    /// A string is too long for the DeviceSQL encoding.
+    /// A string is too long for DeviceSQL to encode.
     StringTooLong,
     /// No My Tag category or tag with the given id (`exportExt.pdb`).
     TagNotFound(u32),
-    /// A My Tag category or tag already has the given id (or it is 0).
+    /// A My Tag category or tag already has the given id, or the id is 0.
     IdInUse(u32),
-    /// The file contradicts itself: a header or a page link that can't be right. (locallibrary
-    /// patch.)
+    /// The file is damaged: a header, page link, row or string that can't be right.
     Malformed(String),
 }
 

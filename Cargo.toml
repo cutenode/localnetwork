@@ -34,11 +34,11 @@ loclib-interop = { path = "crates/loclib-interop", version = "0.1.0" }
 loclib-mixid = { path = "crates/loclib-mixid", version = "0.1.0" }
 loclib-model = { path = "crates/loclib-model", version = "0.1.0" }
 loclib-mysettings = { path = "crates/loclib-mysettings", version = "0.1.0" }
-# fragmede's rekordbox-pdb with locallibrary's patches; its library is still `rekordbox_pdb`.
-loclib-pdb = { path = "vendor/rekordbox-pdb", version = "0.1.0" }
 loclib-plugin = { path = "crates/loclib-plugin", version = "0.1.0" }
 loclib-progress = { path = "crates/loclib-progress", version = "0.1.0" }
 loclib-rekordbox-db = { path = "crates/loclib-rekordbox-db", version = "0.1.0" }
+# fragmede's rekordbox-pdb with locallibrary's patches; its library is still `rekordbox_pdb`.
+loclib-rekordbox-pdb = { path = "vendor/rekordbox-pdb", version = "0.1.0" }
 loclib-sqlcipher = { path = "crates/loclib-sqlcipher", version = "0.1.0" }
 # Test helpers, never published: a dev-dependency only, so no version.
 loclib-testkit = { path = "crates/loclib-testkit" }

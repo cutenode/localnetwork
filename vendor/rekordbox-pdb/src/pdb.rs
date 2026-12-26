@@ -1,4 +1,4 @@
-//! Reader for `export.pdb`.
+//! Reads `export.pdb` into a [`Database`]: every table's rows as plain structs.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -50,7 +50,7 @@ pub enum TableType {
     Unknown17 = 17,
     /// Not known.
     Unknown18 = 18,
-    /// History.
+    /// History, whose rows this crate doesn't parse.
     History = 19,
 }
 
@@ -228,7 +228,7 @@ impl Track {
 
 macro_rules! named_row {
     ($name:ident, $id_off:expr, $name_off:expr) => {
-        /// A row of an id and a name.
+        /// A row that is an id and a name.
         #[derive(Clone, Debug)]
         pub struct $name {
             /// The row's id.
@@ -251,8 +251,10 @@ named_row!(Genre, 0, 4);
 named_row!(Label, 0, 4);
 named_row!(HistoryPlaylist, 0, 4);
 
-/// An artist. `0x60` (near) rows keep the name offset in one byte; `0x64`
-/// (far) rows keep it as a u16 at 0x0a.
+/// An artist.
+///
+/// On disk, a `0x60` (near) row keeps its name's offset in one byte, and a `0x64` (far) row keeps
+/// it as a u16 at 0x0a.
 #[derive(Clone, Debug)]
 pub struct Artist {
     /// The artist's id.
@@ -432,7 +434,7 @@ impl Artwork {
     }
 }
 
-/// A UI column name (wrapped in U+FFFA / U+FFFB by rekordbox).
+/// The name of a column in the player's browser. rekordbox wraps it in U+FFFA and U+FFFB.
 #[derive(Clone, Debug)]
 pub struct Column {
     /// The column's id.
@@ -450,7 +452,11 @@ impl Column {
     }
 }
 
-/// A parsed `export.pdb` file. (locallibrary patch: `Clone`.)
+/// A parsed `export.pdb` file.
+///
+/// Rows refer to each other by id: a [`Track`] names its [`Artist`], [`Album`], [`Genre`],
+/// [`Label`] and [`Key`], and a [`PlaylistEntry`] names its track and its playlist.
+// locallibrary patch: `Clone`.
 #[derive(Clone)]
 pub struct Database {
     /// Page size, in bytes.
@@ -596,7 +602,8 @@ impl Database {
         })
     }
 
-    /// Absolute file offset of each row of a table, parallel to the row vecs.
+    /// Where each row of a table starts in the file, in the same order as the table's rows
+    /// (`tracks`, `artists`...). Empty when the file has no such table.
     pub fn row_locations(&self, table_type: TableType) -> &[usize] {
         self.locations
             .get(&(table_type as u32))

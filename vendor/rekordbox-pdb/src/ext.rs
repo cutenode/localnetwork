@@ -1,21 +1,24 @@
-//! Reader and editor for `exportExt.pdb`, which holds rekordbox's My Tags: categories, the tags
-//! in them, and which tracks carry each tag.
+//! Reads and edits `exportExt.pdb`, which holds rekordbox's My Tags: categories, the tags in them,
+//! and which tracks carry each tag. [`ExtDatabase`] reads the file and [`ExtEditor`] edits it.
 //!
-//! The file has the same page format as `export.pdb`, with its own table types
-//! ([`ExtTableType`]). Row layouts, from Deep Symmetry's crate-digger analysis
-//! (`rekordbox_pdb.ksy` with `is_ext`) and rekordcrate:
+//! The file has `export.pdb`'s page format with table types of its own ([`ExtTableType`]). The
+//! row layouts are from Deep Symmetry's crate-digger analysis (`rekordbox_pdb.ksy` with `is_ext`)
+//! and rekordcrate.
 //!
-//! * tag row: `subtype` u16 (0x0680, or 0x0684 when the string offsets are two bytes wide),
-//!   `index_shift` u16, 8 bytes of unknown purpose, `category` u32 (0 for a category),
-//!   `position` u32 (zero-based, within the category, or among categories for a category), `id`
-//!   u32, `raw_is_category` u32 (non-zero for a category), then an offset array at 0x1c: the byte
-//!   0x03 and two one-byte offsets (the name, then a string that is always empty), or with
-//!   subtype 0x0684 the u16 0x0003 and two u16 offsets.
-//! * tag track row: u32 0, `track_id` u32 (an `export.pdb` track id), `tag_id` u32, u32 3.
+//! A tag row, in order:
 //!
-//! locallibrary patch: the reader used to parse only tag rows, read `is_category` from a single
-//! byte and only the one-byte name offset, and took table type 8 for tag tracks.
-//! [`ExtEditor`] is new.
+//! | Field | Type | Holds |
+//! | --- | --- | --- |
+//! | `subtype` | u16 | 0x0680, or 0x0684 when the string offsets are two bytes wide |
+//! | `index_shift` | u16 | 0x20 times the row's slot on the page |
+//! | | 8 bytes | not known |
+//! | `category` | u32 | the tag's category, or 0 for a category |
+//! | `position` | u32 | from 0, within the category, or among the categories for a category |
+//! | `id` | u32 | the tag's or category's id |
+//! | `raw_is_category` | u32 | non-zero for a category |
+//! | offsets, at 0x1c | 3 bytes (3 u16s with 0x0684) | 0x03, the name's offset, an empty string's offset |
+//!
+//! A tag track row is four u32s: 0, `track_id` (a track's id in `export.pdb`), `tag_id` and 3.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -27,7 +30,7 @@ use crate::{
     Result,
 };
 
-/// Table types in `exportExt.pdb` (a different set from `export.pdb`).
+/// Table types in `exportExt.pdb`. They aren't `export.pdb`'s ([`TableType`](crate::TableType)).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
 pub enum ExtTableType {
@@ -50,8 +53,8 @@ const TAG_TRACK_ROW: usize = 16;
 
 /// A My Tag category or tag.
 ///
-/// rekordbox's four categories have ids 1..4 and `is_category` set; tags carry their category's
-/// id in `category_id` and a large 32-bit id.
+/// rekordbox's four categories have the ids 1 to 4 and `is_category` set. A tag has a large
+/// 32-bit id of its own and its category's id in `category_id`.
 #[derive(Clone, Debug)]
 pub struct Tag {
     /// The category's or tag's id.
@@ -107,6 +110,18 @@ impl TagTrack {
 }
 
 /// A parsed `exportExt.pdb` file.
+///
+/// ```no_run
+/// use rekordbox_pdb::ExtDatabase;
+///
+/// let ext = ExtDatabase::from_file("PIONEER/rekordbox/exportExt.pdb")?;
+/// for category in ext.categories() {
+///     for tag in ext.tags_in(category.id) {
+///         println!("{}: {}", category.name, tag.name);
+///     }
+/// }
+/// # Ok::<(), rekordbox_pdb::PdbError>(())
+/// ```
 pub struct ExtDatabase {
     /// Page size, in bytes.
     pub page_size: u32,
@@ -169,7 +184,8 @@ impl ExtDatabase {
         self.tables.iter().any(|t| t.table_type == table_type as u32)
     }
 
-    /// Absolute file offset of each row of a table, parallel to `tags` / `tag_tracks`.
+    /// Where each row of a table starts in the file, in the same order as `tags` or
+    /// `tag_tracks`.
     pub fn row_locations(&self, table_type: ExtTableType) -> &[usize] {
         self.locations
             .get(&(table_type as u32))
@@ -252,11 +268,23 @@ fn tag_row(e: &Entry, category: u32, position: u32) -> Result<(Vec<u8>, usize)> 
 }
 
 /// Edits an `exportExt.pdb` in memory: My Tag categories, tags and the tracks that carry them.
+/// [`ExtEditor::save`] or [`ExtEditor::to_bytes`] writes the result.
 ///
 /// Track links are appended and deleted one row at a time. Categories and tags are kept in
-/// memory and, when any of them changed, written out again in full by [`ExtEditor::to_bytes`],
-/// the way rekordbox saves them: every old row deleted, then each category followed by its tags,
-/// with positions renumbered from 0. Tag rows whose category doesn't exist are left alone.
+/// memory. When any of them has changed, [`ExtEditor::to_bytes`] writes them all again the way
+/// rekordbox saves them: it deletes every old row, then writes each category followed by its
+/// tags, with positions numbered from 0. Tag rows whose category doesn't exist are left alone.
+///
+/// ```no_run
+/// use rekordbox_pdb::ExtEditor;
+///
+/// let mut editor = ExtEditor::from_file("PIONEER/rekordbox/exportExt.pdb")?;
+/// // Add a tag to category 1, then give it to track 1 of `export.pdb`.
+/// editor.add_tag(1, 0x5eed_0001, "Peak time")?;
+/// editor.link(0x5eed_0001, 1)?;
+/// editor.save("PIONEER/rekordbox/exportExt.pdb")?;
+/// # Ok::<(), rekordbox_pdb::PdbError>(())
+/// ```
 pub struct ExtEditor {
     editor: PdbEditor,
     page_size: usize,
@@ -374,8 +402,8 @@ impl ExtEditor {
         self.check_name(name)
     }
 
-    /// Whether a category or tag can be named `name`: it must encode, and its row fit on a page
-    /// (or saving would fail).
+    /// Fails when a category or tag can't be named `name`: the name has to encode, and its row
+    /// has to fit on a page, or saving would fail.
     pub fn check_name(&self, name: &str) -> Result<()> {
         let probe = Entry {
             id: 0,
@@ -387,7 +415,7 @@ impl ExtEditor {
         check_alloc(alloc, self.page_size)
     }
 
-    /// Add a category after the existing ones.
+    /// Add a category after the existing ones. Fails with `IdInUse` when `id` is taken or 0.
     pub fn add_category(&mut self, id: u32, name: &str) -> Result<()> {
         self.check_new(id, name)?;
         self.groups.push(Group {
@@ -482,7 +510,8 @@ impl ExtEditor {
         self.links.contains_key(&(tag_id, track_id))
     }
 
-    /// Give a track (an `export.pdb` track id) a tag. Returns false if it already had it.
+    /// Give a track a tag. `track_id` is the track's id in `export.pdb`. Returns false if the
+    /// track already had the tag.
     pub fn link(&mut self, tag_id: u32, track_id: u32) -> Result<bool> {
         if !self.is_tag(tag_id) {
             return Err(PdbError::TagNotFound(tag_id));
@@ -517,8 +546,8 @@ impl ExtEditor {
         Ok(true)
     }
 
-    /// Take every tag off these tracks (e.g. when they are removed from `export.pdb`, whose ids
-    /// a later track may reuse). Returns how many links were removed.
+    /// Take every tag off these tracks, and return how many links were removed. Call it when
+    /// tracks are removed from `export.pdb`, since a later track may reuse their ids.
     pub fn unlink_tracks(&mut self, track_ids: &[u32]) -> Result<usize> {
         let ids: HashSet<u32> = track_ids.iter().copied().collect();
         let keys: Vec<(u32, u32)> = self
