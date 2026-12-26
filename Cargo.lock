@@ -4071,10 +4071,10 @@ dependencies = [
  "loclib-interop",
  "loclib-memcmp",
  "loclib-model",
- "loclib-pdb",
  "loclib-plugin",
  "loclib-progress",
  "loclib-rekordbox-db",
+ "loclib-rekordbox-pdb",
  "loclib-testkit",
  "loclib-waveform",
  "oauth2",
@@ -4145,10 +4145,10 @@ dependencies = [
  "loclib-mixid",
  "loclib-model",
  "loclib-mysettings",
- "loclib-pdb",
  "loclib-plugin",
  "loclib-progress",
  "loclib-rekordbox-db",
+ "loclib-rekordbox-pdb",
  "loclib-testkit",
  "loclib-tracklist",
  "loclib-transcode",
@@ -4621,15 +4621,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "loclib-pdb"
-version = "0.1.0"
-dependencies = [
- "hegeltest",
- "indexmap",
- "loclib-model",
-]
-
-[[package]]
 name = "loclib-plugin"
 version = "0.1.0"
 dependencies = [
@@ -4695,6 +4686,15 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "loclib-rekordbox-pdb"
+version = "0.1.0"
+dependencies = [
+ "hegeltest",
+ "indexmap",
+ "loclib-model",
 ]
 
 [[package]]

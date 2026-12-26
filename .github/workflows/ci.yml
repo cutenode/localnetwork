@@ -218,6 +218,7 @@ jobs:
               - '!**/*.md'
             locallibrary_readmes:
               - 'crates/*/README.md'
+              - 'vendor/*/README.md'
             # The Markdown the tests read, which locallibrary's `!**/*.md` leaves out: player.md's key
             # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin,
             # commands.md brackets what the command line can leave out, sidecar.md's table has every

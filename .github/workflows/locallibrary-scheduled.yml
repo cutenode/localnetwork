@@ -102,6 +102,7 @@ jobs:
               - '!**/*.md'
             readmes:
               - 'crates/*/README.md'
+              - 'vendor/*/README.md'
             format:
               - 'crates/locallibrary/src/format/**'
               - '.github/workflows/locallibrary-scheduled.yml'
@@ -328,8 +329,8 @@ jobs:
             Weekly ${{ github.workflow }} run failed
             Weekly ${{ github.workflow }} run warned
       # Every workspace package but the library and the CLI (the crates below them, the plugins and
-      # loclib-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
-      # is in without an edit here.
+      # loclib-rekordbox-pdb), whose tests are quick enough to run once per mutant, so a new crate or
+      # plugin is in without an edit here.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}

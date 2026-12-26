@@ -1,24 +1,4 @@
-//! Read and write the rekordbox `export.pdb` / `exportExt.pdb` databases that
-//! rekordbox writes to `PIONEER/rekordbox/` on exported USB media.
-//!
-//! The on-disk format is a custom page-based store ("DeviceSQL"): a file
-//! header with a table directory, fixed-size 4096-byte pages, a row heap that
-//! grows up from the page header, and a row-offset directory that grows down
-//! from the page end. See `FORMAT.md` for the full byte-level spec.
-//!
-//! This is a port of the Python `rekordbox_pdb` library and reads its verified
-//! fixture values alike; locallibrary's patches (`PATCHES.md`) change what some
-//! edits write and some of what is read (damaged headers, rows and strings are
-//! refused, ISRCs decoded).
-//!
-//! ```no_run
-//! use rekordbox_pdb::Database;
-//! let db = Database::from_file("PIONEER/rekordbox/export.pdb").unwrap();
-//! for track in &db.tracks {
-//!     println!("{} {:.2} {}", track.title(), track.tempo as f64 / 100.0, track.file_path());
-//! }
-//! ```
-
+#![doc = include_str!("../README.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
@@ -45,7 +25,7 @@ pub(crate) const ROW_GROUP_SIZE: usize = 0x24;
 pub enum PdbError {
     /// Reading or writing the file failed.
     Io(std::io::Error),
-    /// A DeviceSQL string had an unrecognised kind byte.
+    /// A string starts with a byte that isn't one of DeviceSQL's string kinds.
     UnknownString {
         /// The string's first byte.
         kind: u8,
@@ -54,24 +34,24 @@ pub enum PdbError {
     },
     /// No table of the requested type exists in the file.
     NoTable(u32),
-    /// `set_track_field` was given a name that is not an editable fixed field.
+    /// [`PdbEditor::set_track_field`] was given a name it doesn't edit.
     UnknownField(String),
     /// No track with the given id.
     TrackNotFound(u32),
-    /// No playlist with the given id (or the id is a folder).
+    /// No playlist with the given id, or the id is a folder's.
     PlaylistNotFound(u32),
     /// No present row starts at the given file offset.
     RowNotFound(usize),
-    /// The operation doesn't support this table type.
+    /// The edit doesn't work on this table type.
     UnsupportedTable(u32),
-    /// A row's allocation would not fit in a single page.
+    /// A row is too big to fit on one page.
     RowTooLarge {
         /// The bytes the row needs, aligned.
         alloc: usize,
         /// The most a page holds.
         max: usize,
     },
-    /// A numeric field value does not fit in its on-disk width.
+    /// A number is too large for its field.
     ValueOutOfRange {
         /// The field's name.
         field: String,
@@ -80,16 +60,15 @@ pub enum PdbError {
         /// The field's width, in bytes.
         size: usize,
     },
-    /// A page would exceed the 511-slot count encoding limit.
+    /// A page can't count more than 511 row slots.
     TooManySlots,
-    /// A string is too long for the DeviceSQL encoding.
+    /// A string is too long for DeviceSQL to encode.
     StringTooLong,
     /// No My Tag category or tag with the given id (`exportExt.pdb`).
     TagNotFound(u32),
-    /// A My Tag category or tag already has the given id (or it is 0).
+    /// A My Tag category or tag already has the given id, or the id is 0.
     IdInUse(u32),
-    /// The file contradicts itself: a header or a page link that can't be right. (locallibrary
-    /// patch.)
+    /// The file is damaged: a header, page link, row or string that can't be right.
     Malformed(String),
 }
 

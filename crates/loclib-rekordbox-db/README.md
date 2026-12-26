@@ -1,6 +1,10 @@
 # loclib-rekordbox-db
 
-Reads and edits rekordbox's SQLite databases. It's a loclib crate, split out of
+Reads and edits rekordbox's SQLite databases, `master.db` and OneLibrary's `exportLibrary.db`. A
+drive's `export.pdb` and `exportExt.pdb` (DeviceSQL) belong to
+[loclib-rekordbox-pdb](https://crates.io/crates/loclib-rekordbox-pdb).
+
+It's a loclib crate, split out of
 [locallibrary](https://github.com/cutenode/localnetwork/tree/main/apps/locallibrary), which keeps
 rekordbox USB drives in sync, edits their libraries in place and compares them with rekordbox's
 own collection.
@@ -15,8 +19,7 @@ own collection.
 Both are SQLite encrypted with SQLCipher 4
 ([loclib-sqlcipher](https://crates.io/crates/loclib-sqlcipher)) under passphrases every rekordbox
 installation shares, and both read into [loclib-model](https://crates.io/crates/loclib-model)'s
-`Library`. A drive's older `export.pdb` isn't read here:
-[loclib-pdb](https://crates.io/crates/loclib-pdb), a fork of rekordbox-pdb, reads and writes it.
+`Library`.
 
 ```rust
 use loclib_rekordbox_db::onelibrary::OneLibrary;
@@ -133,6 +136,6 @@ folder, removed as it exits, so tests never sweep the temporary folder or each o
   `CueRowChanges`.
 - `test-util`: databases and drawn tracks for tests (`test_util`). Not a stable API.
 
-## Licence
+## License
 
 MIT.

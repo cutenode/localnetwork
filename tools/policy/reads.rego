@@ -16,7 +16,7 @@ readers := {
 	"apps/locallibrary/bombadil/": set(),
 	"crates/": {"locallibrary", "locallibrary_md", "locallibrary_readmes"},
 	"plugins/": {"locallibrary", "locallibrary_md"},
-	"vendor/": {"locallibrary", "locallibrary_md"},
+	"vendor/": {"locallibrary", "locallibrary_md", "locallibrary_readmes"},
 	"fuzz/": {"locallibrary", "locallibrary_md"},
 	"apps/web/": {"web", "web_docs"},
 	"apps/localtoolbox/": {"localtoolbox"},

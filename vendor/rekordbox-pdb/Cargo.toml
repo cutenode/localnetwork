@@ -2,7 +2,7 @@
 # fragmede's rekordbox-pdb with locallibrary's patches (PATCHES.md), under a name of its own on
 # crates.io, where `rekordbox-pdb` is upstream's. The library keeps upstream's name, so code still
 # says `use rekordbox_pdb::...`.
-name = "loclib-pdb"
+name = "loclib-rekordbox-pdb"
 version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true

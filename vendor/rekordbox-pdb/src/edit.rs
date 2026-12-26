@@ -1,13 +1,12 @@
-//! Writing support for `export.pdb`.
+//! Edits `export.pdb` with [`PdbEditor`].
 //!
-//! Follows rekordbox's own incremental save behaviour: fields are patched in
-//! place and rows are appended to page heaps with full row-directory / page
-//! bookkeeping, rather than rewriting the file.
+//! The editor saves the way rekordbox does, a change at a time: it patches fields in place and
+//! appends rows to a page's heap, keeping the page's row directory and header in step. The rest
+//! of the file stays as it was.
 //!
-//! locallibrary patch: the editor parses the file once, into an index of where every row lives
-//! (rows never move: appends go to the end of a heap and deletions only clear a presence bit),
-//! and keeps that index up to date as it edits. Bulk edits no longer re-parse the whole database
-//! for every row they add.
+//! It parses the file once, into an index of where every row is, and keeps the index current as
+//! it edits. Rows never move: an append goes to the end of a heap, and a removal only clears a
+//! presence bit. That keeps bulk edits fast.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -70,8 +69,10 @@ fn check_range(field: &str, value: u64, size: usize) -> Result<()> {
     Ok(())
 }
 
-/// Metadata for a track to add. Use `NewTrack::new(title, path)` then set
-/// fields, or construct with `..Default::default()`.
+/// A track to add with [`PdbEditor::add_track`].
+///
+/// Start from [`NewTrack::new`] (or `Default`) and set the fields you have:
+/// `NewTrack { tempo: 12800, ..NewTrack::new(title, path) }`.
 #[derive(Clone, Debug)]
 pub struct NewTrack {
     /// The title.
@@ -98,7 +99,7 @@ pub struct NewTrack {
     pub release_date: String,
     /// The path of the track's ANLZ analysis file.
     pub analyze_path: String,
-    /// Defaults to empty; set to a `YYYY-MM-DD` string if desired.
+    /// When the track was added, as `YYYY-MM-DD`. Empty unless set.
     pub date_added: String,
     /// BPM * 100.
     pub tempo: u32,
@@ -478,7 +479,8 @@ fn with_strings<'a>(
     Ok(changed.then_some(out))
 }
 
-/// Edits an `export.pdb` in memory; write the result with `save`.
+/// Edits an `export.pdb` in memory. [`PdbEditor::save`] or [`PdbEditor::to_bytes`] writes the
+/// result.
 pub struct PdbEditor {
     buf: Vec<u8>,
     page_size: usize,
@@ -530,7 +532,7 @@ impl PdbEditor {
         Ok(())
     }
 
-    /// Parse the current buffer state.
+    /// The file as it stands, with the edits made so far, parsed.
     pub fn database(&self) -> Result<Database> {
         Database::from_bytes(self.buf.clone())
     }
@@ -581,8 +583,16 @@ impl PdbEditor {
 
     // -- in-place edits ------------------------------------------------------
 
-    /// Patch a fixed-width numeric track field in place (changes only that
-    /// field's bytes; does not touch page bookkeeping).
+    /// Set one of a track's numbers in place. Only that field's bytes change, and the page's
+    /// bookkeeping is left alone.
+    ///
+    /// `field` is one of `sample_rate`, `composer_id`, `file_size`, `artwork_id`, `key_id`,
+    /// `original_artist_id`, `label_id`, `remixer_id`, `bitrate`, `track_number`, `tempo`,
+    /// `genre_id`, `album_id`, `artist_id`, `disc_number`, `play_count`, `year`, `sample_depth`,
+    /// `duration`, `color_id`, `rating` and `file_type`. All but the last are [`Track`]'s fields
+    /// of those names, and `file_type` is rekordbox's code for the audio file's format. Any
+    /// other name fails with `UnknownField`, and a value too large for its field with
+    /// `ValueOutOfRange`.
     pub fn set_track_field(&mut self, track_id: u32, field: &str, value: u32) -> Result<()> {
         let (offset, size) =
             field_spec(field).ok_or_else(|| PdbError::UnknownField(field.to_string()))?;
@@ -816,9 +826,9 @@ impl PdbEditor {
 
     // -- raw rows (locallibrary patch) ---------------------------------------
 
-    /// Append a raw row to any table and return its offset in the file. For files laid out like
-    /// `export.pdb` whose rows this editor doesn't model (`exportExt.pdb`); `index_shift_at` is
-    /// where the row keeps its index shift, if it has one.
+    /// Append a row, given as bytes, to any table, and return its offset in the file. It's for
+    /// files with `export.pdb`'s page format whose rows this editor doesn't model, such as
+    /// `exportExt.pdb`. `index_shift_at` is where the row keeps its index shift, if it has one.
     pub fn append_raw_row(
         &mut self,
         table_type: u32,
@@ -830,7 +840,8 @@ impl PdbEditor {
         self.append_row(table_type, row, alloc, index_shift_at)
     }
 
-    /// Delete the raw row at `loc` (from a parse of the current bytes) from any table.
+    /// Delete the row at file offset `loc` from any table. Take `loc` from a parse of the
+    /// current bytes.
     pub fn delete_raw_row(&mut self, table_type: u32, loc: usize) -> Result<()> {
         self.index = None;
         self.delete_row_at(table_type, loc)
@@ -858,7 +869,7 @@ impl PdbEditor {
     }
 
     /// The id of the album named `name` by `artist_id` (0 for none), adding a row if there is
-    /// none. (locallibrary patch: albums of the same name by different artists are different.)
+    /// none. Albums of the same name by different artists are different albums.
     pub fn album_id_for(&mut self, name: &str, artist_id: u32) -> Result<u32> {
         let ix = self.ix()?;
         if let Some(&id) = ix.album_by_name.get(&(name.to_string(), artist_id)) {
@@ -961,8 +972,8 @@ impl PdbEditor {
         Ok((fixed, alloc))
     }
 
-    /// Add a track; returns its id. Creates or reuses artist/album/genre/key/
-    /// label rows by name.
+    /// Add a track and return its id. Its artist, album, genre, key and label rows are found by
+    /// name, or added. A track that can't be stored fails before anything is written.
     pub fn add_track(&mut self, t: &NewTrack) -> Result<u32> {
         let filename = t.file_name();
         // Validate everything that can fail BEFORE creating lookup rows: that the file parses
@@ -1047,7 +1058,6 @@ impl PdbEditor {
     /// Set string fields of a track (`title`, `comment`, `mix_name`, `isrc`, `release_date`,
     /// `date_added`, `message`... see [`TRACK_STRING_NAMES`]). The row is rewritten with the
     /// same id and fixed fields, the way rekordbox replaces a row whose strings grew.
-    /// (locallibrary patch.)
     pub fn set_track_strings(&mut self, track_id: u32, values: &[(&str, &str)]) -> Result<()> {
         let loc = *self.ix()?.tracks.get(&track_id).ok_or(PdbError::TrackNotFound(track_id))?;
         let fixed = self.buf[loc..loc + TRACK_FIXED].to_vec();
@@ -1069,8 +1079,8 @@ impl PdbEditor {
 
     // -- artwork (locallibrary patch) ----------------------------------------
 
-    /// Add an Artwork row pointing at `path` (e.g. `/PIONEER/Artwork/00001/a7.jpg`) and return
-    /// its id. Players derive the larger variant by inserting `_m` before the extension.
+    /// Add an Artwork row for the image at `path` (such as `/PIONEER/Artwork/00001/a7.jpg`) and
+    /// return its id. Players find the larger image by putting `_m` before the extension.
     pub fn add_artwork(&mut self, path: &str) -> Result<u32> {
         let new_id = self.next_artwork_id()?;
         let s = encode_string(path)?;
@@ -1082,8 +1092,8 @@ impl PdbEditor {
         Ok(new_id)
     }
 
-    /// The id [`PdbEditor::add_artwork`] gives the next row it adds (to name its image file
-    /// after).
+    /// The id [`PdbEditor::add_artwork`] gives the next row it adds, so the image file can be
+    /// named after it first.
     pub fn next_artwork_id(&mut self) -> Result<u32> {
         Ok(self.ix()?.artwork.next_id())
     }
@@ -1328,8 +1338,7 @@ impl PdbEditor {
         Ok(node_id)
     }
 
-    /// Rename a playlist or folder (its row is rewritten with the same id and position).
-    /// (locallibrary patch.)
+    /// Rename a playlist or folder. Its row is rewritten with the same id and position.
     pub fn rename_playlist(&mut self, id: u32, name: &str) -> Result<()> {
         let node = *self.ix()?.tree.get(&id).ok_or(PdbError::PlaylistNotFound(id))?;
         let s = encode_string(name)?;
@@ -1344,8 +1353,7 @@ impl PdbEditor {
     }
 
     /// Move a playlist or folder under `parent_id` (0 for the top level) with `sort_order`.
-    /// Siblings keep their sort orders; see [`PdbEditor::set_sort_order`] to renumber them.
-    /// (locallibrary patch.)
+    /// Siblings keep their sort orders; renumber them with [`PdbEditor::set_sort_order`].
     pub fn move_playlist(&mut self, id: u32, parent_id: u32, sort_order: u32) -> Result<()> {
         self.check_parent(parent_id)?;
         let ix = self.ix()?;
@@ -1367,14 +1375,14 @@ impl PdbEditor {
         Ok(())
     }
 
-    /// Change a playlist's or folder's sort order among its siblings. (locallibrary patch.)
+    /// Change a playlist's or folder's sort order among its siblings.
     pub fn set_sort_order(&mut self, id: u32, sort_order: u32) -> Result<()> {
         let parent = self.ix()?.tree.get(&id).ok_or(PdbError::PlaylistNotFound(id))?.parent;
         self.move_playlist(id, parent, sort_order)
     }
 
     /// Remove playlists and folders with their entries. Children of a removed folder are not
-    /// removed; pass them too. (locallibrary patch.)
+    /// removed; pass them too.
     pub fn remove_playlists(&mut self, ids: &[u32]) -> Result<()> {
         let ix = self.ix()?;
         for id in ids {
@@ -1433,7 +1441,7 @@ impl PdbEditor {
 
     /// Replace a playlist's contents with `tracks`, in order (repeats allowed). Existing entry
     /// rows are reused in place; extra ones are removed and missing ones appended, numbered
-    /// 1..n. (locallibrary patch.)
+    /// 1..n.
     pub fn set_playlist_entries(&mut self, playlist_id: u32, tracks: &[u32]) -> Result<()> {
         let ix = self.ix()?;
         match ix.tree.get(&playlist_id) {
@@ -1470,9 +1478,8 @@ impl PdbEditor {
         Ok(())
     }
 
-    /// Point every playlist and history entry for track `from` at track `to` instead (for
-    /// replacing a duplicate with the copy to keep). Returns how many entries changed.
-    /// (locallibrary patch.)
+    /// Point every playlist and history entry for track `from` at track `to`, and return how
+    /// many entries changed. It's for replacing a duplicate with the copy to keep.
     pub fn repoint_track(&mut self, from: u32, to: u32) -> Result<usize> {
         let ix = self.ix()?;
         for id in [from, to] {

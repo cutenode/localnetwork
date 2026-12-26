@@ -99,7 +99,7 @@ The rest don't depend on the OS, so they run once, on Linux:
 - the MSRV check, and the docs build with warnings denied;
 - [cargo-deny](https://embarkstudios.github.io/cargo-deny/) with `deny.toml`: RustSec advisories
   (each ignored one says why), banned crates (OpenSSL: TLS goes through rustls) and crate
-  sources, and that every shipped dependency's licence is one `deny.toml` allows;
+  sources, and that every shipped dependency's license is one `deny.toml` allows;
 - on pull requests that change a `loclib-*` crate,
   [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) against the branch the
   pull request merges into. Breaking changes to a crate's public API don't fail it: the run's
@@ -119,15 +119,15 @@ branch from the Actions tab (locallibrary scheduled, Run workflow):
   runs them;
 - the Bombadil explorations below;
 - mutation testing of the past week's changes to the `loclib-*` crates, the plugins and
-  `loclib-pdb` with [cargo-mutants](https://mutants.rs) (settings in `.cargo/mutants.toml`), in
-  shards. The run's summary and the weekly issue list each missed mutant by file and line, with
-  their diffs in each shard's `mutants.out` artifact; once `FAIL_ON_SURVIVORS` is on in
-  `locallibrary-scheduled.yml`, a missed one fails the run too. Kill it with a test, or, when
-  no test can tell it from the code (an equivalent mutant), add it to `exclude_re` in
-  `.cargo/mutants.toml` with the reason above it (a deleted field that makes no difference, which that
-  doesn't leave out, can go from the code). Timeouts alone don't fail it. The next runs try the ones
-  the open issue lists again, wherever their lines have moved to (`tools/mutants/survivors.ts`), so it
-  closes only when none survive.
+  `loclib-rekordbox-pdb` with [cargo-mutants](https://mutants.rs) (settings in
+  `.cargo/mutants.toml`), in shards. The run's summary and the weekly issue list each missed mutant
+  by file and line, with their diffs in each shard's `mutants.out` artifact; once
+  `FAIL_ON_SURVIVORS` is on in `locallibrary-scheduled.yml`, a missed one fails the run too. Kill it
+  with a test, or, when no test can tell it from the code (an equivalent mutant), add it to
+  `exclude_re` in `.cargo/mutants.toml` with the reason above it (a deleted field that makes no
+  difference, which that doesn't leave out, can go from the code). Timeouts alone don't fail it. The
+  next runs try the ones the open issue lists again, wherever their lines have moved to
+  (`tools/mutants/survivors.ts`), so it closes only when none survive.
   `cargo mutants -p loclib-progress` runs it locally;
 - dist's release build of every target, unsigned and without a tag (see Releasing);
 - `cargo publish --workspace --dry-run`, which builds each loclib crate from its packaged files
@@ -593,14 +593,15 @@ configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`,
 `allow-dirty` removed for the run) and carry the additions over. Upgrading dist also takes the new
 version and its archives' checksums in `.github/actions/install-dist/action.yml`.
 
-Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licences of the crates the binary
-is built from, among them the vendored rekordbox-pdb's (loclib-pdb), which `template.pdb` is under too. The
-build jobs write it with `cargo notices` ([cargo-about](https://github.com/EmbarkStudios/cargo-about),
-set up in the root's `about.toml` and `about.hbs`) before dist builds, and the Homebrew formula
-installs it in `share/locallibrary`. `about.toml` accepts the licences `deny.toml` allows, which
-`pnpm policy` checks, and `locallibrary-ci.yml`'s deny job writes the notices on pull requests
-that change the lockfile or their configuration. To see what it writes, run `cargo install
---locked cargo-about` and then `cargo notices`, which writes `THIRD-PARTY-NOTICES.md` at the root.
+Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licenses of the crates the binary
+is built from, among them the vendored rekordbox-pdb's (loclib-rekordbox-pdb), which `template.pdb`
+is under too. The build jobs write it with `cargo notices`
+([cargo-about](https://github.com/EmbarkStudios/cargo-about), set up in the root's `about.toml` and
+`about.hbs`) before dist builds, and the Homebrew formula installs it in `share/locallibrary`.
+`about.toml` accepts the licenses `deny.toml` allows, which `pnpm policy` checks, and
+`locallibrary-ci.yml`'s deny job writes the notices on pull requests that change the lockfile or
+their configuration. To see what it writes, run `cargo install --locked cargo-about` and then
+`cargo notices`, which writes `THIRD-PARTY-NOTICES.md` at the root.
 
 The installers put `locallibrary` in `$XDG_BIN_HOME`, or `~/.local/bin` when that isn't set
 (`install-path` in `dist-workspace.toml`).

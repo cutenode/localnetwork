@@ -194,6 +194,8 @@ Some of locallibrary's parts are Rust crates of their own, which don't depend on
   (rekordbox's OneLibrary and collection) in pure Rust, with their write-ahead log replayed
 - [loclib-rekordbox-db](../../crates/loclib-rekordbox-db): reading and editing rekordbox's
   OneLibrary database (`exportLibrary.db`) on USB drives, and reading its collection (`master.db`)
+- [loclib-rekordbox-pdb](../../vendor/rekordbox-pdb): reading and editing the DeviceSQL databases
+  on USB drives (`export.pdb`, and `exportExt.pdb` for My Tags), a fork of rekordbox-pdb
 - [loclib-anlz](../../crates/loclib-anlz): reading and writing rekordbox's analysis files: beat
   grids, cues, waveforms, phrases and the audio path
 - [loclib-tracklist](../../crates/loclib-tracklist): reading M3U, CSV, rekordbox and plain-text
@@ -228,7 +230,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 - [rekordbox-pdb-rs](https://github.com/fragmede/rekordbox-pdb-rs) (MIT): `export.pdb` reading and
   editing, vendored with our patches as
-  [loclib-pdb](../../vendor/rekordbox-pdb).
+  [loclib-rekordbox-pdb](../../vendor/rekordbox-pdb).
 - [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [Deep Symmetry's
   crate-digger](https://github.com/Deep-Symmetry/crate-digger): the reverse-engineered formats this
   builds on.
@@ -247,7 +249,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 ## License
 
-MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
+MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-rekordbox-pdb) is MIT as well
 ([its license](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
 include `THIRD-PARTY-NOTICES.md`, the licenses of every crate the binary is built from
@@ -302,10 +304,10 @@ The crates the binary and locallibrary-core link.
 flowchart LR
     bin["locallibrary binary<br/>apps/locallibrary"] --> core["locallibrary-core<br/>crates/locallibrary"]
     bin --> plugins["Built-in plugins<br/>plugins/, linked in"]
-    bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
+    bin --> wave["loclib-waveform<br/>the player's widgets, visualizer analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
-    core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]
+    core --> pdb["loclib-rekordbox-pdb<br/>export.pdb, rekordbox-pdb fork"]
     core --> set["loclib-mysettings<br/>My Settings files"]
     core --> rkdb["loclib-rekordbox-db<br/>OneLibrary, master.db"]
     rkdb --> sqlc["loclib-sqlcipher<br/>SQLCipher pages, WAL"]
