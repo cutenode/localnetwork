@@ -52,7 +52,7 @@ pub struct AccountArgs {
 }
 
 /// What `account` lists: the DJ account as `account status` says it, then the others.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Listing {
     #[cfg(feature = "account")]
     #[serde(flatten)]

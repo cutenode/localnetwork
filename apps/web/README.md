@@ -171,7 +171,7 @@ src/lib/server/backup/          Daily database backups to a bucket, and restorin
 src/lib/server/flags/           The flag catalog, the rule that decides a flag, and the method locallibrary asks
 src/lib/server/happyview/       The HappyView client, what it serves, and the re-reads
 src/lib/server/meta.ts          What each public page tells link previews and search engines (meta-records.ts and structured-data.ts add its at-tags and JSON-LD)
-src/lib/server/og/              Draws the link-preview pictures as PNGs, and the looping clips for mixes and list pages
+src/lib/server/og/              Draws the link-preview pictures as PNGs, and the looping clips for mixes and list pages; `pnpm og:gallery <out>` draws every story card through it, and a pull request's changed ones show on its Artifacts tab as "Link previews"
 src/lib/server/services/        Performers, requests, staff, bookings, the planner, press kits
 src/lib/server/sync/            The space syncer and record projections
 src/lib/server/token-exchange/  The token exchange for locallibrary's plugins

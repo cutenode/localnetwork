@@ -1,5 +1,10 @@
 use super::*;
 
+/// What `--json` calls `o`.
+fn named(o: Outcome) -> String {
+    serde_json::to_value(o).unwrap().as_str().unwrap().to_string()
+}
+
 #[test]
 fn erasing_takes_the_name_not_just_yes() {
     let out = Output { json: true, quiet: true, yes: true, pager: false };
@@ -217,10 +222,10 @@ fn prop_changes_go_ahead_only_when_confirmed(tc: hegel::TestCase) {
     };
     assert_eq!(typed, expected, "{given:?} for {name}");
     for o in [decided, typed].into_iter().flatten() {
-        let ok = matches!(o.name(), "applied" | "nothing_to_do" | "dry_run");
-        assert_eq!(o.code() == 0, ok, "{}", o.name());
-        let v = envelope(&serde_json::json!({}), &serde_json::Value::Null, false, o);
-        assert_eq!(with_schema(v)["outcome"], o.name());
+        let ok = matches!(named(o).as_str(), "applied" | "nothing_to_do" | "dry_run");
+        assert_eq!(o.code() == 0, ok, "{}", named(o));
+        let v = envelope(Some(&serde_json::json!({})), None::<&()>, false, o);
+        assert_eq!(with_schema(v)["outcome"], named(o));
     }
 }
 
@@ -315,12 +320,12 @@ fn prop_every_outcome_exits_as_the_help_says(tc: hegel::TestCase) {
         (Outcome::Partial, "partial", 5),
         (Outcome::Conflict, "conflict", 1),
     ];
-    let (o, name, status) = tc.draw(gs::sampled_from(&all[..]));
-    assert_eq!((o.name(), o.code()), (name, status));
+    let (o, expected, status) = tc.draw(gs::sampled_from(&all[..]));
+    assert_eq!((named(o).as_str(), o.code()), (expected, status));
     assert_eq!(o.exit(), ExitCode::from(status));
     let applied = tc.draw(gs::booleans());
-    let v = with_schema(envelope(&serde_json::json!({ "x": 1 }), &serde_json::Value::Null, applied, o));
-    assert_eq!((&v["outcome"], &v["applied"]), (&name.into(), &applied.into()));
+    let v = with_schema(envelope(Some(&serde_json::json!({ "x": 1 })), None::<&()>, applied, o));
+    assert_eq!((&v["outcome"], &v["applied"]), (&expected.into(), &applied.into()));
 }
 
 /// Every document says its schema: an object as a key beside its own, anything else (a list) under

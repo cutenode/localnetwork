@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "left": {
+      "type": "boolean",
+      "description": "Whether it's the left side."
+    },
+    "drive": {
+      "type": "string",
+      "description": "The damaged side."
+    },
+    "intact": {
+      "type": "string",
+      "description": "The side holding the audio intact."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Audio files it lacks."
+    },
+    "cut_short": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Audio files smaller than the other side's."
+    }
+  },
+  "required": [
+    "left",
+    "drive",
+    "intact",
+    "missing",
+    "cut_short"
+  ],
+  "description": "Audio a drive lacks or holds cut short that the other side holds intact, when that's all that\ndiffers between them: the drive is damaged, not newer, and copying it over the other would\ncopy the damage."
+}

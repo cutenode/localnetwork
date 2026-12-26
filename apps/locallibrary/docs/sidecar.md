@@ -80,8 +80,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `settings.show`. A plan that changes a
   library is made on that drive and copied onto the export's other drives plugged in when it's
   applied: `clones` lists them, each `{name, root}`, with `left_alone` saying why one isn't copied
-  onto (it's newer, diverged or back from a set; also among the `warnings`), and `drives` includes
-  those it's copied onto. A plan that moves the drive it writes to another export (an undo past a
+  onto (it's newer, holds audio intact that the drive written lost, diverged or back from a set;
+  also among the `warnings`), and `drives` includes those it's copied onto. A plan that moves the drive it writes to another export (an undo past a
   sync from another export's drive) copies onto none of them: `untouched_clones` names them
   instead, and `undo.plan`'s `rejoins` names the export the drive goes back to. A `sync.plan`,
   `push.plan` or `provision.plan` that makes a drive a drive of another export has `replaces`
@@ -312,10 +312,13 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. Without
   `drive`, `mix.index` and `mix.identify` look on every mounted rekordbox drive (an export's
   lead clone for its clones; archive and retired drives left out), and refuse with `not_found`
-  when none is mounted. `mix.identify` returns the whole `MixReport` (its `sources` list where
-  the tracks were looked for, `{"kind": "drive", "name", "id", "export", "tracks", "indexed"}`,
-  and each play's `source` is its index there), plus `audio`: a file a browser can play for the
-  mix, the recording or an export next to an Audacity project, `null` when there's none;
+  when none is mounted. `collection` (`{db?, key?}` as `collection.library` takes, `{}` for
+  rekordbox's own) also looks in rekordbox's collection on this computer, after the drives, or on
+  its own with none mounted. `mix.identify` returns the whole `MixReport` (its `sources` list
+  where the tracks were looked for, `{"kind": "drive", "name", "id", "export", "tracks",
+  "indexed"}` or `{"kind": "collection", "tracks", "indexed"}`, and each play's `source` is its
+  index there), plus `audio`: a file a browser can play for the mix, the recording or an export
+  next to an Audacity project, `null` when there's none;
   `extras: true` adds each play's overview waveform, hot cues and phrases in `extras`, in the
   order of `plays`, so following along needs no `track.analysis` per track;
   `save: true` keeps the report in the vault's `reports` folder, its id in `saved` (a report that
@@ -327,7 +330,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   and Local Network export `.mix.json` are there), `mix.reports.get {id, extras?}` (a kept report,
   as `mix.identify` answers) and `mix.reports.html {id, inline?}` (writes the report's interactive
   page next to it and answers its `path`, for a webview; the tracks' waveforms, cues and covers come
-  from the drives in its `sources`, by their identity, when they're mounted; `inline: true` adds the
+  from the drives in its `sources`, by their identity, when they're mounted, and from rekordbox's
+  own collection; `inline: true` adds the
   page itself as `html`).
 - Sets and sessions: `sessions.list {drive?, unassigned?}` (every session on the mounted drives
   and in the vault, newest first, with its `id`, `window {after, before, exact}`, tracks and the

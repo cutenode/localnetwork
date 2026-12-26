@@ -41,12 +41,15 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use locallibrary::Track;
 use locallibrary::api::RpcFailure;
 use locallibrary::api::{self, LibraryCache};
+use locallibrary::model::TrackRef;
 use locallibrary::plugin::{Cli, CommandOutput, Launch, Options, PluginSpec, Plugins, Reads};
 use locallibrary::progress::Ctx;
 use locallibrary::vault::Vault;
 use locallibrary::{Error, Result};
+use loclib_model::test_util::track;
 use loclib_plugin::{Context, HelloReply, Incoming, Manifest, PROTOCOL_VERSION, Peer, RpcError, View, method};
 use serde_json::{Value, json};
 
@@ -142,15 +145,15 @@ impl Reads for TestReads {
             "vault.info" => {
                 Ok(json!({ "copy_of": { "path": "/a", "from": "/b", "name": "n" }, "x": { "path": "kept" } }))
             }
-            "sets.get" => Ok(
-                json!({ "recording": { "path": "/rec.wav", "report": "r" }, "entries": [{ "path": "/Contents/a" }] }),
-            ),
+            "sets.get" => Ok(set_of_a_mix()),
+            "collection.diff" => {
+                let at = |file: &str| TrackRef::from(&track(1, "A", "C", file));
+                Ok(
+                    json!({ "uncertain": [at("/srv/music/c.mp3")], "diff": { "added_tracks": [at("/Contents/a.mp3")] } }),
+                )
+            }
             "collection.info" => Ok(json!({ "path": "/Pioneer/master.db", "bytes": 1 })),
-            "mix.reports.get" => Ok(json!({
-                "mix": { "path": "/rec.wav", "cover": { "kind": "file", "path": "/rec.jpg" }, "title": "Friday" },
-                "audio": "/rec.wav",
-                "plays": [{ "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" } }],
-            })),
+            "mix.reports.get" => Ok(mix_report()),
             "fleet.status" => {
                 let usb = self.volumes.join("USB");
                 Ok(json!({
@@ -167,6 +170,58 @@ impl Reads for TestReads {
         self.isolate();
         Ok(api::resolve_known_drive(spec)?.root().to_path_buf())
     }
+}
+
+/// A kept mix's report as `mix.reports.get` answers it: a play from a drive, and one from
+/// rekordbox's collection with its files outside the home folder, as are an alternate's and those
+/// of tracks it couldn't listen to. Made of the real types, so its shape is the app's.
+pub(crate) fn mix_report() -> Value {
+    use locallibrary::mix::index::{IndexReport, TrackFailure};
+    use locallibrary::mix::{Alternate, MixSource};
+    let at_home = Track {
+        analyze_path: "/srv/rekordbox/share/c/ANLZ0000.DAT".into(),
+        artwork_path: Some("/srv/rekordbox/share/c.jpg".into()),
+        ..track(3, "A", "C", "/srv/music/c.mp3")
+    };
+    let alternate = |name: &str, file_path: &str| Alternate {
+        track_id: 9,
+        name: name.into(),
+        file_path: file_path.into(),
+        same_audio: false,
+    };
+    let error = "could not parse /srv/music/f.mp3: no audio track".to_string();
+    let library = IndexReport {
+        missing: vec![TrackRef::from(&track(5, "A", "E", "/srv/music/e.mp3"))],
+        failed: vec![TrackFailure { track: TrackRef::from(&track(6, "A", "F", "/srv/music/f.mp3")), error }],
+        ..IndexReport::default()
+    };
+    json!({
+        "mix": { "path": "/rec.wav", "cover": { "kind": "file", "path": "/rec.jpg" }, "title": "Friday" },
+        "audio": "/rec.wav",
+        "sources": [MixSource::drive("USB", None), MixSource::collection()],
+        "plays": [
+            {
+                "track": { "artist": "A", "title": "B", "file_path": "/Contents/a.mp3" },
+                "source": 0,
+                "alternates": [alternate("B2", "/Contents/b.mp3")],
+            },
+            { "track": at_home, "source": 1, "alternates": [alternate("D", "/srv/music/d.mp3")] },
+        ],
+        "library": library,
+    })
+}
+
+/// A set made from a mix with a track from the drive and one from rekordbox's collection, its file
+/// outside the home folder, as `sets.get` answers it.
+fn set_of_a_mix() -> Value {
+    use locallibrary::sets::{EntryOrigin, SetEntry};
+    let entry =
+        |title: &str, file: &str| SetEntry::from_track(&track(1, "A", title, file), EntryOrigin::Recording, None);
+    json!({
+        "recording": { "path": "/rec.wav", "report": "r" },
+        "entries": [{ "path": "/Contents/a" }],
+        "tracks": [entry("B", "/Contents/a.mp3"), entry("C", "/srv/music/c.mp3")],
+    })
 }
 
 thread_local! {

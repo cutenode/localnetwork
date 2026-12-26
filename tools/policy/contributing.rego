@@ -61,6 +61,7 @@ unlisted := {
 	"docker/setup-buildx-action": "it sets up the image build test:docker runs against",
 	"docker/build-push-action": "it builds the image test:docker runs against",
 	"Scores to the run's summary": "it reports Lighthouse's scores",
+	"Draw the share cards at the head and at its base": "it draws the share cards a pull request changed for its Artifacts tab, as pnpm og:gallery does",
 	"Measure the client bundle": "it measures the size the report compares with main",
 	"pnpm zip": "it builds the zip whose size the report compares with main",
 	"Measure the package": "it measures the size the report compares with main",

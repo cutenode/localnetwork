@@ -63,7 +63,8 @@
 		"happyview:pull": "tsx scripts/happyview-pull.ts",
 		"fixtures:captures": "node scripts/capture-fixtures.ts",
 		"projects:move": "tsx scripts/move-projects.ts",
-		"og:widths": "node scripts/og-title-widths.ts"
+		"og:widths": "node scripts/og-title-widths.ts",
+		"og:gallery": "node scripts/og-gallery.ts"
 	},
 	"dependencies": {
 		"@atproto-labs/did-resolver": "0.0.0-spaces-alpha-20261124235736",

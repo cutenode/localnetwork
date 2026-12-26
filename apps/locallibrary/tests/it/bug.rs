@@ -1,7 +1,7 @@
 //! `locallibrary bug`: signed out, it gives GitHub's bug report form filled in; signed in, with a
 //! space to post to, it posts the report from the account to a pretend data server on 127.0.0.1,
-//! and falls back to GitHub when it can't. Every run says `--no-browser` or `--json`, so nothing
-//! opens a browser, and nothing reaches the network.
+//! and falls back to GitHub when it can't. Every run says `--no-browser` or `--json`, or has a
+//! stand-in for the system's opener, so nothing opens a browser, and nothing reaches the network.
 
 use serde_json::Value;
 
@@ -46,6 +46,33 @@ fn signed_out_it_gives_githubs_form_filled_in() {
     let v: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((r.code, &v["opened"]), (0, &Value::Bool(false)), "{}", r.out);
     assert!(v["url"].as_str().unwrap().starts_with(FORM) && !v["url"].as_str().unwrap().contains("title="), "{v}");
+}
+
+/// Without `--no-browser` it hands the form to the system's opener (`open` on macOS, `xdg-open` on
+/// Linux and the other Unix systems), and still prints its address in case the browser didn't
+/// show it.
+#[cfg(unix)]
+#[test]
+fn it_opens_githubs_form_and_prints_its_address() {
+    let env = Env::new();
+    // An opener that notes what it's given: `PATH` has only this one.
+    let (bin, opened) = (env.home("bin"), env.home("opened"));
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\n", opened.display());
+    for name in ["open", "xdg-open"] {
+        std::fs::write(bin.join(name), &script).unwrap();
+        crate::support::set_mode(&bin.join(name), 0o755);
+    }
+    let mut c = env.command();
+    let out = c.env("PATH", &bin).env_remove("LOCALLIBRARY_NO_OPEN").args(["bug", "--title", "Sync stops"]).output();
+    let out = out.unwrap();
+    let (stdout, stderr) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
+    assert_eq!(out.status.code(), Some(0), "{stdout}\n{stderr}");
+    let url = form_in(&stdout);
+    assert!(url.contains("&title=Sync%20stops"), "{url}");
+    assert_eq!(std::fs::read_to_string(&opened).unwrap(), format!("{url}\n"));
+    assert!(stdout.contains("Opened GitHub's bug report form in your browser"), "{stdout}");
+    assert!(stdout.contains(&format!("If it didn't open: {url}")), "{stdout}");
 }
 
 #[cfg(feature = "account")]

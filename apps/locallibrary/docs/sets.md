@@ -248,6 +248,13 @@ recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set again
 open, then every other mounted export. `--json` lists where it looked in `sources`, with `tracks`
 and `indexed` for each, and each play's `source` is its index there.
 
+`--collection` looks in rekordbox's collection on this computer too, after the drives (or on
+its own, with none mounted), for tracks you haven't exported yet: a play from it has the
+waveform, phrases, cover and cues rekordbox keeps for it. The TUI looks there when the
+collection is what's open. `--format` writes a playlist of one drive's files, the one most plays
+were found on, so plays from the collection are left out of it. With plays found but none on a
+drive, it asks for one.
+
 `locallibrary mix export RECORDING... -o PATH` writes the same report as data
 (`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
 sets with one title don't overwrite each other), for showing elsewhere, such as on a Local Network

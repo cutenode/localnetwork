@@ -79,6 +79,7 @@ const LAST_HOT_CUE: u8 = 15;
 
 /// A cue to write: what [`Edit::set_cues`] takes for each of a track's cues.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct CueEntry {
     /// `None` for a memory cue or loop; `Some(0)` = hot cue A ... `Some(15)` = P.

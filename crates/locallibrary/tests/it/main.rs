@@ -32,6 +32,7 @@ mod commit;
 mod convert;
 mod cross_export;
 mod cues;
+mod damaged;
 mod demos;
 mod diff;
 mod doctor;
