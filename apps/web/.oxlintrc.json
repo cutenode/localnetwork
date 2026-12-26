@@ -11,6 +11,13 @@
 	],
 	"overrides": [
 		{
+			// A worker thread's parentPort, whose postMessage has no target origin.
+			"files": ["src/lib/server/testing/pglite.thread.ts"],
+			"rules": {
+				"unicorn/require-post-message-target-origin": "off"
+			}
+		},
+		{
 			"files": ["scripts/**", "tests/**"],
 			"rules": {
 				"no-console": "off"

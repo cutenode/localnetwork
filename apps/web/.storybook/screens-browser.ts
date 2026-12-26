@@ -3,6 +3,19 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 /**
+ * What the story projects give their setup file (vite.config.ts, .storybook/screens.setup.ts): whether the stories are
+ * drawn in the pinned browser, so their screenshots can be compared, what to screenshot when it isn't the story's own
+ * root, and where the encoded captures are served.
+ */
+export type Screens = { compare: boolean; element?: string; captures: string };
+
+declare module 'vitest' {
+	interface ProvidedContext {
+		screens: Screens;
+	}
+}
+
+/**
  * The browser the stories are drawn and screenshotted in: Playwright's own Linux image, the same
  * Chromium on every x64 machine and in CI, so a story's pixels don't depend on the platform its
  * tests ran on. On an x64 machine with Docker it's started for a run (screens-browser.setup.ts is the

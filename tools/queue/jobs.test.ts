@@ -69,7 +69,8 @@ const RUST = ['locallibrary_linux', 'locallibrary_budgets'];
 const WEB_CODE = ['web_verify', 'web_integration', 'web_e2e', 'web_lighthouse', 'web_docker'];
 
 // The mix report's check (mix-report.yml) runs vitest's server project on src/lib/mix: vitest loads
-// vite.config.ts and the project's globalSetup, then the test files, each with what it imports.
+// vite.config.ts and the project's globalSetup, with the Postgres threads it starts, then the
+// test files, each with what it imports.
 const tree = checkout();
 
 const MIX_ENTRIES = [
@@ -77,7 +78,8 @@ const MIX_ENTRIES = [
 		.filter((file) => /\.[cm]?[jt]s$/.test(file))
 		.map((file) => `${WEB}/src/lib/mix/${file}`),
 	`${WEB}/vite.config.ts`,
-	`${WEB}/src/lib/server/testing/pglite.setup.ts`
+	`${WEB}/src/lib/server/testing/pglite.setup.ts`,
+	`${WEB}/src/lib/server/testing/pglite.thread.ts`
 ];
 
 // What the e2e tests, Lighthouse and Docker run (the reach step): walked once.

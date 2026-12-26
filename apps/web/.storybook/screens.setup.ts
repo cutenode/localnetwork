@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, expect, inject } from 'vitest';
 import { page } from 'vitest/browser';
-
-declare module 'vitest' {
-	interface ProvidedContext {
-		/** Whether the stories are drawn in the pinned browser, so their screenshots can be compared, what to
-		 *  screenshot when it isn't the story's own root, and where the encoded captures are served (vite.config.ts). */
-		screens: { compare: boolean; element?: string; captures: string };
-	}
-}
+import type { Screens } from './screens-browser.ts';
 
 // The story test runner draws each story into a div it adds to the page, and removes it when the next story starts.
 // What a story adds to the page itself (a menu, a dialog) comes after it, so the story's root is the first element
@@ -76,7 +69,7 @@ const holdViewportUnits = (width: number, height: number) => {
  * `no-screenshot` tag, with why beside it. `pnpm test:storybook --update`, run twice, saves them again.
  */
 afterEach(async ({ story, task }) => {
-	const { compare, element, captures } = inject('screens');
+	const { compare, element, captures }: Screens = inject('screens');
 
 	if (task.result?.state === 'fail' || !compare || story?.tags.includes('no-screenshot')) return;
 
