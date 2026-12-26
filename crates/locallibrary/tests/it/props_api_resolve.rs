@@ -97,10 +97,10 @@ fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCa
     common::blank(&volumes, "BLANK");
 
     let places = [
-        (Place::Nested, "Bag stick"),
-        (Place::Gone, "Lost stick"),
-        (Place::Outside, "Far stick"),
-        (Place::Replaced, "Old stick"),
+        (Place::Nested, "Bag drive"),
+        (Place::Gone, "Lost drive"),
+        (Place::Outside, "Far drive"),
+        (Place::Replaced, "Old drive"),
     ];
     let mut known = Vec::new();
     for (place, name) in places {
@@ -216,7 +216,7 @@ fn prop_a_prefix_unplugged_drives_share_names_them(tc: TestCase) {
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     common::isolate(dir.path(), Some(vault.root()));
     let names = tc
-        .draw(gs::vecs(gs::sampled_from(vec!["Lost stick", "Spare", "Old gig"])).min_size(2).max_size(3).unique(true));
+        .draw(gs::vecs(gs::sampled_from(vec!["Lost drive", "Spare", "Old gig"])).min_size(2).max_size(3).unique(true));
     // The first eight characters, shared; the rest drawn, each drive's its own.
     let shared = tc.draw(gs::integers::<u32>());
     let rest = tc.draw(
@@ -297,7 +297,7 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
 
     // Drives in no export.
     let names =
-        tc.draw(gs::vecs(gs::sampled_from(vec!["Gig", "Radio", "Spare stick"])).min_size(2).max_size(3).unique(true));
+        tc.draw(gs::vecs(gs::sampled_from(vec!["Gig", "Radio", "Spare drive"])).min_size(2).max_size(3).unique(true));
     let mut loose = Vec::new();
     for (i, name) in names.iter().enumerate() {
         let root = volumes.join(name);

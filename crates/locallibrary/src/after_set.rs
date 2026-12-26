@@ -1,6 +1,6 @@
 //! Drives coming back from a set: telling changes the players made apart from new exports.
 //!
-//! Players write to the stick: a new history list every time it's connected, memory cues (into
+//! Players write to the drive: a new history list every time it's connected, memory cues (into
 //! the analysis files) and My Settings, and on the CDJ-3000X playlist edits and TAG LIST
 //! playlists; OneLibrary players write only to OneLibrary. Each of these but My Settings changes
 //! the drive's fingerprint: My Settings belong to the settings profile, not the library (see

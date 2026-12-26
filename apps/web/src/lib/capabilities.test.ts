@@ -80,8 +80,8 @@ describe('capabilitiesIn', () => {
 	const kind = fc.constantFrom<SpaceKind>(...SPACE_KINDS);
 	const values = fc.array(fc.oneof(fc.constantFrom(...Object.keys(CAPABILITIES)), fc.string()));
 
-	it("reads the same set the same way, whatever its order or repeats, keeping only the kind's capabilities", () => {
-		fc.assert(
+	it("reads the same set the same way, whatever its order or repeats, keeping only the kind's capabilities", async () => {
+		await fc.assert(
 			fc.property(kind, values, (spaceKind, list) => {
 				const read = capabilitiesIn(spaceKind, list);
 

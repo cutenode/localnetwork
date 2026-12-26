@@ -1025,7 +1025,7 @@ pub(crate) fn target_label(d: &Device) -> String {
 
 /// Mirror `source` onto several drives at once. The source is scanned once; each target is
 /// scanned and planned in turn, then they're written in parallel (up to one per core at a time),
-/// so three sticks take about as long as the slowest. A failing target doesn't stop the others:
+/// so three drives take about as long as the slowest. A failing target doesn't stop the others:
 /// results come back in `targets` order.
 pub fn sync_drive_to_many(
     source: &mut Device,

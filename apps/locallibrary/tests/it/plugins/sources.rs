@@ -38,9 +38,9 @@ fn read_from(music: &std::path::Path) -> String {
 #[test]
 fn a_drive_is_built_from_a_plugins_library_source() {
     let (env, music) = music();
-    let stick = env.outside("stick");
+    let thumb = env.outside("drive");
     let build = |more: &[&str]| {
-        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--folder", path(&music)];
+        let mut args = vec!["collection", "export", path(&thumb), "--from", "echo:folder", "--folder", path(&music)];
         args.extend(more);
         env.run(&args)
     };
@@ -51,12 +51,12 @@ fn a_drive_is_built_from_a_plugins_library_source() {
     assert!(said.contains("2 track(s), 1 playlist(s)"), "{said}");
     assert!(said.contains("1 track(s) left out, e.g. ") && said.contains("notes.txt"), "{said}");
     assert!(said.contains(&read_from(&music)), "{said}");
-    assert!(!stick.join("PIONEER").exists(), "a dry run writes nothing");
+    assert!(!thumb.join("PIONEER").exists(), "a dry run writes nothing");
 
     let done = build(&["--yes"]);
     assert_eq!(done.code, 0, "{}{}", done.out, done.err);
     assert!(done.out.contains("exported 2 track(s)"), "{}", done.out);
-    let tracks = env.json(&["tracks", path(&stick)]);
+    let tracks = env.json(&["tracks", path(&thumb)]);
     let mut titles: Vec<&str> =
         tracks["tracks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
     titles.sort();
@@ -67,7 +67,7 @@ fn a_drive_is_built_from_a_plugins_library_source() {
         assert_ne!(r.code, 0, "{args:?}");
         r.err
     };
-    let to = path(&stick);
+    let to = path(&thumb);
     let err = refused(&["collection", "export", to, "--from", "echo", "--folder", path(&music)]);
     assert!(err.contains("--from takes PLUGIN:SOURCE, not \"echo\""), "{err}");
     let err = refused(&["collection", "export", to, "--from", "echo:nope", "--folder", path(&music)]);
@@ -99,9 +99,9 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     }
     // `heard` answers a key and a tempo for a.wav; with nothing beside b.wav, it fails on it.
     std::fs::write(music.join("a.wav.heard"), json!({ "key": "11B", "tempo": 126.0 }).to_string()).unwrap();
-    let stick = env.outside("stick");
+    let thumb = env.outside("drive");
     let build = |more: &[&str]| {
-        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--folder", path(&music)];
+        let mut args = vec!["collection", "export", path(&thumb), "--from", "echo:folder", "--folder", path(&music)];
         args.extend(["--analyze"].iter().chain(more));
         env.run(&args)
     };
@@ -111,7 +111,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     assert_eq!(dry.code, 0, "{said}");
     assert!(said.contains("analyze 2 track(s) with ") && said.contains(" once confirmed"), "{said}");
     assert!(!env.vault.exists(), "a dry run makes no store: {said}");
-    assert!(!stick.join("PIONEER").exists(), "a dry run writes nothing");
+    assert!(!thumb.join("PIONEER").exists(), "a dry run writes nothing");
 
     for role in ["key", "bpm", "grid", "waveform"] {
         env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
@@ -122,7 +122,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
     assert!(said.contains("analyzed 1 track(s) with echo.heard"), "{said}");
     assert!(said.contains("give the tracks 1 key(s), 1 BPM(s) the source didn't have"), "{said}");
     assert!(said.contains("echo.heard couldn't analyze 1 track(s)"), "{said}");
-    let tracks = env.json(&["tracks", path(&stick)]);
+    let tracks = env.json(&["tracks", path(&thumb)]);
     let mut keyed: Vec<(&str, &str)> = tracks["tracks"]
         .as_array()
         .unwrap()
@@ -138,7 +138,7 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
         "--yes",
         "collection",
         "export",
-        path(&stick),
+        path(&thumb),
         "--from",
         "echo:folder",
         "--folder",
@@ -157,9 +157,9 @@ fn collection_export_from_a_source_analyses_only_once_confirmed() {
 #[test]
 fn the_sidecar_builds_a_drive_from_a_library_source() {
     let (env, music) = music();
-    let stick = env.outside("stick");
+    let thumb = env.outside("drive");
     let mut s = Rpc::start(env.command());
-    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&stick) });
+    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&thumb) });
     let planned = s.call(1, "plugins.source.plan", req);
     let planned = planned.get("result").cloned().unwrap_or_else(|| panic!("{planned}"));
     assert_eq!((planned["operation"].as_str(), planned["tracks"].as_u64()), (Some("echo.source.folder"), Some(2)));
@@ -173,7 +173,7 @@ fn the_sidecar_builds_a_drive_from_a_library_source() {
     assert_eq!(echo["sources"], json!(["folder"]));
     assert!(echo["capabilities"].as_array().unwrap().iter().any(|c| c["capability"] == "fs:read"), "{echo}");
     // An option the source doesn't declare is refused, as the command line refuses it.
-    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&stick), "options": { "x": 1 } });
+    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&thumb), "options": { "x": 1 } });
     let refused = s.call(5, "plugins.source.plan", req);
     assert_eq!(refused["error"]["data"]["kind"], "invalid", "{refused}");
     assert_eq!(refused["error"]["data"]["fields"]["path"], "/x", "{refused}");
@@ -223,8 +223,8 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
     let mode = tc.draw(gs::sampled_from(vec!["--dry-run", "--yes", ""]));
     let as_json = tc.draw(gs::integers::<u8>().max_value(2)) == 0;
     let analyze = tc.draw(gs::booleans());
-    let stick = if on_demo { env.demo("DEMO") } else { env.outside("stick") };
-    let before = titles(&env, &stick);
+    let thumb = if on_demo { env.demo("DEMO") } else { env.outside("drive") };
+    let before = titles(&env, &thumb);
     let had_vault = env.vault.exists();
     let mut args: Vec<String> = Vec::new();
     args.extend(as_json.then(|| "--json".to_string()));
@@ -232,7 +232,7 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
     if db {
         args.extend(["--db".into(), "x.db".into()]);
     }
-    args.extend(["export".into(), path(&stick).into(), "--from".into(), from.into()]);
+    args.extend(["export".into(), path(&thumb).into(), "--from".into(), from.into()]);
     match folder {
         Some("music") => args.extend(["--folder".into(), path(&music).into()]),
         // Relative, as typed: made absolute against where it's run, where there's no such folder.
@@ -261,7 +261,7 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         // In `--json` mode the error is printed as JSON, on stdout.
         let printed = if as_json { &r.out } else { &r.err };
         assert!(r.code != 0 && printed.contains(said), "{args:?} {said:?}: {}{}", r.out, r.err);
-        assert_eq!(titles(&env, &stick), before, "nothing written");
+        assert_eq!(titles(&env, &thumb), before, "nothing written");
         return;
     }
     let wanted = match mode {
@@ -269,7 +269,7 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         "--dry-run" => (0, before),
         _ => (3, before),
     };
-    assert_eq!((r.code, titles(&env, &stick)), wanted, "{args:?}: {}{}", r.out, r.err);
+    assert_eq!((r.code, titles(&env, &thumb)), wanted, "{args:?}: {}{}", r.out, r.err);
     if mode != "--yes" {
         assert_eq!(env.vault.exists(), had_vault, "{args:?}: nothing written, the store included");
     }
@@ -307,8 +307,8 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     let replace = tc.draw(gs::booleans());
     let apply = tc.draw(gs::booleans());
     let analyze = tc.draw(gs::booleans());
-    let stick = if on_demo { env.demo("DEMO") } else { env.outside("stick") };
-    let before = titles(&env, &stick);
+    let thumb = if on_demo { env.demo("DEMO") } else { env.outside("drive") };
+    let before = titles(&env, &thumb);
     let had_vault = env.vault.exists();
     let folders = match wrong {
         "no folder" => json!([]),
@@ -321,7 +321,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
         "source": if wrong == "source" { "nope" } else { "folder" },
         "options": options,
         "folders": folders,
-        "drive": path(&stick),
+        "drive": path(&thumb),
         "replace": replace,
         "analyze": analyze,
     });
@@ -338,7 +338,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     if let Some(said) = refused {
         let message = planned["error"]["message"].as_str().unwrap_or_else(|| panic!("{req}: {planned}"));
         assert!(message.contains(said), "{req}: {said:?} isn't in {message}");
-        assert_eq!(titles(&env, &stick), before, "nothing written");
+        assert_eq!(titles(&env, &thumb), before, "nothing written");
         return;
     }
     let plan = planned.get("result").unwrap_or_else(|| panic!("{req}: {planned}"));
@@ -349,10 +349,10 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     assert_eq!(analysed, analyze, "{summary:?} {}", plan["warnings"]);
     assert_eq!(env.vault.exists(), had_vault || analyze, "a store is made only to analyse");
     if !apply {
-        assert_eq!(titles(&env, &stick), before, "a plan writes nothing");
+        assert_eq!(titles(&env, &thumb), before, "a plan writes nothing");
         return;
     }
     let applied = s.call(2, "plugins.source.apply", json!({ "plan_id": plan["plan_id"] }));
     assert_eq!(applied["result"]["tracks"], 2, "{applied}");
-    assert_eq!(titles(&env, &stick), ["A", "b"]);
+    assert_eq!(titles(&env, &thumb), ["A", "b"]);
 }

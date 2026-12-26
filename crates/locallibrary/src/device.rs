@@ -56,7 +56,7 @@ pub struct DeviceState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<PendingOp>,
     /// The disk this identity was given on. A copy of the drive made in Finder or with a cloning
-    /// tool carries this file along; the hardware says which stick is the original.
+    /// tool carries this file along; the hardware says which drive is the original.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hardware: Option<crate::fleet::Hardware>,
     /// Set when the last sync or push left the drive's files differing from the state it copied

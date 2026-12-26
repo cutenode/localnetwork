@@ -55,7 +55,7 @@ pub fn powershell(script: &str) -> crate::Cmd {
     crate::windows::powershell(script)
 }
 
-/// A 128 GB USB stick, `disk4`, with one FAT32 volume named DNA mounted at `/Volumes/DNA`.
+/// A 128 GB USB drive, `disk4`, with one FAT32 volume named DNA mounted at `/Volumes/DNA`.
 pub fn sample_disk() -> Disk {
     Disk {
         id: "disk4".into(),

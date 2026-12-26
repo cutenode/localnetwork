@@ -40,8 +40,8 @@ describe('jsonLdScript, for any data people write', () => {
 
 	const anyData: fc.Arbitrary<JsonLd> = node.map((root) => ({ ...root, '@context': 'https://schema.org' }));
 
-	it('ends its script element only at the end, opens no comment, and parses back the same', () => {
-		fc.assert(
+	it('ends its script element only at the end, opens no comment, and parses back the same', async () => {
+		await fc.assert(
 			fc.property(anyData, (data) => {
 				const script = jsonLdScript(data);
 				const body = script.slice(OPEN.length, -'</script>'.length);

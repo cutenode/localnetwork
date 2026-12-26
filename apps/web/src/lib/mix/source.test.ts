@@ -82,8 +82,8 @@ describe('linkSources on any links', () => {
 
 	const archiveDownload = expect.stringMatching(/^https:\/\/archive\.org\/download\/[^/]+\/./);
 
-	it('plays only https archive.org downloads and platform players, and links only web addresses', () => {
-		fc.assert(
+	it('plays only https archive.org downloads and platform players, and links only web addresses', async () => {
+		await fc.assert(
 			fc.property(fc.array(fc.record({ uri: fc.oneof(writtenUrl, archiveLink) }), { maxLength: 4 }), (links) => {
 				for (const source of linkSources(links)) {
 					expect(webHref(source.link), source.link).toBe(source.link);
@@ -174,8 +174,8 @@ describe('trackAt', () => {
 		expect(trackAt(repeated, 10)).toBe(1);
 	});
 
-	it('always takes a track with the latest start by then', () => {
-		fc.assert(
+	it('always takes a track with the latest start by then', async () => {
+		await fc.assert(
 			fc.property(fc.array(trackArb), fc.double(), (list, seconds) => {
 				const starts = list.flatMap(({ startSeconds: s }) => (s !== undefined && s <= seconds ? [s] : []));
 				const latest = starts.length > 0 ? Math.max(...starts) : undefined;
@@ -188,8 +188,8 @@ describe('trackAt', () => {
 		);
 	});
 
-	it('always takes the second copy of a list played twice over', () => {
-		fc.assert(
+	it('always takes the second copy of a list played twice over', async () => {
+		await fc.assert(
 			fc.property(fc.array(trackArb), fc.double(), (list, seconds) => {
 				const once = trackAt(list, seconds);
 

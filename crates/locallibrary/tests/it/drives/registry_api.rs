@@ -120,10 +120,10 @@ fn forgetting_a_drive_takes_it_out_of_the_registry() {
 #[test]
 fn roles_are_set_and_cleared_and_unknown_ones_refused() {
     let f = Fleet::new();
-    let stick = common::demo_drive(&f.volumes, "Stick");
-    common::adopt(None, &stick, "Stick");
+    let thumb = common::demo_drive(&f.volumes, "Thumb");
+    common::adopt(None, &thumb, "Thumb");
     let set = |role: Option<&str>| {
-        api::drive_role(&f.vault, &api::SetRole { drive: "Stick".into(), role: role.map(Into::into) })
+        api::drive_role(&f.vault, &api::SetRole { drive: "Thumb".into(), role: role.map(Into::into) })
     };
 
     let err = set(Some("headliner")).unwrap_err();
@@ -135,8 +135,8 @@ fn roles_are_set_and_cleared_and_unknown_ones_refused() {
     assert_eq!(set(Some("set")).unwrap().role, Some(Role::Set));
     assert_eq!(f.vault.drives().unwrap().values().next().unwrap().role, Some(Role::Set));
     assert_eq!(set(None).unwrap().role, None);
-    let shown = api::drive_to_change(&f.vault, &drive("Stick")).unwrap();
-    assert_eq!((shown.name.as_str(), shown.role), ("Stick", None));
+    let shown = api::drive_to_change(&f.vault, &drive("Thumb")).unwrap();
+    assert_eq!((shown.name.as_str(), shown.role), ("Thumb", None));
 }
 
 /// A rename is planned first: an empty name is refused, the same name is nothing to do, and
@@ -270,10 +270,10 @@ fn a_drive_group_must_be_chosen_among_several() {
 #[test]
 fn a_blank_drive_and_a_clone_left_behind_say_what_brings_them_up() {
     let f = Fleet::new();
-    // A stick rekordbox has seen (it made PIONEER), so it counts as a rekordbox drive.
-    let stick = common::blank(&f.volumes, "Stick");
-    std::fs::create_dir(stick.join("PIONEER")).unwrap();
-    let pull = api::PullRequest { drive: path(&stick), ..Default::default() };
+    // A drive rekordbox has seen (it made PIONEER), so it counts as a rekordbox drive.
+    let thumb = common::blank(&f.volumes, "Thumb");
+    std::fs::create_dir(thumb.join("PIONEER")).unwrap();
+    let pull = api::PullRequest { drive: path(&thumb), ..Default::default() };
     let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
     assert!(err.detail().actions.is_empty(), "no export to copy yet: {err}");
 
@@ -287,7 +287,7 @@ fn a_blank_drive_and_a_clone_left_behind_say_what_brings_them_up() {
         status.mounted.into_iter().find(|d| d.status.drive.root == dunce_canonicalize(root)).unwrap()
     };
     let like_backup = Some(api::CopyOf { export: "Main".into(), like: Some("Backup".into()) });
-    assert_eq!((of(&stick).copy_of, of(&main).copy_of), (like_backup.clone(), None));
+    assert_eq!((of(&thumb).copy_of, of(&main).copy_of), (like_backup.clone(), None));
     assert_eq!((of(&main).behind, of(&backup).behind), (None, None));
 
     let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
@@ -296,7 +296,7 @@ fn a_blank_drive_and_a_clone_left_behind_say_what_brings_them_up() {
     assert_eq!(action.method.as_deref(), Some("provision.plan"));
     assert_eq!(
         serde_json::Value::Object(action.params.clone()),
-        serde_json::json!({ "target": "Stick", "like": "Backup" })
+        serde_json::json!({ "target": "Thumb", "like": "Backup" })
     );
 
     // Backup moves on: Main is behind it, and syncing the group catches Main up.
@@ -314,6 +314,6 @@ fn a_blank_drive_and_a_clone_left_behind_say_what_brings_them_up() {
     let err = api::pull(&f.vault, &pull, &Ctx::silent()).unwrap_err();
     assert_eq!(
         serde_json::Value::Object(err.detail().actions[0].params.clone()),
-        serde_json::json!({ "target": "Stick", "export": "Main" })
+        serde_json::json!({ "target": "Thumb", "export": "Main" })
     );
 }
