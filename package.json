@@ -28,7 +28,8 @@
 		"lexicons:goat": "LEXICONS_DIR=lexicons/computer IGNORE_LINTS=large-string go run github.com/bluesky-social/goat@v0.2.10 lex",
 		"policy": "node tools/policy/cli.ts",
 		"verify:changed": "node tools/verify/cli.ts verify:changed",
-		"merge:main": "node tools/merge-main/cli.ts"
+		"merge:main": "node tools/merge-main/cli.ts",
+		"rename:network": "node tools/rename-network/cli.ts"
 	},
 	"devDependencies": {
 		"@actions/expressions": "0.3.62",
