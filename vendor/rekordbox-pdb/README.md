@@ -11,8 +11,26 @@ rekordbox USB drives in sync and edits their libraries in place. It's a fork of 
 [rekordbox-pdb](https://github.com/fragmede/rekordbox-pdb-rs) 0.1.0 with locallibrary's patches,
 each listed in
 [PATCHES.md](https://github.com/cutenode/localnetwork/blob/main/vendor/rekordbox-pdb/PATCHES.md).
-The package is `loclib-rekordbox-pdb` and its library is still `rekordbox_pdb`, so code written
-for upstream keeps its `use` lines.
+What they change for someone choosing between the two:
+
+- A short or damaged file is refused with an error. Upstream panics on one.
+- My Tag links are read from the table rekordbox writes them to, and `exportExt.pdb` rows are
+  written the way rekordbox writes them.
+- ISRCs are read and written. Upstream reads them as CJK characters.
+- Bulk edits are fast: the editor indexes the file once, so adding a library's tracks or 3,000
+  playlist entries no longer rescans it for every row.
+- Artwork rows and history playlists can be written.
+
+locallibrary's tests check what it writes against
+[rekordcrate](https://github.com/Holzhaus/rekordcrate), an independent parser of the same files.
+
+```sh
+cargo add loclib-rekordbox-pdb
+```
+
+The package is `loclib-rekordbox-pdb` and its library is `rekordbox_pdb`, the same as upstream's,
+so code written for upstream keeps its `use` lines. `cargo add rekordbox-pdb` installs upstream,
+without the patches.
 
 Both files are in `PIONEER/rekordbox/` on the drive:
 
@@ -28,9 +46,10 @@ a change to a drive that has one has to be made there too, with loclib-rekordbox
 
 `Database` and `ExtDatabase` parse a whole file into plain structs.
 
-```rust
+```rust,no_run
 use rekordbox_pdb::{Database, ExtDatabase};
 
+# fn main() -> Result<(), rekordbox_pdb::PdbError> {
 let db = Database::from_file("PIONEER/rekordbox/export.pdb")?;
 for track in &db.tracks {
     // `tempo` is the BPM times 100.
@@ -43,6 +62,8 @@ for category in ext.categories() {
         println!("{}: {}", category.name, tag.name);
     }
 }
+# Ok(())
+# }
 ```
 
 A track keeps the ids of its artist, album, genre, label and key, which are rows in
@@ -54,9 +75,10 @@ A track keeps the ids of its artist, album, genre, label and key, which are rows
 `PdbEditor` changes a file the way rekordbox does: it patches fields in place and appends rows,
 and leaves the rest of the file as it was.
 
-```rust
+```rust,no_run
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
+# fn main() -> Result<(), rekordbox_pdb::PdbError> {
 let mut editor = PdbEditor::from_file("PIONEER/rekordbox/export.pdb")?;
 
 // Change a number on an existing track.
@@ -80,6 +102,8 @@ let playlist = editor.create_playlist("Warm-up set", 0, false)?;
 editor.add_to_playlist(playlist, track, None)?;
 
 editor.save("PIONEER/rekordbox/export.pdb")?;
+# Ok(())
+# }
 ```
 
 It also renames, moves and removes playlists and folders, replaces a playlist's entries, edits a
@@ -91,14 +115,17 @@ an edit would fit before making any of it, ask a parsed `Database`: `check_new_t
 
 `ExtEditor` does the same for `exportExt.pdb`. Track ids are the ones in `export.pdb`.
 
-```rust
+```rust,no_run
 use rekordbox_pdb::ExtEditor;
 
+# fn main() -> Result<(), rekordbox_pdb::PdbError> {
 let mut editor = ExtEditor::from_file("PIONEER/rekordbox/exportExt.pdb")?;
 // rekordbox's four categories have the ids 1 to 4. A tag's id is yours to choose.
 editor.add_tag(1, 0x5eed_0001, "Peak time")?;
 editor.link(0x5eed_0001, 1)?;
 editor.save("PIONEER/rekordbox/exportExt.pdb")?;
+# Ok(())
+# }
 ```
 
 ## What it leaves to you
@@ -116,7 +143,8 @@ and each table is a chain of pages. On a page, rows grow up from the page header
 of row offsets grows down from the page's end.
 
 Upstream is a port of fragmede's Python [rekordbox-pdb](https://github.com/fragmede/rekordbox-pdb),
-whose `FORMAT.md` documents every byte. The two wrote identical bytes for the same edits. This
+whose [FORMAT.md](https://github.com/fragmede/rekordbox-pdb/blob/main/FORMAT.md) documents every
+byte. The two wrote identical bytes for the same edits. This
 fork no longer does: its patches change what several edits write, such as albums matched by name
 and artist, rows that move to a new page when a page's slots run out, and `exportExt.pdb` rows
 written the way rekordbox writes them.

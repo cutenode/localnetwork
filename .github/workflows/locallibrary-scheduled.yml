@@ -99,6 +99,7 @@ jobs:
               - '!**/*.md'
             readmes:
               - 'crates/*/README.md'
+              - 'vendor/*/README.md'
             format:
               - 'crates/locallibrary/src/format/**'
               - '.github/workflows/locallibrary-scheduled.yml'

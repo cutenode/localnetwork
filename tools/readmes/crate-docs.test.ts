@@ -6,15 +6,17 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const crates = resolve(import.meta.dirname, '../../crates');
+const readmes = ['crates', 'vendor'].flatMap((folder) => {
+	const crates = resolve(import.meta.dirname, '../..', folder);
 
-const readmes = readdirSync(crates)
-	.filter((name) => {
+	return readdirSync(crates).flatMap((name) => {
 		const lib = resolve(crates, name, 'src/lib.rs');
 
-		return existsSync(lib) && readFileSync(lib, 'utf8').includes('include_str!("../README.md")');
-	})
-	.map((name) => ({ name, markdown: readFileSync(resolve(crates, name, 'README.md'), 'utf8') }));
+		return existsSync(lib) && readFileSync(lib, 'utf8').includes('include_str!("../README.md")')
+			? [{ name, markdown: readFileSync(resolve(crates, name, 'README.md'), 'utf8') }]
+			: [];
+	});
+});
 
 const nowhere = (markdown: string) =>
 	[...markdown.matchAll(/\]\(([^)\s]+)[^)]*\)|^\[[^\]]+\]:\s*(\S+)/gm)].flatMap((match) => {

@@ -194,6 +194,8 @@ Some of locallibrary's parts are Rust crates of their own, which don't depend on
   (rekordbox's OneLibrary and collection) in pure Rust, with their write-ahead log replayed
 - [loclib-rekordbox-db](../../crates/loclib-rekordbox-db): reading and editing rekordbox's
   OneLibrary database (`exportLibrary.db`) on USB drives, and reading its collection (`master.db`)
+- [loclib-rekordbox-pdb](../../vendor/rekordbox-pdb): reading and editing the DeviceSQL databases
+  on USB drives (`export.pdb`, and `exportExt.pdb` for My Tags), a fork of rekordbox-pdb
 - [loclib-anlz](../../crates/loclib-anlz): reading and writing rekordbox's analysis files: beat
   grids, cues, waveforms, phrases and the audio path
 - [loclib-tracklist](../../crates/loclib-tracklist): reading M3U, CSV, rekordbox and plain-text

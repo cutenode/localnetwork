@@ -1,9 +1,10 @@
 # Patches
 
 This crate is [`rekordbox-pdb` 0.1.0](https://crates.io/crates/rekordbox-pdb) (MIT, see `LICENSE`)
-with the changes below and nothing else. Each is small and stands alone, so it could be offered
-upstream. A new patch takes the next number, and the numbers never change: tests and
-later entries refer to them.
+with the changes below, and with its README and rustdoc rewritten. Most are small, stand alone
+and could be offered upstream. The last two (the loclib-model dependency and the package name)
+are locallibrary's own. A new patch takes the next number, and the numbers never change: tests
+and later entries refer to them.
 
 1. Artwork rows. `PdbEditor::add_artwork(path)` appends a row to the Artwork table and returns its
    id. Upstream had `NewTrack::artwork_id` and `set_track_field(.., "artwork_id", ..)` but no way
