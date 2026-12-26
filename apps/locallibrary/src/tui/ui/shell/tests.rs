@@ -89,6 +89,7 @@ fn a_terminal_gets_the_first_density_it_fits_both_ways() {
 #[hegel::test(test_cases = 300)]
 fn prop_every_size_has_the_deck(tc: hegel::TestCase) {
     let (mut app, _dir) = playing(TrackAnalysis { preview: Some(wave(400)), ..Default::default() });
+    publishing_on(&mut app);
     app.view = any_view(&tc);
     let (w, h) = any_size(&tc);
     let s = screen(&mut app, w, h);
@@ -233,6 +234,7 @@ fn a_digit_goes_to_a_view() {
         [("1", View::Library), ("2", View::Prepare), ("3", View::Drives), ("4", View::Mixes), ("5", View::Profile)]
     {
         let (mut app, _dir) = blank(View::Library);
+        publishing_on(&mut app);
         press(&mut app, digit);
         assert_eq!(app.view, view);
         let s = screen(&mut app, 120, 40);

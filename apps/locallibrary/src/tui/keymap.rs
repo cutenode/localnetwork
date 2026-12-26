@@ -13,6 +13,7 @@ use super::choices::Hints;
 use super::cli::Cli;
 use super::deck::BandMode;
 use super::keys::{KeyPalette, Notation};
+use crate::gates::{Gate, PUBLISHING};
 use locallibrary::keybinds::{Key, Named};
 
 /// Where a binding applies. The keys of the most specific scope win: a key bound in the queue
@@ -677,6 +678,12 @@ pub struct Binding {
     /// More words the palette finds it by, comma-separated: what it's for, as someone looking for
     /// it might put it ("duplicates", "MP3 to FLAC").
     pub words: &'static str,
+    /// The feature flag it's behind: while that's off it's left out wherever keys are listed (the
+    /// palette, the menus, the footer, the help, the Keys screen, the tabs), and says so when run.
+    pub gate: Option<Gate>,
+    /// It takes down what was published: left out like the rest while its flag is off, it still
+    /// runs, so what went out can always come down.
+    pub takes_down: bool,
 }
 
 const fn key(
@@ -688,7 +695,20 @@ const fn key(
     help: &'static str,
     group: Group,
 ) -> Binding {
-    Binding { scope, keys, shown, act, name, help, group, label: "", hint: None, words: "" }
+    Binding {
+        scope,
+        keys,
+        shown,
+        act,
+        name,
+        help,
+        group,
+        label: "",
+        hint: None,
+        words: "",
+        gate: None,
+        takes_down: false,
+    }
 }
 
 /// A help line that isn't a key of its own (or one bound elsewhere, explained for this view).
@@ -717,6 +737,18 @@ impl Binding {
     const fn words(mut self, words: &'static str) -> Binding {
         self.words = words;
         self
+    }
+
+    /// Behind `gate` (see [`Binding::gate`]).
+    const fn gated(mut self, gate: Gate) -> Binding {
+        self.gate = Some(gate);
+        self
+    }
+
+    /// Behind `gate`, but running while it's off (see [`Binding::takes_down`]).
+    const fn takes_down(mut self, gate: Gate) -> Binding {
+        self.takes_down = true;
+        self.gated(gate)
     }
 }
 
@@ -981,17 +1013,17 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Ch('2')], "2", A::ShowView(View::Prepare), "go to Prepare", "Prepare", G::Player),
     key(S::Global, &[K::Ch('3')], "3", A::ShowView(View::Drives), "go to Drives", "Drives, their snapshots and history", G::Player),
     key(S::Global, &[K::Ch('4')], "4", A::ShowView(View::Mixes), "go to Recordings", "Recordings", G::Player),
-    key(S::Global, &[K::Ch('5')], "5", A::ShowView(View::Profile), "go to localnetwork", "localnetwork", G::Player).words("profile, publish"),
+    key(S::Global, &[K::Ch('5')], "5", A::ShowView(View::Profile), "go to localnetwork", "localnetwork", G::Player).words("profile, publish").gated(PUBLISHING),
     key(S::Global, &[K::Ch(':')], ":", A::Palette, "", "commands: every action by name (type a few of its letters), the ones used lately first, plugins' commands and suggestions", G::Player).label("commands").hint(1),
     key(S::Global, &[K::Ch('?')], "?", A::Help, "help: the keys", "this help: type to narrow it, enter runs the row selected", G::Player).label("help").hint(1),
     note(S::Global, "", "with no hints the footer still says ? help; \"no ? help with no hints\" in : turns that off too", G::Player),
     key(S::Global, &[], "", A::Messages, "messages since starting", "messages: everything the status line said since starting", G::Player).words("log, errors, status"),
     key(S::Global, &[K::Ch('&')], "&", A::Jobs, "jobs: what's running", "jobs: what's running, with a cancel for each that can still stop", G::Player).words("cancel"),
     key(S::Global, &[], "", A::Keys, "change the keys", "change any key, or give an action one: pick it and press the new key", G::Player).words("keybinds, shortcuts, hotkeys, remap, rebind"),
-    key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys"),
+    key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys").gated(PUBLISHING),
     key(S::Global, &[], "", A::KeysReset, "all keys back to their defaults", "every key as it came (asks first)", G::Commands).words("reset keys, default keys"),
-    key(S::Global, &[], "", A::KeysUnpublish, "take down your published keys…", "delete the keys published to your account; changes stay on this computer until you publish them (asks first)", G::Commands).words("unpublish keys, keybinds, delete keys"),
-    key(S::Global, &[], "", A::KeysPublish, "publish your keys", "publish the keys set here to your account, and again after each change", G::Commands).words("keybinds, publish keys, sync keys"),
+    key(S::Global, &[], "", A::KeysUnpublish, "take down your published keys…", "delete the keys published to your account; changes stay on this computer until you publish them (asks first)", G::Commands).words("unpublish keys, keybinds, delete keys").takes_down(PUBLISHING),
+    key(S::Global, &[], "", A::KeysPublish, "publish your keys", "publish the keys set here to your account, and again after each change", G::Commands).words("keybinds, publish keys, sync keys").gated(PUBLISHING),
     key(S::Global, &[], "", A::KeysPreset(Preset::Azerty), "keys for an AZERTY keyboard", "the views and hot cues on & é \" ' ( - è _ (shows what changes first)", G::Commands).words("french keyboard, azerty"),
     // Commands with no key of their own, for the drive open in the library (the selected one in
     // the Drives view).
@@ -1013,7 +1045,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "eject", A::Eject, "eject the drive", EJECT, G::Commands).label("eject"),
     key(S::Global, &[], "prep", A::RunAll, "get ready for a set", "save, sync, pack, check and eject tonight's drives as one job, asked once (esc stops it)", G::Commands).words("prep, run all, night before"),
     key(S::Global, &[], "", A::Snapshots, "browse snapshots", "the snapshots in the vault, in the Drives view", G::Commands),
-    key(S::Global, &[], "", A::SignIn, "sign in", "sign in to your Atmosphere account, in the localnetwork view", G::Commands),
+    key(S::Global, &[], "", A::SignIn, "sign in", "sign in to your Atmosphere account, in the localnetwork view", G::Commands).gated(PUBLISHING),
     key(S::Global, &[], "players", A::Players, "player models you play on…", "the player models the drive's export is played on, remembered for its checks (space marks)", G::Commands)
         .words("CDJ, XDJ, OPUS-QUAD, equipment, players set"),
     // The command line's jobs, run on the drive: reports in a panel, changes planned and confirmed.
@@ -1236,6 +1268,16 @@ pub fn scopes_of(s: &Situation) -> Vec<Scope> {
     v
 }
 
+/// The feature flag `act` is behind, if any (see [`Binding::gate`]).
+pub fn gate(act: Act) -> Option<Gate> {
+    KEYMAP.iter().find_map(|b| b.gate.filter(|_| b.act == act))
+}
+
+/// The flag that has to be on for `act` to run: [`gate`], unless it takes down what was published.
+pub fn refused_by(act: Act) -> Option<Gate> {
+    KEYMAP.iter().find_map(|b| b.gate.filter(|_| b.act == act && !b.takes_down))
+}
+
 /// What `act` is called in the palette and the menus that offer it.
 pub fn name(act: Act) -> &'static str {
     KEYMAP.iter().find(|b| b.act == act && !b.name.is_empty()).map_or("", |b| b.name)
@@ -1446,7 +1488,7 @@ pub fn hints(app: &App, width: usize) -> Vec<Hint> {
         false => scopes(app),
     };
     let (pinned, mut out): (Vec<Hint>, Vec<Hint>) =
-        hints_in(&scopes).into_iter().partition(|h| PINNED.contains(&h.act));
+        hints_in(&scopes).into_iter().filter(|h| app.offers(h.act)).partition(|h| PINNED.contains(&h.act));
     // Player mode keeps its own order: the hot cues lead.
     if !app.deck_showing() {
         out.sort_by_key(|h| place_of(h.act));
@@ -1539,7 +1581,7 @@ pub fn help_rows(app: &App, query: &str) -> Vec<HelpRow> {
     let wanted = |s: Scope| focused.contains(&s) || own.contains(&s) || s.dialog() || s == Scope::Pads;
     let e = effective::current();
     let mut rows: Vec<HelpRow> = (e.rows().iter().enumerate())
-        .filter_map(|(i, r)| r.b.filter(|b| in_help(b) && wanted(r.scope)).map(|b| (i, b)))
+        .filter_map(|(i, r)| r.b.filter(|b| in_help(b) && wanted(r.scope) && app.offers(b.act)).map(|b| (i, b)))
         .map(|(i, binding)| HelpRow { title: help_title(e.by_name(i), binding.group), binding, keys: e.written(i) })
         .collect();
     // The keys first, those found by name after; the queue's own under its heading, after marking

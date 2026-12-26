@@ -333,8 +333,10 @@ impl App {
         let sign_out = sign_out.map(|name| {
             (Act::ProfileSignOut, Item { words: "log out, logout".into(), ..Item::new(name, in_menu.clone()) })
         });
+        self.known = crate::gates::Known::read(&self.vault_root);
         let acts = commands_in(self.view, &keymap::scopes(self))
             .into_iter()
+            .filter(|(act, _)| self.offers(*act))
             .chain(sign_out)
             .chain(super::looks::items())
             .chain(super::choices::items())

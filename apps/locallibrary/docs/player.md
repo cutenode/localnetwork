@@ -454,6 +454,10 @@ needs.
   In the session's last two days, or once it has ended, it signs in again as the same account,
   keeping what the session may do, and "sign out of @handle" (`n` in the actions menu, or `:`) signs
   out.
+  The view waits on publishing's [feature flag](account.md#feature-flags): while it's off for you,
+  the tab, signing in and publishing your keys are left out of the help, the palette and the Keys
+  screen, and `5` says publishing to an Atmosphere account isn't available yet. Taking your keys
+  down still works.
 - **Export**: in the palette, "export" writes the playlist, set, history list or all tracks shown as
   M3U8, CSV or text, asking where first. A plugin's format ("export for traktor…", or "export for
   rekordbox…" for rekordbox XML, in a drive's `e` menu too) asks where and for the format's options in a form, then shows what it would write (each

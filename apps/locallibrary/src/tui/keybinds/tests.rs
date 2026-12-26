@@ -144,20 +144,20 @@ fn esc_goes_back_a_step_and_a_refused_key_waits_for_another() {
 #[test]
 fn the_rows_narrow_and_the_fixed_keys_stay_put() {
     let e = Effective::defaults();
-    let all = rows(&e, &[], "");
+    let all = rows(&e, &[], "", &Known::default());
     assert!(all.len() > 150, "{}", all.len());
     assert_eq!(
         all.iter().filter(|r| r.fixed).map(|r| r.keys.as_str()).collect::<Vec<_>>(),
         ["esc", "?", ":", "ctrl-c"]
     );
-    let next = rows(&e, &[], "playback.next");
+    let next = rows(&e, &[], "playback.next", &Known::default());
     assert_eq!(next.len(), 1);
     assert_eq!((next[0].name.as_str(), next[0].keys.as_str(), next[0].default.as_str()), ("next track", "n", "n"));
-    let phrase = rows(&e, &[], "next phrase");
+    let phrase = rows(&e, &[], "next phrase", &Known::default());
     assert_eq!(phrase[0].keys, ":", "by name, as the help says");
     let (mut app, _dir) = app_with(library());
     press(&mut app, ":change the keys\nctrl-c");
-    app.keys.as_mut().unwrap().row = rows(&e, &[], "ctrl-c").len() - 1;
+    app.keys.as_mut().unwrap().row = rows(&e, &[], "ctrl-c", &Known::default()).len() - 1;
     press(&mut app, "\n");
     assert_eq!(app.keys.as_ref().map(|k| &k.stage), Some(&Stage::List), "a fixed key can't change");
 }
@@ -717,7 +717,7 @@ fn signing_in_when_the_directory_cant_be_reached_says_so() {
     let closed = "http://127.0.0.1:1".to_string();
     directory_at(&closed);
     let (mut app, _dir) = app_with(library());
-    publishing_on(&app);
+    publishing_on(&mut app);
     signs_in(&mut app, &closed);
     let failed = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, failed);
@@ -747,10 +747,9 @@ fn prop_signing_in_settles_the_keys_here_and_the_accounts(tc: hegel::TestCase) {
     if let Some(k) = theirs {
         pds.put(session::DID, locallibrary::atmosphere::lexicon::KEYBINDS, "self", record(k));
     }
+    // Publishing on, as the cache has it: the palette offers importing only then.
     let (mut app, _dir) = app_with(library());
-    if !reachable {
-        publishing_on(&app);
-    }
+    publishing_on(&mut app);
     if let Some(k) = here {
         app.set_keybinds(binds(&[("playback.next", &[k])]));
     }
@@ -809,6 +808,7 @@ fn importing_someones_keys_reads_them_and_shows_the_changes() {
     let dj = "did:plc:someoneelse";
     pds.put(dj, locallibrary::atmosphere::lexicon::KEYBINDS, "self", record("]"));
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     press(&mut app, ":import someone's keys\n");
     let Some(Modal::Prompt(p)) = &app.modal else { panic!("{}", last_message(&app)) };
     assert_eq!(p.label, "Import the keys of (a handle or DID)");
@@ -836,6 +836,7 @@ fn taking_the_keys_down_keeps_changes_here_until_published() {
     let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
     let pds = network();
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     press(&mut app, ":take down your published keys\n");
     assert_eq!(last_message(&app), "sign in to take your keys down");
     press(&mut app, ":publish your keys\n");
@@ -881,6 +882,7 @@ fn prop_a_takedown_keeps_the_keys_off_only_once_its_done(tc: hegel::TestCase) {
         pds.put(session::DID, keybinds, "self", record("]"));
     }
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     let scopes = match may_delete {
         true => locallibrary::atmosphere::player_scopes().join(" "),
         false => format!("atproto repo:{keybinds}?action=create&action=update"),
@@ -916,6 +918,7 @@ fn a_session_that_cant_take_the_keys_down_says_why() {
     let pds = network();
     pds.put(session::DID, keybinds, "self", record("]"));
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     let old = format!("atproto repo:{keybinds}?action=create&action=update");
     let session = session::session_json(session::DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z");
     session::sign_in_as(&app.vault_root, session);

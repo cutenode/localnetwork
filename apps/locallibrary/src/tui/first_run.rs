@@ -29,7 +29,7 @@ impl App {
         if !self.export_names.is_empty() {
             steps.push((Act::Snapshots, "browse snapshots"));
         }
-        if cfg!(feature = "account") && self.profile.account.handle().is_none() {
+        if cfg!(feature = "account") && self.profile.account.handle().is_none() && self.offers(Act::SignIn) {
             steps.push((Act::SignIn, "sign in"));
         }
         steps

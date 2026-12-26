@@ -64,6 +64,9 @@ pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
     let mut app = App::with_library(&root, lib);
     read_sets(&mut app);
     app.vault_root = vault_root;
+    // Every feature on, those behind a flag too: these are the pictures of all of it.
+    locallibrary::testing::flags_answered(&app.vault_root, locallibrary::flags::keys::ALL);
+    app.known = crate::gates::Known::read(&app.vault_root);
     // The drive as the Drives view lists it: its space made up, as the machine's varies.
     let mut info = Device::open(&root).unwrap().info();
     (info.total_space, info.free_space) = (Some(16_000_000_000), Some(12_000_000_000));

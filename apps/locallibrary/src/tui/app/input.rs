@@ -254,10 +254,22 @@ impl App {
         }
     }
 
+    /// Whether `act` is offered: not behind a flag that's off (see [`keymap::gate`]).
+    pub(in crate::tui) fn offers(&self, act: Act) -> bool {
+        keymap::gate(act).is_none_or(|g| self.known.on(g))
+    }
+
     /// Do what a key (or the command palette) asks for. `key` is the key that was pressed, for
     /// the actions that take something from it (which digit, whether shift was held).
     pub(in crate::tui) fn perform(&mut self, act: Act, key: Option<KeyEvent>) {
         use crate::tui::{deck, mix, profile};
+        // Behind a flag: as the cache has it now, and said in a line while it's off.
+        if let Some(gate) = keymap::refused_by(act) {
+            self.known = crate::gates::Known::read(&self.vault_root);
+            if !self.known.on(gate) {
+                return self.toast(format!("{} isn't available yet", gate.feature), Level::Info);
+            }
+        }
         let shift = key.is_some_and(|k| k.modifiers.contains(KeyModifiers::SHIFT));
         let (in_profile, in_mixes) = (self.view == View::Profile, self.view == View::Mixes);
         match act {

@@ -3,13 +3,17 @@
 	import { drawn } from './play.ts';
 	import TuiStory from './TuiStory.svelte';
 
-	/** The player's top row: the logo, a tab for each view, what the view is about, and localnetwork's tab at the end. */
+	/** The player's top row: the logo, a tab for each view, what the view is about, and localnetwork's tab at the end while publishing's flag is on. */
 	const { Story } = defineMeta({ title: 'Terminal/Header', component: TuiStory, tags: ['tui'] });
 </script>
 
 <Story name="Library, 80 wide" args={{ id: 'header/library-narrow' }} play={drawn('1 Library', 'DEMO', '5 localnetwork')} />
 
 <Story name="Library, 160 wide" args={{ id: 'header/library-wide' }} play={drawn('1 Library', 'DEMO › All tracks', '5 localnetwork')} />
+
+<Story name="Every flag off, 80 wide" args={{ id: 'header/flags-off-narrow' }} play={drawn('1 Library', 'DEMO › All tracks', '4 Recordings')} />
+
+<Story name="Every flag off, 160 wide" args={{ id: 'header/flags-off-wide' }} play={drawn('1 Library', 'DEMO › All tracks', '4 Recordings')} />
 
 <Story name="Prepare, 80 wide" args={{ id: 'header/prepare-narrow' }} play={drawn('Prepare', 'on DEMO')} />
 

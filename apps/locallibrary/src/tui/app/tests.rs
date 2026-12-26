@@ -3497,6 +3497,7 @@ fn clicks_in_the_queue_on_borders_and_on_dialogs() {
 #[test]
 fn tabs_from_every_view_and_enter_on_the_drive_list() {
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     press(&mut app, "4");
     point(&mut app, LEFT, "localnetwork");
     assert_eq!(app.view, View::Profile);
@@ -4100,8 +4101,8 @@ fn a_tests_app_looks_on_no_drive_of_the_machine() {
     assert_eq!(locallibrary::device::volume_folders(), Some(Vec::new()));
 }
 
-/// The view the last run showed comes back, by the name it had then too. What isn't a view
-/// leaves the Library.
+/// The view the last run showed comes back, by the name it had then too. What isn't a view, or
+/// is behind a flag that's off now (localnetwork's, while publishing is), leaves the Library.
 #[hegel::test(test_cases = 20)]
 fn prop_the_view_saved_comes_back(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -4114,9 +4115,14 @@ fn prop_the_view_saved_comes_back(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vault = dir.path().join("vault");
     state::save(&vault, &Saved { view: Some(saved.to_string()), ..Default::default() });
+    let publishing = cfg!(feature = "account") && tc.draw(gs::booleans());
+    if publishing {
+        locallibrary::testing::flags_answered(&vault, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
+    }
     let want = match saved {
         "History" | "Snapshots" => View::Drives,
         "Mixes" => View::Mixes,
+        "Profile" | "Publish" | "localnetwork" if !publishing => View::Library,
         "Profile" | "Publish" => View::Profile,
         "Nowhere" => View::Library,
         title => View::ALL.into_iter().find(|v| v.title() == title).unwrap(),

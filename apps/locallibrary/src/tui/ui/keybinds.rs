@@ -54,7 +54,7 @@ impl KeysDialog {
     pub(in crate::tui) fn of(app: &App) -> Option<KeysDialog> {
         let screen = app.keys.as_ref()?;
         let plugins = manifests();
-        let rows = rows(&effective::current(), &plugins, &screen.query);
+        let rows = rows(&effective::current(), &plugins, &screen.query, &app.known);
         let row = (!rows.is_empty()).then(|| screen.row.min(rows.len() - 1));
         Some(KeysDialog {
             query: screen.query.clone(),
@@ -371,11 +371,9 @@ fn kept(app: &App) -> Vec<(String, Style)> {
     let p = &app.publishing;
     let who = account.handle().map_or_else(|| "your account".to_string(), |h| format!("@{h}"));
     let line = match (account.signed_in(), &p.error) {
-        // One arm a build: under `cfg!` the other would be built and never run.
-        #[cfg(feature = "account")]
+        // Without publishing (its flag off, or a build without the account) they stay here.
+        _ if !app.offers(Act::KeysPublish) => ("Kept on this computer.".into(), dim()),
         (false, _) => ("Kept on this computer. Sign in to use them anywhere.".into(), dim()),
-        #[cfg(not(feature = "account"))]
-        (false, _) => ("Kept on this computer.".into(), dim()),
         (true, Some(why)) => (format!("Not published: {why}"), warning),
         (true, None) if p.kept_off => {
             ("Taken down from your account. Publish your keys to share them again.".into(), dim())

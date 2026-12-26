@@ -3,7 +3,7 @@ use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 
 use super::*;
-use crate::tui::app::testing::{app_with, blank, library};
+use crate::tui::app::testing::{app_with, blank, library, publishing_on};
 
 /// The header `width` wide, as text, and the buffer it's drawn in.
 fn drawn(header: &Header, width: u16) -> (String, Buffer) {
@@ -18,7 +18,8 @@ fn drawn(header: &Header, width: u16) -> (String, Buffer) {
 /// player's name is left to the terminal's title.
 #[test]
 fn the_tabs_name_the_views_with_their_digits() {
-    let (app, _dir) = app_with(library());
+    let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     for width in [80, 160] {
         let (text, buf) = drawn(&Header::of(&app), width);
         for v in View::ALL {
