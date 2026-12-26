@@ -114,6 +114,28 @@
 }
 
 /*
+ * Which mode a site's mark draws (Mark.svelte): it has a drawing for each mode, and shows the one whose --mark-<mode>
+ * is `inline`. Set where the modes are, the page's root and each `data-site` element, so a mark takes the mode of the
+ * nearest one, as the accent does.
+ */
+:root,
+[data-site] {
+	--mark-dark: inline;
+	--mark-light: none;
+	--mark-green: none;
+
+	@variant light {
+		--mark-dark: none;
+		--mark-light: inline;
+	}
+
+	@variant green {
+		--mark-dark: none;
+		--mark-green: inline;
+	}
+}
+
+/*
  * A site's own accent (site.ts): an element with `data-site` and siteStyle's custom properties takes the current
  * mode's accent and ink from them, with a faint wash of the accent over the page. On a site that's the page's root.
  * A story that draws several sites at once puts the mode's class on each site's element too, since the modes match

@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
 import { contrast, onColour, stepToward } from '@localnetwork/ui/contrast.ts';
-import { sites } from '@localnetwork/ui/site.ts';
+import { sites } from '@localnetwork/ui/sites.ts';
 
 /** The repository's root, for the files these tests read. */
 const repo = join(import.meta.dirname, '../../../../..');
