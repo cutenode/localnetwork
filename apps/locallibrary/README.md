@@ -342,10 +342,12 @@ flowchart TD
     direct -->|"a shell completing, --version alone,<br/>a built-in plugin's serve"| quick["Answer, exit"]
     direct -->|"no"| dev{"Plugins given with<br/>--dev-plugin load?"}
     dev -->|no| failed["Error, exit 1"]
-    dev -->|"yes, or none given"| tree["Build the commands,<br/>with what plugins add"]
+    dev -->|"yes, or none given"| tree["Build the commands, with what plugins add,<br/>hiding what a flag that's off holds back"]
     tree --> parse{"Parses?"}
     parse -->|no| usage["Usage error, exit 2"]
-    parse -->|yes| kind["What was asked?"]
+    parse -->|yes| gated{"Behind a flag<br/>that's off?"}
+    gated -->|"yes"| unavailable["Says it isn't available yet, exit 1"]
+    gated -->|"no, or taking down"| kind["What was asked?"]
     kind -->|"nothing, in a terminal"| tui["Open the player"]
     kind -->|"nothing, elsewhere"| help["Usage, exit 2"]
     kind -->|"a plugin's command"| contributed["Run it through<br/>the plugin host"]
@@ -357,7 +359,7 @@ flowchart TD
     job --> stop
 ```
 
-Source: [`src/main.rs`](src/main.rs), [`src/launchd.rs`](src/launchd.rs), [`src/help.rs`](src/help.rs), [`src/completion.rs`](src/completion.rs), [`src/plugins.rs`](src/plugins.rs), [`src/plugin_cmd/contributed.rs`](src/plugin_cmd/contributed.rs)
+Source: [`src/main.rs`](src/main.rs), [`src/launchd.rs`](src/launchd.rs), [`src/help.rs`](src/help.rs), [`src/gates.rs`](src/gates.rs), [`src/completion.rs`](src/completion.rs), [`src/plugins.rs`](src/plugins.rs), [`src/plugin_cmd/contributed.rs`](src/plugin_cmd/contributed.rs)
 
 ### Exit status
 

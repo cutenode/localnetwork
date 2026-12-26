@@ -167,7 +167,8 @@ fn exports_and_imports(cmd: &Command) -> String {
 }
 
 /// Every command and flag, with those of `plugins` (none: they weren't needed, or were refused,
-/// and what uses them says why), and the marks of what writes.
+/// and what uses them says why), and the marks of what writes. What's behind a flag that's off is
+/// hidden (see [`crate::gates`]).
 fn tree(plugins: Option<&locallibrary::plugin::Plugins>) -> Command {
     // The plugins come first: `library export --format` lists their formats once they're checked.
     let mut cmd = crate::Cli::command();
@@ -177,12 +178,24 @@ fn tree(plugins: Option<&locallibrary::plugin::Plugins>) -> Command {
     // `analyze` is offered only when a plugin has an analyzer.
     let analyzers = plugins.is_some_and(|p| !p.analyzers().is_empty());
     cmd = cmd.mut_subcommand("analyze", |c| c.hide(!analyzers));
+    crate::gates::hide(&mut cmd, &crate::gates::Known::read(&vault_asked()));
     let json = cmd.get_arguments().find(|a| a.get_id() == "json").cloned().expect("--json is global");
     mark_writes(&mut cmd, &json);
     match color_asked() {
         Some(choice) => cmd.color(choice),
         None => cmd,
     }
+}
+
+/// The vault `--vault` names on the command line, else `$LOCALLIBRARY_VAULT`'s, else the default:
+/// read before the command line is parsed, for the flags its cache last knew.
+fn vault_asked() -> std::path::PathBuf {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let given = args.iter().enumerate().find_map(|(i, a)| match a.to_str() {
+        Some("--vault") => args.get(i + 1).cloned(),
+        a => a?.strip_prefix("--vault=").map(Into::into),
+    });
+    given.or_else(|| std::env::var_os("LOCALLIBRARY_VAULT")).map_or_else(locallibrary::Vault::default_root, Into::into)
 }
 
 /// `--color WHEN` as given on the command line, for clap's own help and errors (which are

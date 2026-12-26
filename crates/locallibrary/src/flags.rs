@@ -213,14 +213,28 @@ pub fn known(root: &Path, key: &str) -> bool {
     known_at(root, key, loclib_model::timestamp::now())
 }
 
-#[cfg(feature = "account")]
+/// Every flag of [`keys`] that was on for whoever's signed in, as [`known`] answers each, with the
+/// cache read once: for what lists features by their flags (the command line's help, the player's
+/// palette).
+pub fn known_on(root: &Path) -> Vec<&'static str> {
+    let on = known_by(root, loclib_model::timestamp::now());
+    keys::ALL.iter().copied().filter(|key| on(key)).collect()
+}
+
 pub(crate) fn known_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
-    Cache::load(root).on(key, caller(root).did.as_deref(), now)
+    known_by(root, now)(key)
+}
+
+/// Whether a flag was on, as the cache at `root` last knew it.
+#[cfg(feature = "account")]
+fn known_by(root: &Path, now: DateTime<Utc>) -> impl Fn(&str) -> bool {
+    let (cache, did) = (Cache::load(root), caller(root).did);
+    move |key| cache.on(key, did.as_deref(), now)
 }
 
 #[cfg(not(feature = "account"))]
-pub(crate) fn known_at(_: &Path, _: &str, _: DateTime<Utc>) -> bool {
-    false
+fn known_by(_: &Path, _: DateTime<Utc>) -> impl Fn(&str) -> bool {
+    |_| false
 }
 
 pub(crate) fn check_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {

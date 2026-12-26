@@ -140,6 +140,10 @@ fn exit_statuses_say_what_happened() {
 #[test]
 fn commands_come_with_the_features_built_in() {
     let env = Env::new();
+    // Every flag on, so help lists all a feature builds in.
+    let vault = env.root.join("vault");
+    locallibrary::Vault::open_or_init(&vault).unwrap();
+    locallibrary::testing::flags_answered(&vault, locallibrary::flags::keys::ALL);
     let help = |args: &[&str]| {
         let out = env.locallibrary().args(args).output().unwrap();
         (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())

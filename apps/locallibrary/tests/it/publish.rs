@@ -54,50 +54,65 @@ fn signing_in_again_without_allowing_publishing_publishes_nothing() {
     assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
 }
 
-/// With the website saying publishing is off, publishing, uploading and importing published
-/// settings say it isn't available yet, under `--json` as `invalid` naming the flag, and write
-/// nothing. A dry run still shows the record, as a preview.
+/// With the website saying publishing is off, help leaves out every command that publishes, takes
+/// down or imports what was published, but `sets publish`, whose `--to` goes to a plugin's
+/// destination. Each that publishes or imports says in one line that it isn't available yet, dry
+/// run or not (under `--json` as `invalid` naming the flag), before it plans or asks anything.
+/// Taking down still runs (`profile_and_settings_unpublish_from_the_command_line`).
 #[test]
-fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
+fn publishing_stays_out_of_help_and_says_it_isnt_available_yet_while_its_flag_is_off() {
     let pds = MockPds::start();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
-    // A drive to build the profile from: planning comes before the refusal.
     let drive = env.drive("A");
-    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
-    for args in [
-        &["settings", "publish"][..],
-        &["profile", "publish", "--no-analysis"],
-        &["settings", "import", "--from-handle", DID],
-    ] {
-        let r = env.run(&[&["--yes"][..], args].concat());
-        assert_eq!(r.code, 1, "{args:?}: {}", r.err);
-        assert!(r.err.contains("publishing to an Atmosphere account isn't available yet"), "{args:?}: {}", r.err);
-    }
-    let r = env.run(&["--json", "--yes", "settings", "publish"]);
-    let v: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
-    assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
-    // A dry run shows the record all the same, saying it's only a preview: only publishing is refused.
-    // A preview asks the directory and the data server nothing.
     env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
+    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
+    env.ok(&["account", "flags", "--refresh"]);
+    for group in ["profile", "sets", "settings", "playlist"] {
+        let help = env.ok(&[group, "--help"]);
+        let listed = |verb: &str| help.lines().any(|l| l.trim_start().starts_with(&format!("{verb} ")));
+        // `sets publish --to` hands a set to a plugin's destination, which checks the flag itself.
+        assert_eq!((listed("publish"), listed("unpublish")), (group == "sets", false), "{group} --help:\n{help}");
+    }
+    let import = env.ok(&["settings", "import", "--help"]);
+    let options: Vec<&str> = import.lines().map(str::trim_start).filter(|l| l.starts_with("--")).collect();
+    assert!(options.iter().all(|l| !l.starts_with("--from-")), "{import}");
     let asked = pds.requests().len();
     for args in [
         &["settings", "publish"][..],
         &["profile", "publish", "--no-analysis"],
         &["sets", "publish", "Friday"],
         &["playlist", "publish", path(&drive), "Set"],
+        &["settings", "import", "--from-handle", DID],
+        &["settings", "import", "--from-account"],
     ] {
-        let r = env.run(&[args, &["--dry-run"]].concat());
-        assert_eq!(r.code, 0, "{args:?}: {}", r.err);
-        assert!(format!("{}{}", r.out, r.err).contains("only a preview"), "{args:?}: {}\n{}", r.out, r.err);
-        let v = env.json(&[args, &["--dry-run"]].concat());
-        assert_eq!(v["outcome"], "dry_run", "{args:?}: {v}");
-        assert!(v["plan"]["record"]["$type"].is_string(), "{args:?}: {v}");
+        for dry_run in [&[][..], &["--dry-run"]] {
+            let args = [&["--yes"][..], args, dry_run].concat();
+            assert_eq!(
+                env.fails(1, &args),
+                "error: publishing to an Atmosphere account isn't available yet\n",
+                "{args:?}"
+            );
+        }
     }
+    let r = env.run(&["--json", "--yes", "settings", "publish"]);
+    let v: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
+    assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
     let since: Vec<String> = pds.requests().into_iter().skip(asked).map(|r| r.path).collect();
     assert!(since.is_empty(), "{since:?}");
-    assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
+
+    // On once the website says so: listed and run again.
+    pds.set_flags(&[(ATMOSPHERE_PUBLISHING, true, 0)], &[]);
+    env.ok(&["account", "flags", "--refresh"]);
+    let lists_publish = |help: &str| help.lines().any(|l| l.trim_start().starts_with("publish "));
+    assert!(lists_publish(&env.ok(&["settings", "--help"])));
+    assert_eq!(env.json(&["settings", "publish", "--dry-run"])["outcome"], "dry_run");
+    // Help reads the flags of the vault `--vault` names, over `$LOCALLIBRARY_VAULT`'s.
+    let mut help = env.command();
+    help.env("LOCALLIBRARY_VAULT", env.outside("elsewhere")).arg("--vault").arg(&env.vault);
+    let out = help.args(["settings", "--help"]).output().unwrap();
+    assert!(lists_publish(&String::from_utf8_lossy(&out.stdout)), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
 #[test]

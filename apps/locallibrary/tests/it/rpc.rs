@@ -412,6 +412,9 @@ fn describe_says_what_each_method_takes_and_returns() {
 )]
 fn the_command_table_in_docs_is_current() {
     let env = Env::new();
+    // Every flag on: the table is of every command, those a flag holds back too.
+    locallibrary::Vault::open_or_init(&env.vault).unwrap();
+    locallibrary::testing::flags_answered(&env.vault, locallibrary::flags::keys::ALL);
     let dir = tempfile::tempdir().unwrap();
     let (man, contract) = (dir.path().join("man"), dir.path().join("rpc"));
     env.ok(&["man", "--output", path(&man)]);

@@ -8,8 +8,6 @@ use std::process::ExitCode;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand, ValueEnum};
-use locallibrary::Vault;
-use locallibrary::flags;
 use locallibrary::personal_space::{self, Kind, NO_SPACES, Saved, Side, Skipped, SyncReport};
 
 use crate::output::{Outcome, Output, dim, heading, ok, warn};
@@ -74,18 +72,17 @@ pub fn run(args: PersonalSpaceArgs, vault_path: &Option<PathBuf>, out: Output) -
     match args.command.unwrap_or(PersonalSpaceCommand::Status) {
         PersonalSpaceCommand::Status => {
             let saved = crate::diff_cmd::read_or_empty(vault_path, Saved::load)?;
-            let vault = crate::diff_cmd::existing_vault(vault_path)?;
-            out.emit(&Status::of(vault.as_ref(), &saved), status);
+            out.emit(&Status::of(&saved), status);
         }
         PersonalSpaceCommand::On { kinds } => {
             let vault = crate::open_vault(vault_path)?;
             let saved = personal_space::turn(&vault, true, &kinds)?;
-            out.emit(&Status::of(Some(&vault), &saved), status);
+            out.emit(&Status::of(&saved), status);
         }
         PersonalSpaceCommand::Off { kinds } => {
             let vault = crate::open_vault(vault_path)?;
             let saved = personal_space::turn(&vault, false, &kinds)?;
-            out.emit(&Status::of(Some(&vault), &saved), status);
+            out.emit(&Status::of(&saved), status);
         }
         PersonalSpaceCommand::Sync { keep } => {
             let prefer = keep.map(|k| match k {
@@ -111,8 +108,6 @@ pub fn run(args: PersonalSpaceArgs, vault_path: &Option<PathBuf>, out: Output) -
 /// What `personal-space` says of it: never the copies a sync keeps, which hold everything synced.
 #[derive(serde::Serialize, schemars::JsonSchema)]
 struct Status {
-    /// The release flag is on for this account.
-    available: bool,
     /// The DJ turned it on.
     on: bool,
     /// The kinds kept on this computer only.
@@ -123,21 +118,13 @@ struct Status {
 }
 
 impl Status {
-    fn of(vault: Option<&Vault>, saved: &Saved) -> Status {
-        Status {
-            available: vault.is_some_and(|s| flags::check(s.root(), flags::keys::ATMOSPHERE_PERSONAL_SPACE)),
-            on: saved.on,
-            off: saved.off.clone(),
-            synced_at: saved.synced_at,
-        }
+    fn of(saved: &Saved) -> Status {
+        Status { on: saved.on, off: saved.off.clone(), synced_at: saved.synced_at }
     }
 }
 
 fn status(s: &Status) {
     heading("Personal space");
-    if !s.available {
-        println!("  {}", dim("Not available to this account yet."));
-    }
     if !s.on {
         println!(
             "  Off. `locallibrary personal-space on` keeps your sets, settings, history, playlists and prep there."
