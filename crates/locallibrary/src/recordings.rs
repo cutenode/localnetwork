@@ -229,17 +229,27 @@ pub fn collect(device: &mut Device, opts: &CollectOptions, ctx: &Ctx<'_>) -> Res
     }
     ctx.phase_end(Phase::Copy);
     if opts.delete && !report.collected.is_empty() {
-        let _lock = crate::commit::lock(device, None)?;
-        let deletes = report.collected.iter().map(|c| crate::paths::key(&c.recording)).collect();
-        let changes = crate::commit::Changes { deletes, ..Default::default() };
-        let mut o = crate::commit::Options::new(crate::device::LineageOp::Edit, "delete collected recordings");
-        o.lineage = false;
-        crate::commit::commit(device, changes, o, ctx)?;
-        for c in &mut report.collected {
-            c.deleted = true;
+        match delete_collected(device, &report.collected, ctx) {
+            Ok(()) => report.collected.iter_mut().for_each(|c| c.deleted = true),
+            // The copies are kept, and each recording said not to be deleted.
+            Err(e) if e.reason() == Some(Reason::DriveGone) => {
+                let not_deleted = |c: &Collected| Failure::new(c.recording.clone(), "not deleted (drive unplugged)");
+                report.failed.extend(report.collected.iter().map(not_deleted));
+            }
+            Err(e) => return Err(e),
         }
     }
     Ok(report)
+}
+
+/// Delete the recordings `collected` copied, through the drive's write routine.
+fn delete_collected(device: &mut Device, collected: &[Collected], ctx: &Ctx<'_>) -> Result<()> {
+    let _lock = crate::commit::lock(device, None)?;
+    let deletes = collected.iter().map(|c| crate::paths::key(&c.recording)).collect();
+    let changes = crate::commit::Changes { deletes, ..Default::default() };
+    let mut o = crate::commit::Options::new(crate::device::LineageOp::Edit, "delete collected recordings");
+    o.lineage = false;
+    crate::commit::commit(device, changes, o, ctx).map(drop)
 }
 
 #[cfg(test)]

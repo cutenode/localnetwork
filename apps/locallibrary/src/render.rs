@@ -50,15 +50,15 @@ pub fn drives(list: &[ListedDrive], copy: Option<&CopyOf>) {
             };
             say!("  {name}  {}  {lib}  {}", d.root.display(), dim(space));
             if let Some(p) = &d.pending {
-                warn(format!("  {name}: {}", interrupted(p)));
+                warn(format!("  {name}: {}", interrupted(p, &d.root)));
             }
         }
     }
 }
 
 /// What an interrupted operation was, and what finishes it.
-fn interrupted(p: &locallibrary::device::PendingOp) -> String {
-    format!("{}: {}", p.describe(), p.remedy())
+fn interrupted(p: &locallibrary::device::PendingOp, root: &std::path::Path) -> String {
+    format!("{}: {}", p.describe(), p.remedy_at(root))
 }
 
 /// Where a mounted drive stands against the vault, in a few words, with the command that does
@@ -197,7 +197,7 @@ pub fn info(d: &DeviceInfo, copy: Option<&CopyOf>) {
         );
     }
     if let Some(p) = &d.pending {
-        warn(interrupted(p));
+        warn(interrupted(p, &d.root));
     }
 }
 

@@ -99,12 +99,21 @@ pub struct UndoCopyInfo {
 }
 
 fn undo_copies_dir(device: &Device) -> PathBuf {
-    device.state_dir().join("undo-copies")
+    undo_copies_at(device.root())
+}
+
+fn undo_copies_at(root: &Path) -> PathBuf {
+    root.join(paths::STATE_DIR).join("undo-copies")
 }
 
 /// Where an undo copy's files are, laid out like the drive (open it with [`Device::open`] to read it).
 pub fn dir(device: &Device, id: &str) -> PathBuf {
-    undo_copies_dir(device).join(id)
+    dir_at(device.root(), id)
+}
+
+/// [`dir`] on the drive at `root`.
+pub(crate) fn dir_at(root: &Path, id: &str) -> PathBuf {
+    undo_copies_at(root).join(id)
 }
 
 fn audio_files(files: &[String]) -> usize {

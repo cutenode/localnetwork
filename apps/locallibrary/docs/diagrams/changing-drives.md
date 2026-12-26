@@ -107,6 +107,7 @@ flowchart LR
     before -->|"all staged"| after
     before -->|"failed or cancelled"| rollback["Taken away:<br/>the drive is as it was"]
     after -->|"failed"| cutoff["The marker stays:<br/>a write cut off"]
+    before -->|"unplugged once marked"| cutoff
 ```
 
 Source: [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/undo_copy.rs`](../../../../crates/locallibrary/src/undo_copy.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs)

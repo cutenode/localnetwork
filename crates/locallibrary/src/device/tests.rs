@@ -72,6 +72,13 @@ fn an_unfinished_run_says_what_it_was_and_what_to_do() {
     assert!(edit.describe().starts_with("a locallibrary operation didn't finish"));
     assert_eq!(edit.remedy(), "run it again, or make any other change to the drive, to finish it");
     assert_eq!(pending(LineageOp::Push, "", None).remedy(), "sync onto it again to finish it");
+    // On a drive, the undo copy has to be there for undo to put it back.
+    let dir = tempfile::tempdir().unwrap();
+    let gone = "its undo copy is gone: `sync`, `export push` or `pack` onto it replaces its library";
+    assert_eq!(repair.remedy_at(dir.path()), gone);
+    std::fs::create_dir_all(crate::undo_copy::dir_at(dir.path(), "20261005-213000")).unwrap();
+    assert_eq!(repair.remedy_at(dir.path()), repair.remedy());
+    assert_eq!(pack.remedy_at(dir.path()), pack.remedy());
     for op in [
         LineageOp::Sync,
         LineageOp::Pull,
@@ -124,6 +131,33 @@ fn adopt_persists_identity() {
     let d2 = Device::open(dir.path()).unwrap();
     assert_eq!(d2.id(), Some(id));
     assert_eq!(d2.name(), "Backup A");
+}
+
+/// A drive whose folder went away (unplugged) is never made again, and never gets a new identity:
+/// each write says it was unplugged.
+#[test]
+fn a_drive_that_went_away_is_never_made_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("KEYCHAIN");
+    std::fs::create_dir(&root).unwrap();
+    let mut d = Device::open(&root).unwrap();
+    d.adopt(None).unwrap();
+    let id = d.id();
+    std::fs::rename(&root, dir.path().join("away")).unwrap();
+    let gone = |e: Error| {
+        assert_eq!(e.reason(), Some(Reason::DriveGone), "{e}");
+        assert_eq!(
+            e.to_string(),
+            "KEYCHAIN was unplugged; nothing more was changed. Plug it back in and run the same command"
+        );
+        assert!(e.detail().fields["cause"].as_str().is_some_and(|c| c.contains("KEYCHAIN")), "{:?}", e.detail());
+    };
+    gone(d.lock().map(drop).unwrap_err());
+    gone(d.save_state().unwrap_err());
+    gone(d.begin(LineageOp::Edit, "an edit", None).unwrap_err());
+    gone(d.finish(None, &Ctx::silent()).unwrap_err());
+    assert!(!root.exists(), "nothing made at the mount path");
+    assert_eq!(d.id(), id, "no new identity");
 }
 
 /// A `state.json` a newer locallibrary wrote is refused when the drive opens and when it's read
@@ -224,6 +258,11 @@ fn prop_an_operation_cut_off_is_finished_before_anything_else(tc: hegel::TestCas
     let next = tc.draw(gs::sampled_from(ops));
     let undo_copy = tc.draw(gs::booleans()).then(|| "20261011T120000Z".to_string());
     let dir = tempfile::tempdir().unwrap();
+    // The undo copy may be gone since (pruned, deleted by hand).
+    let kept = tc.draw(gs::booleans());
+    if let (Some(id), true) = (&undo_copy, kept) {
+        std::fs::create_dir_all(crate::undo_copy::dir_at(dir.path(), id)).unwrap();
+    }
     let mut d = Device::open(dir.path()).unwrap();
     // The root as Debug shows a path (on Windows its backslashes are escaped).
     let root = format!("{:?}", dunce_canonicalize(dir.path()));
@@ -245,7 +284,8 @@ fn prop_an_operation_cut_off_is_finished_before_anything_else(tc: hegel::TestCas
                 (LineageOp::Sync | LineageOp::Push, _) => "sync onto it again",
                 (LineageOp::Pack, _) => "pack it again",
                 (LineageOp::Export, _) => "export the collection to it again",
-                (_, Some(_)) => "`locallibrary undo`",
+                (_, Some(_)) if kept => "`locallibrary undo`",
+                (_, Some(_)) => "`sync`, `export push` or `pack` onto it",
                 _ => "run it again",
             };
             assert!(text.contains(remedy), "{text}");

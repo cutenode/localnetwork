@@ -191,3 +191,30 @@ fn a_plan_needs_database_files_hashed_on_both_sides() {
     let err = sync::plan(&source, &b, &tree_b, &SyncOptions::default()).unwrap_err();
     assert!(err.to_string().ends_with(" must be hashed on both sides before planning"), "{err}");
 }
+
+/// A sync whose target is unplugged as the copying starts stops, saying so, makes nothing where
+/// the target was mounted, and once it's back in, the next sync finishes it.
+#[cfg(unix)] // Windows can't rename a folder with a file open in it (the drive's lock)
+#[test]
+fn a_sync_onto_a_drive_unplugged_part_way_stops_and_the_next_one_finishes_it() {
+    use locallibrary::progress::{Event, Phase};
+    let dir = tempfile::tempdir().unwrap();
+    let mut guest = Device::open_export(common::bigger_drive(dir.path(), "Guest")).unwrap();
+    let root = common::demo_drive(dir.path(), "Main");
+    let away = dir.path().join("away");
+    let unplug = |e: &Event| {
+        if matches!(e, Event::PhaseStart { phase: Phase::Copy, .. }) && root.exists() {
+            fs::rename(&root, &away).unwrap();
+        }
+    };
+    let mut main = Device::open_export(&root).unwrap();
+    let ctx = Ctx::new(&unplug, Default::default());
+    let err = sync::sync_drive_to_drive(&mut guest, &mut main, &SyncOptions::default(), &ctx).unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::DriveGone), "{err}");
+    assert!(!root.exists(), "nothing made at the mount path");
+    fs::rename(&away, &root).unwrap();
+    let mut main = Device::open_export(&root).unwrap();
+    assert!(main.finished().is_err(), "the record is on the drive");
+    sync::sync_drive_to_drive(&mut guest, &mut main, &SyncOptions::default(), &Ctx::silent()).unwrap();
+    Device::open_export(&root).unwrap().finished().unwrap();
+}

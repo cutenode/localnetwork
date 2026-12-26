@@ -389,6 +389,8 @@ fn copy_with_downloads(
             let src = planned.sources.get(&c.path).ok_or_else(|| Error::NotFound(c.path.clone()))?;
             let dst = target.checked_path(&c.path)?;
             ctx.emit(Event::Item { phase: Phase::Copy, path: c.path.clone(), bytes: c.size });
+            // The copy makes the folders it goes in, which would make the drive's own again once it's gone.
+            target.present()?;
             let hash = match &src.audio_path {
                 Some(audio) => {
                     let bytes = analysis_bytes(&src.path, audio, src.shift_ms)?;

@@ -349,7 +349,9 @@ pub fn check(devices: &[Device], vault: Option<&Vault>, opts: &CheckOptions, ctx
         }
         large_files_item(d, &fat32, &mut |c, l, m| mine.add(c, l, m));
         match d.device.state().and_then(|s| s.pending.as_ref()) {
-            Some(p) => mine.add("interrupted", Level::Problem, format!("{}: {}", p.describe(), p.remedy())),
+            Some(p) => {
+                mine.add("interrupted", Level::Problem, format!("{}: {}", p.describe(), p.remedy_at(d.device.root())))
+            }
             None => mine.add("interrupted", Level::Info, "no interrupted operation".into()),
         }
         if let (Some(dbs), Some(side)) = (&d.dbs, &d.side) {

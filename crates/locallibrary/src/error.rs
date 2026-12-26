@@ -204,6 +204,11 @@ pub enum Reason {
     /// A feature flag (`fields.flag`) has it turned off for now: nothing to do but wait.
     Unavailable,
 
+    // `stale_plan`.
+    /// The drive (`fields.drive`) went away part way, unplugged: plug it back in and run it again.
+    /// `fields.cause` is what the write that noticed failed with.
+    DriveGone,
+
     // `permission`.
     /// It needs administrator rights: run it again elevated.
     NeedsAdmin,

@@ -179,7 +179,10 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   needs (`uncertain` or `diverged`: choose a direction or merge; `unrelated` exports;
   `back_from_set`; `not_saved`: pull first, or force; `retired`, `archive`, `exists`,
   `missing_audio`, `label_taken`...) or what else would resolve an error (`unknown_export`,
-  `choose_export`, `needs_admin`, `not_signed_in`, `session_ended`, `missing_scope`...).
+  `choose_export`, `needs_admin`, `not_signed_in`, `session_ended`, `missing_scope`...;
+  `drive_gone`: `fields.drive` was unplugged part way, so plug it back in and plan again (the
+  plan is used up; an apply sent with its request instead of a `plan_id` can be sent again as it
+  was), and `fields.cause` is the error that noticed).
   `fields` holds what it's about (`path`, `needed` and `available` for `no_space`, `drive`,
   `left` and `right`, `exports` to choose from). Each action is `{label, method, params}`: a
   button's text and the call it makes, ready to send (`{"method": "pull.apply", "params": {"drive":

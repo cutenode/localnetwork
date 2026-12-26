@@ -463,6 +463,10 @@ fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::T
     if matches!(obstacle, Obstacle::Cancelled | Obstacle::CancelledAfterFiles) {
         assert!(matches!(err.inner(), Error::Cancelled), "{err}");
     }
+    if matches!(obstacle, Obstacle::BelowAFile) {
+        let blocker = device.root().join("Contents/blocker");
+        assert!(matches!(err.inner(), Error::Io { path, .. } if *path == blocker), "{err:?}");
+    }
     assert_eq!(snapshot(device.root()), before, "a stopped commit changed the drive");
     assert!(Device::open(&root).unwrap().state().and_then(|s| s.pending.as_ref()).is_none());
 }

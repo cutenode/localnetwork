@@ -34,6 +34,9 @@ fn prop_a_cut_off_operation_says_what_finishes_it(tc: TestCase) {
     let op = tc.draw(gs::sampled_from(OPS.to_vec()));
     let description = tc.draw(gs::sampled_from(vec!["", "sync from Main", "Ünï"]));
     let undo_copy = tc.draw(gs::optional(gs::sampled_from(vec!["20261011T120000Z"]))).map(String::from);
+    if let Some(id) = undo_copy.as_ref().filter(|_| tc.draw(gs::booleans())) {
+        std::fs::create_dir_all(root.join(".locallibrary/undo-copies").join(id)).unwrap();
+    }
     let mut d = Device::open(&root).unwrap();
     d.begin(op, description, undo_copy.clone()).unwrap();
     let d = Device::open(&root).unwrap();
@@ -46,8 +49,12 @@ fn prop_a_cut_off_operation_says_what_finishes_it(tc: TestCase) {
     let remedy = p.remedy();
     let copies = matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
     assert_eq!(remedy.contains("undo"), !copies && undo_copy.is_some(), "{remedy}");
-    // Its library isn't read until it's finished, and the refusal says what to do.
+    // Its library isn't read until it's finished, and the refusal says what to do with the undo
+    // copy that's there.
     let refused = d.finished().unwrap_err();
+    let kept = undo_copy.as_ref().is_some_and(|id| root.join(".locallibrary/undo-copies").join(id).is_dir());
+    let gone = "its undo copy is gone: `sync`, `export push` or `pack` onto it replaces its library";
+    let remedy = if undo_copy.is_some() && !kept && !copies { gone } else { remedy };
     assert!(refused.to_string().contains(remedy) && refused.to_string().contains(&said), "{refused}");
     let mut d = d;
     d.finish(None, &Ctx::silent()).unwrap();

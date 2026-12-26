@@ -309,7 +309,7 @@ fn copy_export(
     ctx: &Ctx<'_>,
 ) -> Result<SyncReport> {
     let databases = crate::commit::database_state(target);
-    let mut report = apply(plan, source, target, opts, holds.entry.op, ctx)?;
+    let mut report = apply(plan, source, target, opts, holds.entry.op, ctx).map_err(|e| target.or_gone(e))?;
     let ctx = &ctx.uncancellable();
     report.fingerprint = Some(holds.entry.fingerprint);
     crate::pack::forget(target)?;
@@ -810,6 +810,8 @@ fn copy_one(
         .with("paths", [key]));
     }
     ctx.emit(Event::Item { phase: Phase::Copy, path: c.path.clone(), bytes: c.size });
+    // The copy makes the folders it goes in, which would make the drive's own again once it's gone.
+    target.present()?;
     let hash = fsutil::copy_for_drive(&source.fs_path(src_entry)?, &path, c.hash, ctx)?;
     Ok(Copied { path, key: key.to_string(), class: c.class, hash, mtime: c.mtime })
 }
