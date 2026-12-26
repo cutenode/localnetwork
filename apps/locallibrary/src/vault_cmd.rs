@@ -27,6 +27,7 @@ json_output! {
     "vault copies" => Vec<api::CopyStatus>,
     "vault index-limit" => IndexLimitShown | output::Envelope<(), IndexLimitShown>,
     "vault copy-on-write" => CopyOnWriteShown | output::Envelope<(), CopyOnWriteShown>,
+    "vault collection-covers" => CollectionCoversShown | output::Envelope<(), CollectionCoversShown>,
     "vault label" => output::Envelope<output::OneStep, locallibrary::vault::SnapshotLabel>,
     "vault unlabel" => output::Envelope<output::OneStep, locallibrary::vault::SnapshotLabel>,
     "vault browse" => view::Opened | output::Envelope<(), view::Opened> | output::Envelope<(), view::Closed>,
@@ -358,7 +359,7 @@ pub fn copy_on_write(vault: &Option<PathBuf>, on: Option<bool>, out: Output) -> 
 }
 
 /// What `vault collection-covers` says.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct CollectionCoversShown {
     collection_covers: bool,
 }
