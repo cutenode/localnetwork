@@ -54,14 +54,16 @@ runs:
         # macos-retry, LOC-1983), ends as if that job failed. It passes when the run's jobs say every
         # one of the call's jobs passed or was skipped, but those canceled with no runner, each with
         # a `<name>, retry)` job that passed. A skip there means nothing to do: the call's jobs that
-        # need others run under `always()` and check those results (tools/policy/results.rego).
+        # need others run under `always()` and check those results (tools/policy/results.rego). The
+        # retry's name is matched with IN, not `as $retry`: jq 1.8 (ubuntu-26.04) reads
+        # `a and b as $x | c` as `(a and b) as $x | c`, where jq 1.7 binds `b` alone.
         for call in $(jq -r 'to_entries[] | select(.value.outputs.retried == "true") | .key' <<< "$NEEDS"); do
           if tools/gh-api.sh "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e --arg call "$call" '
             [.jobs[] | select(.name | startswith("\($call) / "))] as $jobs
             | [$jobs[] | select(.conclusion == "success") | .name] as $passed
             | .total_count == (.jobs | length) and ($jobs | length) > 0 and all($jobs[];
               .conclusion == "success" or .conclusion == "skipped" or (.conclusion == "cancelled" and (.runner_name // "") == ""
-                and (.name | sub("\\)$"; ", retry)")) as $retry | any($passed[]; . == $retry)))' > /dev/null; then
+                and (.name | sub("\\)$"; ", retry)") | IN($passed[]))))' > /dev/null; then
             echo "::notice title=Run again::$call's job that GitHub never gave a runner passed when run again."
             bad=$(grep -v "^$call " <<< "$bad" || true)
           fi
