@@ -1151,7 +1151,7 @@ fn main() -> ExitCode {
     cli.vault = cli.vault.or_else(|| std::env::var_os("LOCALLIBRARY_VAULT").map(PathBuf::from));
     let out = Output { json: cli.json, quiet: cli.quiet, yes: cli.yes, pager: !cli.no_pager };
     output::configure(cli.json, cli.quiet, cli.ascii, cli.color);
-    // What help leaves out for its flag says so, and runs nothing.
+    // A command help leaves out for a flag that's off says it isn't available yet, and runs nothing.
     if let Err(e) = gates::require(&matches, &cli.vault.clone().unwrap_or_else(Vault::default_root)) {
         return failed(&e.into(), out.json);
     }

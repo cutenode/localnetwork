@@ -67,7 +67,8 @@ enum Reach {
 const HELD: &[Held] = &[
     Held { path: &["profile", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["profile", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
-    // `--to` publishes at a plugin's destination, which its own flag holds back.
+    // `--to` hands the set to a plugin's destination, whose plan checks the publishing flag itself
+    // when it writes to an Atmosphere account (plugin/destinations/publish.rs).
     Held { path: &["sets", "publish"], reach: Reach::Unless("to"), gate: PUBLISHING },
     Held { path: &["settings", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["settings", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
