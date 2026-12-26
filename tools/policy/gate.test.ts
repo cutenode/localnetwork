@@ -203,7 +203,7 @@ describe("ci.yml's CI passed", () => {
 			page(LISTED.map((each) => (each.name === name ? replacement : each)));
 
 		it('passes when the job passed when run again', () => {
-			expect(errors(RETRIED, WORK, {}, false, JOBS)).not.toBeDefined();
+			expect(errors(RETRIED, WORK, {}, false, JOBS)).toBeUndefined();
 		});
 
 		it.each([
