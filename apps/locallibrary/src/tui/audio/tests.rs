@@ -229,9 +229,10 @@ fn outputs_by_name_fall_back_to_the_default() {
 
 /// Whatever goes wrong with an output or a track is said: an output asked for by name opens when
 /// it's there, else the default does and says why; whatever an output's stream says, the last of
-/// it is told once; and a track ends saying why when it has no audio in it or breaks as it plays,
-/// and says nothing when it plays through. The player's queue test gets to each of these only
-/// when its tracks have opened in time.
+/// it is told once; a track whose file has gone says it couldn't be opened; and a track ends
+/// saying why when it has no audio in it or breaks as it plays, and says nothing when it plays
+/// through. The player's queue test gets to each of these only when its tracks have opened in
+/// time, and to a file that's gone only when it takes one away before the opener gets to it.
 #[hegel::test(test_cases = 20)]
 fn prop_what_goes_wrong_with_an_output_or_a_track_is_said(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -261,6 +262,9 @@ fn prop_what_goes_wrong_with_an_output_or_a_track_is_said(tc: hegel::TestCase) {
         std::fs::write(&path, wav(8000, n, 1000)).unwrap();
         open_file(&path).unwrap()
     };
+    let gone = dir.path().join(tc.draw(gs::sampled_from(&["gone.wav", "gone.mp3", "gone.m4a", "gone.flac"][..])));
+    let err = format!("{:#}", open_file(&gone).err().expect("nothing to open"));
+    assert!(err.starts_with(&format!("opening {}: ", gone.display())), "{err}");
     let frames = tc.draw(gs::integers::<usize>().min_value(1).max_value(400));
     audio.play(file("empty.wav", 0), false);
     (&mut out).take(10).for_each(drop);
