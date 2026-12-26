@@ -28,9 +28,9 @@ pub struct ReplayOffer {
 }
 
 /// Where the player opens rekordbox's collection: the files it names are full paths, so the
-/// collection reads as the library of a drive at `/`.
+/// collection reads as the library of a drive at `/`, as a mix's tracks are looked for in it.
 pub(in crate::tui) fn collection_root() -> PathBuf {
-    PathBuf::from("/")
+    PathBuf::from(locallibrary::mix::COLLECTION_ROOT)
 }
 
 /// How often the open collection's `master.db` is looked at for changes.

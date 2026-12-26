@@ -123,6 +123,8 @@ pub struct Drive<'a> {
     /// Each play's analysis files, in play order, when they've been read already.
     pub analyses: Option<&'a [TrackAnalysis]>,
     pub fields: Option<ShownFields<'a>>,
+    /// For rekordbox's collection, its cues by track id (see [`super::SourceLibrary::cues`]).
+    pub cues: Option<&'a super::Cues>,
 }
 
 /// What a report's sources add to its plays: a [`Drive`] for each of [`MixReport::sources`], or
@@ -150,7 +152,7 @@ pub struct ShownField {
 
 impl<'a> Drive<'a> {
     pub fn new(device: &'a Device, library: &'a Library) -> Drive<'a> {
-        Drive { device, library, analyses: None, fields: None }
+        Drive { device, library, analyses: None, fields: None, cues: None }
     }
 
     /// The drive's track `play` is of, by its file: a kept report's track ids may name other
@@ -163,9 +165,19 @@ impl<'a> Drive<'a> {
     pub(crate) fn analysis(&self, i: usize, track: &Track) -> Cow<'a, TrackAnalysis> {
         match self.analyses.and_then(|a| a.get(i)) {
             Some(a) => Cow::Borrowed(a),
-            None => Cow::Owned(anlz::load(self.device, track)),
+            None => Cow::Owned(load_analysis(self.device, track, self.cues)),
         }
     }
+}
+
+/// `track`'s analysis files on `device`, with `cues` in place of theirs when given (rekordbox's
+/// collection keeps its cues in `master.db`).
+pub fn load_analysis(device: &Device, track: &Track, cues: Option<&super::Cues>) -> TrackAnalysis {
+    let mut analysis = anlz::load(device, track);
+    if let Some(cues) = cues {
+        analysis.cues = cues.get(&track.id).cloned().unwrap_or_default();
+    }
+    analysis
 }
 
 /// What the drive adds to a play for following along: the track's overview waveform, hot cues

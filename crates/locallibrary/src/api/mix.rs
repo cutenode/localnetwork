@@ -7,14 +7,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::collection::{CollectionRef, collection_source};
 use super::jobs::{group_of, known_clones};
 use super::{default_drive, known_drives, lead_clone, mounted_exports, registry, resolve_drive};
 use crate::device::Device;
 use crate::mix::index::{Cache, IndexReport};
 use crate::mix::prefs::MixPrefs;
 use crate::mix::report::{self, Drive, Drives, PlayExtras, SavedReport, ShownFields};
-use crate::mix::{Identifier, MixReport, SourceLibrary};
-use crate::model::Library;
+use crate::mix::{Identifier, MixReport, MixSource, SourceLibrary};
 use crate::profile::ProfilePrefs;
 use crate::progress::Ctx;
 use crate::vault::Vault;
@@ -71,6 +71,20 @@ pub fn read_sources(drives: Vec<(Device, Option<String>)>) -> Result<Vec<SourceL
     drives.into_iter().map(|(d, export)| SourceLibrary::read(d, export)).collect()
 }
 
+/// [`mix_sources`]' drives read, then rekordbox's `collection` when it's asked for. With the
+/// collection, no drive mounted is no error: it's matched against on its own.
+pub fn mix_libraries(spec: Option<&str>, collection: Option<&CollectionRef>) -> Result<Vec<SourceLibrary>> {
+    let drives = match mix_sources(spec) {
+        Err(Error::NotFound(_)) if spec.is_none() && collection.is_some() => Vec::new(),
+        drives => drives?,
+    };
+    let mut sources = read_sources(drives)?;
+    if let Some(c) = collection {
+        sources.push(collection_source(c)?);
+    }
+    Ok(sources)
+}
+
 /// Why there's nothing to match against: no rekordbox drive is mounted. Which of the vault's
 /// exports' drives to plug in, when it knows some.
 fn nothing_mounted(vault: Option<&Vault>) -> Error {
@@ -95,12 +109,15 @@ pub struct IndexMixLibrary {
     /// Default: every mounted export and rekordbox drive (see [`mix_sources`]).
     #[serde(default)]
     pub drive: Option<String>,
+    /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).
+    #[serde(default)]
+    pub collection: Option<CollectionRef>,
 }
 
 /// Fingerprint the tracks mixes are matched against ahead of identifying them (identifying does
 /// this on demand). Fingerprints are cached in the vault, so each audio file is decoded once.
 pub fn mix_index(vault: &Vault, req: &IndexMixLibrary, ctx: &Ctx<'_>) -> Result<IndexReport> {
-    let sources = read_sources(mix_sources(req.drive.as_deref())?)?;
+    let sources = mix_libraries(req.drive.as_deref(), req.collection.as_ref())?;
     Ok(Identifier::of(sources, &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)?.report)
 }
 
@@ -112,6 +129,9 @@ pub struct IdentifyMix {
     /// [`mix_sources`]).
     #[serde(default)]
     pub drive: Option<String>,
+    /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).
+    #[serde(default)]
+    pub collection: Option<CollectionRef>,
     /// Playback speeds to search, as a fraction: 0.16 is ±16%.
     #[serde(default)]
     pub tempo_range: Option<f64>,
@@ -185,23 +205,26 @@ impl IdentifiedMix {
     }
 }
 
-/// The drives a kept report's sources are, with their exports, in the order of its sources: each
-/// one mounted (found by its identity, or by its name without one) and readable, else `None`.
-fn report_drives(r: &MixReport) -> Vec<Option<(Device, Library)>> {
+/// A kept report's sources, read, in its order: each drive mounted (found by its identity, or by
+/// its name without one) and rekordbox's collection on this computer, else `None`.
+fn report_drives(r: &MixReport) -> Vec<Option<SourceLibrary>> {
     let mut mounted = known_drives(true);
     r.sources
         .iter()
-        .map(|s| {
-            let d = mounted.swap_remove(mounted.iter().position(|d| s.is(d))?);
-            let library = d.library().ok()?;
-            Some((d, library))
+        .map(|s| match s {
+            MixSource::Collection { .. } => collection_source(&CollectionRef::default()).ok(),
+            MixSource::Drive { .. } => {
+                let d = mounted.swap_remove(mounted.iter().position(|d| s.is(d))?);
+                SourceLibrary::read(d, None).ok()
+            }
         })
         .collect()
 }
 
 /// [`report_drives`], as the report's pages take them, showing `fields`.
-fn drives_of<'a>(held: &'a [Option<(Device, Library)>], fields: Option<ShownFields<'a>>) -> Vec<Option<Drive<'a>>> {
-    held.iter().map(|h| h.as_ref().map(|(d, l)| Drive { fields, ..Drive::new(d, l) })).collect()
+fn drives_of<'a>(held: &'a [Option<SourceLibrary>], fields: Option<ShownFields<'a>>) -> Vec<Option<Drive<'a>>> {
+    let drive = |s: &'a SourceLibrary| Drive { fields, cues: s.cues.as_deref(), ..Drive::new(&s.device, &s.library) };
+    held.iter().map(|h| h.as_ref().map(drive)).collect()
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]

@@ -380,8 +380,8 @@ impl MixReport {
     }
 }
 
-/// Where a mix's tracks were looked for, and how many of its tracks there could be listened for.
-/// Only drives for now: tagged by `kind` so others (the rekordbox collection) can join.
+/// Where a mix's tracks were looked for, and how many of its tracks there could be listened for:
+/// a drive, or rekordbox's collection on this computer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MixSource {
@@ -401,6 +401,13 @@ pub enum MixSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         indexed: Option<usize>,
     },
+    /// rekordbox's collection (`master.db`), its tracks' audio where they are on this computer.
+    Collection {
+        /// Tracks in it.
+        tracks: usize,
+        /// Of those, the ones whose audio could be fingerprinted.
+        indexed: usize,
+    },
 }
 
 impl MixSource {
@@ -414,13 +421,21 @@ impl MixSource {
         MixSource::Drive { name: device.name(), id: device.id(), export, tracks: None, indexed: None }
     }
 
+    /// rekordbox's collection, its tracks not counted yet.
+    pub fn collection() -> MixSource {
+        MixSource::Collection { tracks: 0, indexed: 0 }
+    }
+
+    /// The drive's name, or `rekordbox's collection`.
     pub fn name(&self) -> &str {
-        let MixSource::Drive { name, .. } = self;
-        name
+        match self {
+            MixSource::Drive { name, .. } => name,
+            MixSource::Collection { .. } => "rekordbox's collection",
+        }
     }
 
     /// How it's named to people: `Campfire (CAMPFIRE)` for a clone of an export named otherwise,
-    /// else the drive's name.
+    /// else its name.
     pub fn label(&self) -> String {
         match self.export() {
             Some(export) => format!("{export} ({})", self.name()),
@@ -430,17 +445,20 @@ impl MixSource {
 
     /// The name of the export it's a clone of, when it isn't the drive's own.
     fn export(&self) -> Option<&str> {
-        let MixSource::Drive { name, export, .. } = self;
+        let MixSource::Drive { name, export, .. } = self else { return None };
         export.as_deref().filter(|e| *e != name.as_str())
     }
 
     /// Why nothing could be matched in it, when nothing could: none of its tracks has audio
     /// (`Keychain: none of its 12 tracks has audio on KEYCHAIN`).
     pub fn skipped(&self) -> Option<String> {
-        let MixSource::Drive { name, tracks: Some(tracks), indexed: Some(0), .. } = self else { return None };
-        let (owner, on) = match self.export() {
-            Some(export) => (export, name.as_str()),
-            None => (name.as_str(), "the drive"),
+        let (tracks, owner, on) = match self {
+            MixSource::Drive { name, tracks: Some(tracks), indexed: Some(0), .. } => match self.export() {
+                Some(export) => (*tracks, export, name.as_str()),
+                None => (*tracks, name.as_str(), "the drive"),
+            },
+            MixSource::Collection { tracks, indexed: 0 } => (*tracks, self.name(), "this computer"),
+            _ => return None,
         };
         Some(match tracks {
             0 => format!("{owner}: there are no tracks on {on}"),
@@ -454,27 +472,45 @@ impl MixSource {
         match self {
             MixSource::Drive { id: Some(id), .. } => device.id() == Some(*id),
             MixSource::Drive { name, id: None, .. } => device.name() == *name,
+            MixSource::Collection { .. } => false,
         }
     }
 
     /// What its kept index is named by: the drive's identity, or its name without one.
     fn key(&self) -> String {
-        let MixSource::Drive { name, id, .. } = self;
-        id.map_or_else(|| name.clone(), |id| id.to_string())
+        match self {
+            MixSource::Drive { name, id, .. } => id.map_or_else(|| name.clone(), |id| id.to_string()),
+            MixSource::Collection { .. } => "collection".into(),
+        }
     }
 
     fn count(&mut self, report: &IndexReport) {
-        let MixSource::Drive { tracks, indexed, .. } = self;
-        (*tracks, *indexed) = (Some(report.tracks), Some(report.indexed));
+        match self {
+            MixSource::Drive { tracks, indexed, .. } => {
+                (*tracks, *indexed) = (Some(report.tracks), Some(report.indexed))
+            }
+            MixSource::Collection { tracks, indexed } => (*tracks, *indexed) = (report.tracks, report.indexed),
+        }
     }
 }
 
-/// A place a mix's tracks are looked for, read: a drive and its export.
+/// Where rekordbox's collection is read from as a drive: its files are full paths on this
+/// computer (see `Collection::library_from_root`).
+pub const COLLECTION_ROOT: &str = "/";
+
+/// A place a mix's tracks are looked for, read: a drive and its export, or rekordbox's
+/// collection.
 pub struct SourceLibrary {
     pub source: MixSource,
     pub device: Device,
     pub library: Arc<Library>,
+    /// The collection's cues by track id, from `master.db`: rekordbox keeps them there, not in
+    /// the analysis files in its `share` folder.
+    pub cues: Option<Arc<Cues>>,
 }
+
+/// Cues by track id.
+pub type Cues = indexmap::IndexMap<u32, Vec<crate::anlz::Cue>>;
 
 impl SourceLibrary {
     /// `device` (a clone of the export named `export`) and its export, read now.
@@ -485,7 +521,18 @@ impl SourceLibrary {
 
     /// [`SourceLibrary::read`], with the export read already.
     pub fn with_library(device: Device, library: Arc<Library>, export: Option<String>) -> SourceLibrary {
-        SourceLibrary { source: MixSource::of(&device, export), device, library }
+        SourceLibrary { source: MixSource::of(&device, export), device, library, cues: None }
+    }
+
+    /// rekordbox's collection: `library` read from [`COLLECTION_ROOT`], and its `cues`.
+    pub fn collection(library: Arc<Library>, cues: Arc<Cues>) -> Result<SourceLibrary> {
+        let device = Device::open(Path::new(COLLECTION_ROOT))?;
+        Ok(SourceLibrary { source: MixSource::collection(), device, library, cues: Some(cues) })
+    }
+
+    /// `track`'s analysis files, with the collection's cues for one of its tracks.
+    pub fn analysis(&self, track: &Track) -> crate::anlz::TrackAnalysis {
+        report::load_analysis(&self.device, track, self.cues.as_deref())
     }
 }
 
@@ -622,7 +669,10 @@ impl Identifier {
 
     /// Its sources as a report's pages take them (see [`report::Drives`]).
     pub fn drives(&self) -> Vec<Option<report::Drive<'_>>> {
-        self.sources.iter().map(|s| Some(report::Drive::new(&s.device, &s.library))).collect()
+        self.sources
+            .iter()
+            .map(|s| Some(report::Drive { cues: s.cues.as_deref(), ..report::Drive::new(&s.device, &s.library) }))
+            .collect()
     }
 
     /// The source and track a slot of the index is.
