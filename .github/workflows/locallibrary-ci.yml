@@ -118,6 +118,9 @@ permissions:
   contents: read
 
 env:
+  # A stalled fetch fails and actions/checkout fetches again (tools/policy/fetch.rego).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # nextest's `ci` profile (.config/nextest.toml): a time limit for every test, and a JUnit file
