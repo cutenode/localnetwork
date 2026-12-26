@@ -271,7 +271,7 @@ fn export(a: PlaysExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
 
 /// A drive's history lists, and with `all` every one the vault archived from its export; and the
 /// sessions they are.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Histories {
     drive: DriveHistory,
     archive: Option<HistoryArchive>,

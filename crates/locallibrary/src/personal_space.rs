@@ -54,6 +54,7 @@ pub const NO_SPACES: &str =
 
 /// A kind of data the personal space keeps, which the DJ can turn off by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PersonalSpaceKind")]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// Sets, published or not, with their notes.

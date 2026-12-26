@@ -15,6 +15,7 @@ use locallibrary::op::Planned;
 use locallibrary::printable::printable;
 use locallibrary::progress::{Event, Phase, Progress};
 use loclib_drive_speed::WriteEstimate;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +38,8 @@ pub enum Answer {
 
 /// What a command came to. It decides the exit status, and `--json` output reports it as
 /// `outcome`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Applied,
     NothingToDo,
@@ -56,19 +58,6 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    pub fn name(self) -> &'static str {
-        match self {
-            Outcome::Applied => "applied",
-            Outcome::NothingToDo => "nothing_to_do",
-            Outcome::DryRun => "dry_run",
-            Outcome::Declined => "declined",
-            Outcome::NotConfirmed => "not_confirmed",
-            Outcome::Problems => "problems",
-            Outcome::Partial => "partial",
-            Outcome::Conflict => "conflict",
-        }
-    }
-
     /// The exit status (see `locallibrary --help`): 0 done (or nothing to do, or a dry run), 1 a
     /// conflict left to settle, 3 not applied, 4 problems found, 5 some of several failed.
     pub fn exit(self) -> ExitCode {
@@ -97,16 +86,41 @@ impl Outcome {
 pub const SCHEMA: u32 = 2;
 
 /// What every command that writes prints with `--json`: `{"schema", "plan", "report",
-/// "applied", "outcome"}`. `plan` is what was planned (`{"summary": [...]}` for a change made in
-/// one step, see [`Output::one_step`]; `null` for one made without asking, see [`Output::done`]),
-/// `report` what applying it did (`null` when it wasn't applied).
-pub fn envelope(plan: &impl Serialize, report: &impl Serialize, applied: bool, outcome: Outcome) -> serde_json::Value {
-    serde_json::json!({
-        "plan": plan,
-        "report": report,
-        "applied": applied,
-        "outcome": outcome.name(),
-    })
+/// "applied", "outcome"}`. `plan` is what was planned (a [`OneStep`] for a change made in one
+/// step; `null` for one made without asking, see [`Output::done`]), `report` what applying it did
+/// (`null` when it wasn't applied).
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+pub struct Envelope<P, R> {
+    pub plan: Option<P>,
+    pub report: Option<R>,
+    pub applied: bool,
+    pub outcome: Outcome,
+}
+
+/// The [`Envelope`] of `plan` and `report`, as JSON.
+pub fn envelope<P: Serialize, R: Serialize>(
+    plan: Option<&P>,
+    report: Option<&R>,
+    applied: bool,
+    outcome: Outcome,
+) -> serde_json::Value {
+    serde_json::to_value(Envelope { plan, report, applied, outcome }).expect("serializable")
+}
+
+/// The plan of a change made in one step (see [`Output::one_step`]): the line saying it.
+#[derive(Serialize, JsonSchema)]
+pub struct OneStep {
+    pub summary: Vec<String>,
+}
+
+/// A check's report as `--json` prints it, with what the check came to.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+pub struct Checked<T> {
+    #[serde(flatten)]
+    pub report: T,
+    pub outcome: Outcome,
 }
 
 /// `v` with `"schema"` in it: an object gets it as a key, and anything else (a list) is put under
@@ -121,21 +135,39 @@ pub fn with_schema(v: serde_json::Value) -> serde_json::Value {
     }
 }
 
-/// An error as `--json` prints it, at the top level and for each drive of several: `kind` as the
-/// sidecar's `error.data.kind`, with its `reason`, `fields` and `actions` (see
-/// [`locallibrary::Error::detail`]).
-pub fn error_json(kind: &str, detail: locallibrary::error::Detail, message: &str) -> serde_json::Value {
-    serde_json::json!({
-        "kind": kind,
-        "reason": detail.reason,
-        "fields": detail.fields,
-        "actions": detail.actions,
-        "message": message,
-    })
+/// An error as `--json` prints it, at the top level and for each drive of several: the sidecar's
+/// `error.data` (`kind`, `reason`, `fields` and `actions`, see [`locallibrary::Error::detail`])
+/// and the message.
+#[derive(Serialize, JsonSchema)]
+pub struct JsonError {
+    #[serde(flatten)]
+    pub data: api::ErrorData,
+    pub message: String,
+}
+
+/// What a command that failed prints with `--json`.
+#[derive(Serialize, JsonSchema)]
+pub struct Failed {
+    pub error: JsonError,
+    pub outcome: FailedOutcome,
+}
+
+/// How a command that failed came out: an error, or `cancelled` (Ctrl-C).
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FailedOutcome {
+    Error,
+    Cancelled,
+}
+
+/// The [`JsonError`] of `kind`.
+pub fn error_json(kind: &str, detail: locallibrary::error::Detail, message: &str) -> JsonError {
+    let locallibrary::error::Detail { reason, fields, actions } = detail;
+    JsonError { data: api::ErrorData { kind: kind.into(), reason, fields, actions }, message: message.into() }
 }
 
 /// [`error_json`] of a library error, under its own kind.
-pub fn library_error_json(e: &locallibrary::Error) -> serde_json::Value {
+pub fn library_error_json(e: &locallibrary::Error) -> JsonError {
     error_json(e.code(), e.detail(), &e.to_string())
 }
 
@@ -237,7 +269,7 @@ impl Output {
     /// `"applied": false` (see [`envelope`]).
     pub fn not_applied<T: Serialize>(&self, plan: &T, outcome: Outcome) -> ExitCode {
         if self.json {
-            print_json(envelope(plan, &serde_json::Value::Null, false, outcome));
+            print_json(envelope(Some(plan), None::<&()>, false, outcome));
         }
         outcome.exit()
     }
@@ -246,11 +278,7 @@ impl Output {
     /// otherwise `human` runs. Returns the exit status.
     pub fn report<T: Serialize>(&self, value: &T, outcome: Outcome, human: impl FnOnce(&T)) -> ExitCode {
         if self.json {
-            let mut v = serde_json::to_value(value).expect("serialisable");
-            if let Some(map) = v.as_object_mut() {
-                map.insert("outcome".into(), outcome.name().into());
-            }
-            print_json(v);
+            print_json(serde_json::to_value(Checked { report: value, outcome }).expect("serializable"));
         } else {
             human(value);
         }
@@ -275,7 +303,7 @@ impl Output {
         human: impl FnOnce(),
     ) -> ExitCode {
         if self.json {
-            print_json(envelope(plan, report, true, outcome));
+            print_json(envelope(Some(plan), Some(report), true, outcome));
         } else {
             human();
         }
@@ -293,7 +321,7 @@ impl Output {
         make: impl FnOnce() -> anyhow::Result<R>,
         human: impl FnOnce(&R),
     ) -> anyhow::Result<ExitCode> {
-        let plan = serde_json::json!({ "summary": [change] });
+        let plan = OneStep { summary: vec![change.to_string()] };
         if !self.json {
             summary(&[change.to_string()], &[]);
         }
@@ -313,7 +341,7 @@ impl Output {
     /// [`Output::done`], with how it came out (some of several failed, say).
     pub fn done_with<R: Serialize>(&self, report: &R, outcome: Outcome, human: impl FnOnce(&R)) -> ExitCode {
         if self.json {
-            print_json(envelope(&serde_json::Value::Null, report, true, outcome));
+            print_json(envelope(None::<&()>, Some(report), true, outcome));
         } else {
             human(report);
         }

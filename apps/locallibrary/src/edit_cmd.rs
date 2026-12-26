@@ -824,6 +824,20 @@ pub fn playlist(args: PlaylistArgs, vault: &Option<PathBuf>, out: Output, ctx: &
     run_edits(crate::jobs_cmd::drive_or_default(drive, vault, "edit")?, edits, dry.dry_run, out, ctx)
 }
 
+/// A track as `track show` prints it: its details, and what analyzer plugins worked out for it
+/// and its plugins' panels, when there are any.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ShownTrack<'a> {
+    #[serde(flatten)]
+    details: &'a api::TrackDetails,
+    /// What each plugin's analyzers worked out for it, by plugin and analyzer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fields: Option<&'a locallibrary::fields::PluginsFields>,
+    /// What each plugin's panel shows about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panels: Option<&'a Vec<crate::plugin_cmd::Rendered>>,
+}
+
 pub fn track(args: TrackArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
@@ -868,18 +882,9 @@ pub fn track(args: TrackArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             let ids: Vec<u32> = list.iter().map(|d| d.track.id).collect();
             let fields = crate::plugin_cmd::fields(&drive, ids.clone(), vault_path)?;
             let panels = crate::plugin_cmd::panels(&drive, &ids, vault_path, ctx)?;
-            let shown: Vec<serde_json::Value> = list
+            let shown: Vec<ShownTrack<'_>> = list
                 .iter()
-                .map(|d| {
-                    let mut v = serde_json::to_value(d).expect("serialisable");
-                    if let Some(f) = fields.get(&d.track.id) {
-                        v["fields"] = serde_json::to_value(f).expect("serialisable");
-                    }
-                    if let Some(p) = panels.get(&d.track.id) {
-                        v["panels"] = serde_json::to_value(p).expect("serialisable");
-                    }
-                    v
-                })
+                .map(|d| ShownTrack { details: d, fields: fields.get(&d.track.id), panels: panels.get(&d.track.id) })
                 .collect();
             let names = crate::plugin_cmd::view::names_on(Some(&drive));
             out.emit_paged(&shown, |_| {

@@ -133,8 +133,8 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
             match output {
                 Some(path) => {
                     locallibrary::fsutil::write_output(&path, text.as_bytes(), replace)?;
-                    out.emit(&serde_json::json!({ "output": path, "metadata": doc }), |_| {
-                        ok(format!("wrote {}", path.display()));
+                    out.emit(&ClientMetadataWritten { output: path, metadata: doc }, |w| {
+                        ok(format!("wrote {}", w.output.display()));
                         let how = if client_id == atmosphere::CLIENT_ID {
                             format!("Host it at {client_id}; sign-in uses it once it's online")
                         } else {
@@ -148,6 +148,14 @@ pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output,
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What `account client-metadata -o FILE` prints: where it wrote the document, and the document.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ClientMetadataWritten {
+    output: PathBuf,
+    /// The client metadata document, as servers fetch it.
+    metadata: serde_json::Value,
 }
 
 fn login(args: LoginArgs, root: &std::path::Path, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {

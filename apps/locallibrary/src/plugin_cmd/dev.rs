@@ -21,7 +21,7 @@ use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
 /// What `plugin try` found.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Checked {
     /// None when its manifest can't be read as one.
     id: Option<String>,

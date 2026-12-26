@@ -251,8 +251,8 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
                     let mut text = serde_json::to_string_pretty(&doc)?;
                     text.push('\n');
                     locallibrary::fsutil::write_output(&path, text.as_bytes(), replace)?;
-                    return Ok(out.done(&serde_json::json!({ "output": path, "document": doc }), |_| {
-                        ok(format!("wrote {}", path.display()));
+                    return Ok(out.done(&DocumentWritten { output: path, document: doc }, |w| {
+                        ok(format!("wrote {}", w.output.display()));
                     }));
                 }
                 None => out.emit(&doc, |d| println!("{}", serde_json::to_string_pretty(d).expect("serialisable"))),
@@ -270,13 +270,11 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
             let on = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?.published();
             let rows: Vec<_> = Section::ALL
                 .iter()
-                .map(|s| {
-                    serde_json::json!({
-                        "section": s,
-                        "published": on.contains(s),
-                        "publishable": s.publishable(),
-                        "reveals": s.reveals(),
-                    })
+                .map(|s| SectionRow {
+                    section: *s,
+                    published: on.contains(s),
+                    publishable: s.publishable(),
+                    reveals: s.reveals(),
                 })
                 .collect();
             out.emit(&rows, |_| {
@@ -406,6 +404,25 @@ pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &C
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What `profile export -o FILE` prints: where it wrote the document, and the document.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct DocumentWritten {
+    output: PathBuf,
+    document: profile::ProfileDocument,
+}
+
+/// A section as `profile sections` lists it.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct SectionRow {
+    section: Section,
+    /// The document includes it.
+    published: bool,
+    /// It can be published (the others stay on this computer).
+    publishable: bool,
+    /// What publishing it reveals.
+    reveals: &'static str,
 }
 
 fn update(vault_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str) -> Result<ExitCode> {
