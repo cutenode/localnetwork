@@ -124,6 +124,7 @@ jobs:
     # As other-os's.
     permissions:
       actions: read
+      checks: read
       contents: read
       pull-requests: read
     uses: ./.github/workflows/locallibrary-ci.yml
