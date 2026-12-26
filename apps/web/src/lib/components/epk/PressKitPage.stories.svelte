@@ -38,10 +38,10 @@
 	};
 </script>
 
-<Story name="Asking" args={asking} globals={desktop} play={shows('The rest of this press kit')} />
+<Story name="Asking" args={asking} globals={desktop} tags={['desktop-only']} play={shows('The rest of this press kit')} />
 
 <Story name="Asking, phone, light" args={asking} globals={phone} beforeEach={light} play={shows('The rest of this press kit')} />
 
-<Story name="Let in" args={letIn} globals={desktop} play={shows('Patient and relentless.')} />
+<Story name="Let in" args={letIn} globals={desktop} tags={['desktop-only']} play={shows('Patient and relentless.')} />
 
 <Story name="Let in, phone, light" args={letIn} globals={phone} beforeEach={light} play={shows('Patient and relentless.')} />

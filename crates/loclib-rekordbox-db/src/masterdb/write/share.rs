@@ -400,7 +400,7 @@ fn not_plain(file: &Path) -> Error {
 
 /// Writes `bytes` to a new file at `path`, on disk before it answers. Refused when there's a file
 /// there already, which is left as it is; one it made and couldn't finish is removed.
-fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut out = File::create_new(path).at(path)?;
     let made = Removed(path.to_path_buf());
     out.write_all(bytes).and_then(|()| out.sync_all()).at(path)?;

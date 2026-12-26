@@ -107,7 +107,10 @@ repo := [
 			"report": {"needs": "test", "continue-on-error": true, "permissions": {"pull-requests": "write"}},
 		},
 	}},
-	{"path": ".github/workflows/rust.yml", "contents": workflow("pull_request", "Rust passed", "locallibrary:\n  - 'crates/**'\n  - 'plugins/**'\n  - 'lexicons/computer/localnetwork/dj/**'\n  - '!Cargo.lock'\n  - '!**/*.md'\n")},
+	{"path": ".github/workflows/rust.yml", "contents": workflow("pull_request", "Rust passed", concat("", [
+		"locallibrary:\n  - 'crates/**'\n  - 'plugins/**'\n  - 'lexicons/computer/localnetwork/dj/**'\n  - '!Cargo.lock'\n  - '!**/*.md'\n",
+		"locallibrary_md:\n  - 'apps/locallibrary/docs/*.md'\n",
+	]))},
 	{"path": ".github/workflows/deps.yml", "contents": workflow({"pull_request": {"branches": ["main"]}}, "Deps passed", "run:\n  - 'vendor/**'\n")},
 	{"path": ".github/workflows/lint.yml", "contents": workflow(["push", "pull_request"], "Lint passed", "run: '.github/**'\n")},
 	{"path": ".github/workflows/labels.yml", "contents": {"true": ["push"], "defaults": {"run": {"shell": "bash"}}, "jobs": {"sync": {}}}},

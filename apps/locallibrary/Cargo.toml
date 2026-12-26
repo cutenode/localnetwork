@@ -192,7 +192,6 @@ jsonschema.workspace = true
 # For the library's test helpers the CLI's tests share (crates/locallibrary/tests/support): copying
 # drives with their files' modification times, and signing in as jacquard does.
 walkdir.workspace = true
-filetime.workspace = true
 jacquard-oauth.workspace = true
 tokio.workspace = true
 loclib-model = { workspace = true, features = ["test-util"] }

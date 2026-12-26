@@ -279,23 +279,69 @@ fn recordings_are_found_in_every_folder_but_hidden_ones() {
 
 /// A drive is matched by its identity, or by its name when it has none.
 #[test]
-fn a_report_knows_the_drive_it_was_matched_against() {
+fn a_source_knows_its_drive() {
     let dir = tempfile::tempdir().unwrap();
     let mut device = Device::open(dir.path()).unwrap();
-    let mut r = crate::mix::report::tests::report("Friday");
-    let drive = |name: &str, id| vec![MixSource::Drive { name: name.into(), id }];
-    r.sources = drive(&device.name(), None);
-    assert!(r.matched_against(&device));
-    r.sources = drive("Other", None);
-    assert!(!r.matched_against(&device));
+    assert!(MixSource::drive(device.name(), None).is(&device));
+    assert!(!MixSource::drive("Other", None).is(&device));
     let id = device.adopt(Some("Other")).unwrap().id;
-    r.sources = drive("Other", Some(Uuid::new_v4()));
-    assert!(!r.matched_against(&device), "the same name, another identity");
-    r.sources = drive("Other", Some(id));
-    assert!(r.matched_against(&device));
-    r.sources.insert(0, MixSource::Drive { name: "Backup".into(), id: None });
-    assert!(r.matched_against(&device), "any of its drives");
-    assert_eq!(r.tracks_from(), "0 tracks from Backup, Other");
+    assert!(!MixSource::drive("Other", Some(Uuid::new_v4())).is(&device), "the same name, another identity");
+    assert!(MixSource::drive("Other", Some(id)).is(&device));
+}
+
+/// A tracklist's header counts each source's plays, naming a clone by its export, and leaves out
+/// a source with no audio to match, which says why instead.
+#[test]
+fn the_header_counts_each_sources_plays() {
+    use loclib_model::test_util::track;
+    let counted = |name: &str, export: Option<&str>, tracks, indexed| MixSource::Drive {
+        name: name.into(),
+        id: None,
+        export: export.map(Into::into),
+        tracks: Some(tracks),
+        indexed: Some(indexed),
+    };
+    let mut r = crate::mix::report::tests::report("Friday");
+    r.sources = vec![
+        counted("CAMPFIRE", Some("Campfire"), 20, 18),
+        counted("KEYCHAIN", Some("Keychain"), 12, 0),
+        counted("USB", None, 5, 5),
+    ];
+    let play = |id, source| Play { source, ..crate::mix::report::tests::play(track(id, "A", "T", "/t.wav")) };
+    r.plays = vec![play(1, 0), play(2, 2), play(3, 0)];
+    assert_eq!(r.tracks_from(), "2 tracks from Campfire (CAMPFIRE), 1 from USB");
+    let skipped: Vec<String> = r.sources.iter().filter_map(MixSource::skipped).collect();
+    assert_eq!(skipped, ["Keychain: none of its 12 tracks has audio on KEYCHAIN"]);
+    assert_eq!(counted("USB", None, 1, 0).skipped().unwrap(), "USB: its one track has no audio on the drive");
+    assert_eq!(counted("USB", None, 0, 0).skipped().unwrap(), "USB: there are no tracks on the drive");
+    assert_eq!(MixSource::drive("USB", None).skipped(), None, "a report from before sources were counted");
+    // A drive named as its export is named once; one track is a track.
+    r.sources[0] = counted("Campfire", Some("Campfire"), 20, 18);
+    r.plays.truncate(1);
+    assert_eq!(r.tracks_from(), "1 track from Campfire, 0 from USB");
+    // With nothing to listen for anywhere, each still counts.
+    r.sources = vec![counted("KEYCHAIN", None, 12, 0)];
+    r.plays.clear();
+    assert_eq!(r.tracks_from(), "0 tracks from KEYCHAIN");
+}
+
+/// An identifier over `tracks` on a made-up drive, DNA, each indexed (in order) with an empty print.
+fn made_up(tracks: Vec<Track>) -> Identifier {
+    let print = || index::TrackPrint { duration_secs: 60.0, peaks: Vec::new() };
+    let ids: Vec<u32> = tracks.iter().map(|t| t.id).collect();
+    let dna = SourceLibrary {
+        source: MixSource::drive("DNA", None),
+        device: Device::open("/").unwrap(),
+        library: Arc::new(Library { tracks, ..Default::default() }),
+    };
+    Identifier {
+        sources: vec![dna],
+        report: IndexReport::default(),
+        index: LibraryIndex::build((0..ids.len() as u32).map(|i| (i, print())).collect()),
+        tracks: ids.into_iter().map(|id| (0, id)).collect(),
+        slots: FxHashMap::default(),
+        cache: Default::default(),
+    }
 }
 
 /// What the matcher found becomes a play: the key heard moves with the speed unless key lock
@@ -309,15 +355,7 @@ fn plays_hear_the_key_moved_by_the_speed() {
     let mut copy = track(2, "A", "One (copy)", "/Contents/copy.wav");
     copy.bpm = 0.0;
     let tracks = vec![t, copy];
-    let print = || index::TrackPrint { duration_secs: 60.0, peaks: Vec::new() };
-    let id = Identifier {
-        source: MixSource::Drive { name: "DNA".into(), id: None },
-        library: Arc::new(Library { tracks, ..Default::default() }),
-        report: IndexReport::default(),
-        index: LibraryIndex::build(vec![(1, print()), (2, print())]),
-        slots: FxHashMap::default(),
-        cache: Default::default(),
-    };
+    let id = made_up(tracks);
     let semitone_up = 2f64.powf(1.0 / 12.0);
     let found = |slot, key_lock| Found {
         slot,
@@ -487,15 +525,7 @@ fn prop_plays_carry_the_track_at_its_speed(tc: TestCase) {
             t
         })
         .collect();
-    let print = || index::TrackPrint { duration_secs: 60.0, peaks: Vec::new() };
-    let id = Identifier {
-        source: MixSource::Drive { name: "DNA".into(), id: None },
-        library: Arc::new(Library { tracks: tracks.clone(), ..Default::default() }),
-        report: IndexReport::default(),
-        index: LibraryIndex::build(tracks.iter().map(|t| (t.id, print())).collect()),
-        slots: FxHashMap::default(),
-        cache: Default::default(),
-    };
+    let id = made_up(tracks.clone());
     let slot = tc.draw(gs::integers::<u32>().max_value(n as u32 + 1));
     let tempo = tc.draw(gs::floats::<f64>().min_value(0.84).max_value(1.16));
     let key_lock = tc.draw(gs::optional(gs::booleans()));
@@ -689,7 +719,7 @@ fn prop_a_set_on_a_drive_is_identified_as_its_tracks(tc: TestCase) {
     let refused = id.identify(&gone, &Options { tempo_range: f64::NAN }, &Ctx::silent()).unwrap_err();
     assert!(matches!(refused, Error::Invalid(_)), "{refused}");
     let r = id.identify(&recording, &Options { tempo_range: 0.02 }, &Ctx::silent()).unwrap();
-    assert!(r.matched_against(&device));
+    assert!(r.sources[0].is(&device));
     let heard: Vec<u32> = r.plays.iter().map(|p| p.track.id).collect();
     assert_eq!(heard, truth.iter().map(|t| t.0).collect::<Vec<_>>(), "{:#?}", r.plays);
     for (p, (_, start, from)) in r.plays.iter().zip(&truth) {
@@ -830,7 +860,70 @@ fn prop_recordings_are_described_by_their_tags_and_pictures(tc: TestCase) {
     }
 }
 
-/// A report is matched against a drive by the drive's identity when it was made with one,
+/// A set played from two drives is identified against both at once: each play names the drive
+/// its track was found on (whatever ids their exports give it), a track on both is the first
+/// drive's, and a drive with no audio says so. A set with only that drive to match against hears
+/// nothing, counted against it.
+#[test]
+fn a_set_across_drives_names_each_tracks_drive() {
+    use crate::probe::tests::wav_of;
+    use loclib_model::test_util::track;
+    use loclib_testkit::audio::synth;
+    let dir = tempfile::tempdir().unwrap();
+    let pcm = |x: &[f32]| wav_of(RATE, 16, x.iter().map(|s| (s * 20_000.0) as i32));
+    let secs = |s: f64| (s * RATE as f64) as usize;
+    let audio: Vec<Vec<f32>> = (1..=3).map(|k| synth(32.0, k * 7919)).collect();
+    // Each drive's tracks: their id, title and audio (none for a file that isn't there).
+    let drive = |name: &str, tracks: &[(u32, &str, Option<usize>)]| {
+        let root = dir.path().join(name);
+        std::fs::create_dir_all(root.join("Contents")).unwrap();
+        let tracks = tracks
+            .iter()
+            .map(|&(id, title, x)| {
+                let path = format!("/Contents/{title}.wav");
+                if let Some(x) = x {
+                    std::fs::write(root.join(&path[1..]), pcm(&audio[x])).unwrap();
+                }
+                track(id, "A", title, &path)
+            })
+            .collect();
+        (Device::open(&root).unwrap(), Arc::new(Library { tracks, ..Default::default() }))
+    };
+    let (a, a_lib) = drive("A", &[(1, "One", Some(0)), (2, "Two", Some(1))]);
+    let (b, b_lib) = drive("B", &[(1, "Two copy", Some(1)), (2, "Three", Some(2))]);
+    let (c, c_lib) = drive("C", &[(1, "Gone", None), (2, "Also gone", None)]);
+    let mut set = Vec::new();
+    for x in [2, 0, 1] {
+        set.extend(&audio[x][..secs(27.0)]);
+    }
+    let recording = dir.path().join("set.wav");
+    std::fs::write(&recording, pcm(&set)).unwrap();
+    let cache = Cache::new(dir.path().join("cache"));
+    let sources = vec![
+        SourceLibrary::with_library(a, a_lib, Some("Campfire".into())),
+        SourceLibrary::with_library(b, b_lib, None),
+        SourceLibrary::with_library(c, c_lib.clone(), None),
+    ];
+    let id = Identifier::of(sources, &cache, &MixPrefs::default(), &Ctx::silent()).unwrap();
+    assert_eq!((id.report.tracks, id.report.indexed, id.report.missing.len()), (6, 4, 2));
+    let r = id.identify(&recording, &Options { tempo_range: 0.02 }, &Ctx::silent()).unwrap();
+    let heard: Vec<(&str, usize)> = r.plays.iter().map(|p| (p.track.title.as_str(), p.source)).collect();
+    assert_eq!(heard, [("Three", 1), ("One", 0), ("Two", 0)], "{:#?}", r.plays);
+    assert!(r.plays[2].alternates.is_empty(), "the copy on B isn't heard twice: {:#?}", r.plays[2].alternates);
+    assert_eq!(r.tracks_from(), "2 tracks from Campfire (A), 1 from B");
+    let skipped: Vec<String> = r.sources.iter().filter_map(MixSource::skipped).collect();
+    assert_eq!(skipped, ["C: none of its 2 tracks has audio on the drive"]);
+
+    let (c, _) = drive("C", &[]);
+    let only_c =
+        Identifier::of(vec![SourceLibrary::with_library(c, c_lib, None)], &cache, &MixPrefs::default(), &Ctx::silent());
+    let r = only_c.unwrap().identify(&recording, &Options::default(), &Ctx::silent()).unwrap();
+    assert!(r.plays.is_empty(), "{:#?}", r.plays);
+    assert_eq!(r.tracks_from(), "0 tracks from C");
+    assert_eq!(r.sources[0].skipped().unwrap(), "C: none of its 2 tracks has audio on the drive");
+}
+
+/// A report's source is matched to a drive by the drive's identity when it was made with one,
 /// whatever either is called now, and only by name when it wasn't.
 #[hegel::test(test_cases = 50)]
 fn prop_reports_know_their_drive_by_identity_before_name(tc: TestCase) {
@@ -839,7 +932,6 @@ fn prop_reports_know_their_drive_by_identity_before_name(tc: TestCase) {
     let names = vec!["DNA".to_string(), "Backup".into(), "USB".into()];
     let adopted = tc.draw(gs::optional(gs::sampled_from(names.clone())));
     let id = adopted.as_deref().map(|n| device.adopt(Some(n)).unwrap().id);
-    let mut r = crate::mix::report::tests::report("Friday");
     let name = tc.draw(hegel::one_of!(gs::sampled_from(names), gs::just(device.name())));
     let made_with = tc.draw(gs::integers::<u8>().max_value(2));
     let made_id = match made_with {
@@ -851,8 +943,7 @@ fn prop_reports_know_their_drive_by_identity_before_name(tc: TestCase) {
         None => name == device.name(),
         Some(i) => Some(i) == id,
     };
-    r.sources = vec![MixSource::Drive { name: name.clone(), id: made_id }];
-    assert_eq!(r.matched_against(&device), want, "{made_id:?} {id:?} {name}");
+    assert_eq!(MixSource::drive(name.clone(), made_id).is(&device), want, "{made_id:?} {id:?} {name}");
 }
 
 /// A mix with nothing in it to hear (an Audacity project whose clips hold no samples, wherever

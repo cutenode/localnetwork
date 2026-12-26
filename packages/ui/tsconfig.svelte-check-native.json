@@ -1,0 +1,6 @@
+// svelte-check-native's config: tsconfig.json plus its content mappers. They stay out of tsconfig.json because
+// tsrs-lint, which oxlint uses once tsrs is installed, rejects them without `--runExternalCode`.
+{
+	"extends": "./tsconfig.json",
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}

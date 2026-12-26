@@ -4,6 +4,7 @@ import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { clientIp, keptSearch } from '#lib/server/http.ts';
 import { listed, setMeta } from '#lib/server/meta.ts';
 import { setRecords } from '#lib/server/meta-records.ts';
+import { hideTakenDown } from '#lib/server/active-accounts.ts';
 import { pageAccount, personName } from '#lib/server/profile-page.ts';
 import { setPlaylist } from '#lib/server/structured-data.ts';
 import type { PageServerLoad } from './$types';
@@ -26,6 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	const set = await app.recordings.set(account.did, params.rkey);
 
 	if (!set) error(404, 'No set here');
+	await hideTakenDown(app, set.uri, 'No set here', locals.viewer);
 	const { profile, name } = await personName(app, account);
 	const avatarUrl = profile?.avatarUrl ?? null;
 
