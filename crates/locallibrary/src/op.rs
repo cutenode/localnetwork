@@ -283,6 +283,16 @@ pub(crate) fn and_list(names: &[&str]) -> String {
     }
 }
 
+/// `a, b or c`.
+pub(crate) fn either(parts: impl Iterator<Item = String>) -> String {
+    let parts: Vec<String> = parts.collect();
+    match parts.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
 /// A size for summaries: `840 B`, `12.5 MB`.
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];

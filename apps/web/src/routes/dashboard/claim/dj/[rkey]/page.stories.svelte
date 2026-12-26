@@ -47,22 +47,22 @@
 	};
 </script>
 
-<Story name="Opened" asChild globals={desktop} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
+<Story name="Opened" asChild globals={desktop} tags={['desktop-only']} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
 
-<Story name="Opened, light" asChild globals={desktop} beforeEach={light} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
+<Story name="Opened, light" asChild globals={desktop} tags={['desktop-only']} beforeEach={light} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
 
 <Story name="Opened, phone" asChild globals={phone} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
 
 <Story name="Opened, phone, light" asChild globals={phone} beforeEach={light} play={both}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={null} /></Story>
 
-<Story name="Keytrace found nothing" asChild globals={desktop} play={saysWhy(keytraceMissed.keytraceError)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={keytraceMissed} /></Story>
+<Story name="Keytrace found nothing" asChild globals={desktop} tags={['desktop-only']} play={saysWhy(keytraceMissed.keytraceError)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={keytraceMissed} /></Story>
 
 <Story name="Keytrace found nothing, phone, light" asChild globals={phone} beforeEach={light} play={saysWhy(keytraceMissed.keytraceError)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={keytraceMissed} /></Story>
 
-<Story name="Claim refused" asChild globals={desktop} play={saysWhy(claimRefused.error)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={claimRefused} /></Story>
+<Story name="Claim refused" asChild globals={desktop} tags={['desktop-only']} play={saysWhy(claimRefused.error)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={claimRefused} /></Story>
 
 <Story name="Claim refused, phone, light" asChild globals={phone} beforeEach={light} play={saysWhy(claimRefused.error)}><ClaimDjPage {data} params={{ rkey: '3kada22222222' }} form={claimRefused} /></Story>
 
-<Story name="No links" asChild globals={desktop} play={moderatorOnly}><ClaimDjPage data={{ ...data, dj: { ...dj, links: [] } }} params={{ rkey: '3kada22222222' }} form={null} /></Story>
+<Story name="No links" asChild globals={desktop} tags={['desktop-only']} play={moderatorOnly}><ClaimDjPage data={{ ...data, dj: { ...dj, links: [] } }} params={{ rkey: '3kada22222222' }} form={null} /></Story>
 
 <Story name="No links, phone, light" asChild globals={phone} beforeEach={light} play={moderatorOnly}><ClaimDjPage data={{ ...data, dj: { ...dj, links: [] } }} params={{ rkey: '3kada22222222' }} form={null} /></Story>

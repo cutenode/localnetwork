@@ -118,7 +118,7 @@ fn prop_recordings_are_collected_byte_for_byte(tc: TestCase) {
         let p = root.join(&key);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(&p, media::wav_of(44_100, 16, 2, 0.05 * (n + 1) as f64)).unwrap();
-        filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(1_790_000_000 + 60 * n as i64, 0)).unwrap();
+        locallibrary::fsutil::set_mtime(&p, 1_790_000_000 + 60 * n as i64).unwrap();
         want.push(key);
     }
     for key in ["Contents/song.wav", "PIONEER REC/._REC000.WAV", "PIONEER REC/notes.txt"] {

@@ -599,9 +599,9 @@ fn prop_a_file_outside_the_library_written_moments_ago_is_compared_by_content(tc
     let set = b.join("Music/Set.mp3");
     if rewritten {
         // Rewritten in place: the same size and time, other bytes.
-        let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(&set).unwrap());
+        let mtime = fs::metadata(&set).unwrap().modified().unwrap();
         fs::write(&set, b"B's audio").unwrap();
-        filetime::set_file_mtime(&set, mtime).unwrap();
+        locallibrary::fsutil::set_modified(&set, mtime).unwrap();
     }
     let tree = a.scan_fingerprinted(a.library().ok().as_ref(), &Ctx::silent()).unwrap().tree;
     let unlisted = locallibrary::tree::scan(&b, &Default::default(), &Ctx::silent()).unwrap();

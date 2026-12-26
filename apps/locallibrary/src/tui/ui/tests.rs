@@ -413,7 +413,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         total_duration_secs: 30_000,
         tracks_without_artwork: 4,
     });
-    (info.exported_at, info.has_library_plus) = (Some(at), true);
+    (info.exported_at, info.has_library_plus, info.has_export) = (Some(at), true, true);
     (info.total_space, info.free_space) = (Some(16_000_000_000), Some(4_000_000_000));
     info.settings_files = vec!["MYSETTING.DAT".into()];
     info.lineage_len = 1;
@@ -450,6 +450,8 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         log: Some(log.clone()),
         same_identity_as: vec!["/Volumes/DNA 1".into()],
         exported_over_edits: 0,
+        copy_of: None,
+        behind: None,
     };
     app.drives = vec![info.clone()];
     app.drive_state.select(Some(0));
@@ -476,7 +478,12 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
     for (relation, error, library, says) in [
         (Some(Relation::Identical), None, Some("Main"), "✓ up to date"),
         (Some(Relation::RightNewer), None, Some("Main"), "has changes not in the vault"),
-        (Some(Relation::LeftNewer), None, Some("Main"), "behind the vault"),
+        (
+            Some(Relation::LeftNewer),
+            None,
+            Some("Main"),
+            "behind the vault (e, then sync, or locallibrary export push DNA)",
+        ),
         (Some(Relation::Diverged), None, Some("Main"), "diverged from the vault"),
         (Some(Relation::Unrelated), None, Some("Main"), "? unrelated"),
         (None, None, Some("Main"), "export has no snapshots"),
@@ -501,8 +508,36 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         "write-protected",
         "nearly full",
         "a copy of it (or it of) /Volumes/DNA 1",
+        "drive adopt DNA)",
     ] {
         assert!(s.contains(said), "{said}\n{s}");
+    }
+
+    // A clone behind another plugged in says which, and to sync them.
+    app.status = Some(Ok(vec![FleetDrive {
+        behind: Some("CAMPFIRE".into()),
+        ..fleet(Some(Relation::Identical), None, Some("Main"))
+    }]));
+    let s = screen(&mut app, 140, 60);
+    assert!(s.contains("behind CAMPFIRE (e, then sync)"), "{s}");
+    // An adopted drive shows the start of its id.
+    let id = Uuid::from_u128(0xabcdef12 << 96);
+    app.drives[0].id = Some(id);
+    assert!(screen(&mut app, 140, 60).contains("id abcdef12"));
+
+    // A drive with no export is blank: the pane gives the command that makes it a copy, and
+    // neither adopting it nor its settings that differ from a profile it was never given.
+    let empty = DeviceInfo { has_export: false, summary: None, ..info.clone() };
+    let mut f = fleet(None, None, None);
+    f.status.drive = empty.clone();
+    f.copy_of = Some(locallibrary::api::CopyOf { export: "Campfire".into(), like: Some("CAMPFIRE".into()) });
+    (app.drives, app.status) = (vec![empty], Some(Ok(vec![f])));
+    let s = screen(&mut app, 140, 60);
+    for said in ["blank (locallibrary provision DNA --like CAMPFIRE)", "no My Settings yet", "no id yet"] {
+        assert!(s.contains(said), "{said}\n{s}");
+    }
+    for not in ["not in the vault", "then save a snapshot", "setting(s) differ", "drive adopt"] {
+        assert!(!s.contains(not), "{not}\n{s}");
     }
 }
 
@@ -552,7 +587,17 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     // then the library.
     let up = |app: &mut App| app.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     up(&mut app);
-    assert!(screen(&mut app, 140, 30).contains("These drives aren't in the vault yet."));
+    let s = screen(&mut app, 140, 30);
+    assert!(s.contains("These drives aren't in the vault yet.") && s.contains("  not in the vault yet"), "{s}");
+    // Blank, it has nothing to save: the row and the pane say so.
+    app.drives[0].has_export = false;
+    let s = screen(&mut app, 140, 30);
+    assert!(s.contains("These drives are blank.") && !s.contains("not in the vault yet"), "{s}");
+    // With another that holds an export, the row says both.
+    app.drives.push(drive("STICK", None));
+    assert!(screen(&mut app, 140, 30).contains("  blank, or not in the vault yet"));
+    app.drives.pop();
+    app.drives[0].has_export = true;
     up(&mut app);
     up(&mut app);
     assert_eq!(app.drive_state.selected(), Some(1), "SD");
@@ -2111,9 +2156,10 @@ fn prop_back_from_a_set_counts_the_new_sessions(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let n = tc.draw(gs::integers::<usize>().max_value(12));
     let dir = tempfile::tempdir().unwrap();
-    let mut status = fleet(locallibrary::Device::open(dir.path()).unwrap().info(), Some("Demo")).status;
-    (status.relation, status.back_from_set) = (Some(locallibrary::compare::Relation::RightNewer), Some(n));
-    let said: String = drives::standing(&status, false).iter().map(|s| s.content.as_ref()).collect();
+    let info = locallibrary::Device::open(dir.path()).unwrap().info();
+    let mut f = fleet(DeviceInfo { has_export: true, ..info }, Some("Demo"));
+    (f.status.relation, f.status.back_from_set) = (Some(locallibrary::compare::Relation::RightNewer), Some(n));
+    let said: String = drives::standing(&f, false).iter().map(|s| s.content.as_ref()).collect();
     let want = match n {
         0 => "back from a set".to_string(),
         n => format!("back from a set: {}", plural(n, "new history list")),

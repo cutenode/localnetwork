@@ -191,6 +191,8 @@ pub fn fleet(drive: DeviceInfo, library: Option<&str>) -> FleetDrive {
         log: None,
         same_identity_as: Vec::new(),
         exported_over_edits: 0,
+        copy_of: None,
+        behind: None,
     }
 }
 

@@ -2,7 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { EpkView } from '#lib/epk.ts';
 import { ForbiddenError } from '#lib/server/core.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { CODJ, DJ, kitPageApp, PROMOTER, pressKitServices, STRANGER, values } from '#lib/server/testing/press-kits.ts';
+import { liftedLabel, TAKEDOWN_REASON, takedownLabel } from '#lib/server/testing/labels.ts';
+import {
+	ADMIN,
+	CODJ,
+	DJ,
+	kitPageApp,
+	PROMOTER,
+	pressKitServices,
+	STRANGER,
+	values
+} from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -106,6 +116,20 @@ it('keeps the rest from someone who only asked', async () => {
 	await f.t.epks.request(await f.t.viewer(PROMOTER), f.kit(epk), {});
 
 	expect(await open(PROMOTER, epk.rkey)).toMatchObject({ view: { access: { kind: 'pending' }, content: null } });
+});
+
+it("is a 404 for a press kit Bluesky's moderation service took down, telling only staff why, until it's lifted", async () => {
+	const epk = await f.publish(DJ);
+	f.t.labels.push(takedownLabel(epk.uri));
+
+	await expect(open(STRANGER, epk.rkey)).rejects.toMatchObject({
+		status: 404,
+		body: { message: 'Press kit not found', reason: undefined }
+	});
+	await expect(open(ADMIN, epk.rkey)).rejects.toMatchObject({ status: 404, body: { reason: TAKEDOWN_REASON } });
+
+	f.t.labels.push(liftedLabel(epk.uri));
+	expect(await open(STRANGER, epk.rkey)).toMatchObject({ view: { epk: { rkey: epk.rkey } } });
 });
 
 it("is a 404 for a press kit the DJ doesn't have", async () => {
