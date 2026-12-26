@@ -104,12 +104,12 @@ fn check_points_to_pack_transcode_which_makes_copies_the_players_play() {
     let r = env.run(&["check", path(&demo), "--players", "CDJ-2000NXS"]);
     assert!(r.out.contains("--transcode` packs lossless tracks"), "{}{}", r.out, r.err);
 
-    let stick = env.blank("Stick");
-    let args = ["pack", path(&demo), path(&stick), "--playlist", "Set", "--transcode", "--players", "CDJ-2000NXS"];
+    let thumb = env.blank("Thumb");
+    let args = ["pack", path(&demo), path(&thumb), "--playlist", "Set", "--transcode", "--players", "CDJ-2000NXS"];
     let out = env.ok(&[&args[..], &["--dry-run"]].concat());
     assert!(out.contains("for CDJ-2000NXS: 1 copy(ies) to make"), "{out}");
     assert!(out.contains("Hi Res: aiff-48000-24-tpdf-v1 (CDJ-2000NXS doesn't play it at 96 kHz)"), "{out}");
     let out = env.ok(&[&["--yes"], &args[..]].concat());
     assert!(out.contains("1 copy(ies) made for the players"), "{out}");
-    assert!(stick.join("Contents/Hi/Hi Res.aiff").is_file() && !stick.join("Contents/Hi/Hi Res.wav").exists());
+    assert!(thumb.join("Contents/Hi/Hi Res.aiff").is_file() && !thumb.join("Contents/Hi/Hi Res.wav").exists());
 }

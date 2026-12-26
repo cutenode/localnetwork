@@ -121,7 +121,7 @@
 		"packages/atstore": {
 			// src/render.ts resolves the font files by a computed name.
 			"ignoreDependencies": ["@fontsource-variable/instrument-sans", "@fontsource-variable/jetbrains-mono"],
-			// macOS's own tool, which src/sticks.ts runs.
+			// macOS's own tool, which src/drives.ts runs.
 			"ignoreBinaries": ["hdiutil"]
 		}
 	}

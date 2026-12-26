@@ -14,7 +14,7 @@ Home  3 of 4 clones plugged in · not identical · changes not saved
   Spare      backup   not plugged in · up to date
 No export
   LOOSE               not in the vault (locallibrary pull LOOSE)
-  STICK               blank (locallibrary provision STICK --like REKORDBOX)
+  THUMB               blank (locallibrary provision THUMB --like REKORDBOX)
 ```
 
 A clone behind another one plugged in says so (`behind REKORDBOX (locallibrary sync --export
@@ -62,7 +62,7 @@ the export's: most commands take the export's name and mean its lead clone (see
 locallibrary drive verify REKORDBOX               # re-read every file and compare it with a known-good copy
 locallibrary drive verify REKORDBOX --repair      # rewrite what's damaged or missing (from the vault, or --against another drive)
 locallibrary drive fsck REKORDBOX [--repair]      # the operating system's own file-system check
-locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick before using it
+locallibrary drive format disk4 --check-capacity  # catch a fake-capacity drive before using it
 ```
 
 - `drive verify` reads every byte under `PIONEER/` and `Contents/`, bypassing the hash cache (which
@@ -85,7 +85,7 @@ locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick 
   and repairs a dirty volume before mounting it. Only the macOS path has run; on Linux and Windows
   `fsck` is experimental (see [Platforms](install.md#platforms)).
 - `--check-capacity` writes a 1 MiB pattern to about 256 regions across the disk, highest first,
-  then reads them back from the device (f3probe's approach). A fake stick wraps writes past its
+  then reads them back from the device (f3probe's approach). A fake drive wraps writes past its
   real size onto what it already holds, so regions come back holding other regions' data, and the
   format stops. The first megabyte (partition table and boot sector) is wiped before the test
   writes anything, so a test that stops part way leaves a disk that no longer mounts and has to
@@ -220,7 +220,7 @@ about 7 min, mostly making files (drive writes ~151 MB/s, 12 ms a file)
   written since (flash slows with wear: a card fell from 47 to 16 MB/s over 320 GB of rewrites), or
   on a port of another speed. A write of a gigabyte or more from this computer corrects the rate
   afterwards.
-- **"At least":** many sticks take the first gigabytes in a fast mode and then drop. A rate that
+- **"At least":** many drives take the first gigabytes in a fast mode and then drop. A rate that
   fell during the test is the rate past it. One that stayed flat only vouches for what the test
   wrote, so a longer write gets "at least" until a real write has shown more.
 - **The port:** when the rate comes near what the port can carry (USB 2.0 tops out around 42 MB/s),

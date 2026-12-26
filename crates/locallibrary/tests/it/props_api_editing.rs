@@ -714,10 +714,10 @@ fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
     let lib = library(&club);
     let names: Vec<String> = lib.playlists.iter().filter(|p| !p.is_folder).map(|p| lib.playlist_path(p.id)).collect();
     let chosen = tc.draw(gs::vecs(gs::sampled_from(names)).min_size(1).max_size(2).unique(true));
-    let stick = common::blank(dir.path(), "Stick");
+    let thumb = common::blank(dir.path(), "Thumb");
     let req = api::PackRequest {
         source: path(&club),
-        target: path(&stick),
+        target: path(&thumb),
         options: locallibrary::pack::PackOptions { playlists: chosen.clone(), ..Default::default() },
     };
     let plan = api::pack_plan(&req, &Ctx::silent()).unwrap();
@@ -726,12 +726,12 @@ fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
     tracks.dedup();
     assert_eq!(plan.plan.tracks, tracks.len());
     assert!(
-        plan.summary[0].starts_with(&format!("pack {} from Club onto Stick", plan.plan.playlists.join(", "))),
+        plan.summary[0].starts_with(&format!("pack {} from Club onto Thumb", plan.plan.playlists.join(", "))),
         "{:?}",
         plan.summary
     );
     api::pack_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
-    let packed = library(&stick);
+    let packed = library(&thumb);
     let files = |l: &Library, ids: &[u32]| -> Vec<String> {
         let mut f: Vec<String> =
             l.tracks.iter().filter(|t| ids.is_empty() || ids.contains(&t.id)).map(|t| t.file_path.clone()).collect();
@@ -739,14 +739,14 @@ fn prop_packing_puts_the_chosen_playlists_on_the_target(tc: TestCase) {
         f
     };
     assert_eq!(files(&packed, &[]), files(&lib, &tracks));
-    let mut on_stick: Vec<String> =
+    let mut on_thumb: Vec<String> =
         packed.playlists.iter().filter(|p| !p.is_folder).map(|p| packed.playlist_path(p.id)).collect();
     let mut want = chosen.clone();
-    on_stick.sort();
+    on_thumb.sort();
     want.sort();
-    assert_eq!(on_stick, want);
+    assert_eq!(on_thumb, want);
     let writes: Vec<u32> = vault.drives().unwrap().into_values().map(|d| d.log.writes).collect();
-    assert!(writes.contains(&1), "the stick is registered with its write: {writes:?}");
+    assert!(writes.contains(&1), "the drive is registered with its write: {writes:?}");
     let again = api::PackRequest { options: Default::default(), ..req };
     assert!(api::pack_plan(&again, &Ctx::silent()).unwrap().plan.copies.is_empty(), "packed twice");
 }

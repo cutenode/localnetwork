@@ -1,7 +1,7 @@
 //! A file read ahead of where it's being decoded, on a thread of its own, so the audio thread
 //! playing on never waits on the drive. The decoder is pulled on the audio callback, which has
 //! to hand over its next buffer (about 46 ms of sound) in time: one slow read (an iPod's hard
-//! disk spinning up, a cheap USB stick pausing to write, Spotlight indexing the same drive) would
+//! disk spinning up, a cheap USB drive pausing to write, Spotlight indexing the same drive) would
 //! be heard as a dropout. With the file read ahead, the decoder reads bytes already in memory.
 //!
 //! The file is kept as chunks: [`AHEAD`] bytes from where the decoder reads, and [`BEHIND`] back

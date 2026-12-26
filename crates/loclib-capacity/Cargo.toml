@@ -1,6 +1,6 @@
 [package]
 name = "loclib-capacity"
-description = "Catch fake-capacity USB sticks and SD cards: an f3probe-style test that writes and reads back regions across a whole disk and reports how much of it really keeps data"
+description = "Catch fake-capacity USB drives and SD cards: an f3probe-style test that writes and reads back regions across a whole disk and reports how much of it really keeps data"
 readme = "README.md"
 keywords = ["usb", "fake", "capacity", "f3", "disk"]
 categories = ["filesystem", "hardware-support"]

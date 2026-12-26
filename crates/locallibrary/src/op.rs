@@ -369,7 +369,7 @@ fn measure(root: &Path, probes: &[Probe], databases: Option<Hash>) -> Hash {
                             h.update(format!("{:?} {}", p.op, p.started).as_bytes());
                         }
                     }
-                    // Blank sticks mount at the same few paths (`/Volumes/NO NAME`): one planned
+                    // Blank drives mount at the same few paths (`/Volumes/NO NAME`): one planned
                     // onto mustn't pass for another mounted there since.
                     None => {
                         if let Ok(volume) = same_file::Handle::from_path(root) {
