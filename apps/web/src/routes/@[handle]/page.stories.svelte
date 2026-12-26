@@ -85,6 +85,30 @@
 		Editor: ProfileEditor
 	});
 
+	/** Neon editing with the city search on, based in Berlin and putting on shows in two more cities: the whole Where card. */
+	const placed = () => {
+		const editing = owned(true);
+
+		return {
+			...editing,
+			editor: editing.editor && {
+				...editing.editor,
+				geocoder: true,
+				sectionsOn: { performer: true, promoter: true },
+				values: {
+					...editing.editor.values,
+					region: 'State of Berlin',
+					latE6: 52_520_000,
+					lngE6: 13_405_000,
+					cities: [
+						{ city: 'Leipzig', region: 'Saxony', country: 'DE' },
+						{ city: 'Hamburg', region: 'Hamburg', country: 'DE' }
+					]
+				}
+			}
+		};
+	};
+
 	/** Neon editing, with a server that gives `answer` to a save, or no answer yet without one. */
 	const answering = (answer?: ActionResult) => ({
 		...owned(true),
@@ -265,6 +289,21 @@
 </Story>
 
 <Story name="Editing your profile on a phone" asChild globals={phone}>{@render page(owned(true))}</Story>
+
+<Story
+	name="Editing where you're based and put on shows"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('checkbox', { name: 'I put on shows' })).toBeChecked();
+		await expect(canvas.getByRole('group', { name: 'Based in' })).toHaveTextContent('Berlin, Germany');
+		const cities = within(canvas.getByRole('list', { name: 'Cities you book in' }));
+		await expect(cities.getAllByRole('listitem').map((city) => city.textContent?.trim())).toEqual(['Leipzig, Germany', 'Hamburg, Germany']);
+		await expect(canvas.getByRole('combobox', { name: 'Add a city you book in' })).toBeVisible();
+	}}
+>
+	{@render page(placed())}
+</Story>
 
 <Story
 	name="Saving your profile"

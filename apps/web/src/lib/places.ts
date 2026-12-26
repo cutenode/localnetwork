@@ -27,6 +27,36 @@ export type Place = {
 	lngE6: number;
 };
 
+const countries = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** A country's name from its two-letter code, or the code as it is when it names none. */
+function countryName(code: string): string {
+	try {
+		return countries.of(code.toUpperCase()) ?? code;
+	} catch {
+		return code;
+	}
+}
+
+/** Countries where a city is named with its state or province, as in "Portland, Oregon". */
+const NAMED_WITH_REGION = new Set(['US', 'CA', 'AU']);
+
+/**
+ * The region, when it says something on a place's line: only in a country that names cities with it, and not when it
+ * repeats the city, as "New York" does for New York City.
+ */
+function regionOnLine(city: string, region = '', country: string): string {
+	if (!NAMED_WITH_REGION.has(country.toUpperCase())) return '';
+
+	return city && region.toLowerCase().includes(city.toLowerCase()) ? '' : region;
+}
+
+/** A picked place on one line: "Shanghai, China", "Brooklyn, New York, United States". */
+export const placeLine = (place: { city: string; region?: string; country: string }) =>
+	[place.city, regionOnLine(place.city, place.region, place.country), place.country && countryName(place.country)]
+		.filter(Boolean)
+		.join(', ');
+
 /** What a place suggestion shows, and what tells two apart, as the city search's options list them. */
 export const placeText = (place: Place) => place.label;
 

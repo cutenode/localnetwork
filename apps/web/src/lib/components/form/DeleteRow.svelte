@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Trash2 } from '@lucide/svelte';
+	import { Trash } from '@lucide/svelte';
 
 	/** The foot of an editor: deleting posts to `action`, one step after `warning` says what goes with it. */
 	let { action, label, note, warning }: { action: string; label: string; note: string; warning: string } = $props();
@@ -12,9 +12,9 @@
 	<div class="flex shrink-0 flex-wrap gap-2">
 		{#if confirming}
 			<button type="button" class="btn-ghost btn-sm" onclick={() => (confirming = false)}>Keep it</button>
-			<button class="btn-danger btn-sm"><Trash2 class="size-4" />{label}</button>
+			<button class="btn-danger btn-sm"><Trash class="size-4" />{label}</button>
 		{:else}
-			<button type="button" class="btn-ghost btn-sm" onclick={() => (confirming = true)}><Trash2 class="size-4" />Delete…</button>
+			<button type="button" class="btn-ghost btn-sm" onclick={() => (confirming = true)}><Trash class="size-4" />Delete…</button>
 		{/if}
 	</div>
 </form>

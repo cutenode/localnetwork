@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Trash2 } from '@lucide/svelte';
+	import { Trash } from '@lucide/svelte';
 	import { tick } from 'svelte';
 
 	/**
@@ -17,4 +17,4 @@
 	}
 </script>
 
-<button type="button" class="btn-icon" aria-label={label} onclick={remove}><Trash2 class="size-4" /></button>
+<button type="button" class="btn-icon" aria-label={label} onclick={remove}><Trash class="size-4" /></button>
