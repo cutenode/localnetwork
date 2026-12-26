@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 /**
- * What the story projects give their setup file (vite.config.ts, .storybook/screens.setup.ts): whether the stories are
- * drawn in the pinned browser, so their screenshots can be compared, what to screenshot when it isn't the story's own
- * root, and where the encoded captures are served.
+ * What vite.config.ts gives the story projects' setup file (.storybook/screens.setup.ts): whether the stories are drawn
+ * in the pinned browser, so their screenshots can be compared, what to screenshot when it isn't the story's own root,
+ * and where the encoded captures are served.
  */
 export type Screens = { compare: boolean; element?: string; captures: string };
 
