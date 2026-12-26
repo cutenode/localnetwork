@@ -55,7 +55,7 @@ fn signing_in_again_without_allowing_publishing_publishes_nothing() {
 }
 
 /// With the website saying publishing is off, help leaves out every command that publishes, takes
-/// down or imports what was published. Each that publishes or imports says in one line that it
+/// down or imports what was published, but `sets publish`, whose `--to` runs anyway. Each that publishes or imports says in one line that it
 /// isn't available yet, dry run or not (under `--json` as `invalid` naming the flag), before it
 /// plans or asks anything. Taking down still runs (`profile_and_settings_unpublish_from_the_command_line`).
 #[test]
@@ -70,7 +70,8 @@ fn publishing_stays_out_of_help_and_says_it_isnt_available_yet_while_its_flag_is
     for group in ["profile", "sets", "settings", "playlist"] {
         let help = env.ok(&[group, "--help"]);
         let listed = |verb: &str| help.lines().any(|l| l.trim_start().starts_with(&format!("{verb} ")));
-        assert!(!listed("publish") && !listed("unpublish"), "{group} --help:\n{help}");
+        // `sets publish --to` hands a set to a destination, which runs anyway.
+        assert_eq!((listed("publish"), listed("unpublish")), (group == "sets", false), "{group} --help:\n{help}");
     }
     let import = env.ok(&["settings", "import", "--help"]);
     let options: Vec<&str> = import.lines().map(str::trim_start).filter(|l| l.starts_with("--")).collect();
@@ -86,7 +87,11 @@ fn publishing_stays_out_of_help_and_says_it_isnt_available_yet_while_its_flag_is
     ] {
         for dry_run in [&[][..], &["--dry-run"]] {
             let args = [&["--yes"][..], args, dry_run].concat();
-            assert_eq!(env.fails(1, &args), "error: publishing isn't available yet\n", "{args:?}");
+            assert_eq!(
+                env.fails(1, &args),
+                "error: publishing to an Atmosphere account isn't available yet\n",
+                "{args:?}"
+            );
         }
     }
     let r = env.run(&["--json", "--yes", "settings", "publish"]);

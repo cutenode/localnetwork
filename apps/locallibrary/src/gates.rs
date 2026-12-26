@@ -14,16 +14,19 @@ use locallibrary::flags::{self, keys};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gate {
     pub flag: &'static str,
-    /// What isn't available yet, as the refusal words it.
+    /// What isn't available yet, worded as the library's own check words it, so a refusal reads the
+    /// same wherever it's caught.
     pub feature: &'static str,
 }
 
-pub const PUBLISHING: Gate = Gate { flag: keys::ATMOSPHERE_PUBLISHING, feature: "publishing" };
+pub const PUBLISHING: Gate = Gate { flag: keys::ATMOSPHERE_PUBLISHING, feature: "publishing to an Atmosphere account" };
 pub const PERSONAL_SPACE: Gate = Gate { flag: keys::ATMOSPHERE_PERSONAL_SPACE, feature: "your personal space" };
+/// The personal space's flag, for sharing a set (as `personal_space::share` words it).
+pub const SHARING: Gate = Gate { flag: keys::ATMOSPHERE_PERSONAL_SPACE, feature: "sharing sets with your managers" };
 
 impl Gate {
-    /// Refused unless its flag is on, checked as every flag check is: "publishing isn't available
-    /// yet".
+    /// Refused unless its flag is on, checked as every flag check is: "publishing to an Atmosphere
+    /// account isn't available yet".
     pub fn require(self, root: &Path) -> locallibrary::Result<()> {
         flags::require(root, self.flag, self.feature)
     }
@@ -58,17 +61,19 @@ enum Reach {
     TakeDown,
     /// Only these arguments are hidden, and refused when given.
     Args(&'static [&'static str]),
-    /// The command is hidden, and refused unless this argument sends it somewhere else.
+    /// The command stays listed, as this argument sends it somewhere that runs anyway, and without
+    /// the argument it's refused.
     Unless(&'static str),
 }
 
 /// Everything on the command line behind a flag. A command missing from this build (no account)
-/// is passed over.
+/// is passed over, by [`hide`] and [`require`] both.
 const HELD: &[Held] = &[
     Held { path: &["profile", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["profile", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
-    // `--to` hands the set to a plugin's destination, whose plan checks the publishing flag itself
-    // when it writes to an Atmosphere account (plugin/destinations/publish.rs).
+    // `--to` hands the set to a plugin's destination (YouTube, the Internet Archive, plyr.fm), whose
+    // plan checks the publishing flag itself when it writes to an Atmosphere account
+    // (plugin/destinations/publish.rs).
     Held { path: &["sets", "publish"], reach: Reach::Unless("to"), gate: PUBLISHING },
     Held { path: &["settings", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["settings", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
@@ -76,12 +81,12 @@ const HELD: &[Held] = &[
     Held { path: &["playlist", "publish"], reach: Reach::Command, gate: PUBLISHING },
     Held { path: &["playlist", "unpublish"], reach: Reach::TakeDown, gate: PUBLISHING },
     Held { path: &["personal-space"], reach: Reach::Command, gate: PERSONAL_SPACE },
-    Held { path: &["sets", "share"], reach: Reach::Command, gate: PERSONAL_SPACE },
+    Held { path: &["sets", "share"], reach: Reach::Command, gate: SHARING },
 ];
 
 /// Hide what's behind a flag that's off, as `known` has them, from help and completions.
 pub fn hide(cmd: &mut Command, known: &Known) {
-    for held in HELD.iter().filter(|h| !known.on(h.gate)) {
+    for held in HELD.iter().filter(|h| !known.on(h.gate) && !matches!(h.reach, Reach::Unless(_))) {
         let Some(c) = held.path.iter().try_fold(&mut *cmd, |c, name| c.find_subcommand_mut(name)) else { continue };
         let Reach::Args(args) = held.reach else {
             *c = std::mem::take(c).hide(true);

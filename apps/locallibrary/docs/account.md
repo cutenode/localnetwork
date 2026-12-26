@@ -109,10 +109,11 @@ shows the plan again for the account you approved. Publishing again replaces the
 
 Publishing, importing published settings and keys, teal.fm plays, the records a plugin writes and
 the plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
-while it's off for you, they say publishing isn't available yet. Help and Tab leave out the commands
-that publish and take down (`sets publish` too, though its `--to` still runs), and `settings
-import`'s `--from-handle` and `--from-account`; those that publish refuse a dry run too. Taking down
-what you published never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`.
+while it's off for you, they say publishing to an Atmosphere account isn't available yet. Help and
+Tab leave out the commands that publish and take down, and `settings import`'s `--from-handle` and
+`--from-account`. `sets publish` stays, since its `--to` hands a set to a destination that runs
+anyway. Those that publish refuse a dry run too. Taking down what you published never waits on it.
+Uploading a recording also needs `atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |

@@ -37,7 +37,8 @@ fn what_a_flag_holds_back_is_hidden_while_its_off() {
         let at = |cmd| find(cmd, held.path).unwrap_or_else(|| panic!("{:?} isn't a command", held.path));
         let (o, n) = (at(&off), at(&on));
         let args = if let Reach::Args(args) = held.reach { args } else { &[] };
-        assert_eq!((o.is_hide_set(), n.is_hide_set()), (args.is_empty(), false), "{:?}", held.path);
+        let whole = !matches!(held.reach, Reach::Args(_) | Reach::Unless(_));
+        assert_eq!((o.is_hide_set(), n.is_hide_set()), (whole, false), "{:?}", held.path);
         for id in args {
             assert_eq!((arg_hidden(o, id), arg_hidden(n, id)), (true, false), "{:?} --{id}", held.path);
         }
@@ -48,13 +49,18 @@ fn what_a_flag_holds_back_is_hidden_while_its_off() {
 
 /// Every command named for publishing (a noun's `publish` and `unpublish`), sharing with managers
 /// (`share`) or the personal space, and every argument that reads what an account published, is
-/// hidden while every flag is off: one added later can't be listed before its flag is on.
+/// hidden while every flag is off: one added later can't be listed before its flag is on. What
+/// runs anyway with one argument (`sets publish --to`) stays listed.
 #[test]
 fn nothing_named_for_a_flagged_feature_is_listed_while_its_flag_is_off() {
     fn walk(cmd: &Command, path: &str, listed: &mut Vec<String>) {
         for sc in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
             let at = format!("{path} {}", sc.get_name());
-            if ["publish", "unpublish", "share", "personal-space"].contains(&sc.get_name()) {
+            let elsewhere =
+                |h: &&Held| matches!(h.reach, Reach::Unless(_)) && at == format!("locallibrary {}", h.path.join(" "));
+            if ["publish", "unpublish", "share", "personal-space"].contains(&sc.get_name())
+                && !HELD.iter().any(|h| elsewhere(&h))
+            {
                 listed.push(at.clone());
             }
             let from_account = sc.get_arguments().filter(|a| !a.is_hide_set());
@@ -79,12 +85,12 @@ fn reaching_for_what_a_flag_holds_back_is_refused_while_its_off() {
     // An answer with nothing on, so nothing asks the website.
     locallibrary::testing::flags_answered(dir.path(), &[]);
     for (args, feature, flag) in [
-        (&["settings", "publish"][..], "publishing", keys::ATMOSPHERE_PUBLISHING),
-        (&["sets", "publish", "last"], "publishing", keys::ATMOSPHERE_PUBLISHING),
-        (&["settings", "import", "--from-account"], "publishing", keys::ATMOSPHERE_PUBLISHING),
+        (&["settings", "publish"][..], "publishing to an Atmosphere account", keys::ATMOSPHERE_PUBLISHING),
+        (&["sets", "publish", "last"], "publishing to an Atmosphere account", keys::ATMOSPHERE_PUBLISHING),
+        (&["settings", "import", "--from-account"], "publishing to an Atmosphere account", keys::ATMOSPHERE_PUBLISHING),
         (
             &["sets", "share", "last", "--performer", "at:space/x"],
-            "your personal space",
+            "sharing sets with your managers",
             keys::ATMOSPHERE_PERSONAL_SPACE,
         ),
         (&["personal-space", "status"], "your personal space", keys::ATMOSPHERE_PERSONAL_SPACE),
