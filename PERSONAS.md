@@ -1459,11 +1459,11 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 | --- | --- | --- | --- | --- |
 | [Contributor](#contributor) | Web, locallibrary, localtoolbox, Plugins | built | ci, locallibrary-release, tooling, dependencies | dashboardCalendar, peopleSpaces, socialHome, spacePages |
 
-The one code owner, who reviews every pull request ([CODEOWNERS](.github/CODEOWNERS)). This isn't a plugin's publisher, which the [locallibrary glossary](apps/locallibrary/GLOSSARY.md#plugins) says not to call a maintainer.
+A member of the maintainers team, a code owner of every file, who reviews pull requests ([CODEOWNERS](.github/CODEOWNERS)). This isn't a plugin's publisher, which the [locallibrary glossary](apps/locallibrary/GLOSSARY.md#plugins) says not to call a maintainer.
 
 **Stake**
 
-- Keeping three tools and their CI running while reviewing everything alone.
+- Keeping three tools and their CI running while reviewing every pull request.
 
 **Touches**
 
