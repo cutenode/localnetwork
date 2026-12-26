@@ -27,6 +27,8 @@ describe('motion', () => {
 	});
 
 	it('plays as written where there is no media query to ask', () => {
+		// jsdom has had matchMedia since 31, so take it away to stand for a runtime without one.
+		vi.stubGlobal('matchMedia', undefined);
 		expect(globalThis.matchMedia).toBeUndefined();
 		expect(motion({ duration: 180 })).toEqual({ duration: 180 });
 	});

@@ -110,8 +110,8 @@ describe('addLight', () => {
 describe('cardLook', () => {
 	const hex = fc.integer({ min: 0, max: 0xffffff }).map((n) => `#${n.toString(16).padStart(6, '0')}`);
 
-	it('gives any two colors a ground every ink on the card reads on, and an accent that stands out from it', () => {
-		fc.assert(
+	it('gives any two colors a ground every ink on the card reads on, and an accent that stands out from it', async () => {
+		await fc.assert(
 			fc.property(hex, hex, (background, accent) => {
 				const look = cardLook({ background, accent });
 

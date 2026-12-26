@@ -26,8 +26,8 @@ describe('webHref', () => {
 });
 
 describe('webHref on any address', () => {
-	it('gives back only http(s) addresses, as written', () => {
-		fc.assert(
+	it('gives back only http(s) addresses, as written', async () => {
+		await fc.assert(
 			fc.property(fc.option(writtenUrl), (url) => {
 				const href = webHref(url);
 

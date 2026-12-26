@@ -76,8 +76,8 @@ describe('renderEmail', () => {
 		/** The template's own markup: its links, and the paragraphs and box around them. */
 		const TEMPLATE_TAGS = /<a href="[^"]*">|<\/a>|<p(?: style="[^"]*")?>|<\/p>|<div style="[^"]*">|<\/div>/g;
 
-		it("keeps what people wrote as text, in links that only go to the site's own pages", () => {
-			fc.assert(
+		it("keeps what people wrote as text, in links that only go to the site's own pages", async () => {
+			await fc.assert(
 				fc.property(batches, token, (batch, unsubscribeToken) => {
 					const { html } = render(batch, unsubscribeToken);
 
@@ -98,8 +98,8 @@ describe('renderEmail', () => {
 			);
 		});
 
-		it('writes the plain text part as people wrote it, with no markup of its own', () => {
-			fc.assert(
+		it('writes the plain text part as people wrote it, with no markup of its own', async () => {
+			await fc.assert(
 				fc.property(batches, token, (batch, unsubscribeToken) => {
 					const { text } = render(batch, unsubscribeToken);
 					const written = batch.map((notice) => `${line(notice)}\n${site}${notice.href}`);

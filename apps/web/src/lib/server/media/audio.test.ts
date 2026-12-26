@@ -146,8 +146,8 @@ describe('parseRange on any header', () => {
 		weight: 4
 	});
 
-	it('only gives ranges inside the file, start first', () => {
-		fc.assert(
+	it('only gives ranges inside the file, start first', async () => {
+		await fc.assert(
 			fc.property(header, size, (value, bytes) => {
 				const parsed = parseRange(value, bytes);
 
@@ -160,8 +160,8 @@ describe('parseRange on any header', () => {
 		);
 	});
 
-	it('gives back any range inside the file as asked, any suffix as the file’s last bytes, and a longer one as all of it', () => {
-		fc.assert(
+	it('gives back any range inside the file as asked, any suffix as the file’s last bytes, and a longer one as all of it', async () => {
+		await fc.assert(
 			fc.property(
 				size.chain((bytes) => fc.tuple(fc.constant(bytes), fc.nat({ max: bytes - 1 }), fc.nat({ max: bytes - 1 }))),
 				fc.nat(),

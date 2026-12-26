@@ -31,8 +31,8 @@ describe('the rule locallibrary shares', () => {
 });
 
 describe('turning a flag off', () => {
-	it('is off for everyone, whatever its gates say', () => {
-		fc.assert(
+	it('is off for everyone, whatever its gates say', async () => {
+		await fc.assert(
 			fc.property(
 				key,
 				fc.option(did),
@@ -49,8 +49,8 @@ describe('turning a flag off', () => {
 });
 
 describe('rollouts', () => {
-	it('keeps every account in as the percentage grows', () => {
-		fc.assert(
+	it('keeps every account in as the percentage grows', async () => {
+		await fc.assert(
 			fc.property(key, did, percentage, percentage, (flag, account, a, b) => {
 				const [low, high] = a < b ? [a, b] : [b, a];
 				const gates = { enabled: true, signedOut: false, everyone: false, targeted: false };
@@ -63,8 +63,8 @@ describe('rollouts', () => {
 		);
 	});
 
-	it('takes in every account at 100 and none at 0', () => {
-		fc.assert(
+	it('takes in every account at 100 and none at 0', async () => {
+		await fc.assert(
 			fc.property(key, did, (flag, account) => {
 				const gates = { enabled: true, signedOut: false, everyone: false, targeted: false };
 
@@ -74,8 +74,8 @@ describe('rollouts', () => {
 		);
 	});
 
-	it('never counts a signed-out visitor', () => {
-		fc.assert(
+	it('never counts a signed-out visitor', async () => {
+		await fc.assert(
 			fc.property(key, percentage, (flag, share) => {
 				const gates = { enabled: true, signedOut: false, everyone: false, targeted: false, percentage: share };
 
@@ -92,8 +92,8 @@ describe('rollouts', () => {
 });
 
 describe('signed-out visitors', () => {
-	it('get nothing until they are turned on, even a flag on for everyone', () => {
-		fc.assert(
+	it('get nothing until they are turned on, even a flag on for everyone', async () => {
+		await fc.assert(
 			fc.property(key, fc.boolean(), fc.boolean(), percentage, (flag, everyone, targeted, share) => {
 				const gates = { enabled: true, signedOut: false, everyone, targeted, percentage: share };
 
@@ -110,8 +110,8 @@ describe('signed-out visitors', () => {
 		expect(isOn({ ...gates, everyone: false, percentage: 99 }, 'socialHome', null)).toBe(false);
 	});
 
-	it('only get what every account has, and change nothing for an account', () => {
-		fc.assert(
+	it('only get what every account has, and change nothing for an account', async () => {
+		await fc.assert(
 			fc.property(key, did, fc.boolean(), percentage, (flag, account, everyone, share) => {
 				const gates = { enabled: true, signedOut: true, everyone, targeted: false, percentage: share };
 

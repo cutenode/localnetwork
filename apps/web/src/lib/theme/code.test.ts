@@ -225,8 +225,8 @@ color: red
 		expect(look.light?.accent).toBe('#7c3aed');
 	});
 
-	test('any text at all reads without throwing, into a look the record would take', () => {
-		fc.assert(
+	test('any text at all reads without throwing, into a look the record would take', async () => {
+		await fc.assert(
 			fc.property(
 				fc.oneof(
 					fc.string(),
@@ -349,8 +349,8 @@ describe('printThemeCode', () => {
 		expect(printThemeCode({ name: '', defaultScheme: 'light' })).toContain('--background: #f4f4f1;');
 	});
 
-	test('reading what it printed gives back the same code, for any look', () => {
-		fc.assert(
+	test('reading what it printed gives back the same code, for any look', async () => {
+		await fc.assert(
 			fc.property(look, (l) => {
 				const code = printThemeCode(l);
 				const { look: read, notes } = parseThemeCode(code);

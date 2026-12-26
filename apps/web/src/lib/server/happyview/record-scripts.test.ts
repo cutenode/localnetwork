@@ -455,7 +455,7 @@ const SEARCH = { numRuns: 50, seed: 1341 };
 async function countFirst(collection: string, check: Check, counted: () => boolean): Promise<void> {
 	const hv = happyView();
 
-	for (const write of fc.sample(writes(collection), SEARCH)) {
+	for (const write of await fc.sample(writes(collection), SEARCH)) {
 		await run(hv, collection, write, check);
 
 		if (counted()) return;
@@ -547,9 +547,9 @@ async function keeps(hv: FakeHappyView, collection: string, full: JsonObject): P
  * that the script keeps, of the ten with the most; the one with the most when it keeps none of them.
  */
 async function fullRecord(hv: FakeHappyView, collection: string): Promise<JsonObject> {
-	const draws = fc
-		.sample(validRecord(collection).map(aimedAt), FULL)
-		.sort((a, b) => shallowPaths(b).length - shallowPaths(a).length);
+	const draws = (await fc.sample(validRecord(collection).map(aimedAt), FULL)).sort(
+		(a, b) => shallowPaths(b).length - shallowPaths(a).length
+	);
 
 	for (const draw of draws.slice(0, 10)) if (await keeps(hv, collection, draw)) return draw;
 

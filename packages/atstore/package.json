@@ -20,7 +20,7 @@
 		"@atproto/lex-resolver": "^0.3.2",
 		"@fontsource-variable/instrument-sans": "^5.3.1",
 		"@fontsource-variable/jetbrains-mono": "^5.3.1",
-		"@types/node": "^24.19.1",
+		"@types/node": "^24.19.5",
 		"@vitest/coverage-v8": "^5.1.2",
 		"image-size": "^2.4.0",
 		"oxfmt": "^0.83.0",

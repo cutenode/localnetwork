@@ -36,8 +36,8 @@ describe('pseudoLocalize', () => {
 		});
 	});
 
-	it('leaves no Latin letter outside a placeholder, so English that skipped the catalog stands out', () => {
-		fc.assert(
+	it('leaves no Latin letter outside a placeholder, so English that skipped the catalog stands out', async () => {
+		await fc.assert(
 			fc.property(fc.string(), fc.stringMatching(/^[a-z]\w*$/), fc.string(), (before, name, after) => {
 				const pattern = `${before.replace(/[{}\\]/g, '')}{${name}}${after.replace(/[{}\\]/g, '')}`;
 
