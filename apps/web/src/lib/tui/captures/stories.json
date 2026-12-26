@@ -212,6 +212,16 @@
       "rows": 1,
       "moves": false
     },
+    "header/flags-off-narrow": {
+      "cols": 80,
+      "rows": 1,
+      "moves": false
+    },
+    "header/flags-off-wide": {
+      "cols": 160,
+      "rows": 1,
+      "moves": false
+    },
     "footer/library-narrow": {
       "cols": 80,
       "rows": 2,

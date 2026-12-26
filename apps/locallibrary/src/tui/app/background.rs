@@ -259,6 +259,8 @@ impl App {
             self.volumes_in_flight = true;
             // Once a second, too, the times drawn are made again in the time zone as it is now.
             crate::tui::ui::forget_shown_times();
+            // And the flags as the cache has them, so what one turned on shows (and off hides).
+            self.known = crate::gates::Known::read(&self.vault_root);
             // rekordbox's collection is on this computer: it can't be unplugged.
             let open = self.loaded.as_ref().filter(|l| !l.is_collection()).map(|l| l.root().to_path_buf());
             let watcher = self.watcher.clone();

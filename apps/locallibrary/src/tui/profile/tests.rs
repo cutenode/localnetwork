@@ -107,6 +107,7 @@ fn keys_change_the_view_and_save_choices() {
     let vault = tempfile::tempdir().unwrap();
     let mut app = App::blank(vault.path().to_path_buf(), None);
     app.profile = fixture_tab();
+    publishing_on(&mut app);
     app.view = View::Profile;
     let published = |app: &App| match &app.profile.view {
         Some(Ok(v)) => v.published.clone(),

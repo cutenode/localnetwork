@@ -11,8 +11,9 @@ use ratatui::widgets::Widget;
 
 use crate::output::bytes;
 use crate::tui::app::{App, View};
+use crate::tui::icons;
+use crate::tui::keymap::{self, Act};
 use crate::tui::theme::{self, bold, dim, faint, fg, text};
-use crate::tui::{icons, keymap};
 
 use super::{clip, fit, lent_spans};
 
@@ -36,6 +37,8 @@ pub struct Header {
     pub logo: Style,
     /// The digits are hot cues: the tabs don't show them.
     pub pads: bool,
+    /// The views behind a flag that's off, which get no tab.
+    pub held: Vec<View>,
 }
 
 impl Header {
@@ -45,20 +48,22 @@ impl Header {
         let pulsing = app.is_playing() && !theme::reduced_motion();
         let (context, list) = context(app);
         let logo = bold(if pulsing { pulse } else { theme::current().accent });
-        Header { view: app.view, context, list, logo, pads: app.pads_on() }
+        let held = View::ALL.into_iter().filter(|v| !app.offers(Act::ShowView(*v))).collect();
+        Header { view: app.view, context, list, logo, pads: app.pads_on(), held }
     }
 
     /// The tabs, left to right, then the aside's: each tab's spans (its number, the key that goes
     /// there, then its name) and the view it opens. Made once while the keys, the view, the pads, the
     /// room and how it looks stay as they are.
     fn tabs(&self, roomy: bool) -> Rc<Vec<Tab>> {
-        let key = (self.view, self.pads, roomy, theme::look());
+        let key = (self.view, self.pads, roomy, theme::look(), self.held.clone());
         keymap::effective::memo(
             |k| *k == key,
-            || key,
+            || key.clone(),
             || {
                 let style = |v: View| if self.view == v { theme::chip(theme::current().info) } else { dim() };
-                let order = View::ALL.into_iter().filter(|v| *v != ASIDE).chain([ASIDE]);
+                let order =
+                    View::ALL.into_iter().filter(|v| *v != ASIDE).chain([ASIDE]).filter(|v| !self.held.contains(v));
                 order
                     .map(|v| {
                         let padded = roomy || self.view == v;

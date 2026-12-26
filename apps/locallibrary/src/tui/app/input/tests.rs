@@ -453,7 +453,7 @@ fn an_edit_on_a_key_wants_a_drive() {
 #[test]
 fn importing_keys_asks_whose() {
     let (mut app, _dir) = app_with(library());
-    publishing_on(&app);
+    publishing_on(&mut app);
     press(&mut app, ":import someone's keys\n");
     let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {}", last_message(&app)) };
     assert_eq!(p.label, "Import the keys of (a handle or DID)");
@@ -475,4 +475,41 @@ fn the_keys_screen_ignores_the_mouse_moving() {
     mouse(&mut app, MouseEventKind::ScrollDown, (10, 10));
     mouse(&mut app, MouseEventKind::Moved, (10, 10));
     assert_eq!(app.keys.as_ref().map(|k| k.row), Some(3));
+}
+
+/// While publishing's flag is off, nothing behind it is offered (in the palette, the help, the
+/// footer, the Keys screen or the tabs), and a key for it says so in a line. On, it's all back.
+#[test]
+fn whats_behind_a_flag_thats_off_isnt_offered_and_says_so() {
+    use crate::tui::palette::{Picker, Then};
+    let (mut app, _dir) = app_with(library());
+    let offered = |app: &mut App| {
+        app.open_palette();
+        let Some(Modal::Pick(Picker { then: Then::Act(acts), .. })) = app.modal.take() else { panic!("no palette") };
+        let help = keymap::help_rows(app, "").into_iter().map(|r| r.binding.act);
+        let hints = keymap::hints(app, usize::MAX).into_iter().map(|h| h.act);
+        let e = keymap::effective::current();
+        let keys = crate::tui::keybinds::rows(&e, &[], "", &app.known).into_iter().filter_map(|r| r.act);
+        let all = acts.into_iter().chain(help).chain(hints).chain(keys);
+        all.filter(|a| keymap::gate(*a).is_some()).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(&mut app), []);
+    assert!(!screen(&mut app, 160, 30).contains("localnetwork"), "no tab for it");
+    press(&mut app, "5");
+    assert_eq!(
+        (app.view, last_message(&app)),
+        (View::Library, "publishing to an Atmosphere account isn't available yet")
+    );
+    assert!(!app.next_steps().iter().any(|(a, _)| *a == Act::SignIn), "signing in is in the view");
+    #[cfg(feature = "account")]
+    {
+        // Taking your keys down still runs, though it isn't listed.
+        app.perform(Act::KeysUnpublish, None);
+        assert_eq!(last_message(&app), "sign in to take your keys down");
+        publishing_on(&mut app);
+        assert!(offered(&mut app).contains(&Act::KeysPublish));
+        press(&mut app, "5");
+        assert_eq!(app.view, View::Profile);
+        assert!(screen(&mut app, 160, 30).contains("localnetwork"), "its tab is back");
+    }
 }

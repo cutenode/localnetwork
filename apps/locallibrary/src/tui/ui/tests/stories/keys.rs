@@ -39,7 +39,7 @@ const STATES: &[State] = &[
     ("fixed", |app| {
         app.open_keys();
         press(app, "ctrl-c");
-        let rows = crate::tui::keybinds::rows(&effective::current(), &manifests(), "ctrl-c");
+        let rows = crate::tui::keybinds::rows(&effective::current(), &manifests(), "ctrl-c", &Default::default());
         app.keys.as_mut().unwrap().row = rows.len() - 1;
     }),
     ("capture", |app| capturing(app, "playback.next")),
@@ -123,7 +123,7 @@ fn loaded(app: &mut App) {
 fn changed(app: &mut App) {
     app.set_keybinds(keys(&[("playback.next", &["]"]), ("playback.previous", &["["])]));
     app.open_keys();
-    let rows = crate::tui::keybinds::rows(&effective::current(), &manifests(), "");
+    let rows = crate::tui::keybinds::rows(&effective::current(), &manifests(), "", &Default::default());
     let next = rows.iter().position(|r| r.id.as_deref() == Some("playback.next"));
     app.keys.as_mut().unwrap().row = next.unwrap();
 }

@@ -46,6 +46,7 @@ fn a_failed_first_read_still_ends_the_wait() {
 #[test]
 fn no_drive_offers_at_most_three_next_steps() {
     let (mut app, _dir) = blank(View::Library);
+    publishing_on(&mut app);
     let s = screen(&mut app, 120, 40);
     assert!(s.contains("It opens as soon as it's here.") && s.contains("open a folder"), "{s}");
     assert!(!s.contains("browse snapshots"), "the vault has none: {s}");
@@ -68,6 +69,7 @@ fn no_drive_offers_at_most_three_next_steps() {
 #[test]
 fn the_last_step_signs_in() {
     let (mut app, _dir) = blank(View::Library);
+    publishing_on(&mut app);
     key(&mut app, KeyCode::End);
     press(&mut app, "\n");
     assert_eq!((app.view, app.profile.account.typing()), (View::Profile, true));

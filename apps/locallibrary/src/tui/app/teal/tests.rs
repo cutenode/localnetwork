@@ -37,7 +37,7 @@ fn listening(pds: &MockPds, plays_on: bool) -> (TempDir, App, MixerSource) {
         &app.vault_root,
         session::session_json(DID, "s1", &pds.url, &scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"),
     );
-    publishing_on(&app);
+    publishing_on(&mut app);
     if plays_on {
         api::teal_plays_set(&app.vault_root, &api::TealPlaysRequest { on: true }).unwrap();
     }

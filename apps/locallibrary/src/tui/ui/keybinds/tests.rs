@@ -4,7 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use crate::tui::app::App;
 #[cfg(feature = "account")]
 use crate::tui::app::testing::signed_in;
-use crate::tui::app::testing::{app_with, key, library, press};
+use crate::tui::app::testing::{app_with, key, library, press, publishing_on};
 
 use super::super::screen;
 
@@ -42,6 +42,7 @@ fn rows_with<'a>(screen: &'a str, text: &str) -> Vec<&'a str> {
 #[test]
 fn the_row_selected_is_told_of_beside_the_list_or_under_it() {
     let (mut app, _dir) = opened();
+    publishing_on(&mut app);
     let wide = screen(&mut app, 160, 45);
     for said in ["Change keys", "PLAYBACK", "186 actions", "enter change", "esc close", "Kept on this computer"] {
         assert!(wide.contains(said), "{said}:\n{wide}");
@@ -69,7 +70,7 @@ fn the_list_moves_under_the_row_selected() {
     let narrow = screen(&mut app, 80, 24);
     let row = app.keys.as_ref().unwrap().row;
     assert_eq!(row, 12);
-    let rows = crate::tui::keybinds::rows(&crate::tui::keymap::effective::current(), &[], "");
+    let rows = crate::tui::keybinds::rows(&crate::tui::keymap::effective::current(), &[], "", &Default::default());
     let name = &rows[row].name;
     assert_eq!(rows_with(&narrow, name).len(), 2, "in the list and told of under it:\n{narrow}");
 }
@@ -95,7 +96,9 @@ fn typing_narrows_the_list_and_says_when_nothing_is_left() {
 fn a_fixed_key_says_it_cant_change() {
     let (mut app, _dir) = opened();
     press(&mut app, "ctrl-c");
-    let last = crate::tui::keybinds::rows(&crate::tui::keymap::effective::current(), &[], "ctrl-c").len() - 1;
+    let last =
+        crate::tui::keybinds::rows(&crate::tui::keymap::effective::current(), &[], "ctrl-c", &Default::default()).len()
+            - 1;
     app.keys.as_mut().unwrap().row = last;
     let s = screen(&mut app, 80, 24);
     assert!(s.contains("CAN'T CHANGE") && s.contains("can't change") && s.contains("esc close"), "{s}");
@@ -173,7 +176,7 @@ fn a_keyless_action_goes_back_to_no_key_by_its_own_key() {
     assert!(!locallibrary::keybinds::load(&app.vault_root).unwrap().keys.contains_key("playback.shuffle"));
     let e = crate::tui::keymap::effective::current();
     assert!(e.keys(crate::tui::keymap::Act::Shuffle).is_empty());
-    let row = &crate::tui::keybinds::rows(&e, &[], "playback.shuffle")[0];
+    let row = &crate::tui::keybinds::rows(&e, &[], "playback.shuffle", &Default::default())[0];
     assert_eq!((row.keys.as_str(), row.default.as_str(), row.changed), (":", "none", false));
     let listed = screen(&mut app, 80, 24);
     assert!(!rows_with(&listed, "shuffle on or off")[0].contains('•'), "{listed}");
@@ -251,6 +254,7 @@ fn a_long_name_is_cut_to_its_row() {
 #[test]
 fn signed_in_it_says_whether_the_keys_are_published() {
     let (mut app, _dir) = opened();
+    publishing_on(&mut app);
     app.profile.account.info = Some(signed_in());
     assert!(screen(&mut app, 80, 24).contains("Changes publish to @dj.example.com"));
     app.publishing.due = Some(std::time::Instant::now());

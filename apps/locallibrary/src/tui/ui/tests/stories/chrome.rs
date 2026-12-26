@@ -53,6 +53,8 @@ const HEADER: &[State] = &[
         app.loaded = None;
         app.set_view(View::Prepare);
     }),
+    // Every flag off, as at launch: no localnetwork tab.
+    ("flags-off", |app| app.known = Default::default()),
 ];
 
 /// The footer's other states.

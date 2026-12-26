@@ -930,9 +930,9 @@ pub fn signed_in() -> locallibrary::api::AccountInfo {
 }
 
 /// Publishing to an account on in `app`'s vault, as the website said when last asked, so flag
-/// checks ask nothing.
-#[cfg(feature = "account")]
-pub fn publishing_on(app: &App) {
+/// checks ask nothing. Without the account (no flag is on then) it changes nothing.
+pub fn publishing_on(app: &mut App) {
     locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     locallibrary::testing::flags_answered(&app.vault_root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
+    app.known = crate::gates::Known::read(&app.vault_root);
 }

@@ -152,9 +152,10 @@ fn a_crash_puts_the_keyboard_back() {
 #[test]
 fn the_cursor_falls_back_to_the_views_tab() {
     use self::app::View;
-    use self::app::testing::blank;
+    use self::app::testing::{blank, publishing_on};
     for view in [View::Library, View::Drives, View::Mixes, View::Profile] {
         let (mut app, _dir) = blank(view);
+        publishing_on(&mut app);
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
         terminal.set_cursor_position((79, 23)).unwrap();
         draw_frame(&mut terminal, &mut app).unwrap();

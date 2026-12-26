@@ -1760,6 +1760,7 @@ fn prop_the_player_says_what_it_knows_of_the_track(tc: TestCase) {
 #[hegel::test(test_cases = 40)]
 fn prop_a_click_does_what_it_points_at(tc: TestCase) {
     let (mut app, _dir) = playing(TrackAnalysis::default());
+    publishing_on(&mut app);
     app.show_queue = true;
     let paths: Vec<String> = app.loaded.as_ref().unwrap().library.tracks.iter().map(|t| t.file_path.clone()).collect();
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();

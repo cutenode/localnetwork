@@ -266,6 +266,9 @@ pub struct App {
     pub keybinds_unreadable: bool,
     /// The Keys screen, while it's open.
     pub keys: Option<super::keybinds::KeysScreen>,
+    /// The feature flags on, as the vault's cache last knew them: what's behind one that's off
+    /// isn't offered (see [`App::offers`]). Read again before each key's act.
+    pub known: crate::gates::Known,
     /// Publishing the keys to the account.
     pub publishing: super::keybinds::Publishing,
     pub job: Option<Job>,
@@ -480,7 +483,10 @@ impl App {
         app.profile.account.load(&app.vault_root);
         // The output picked last time, else (unplugged, say) the default.
         app.open_output();
-        if let Some(v) = saved.view.as_deref().and_then(View::from_title) {
+        app.known = crate::gates::Known::read(&app.vault_root);
+        if let Some(v) =
+            saved.view.as_deref().and_then(View::from_title).filter(|v| app.offers(super::keymap::Act::ShowView(*v)))
+        {
             app.set_view(v);
         }
         app.saved = Some(saved);
@@ -560,6 +566,7 @@ impl App {
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,
+            known: Default::default(),
             publishing: Default::default(),
             job: None,
             last_undo_copy: None,

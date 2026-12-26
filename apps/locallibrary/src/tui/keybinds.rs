@@ -12,6 +12,8 @@ use locallibrary::keybinds::{self, Keybinds};
 use loclib_plugin::Manifest;
 use ratatui::crossterm::event::KeyEvent;
 
+use crate::gates::Known;
+
 use super::app::{App, Level, edit_line, step_list};
 use super::edits::{Action, Modal};
 use super::keymap::conflict::{self, Answer, Verdict};
@@ -181,9 +183,11 @@ fn named(keys: &[K], empty: &str) -> String {
 
 /// The Keys screen's rows: every action a key can be set for, under the help's headings, then the
 /// plugins', then the keys that can't change. Typing narrows them to rows holding each word typed,
-/// in the name, what it does, the words the palette finds it by, its id or its keys.
-pub fn rows(e: &Effective, plugins: &[&'static Manifest], query: &str) -> Vec<KeysRow> {
+/// in the name, what it does, the words the palette finds it by, its id or its keys. What's
+/// behind a flag that's off, as `known` has them, isn't there.
+pub fn rows(e: &Effective, plugins: &[&'static Manifest], query: &str, known: &Known) -> Vec<KeysRow> {
     let mut acts = ids::bindable(plugins);
+    acts.retain(|a| keymap::gate(*a).is_none_or(|g| known.on(g)));
     acts.sort_by_key(|a| (matches!(a, Act::Plugin(..)), group(*a) as u8));
     let row = |act: Act| {
         let plugin = matches!(act, Act::Plugin(..));
@@ -234,13 +238,13 @@ impl App {
             Stage::List => match keymap::dialog_act(&dialogs::KEYS, &key) {
                 Some(Act::Escape) => return,
                 Some(Act::Activate) => {
-                    let rows = rows(&effective::current(), &manifests(), &screen.query);
+                    let rows = rows(&effective::current(), &manifests(), &screen.query, &self.known);
                     if let Some(act) = rows.get(screen.row).and_then(|r| r.act) {
                         screen.stage = Stage::Capture { act };
                     }
                 }
                 Some(act @ (Act::Move(_) | Act::Page(_) | Act::End(_))) => {
-                    let n = rows(&effective::current(), &manifests(), &screen.query).len();
+                    let n = rows(&effective::current(), &manifests(), &screen.query, &self.known).len();
                     let mut state = ratatui::widgets::ListState::default().with_selected(Some(screen.row));
                     step_list(&mut state, n, act);
                     screen.row = state.selected().unwrap_or(0);

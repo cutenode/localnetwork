@@ -495,7 +495,7 @@ fn signing_in_looks_for_the_accounts_keys() {
     // SAFETY: as above.
     unsafe { std::env::set_var("LOCALLIBRARY_HAPPYVIEW_URL", "http://127.0.0.1:9") };
     let (mut app, _dir) = blank(View::Profile);
-    publishing_on(&app);
+    publishing_on(&mut app);
     starting(&mut app);
     // What signing in leaves in the vault.
     let account = serde_json::json!({

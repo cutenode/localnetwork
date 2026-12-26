@@ -1,4 +1,4 @@
-use super::super::app::testing::{app_with, library};
+use super::super::app::testing::{app_with, library, publishing_on};
 use super::super::app::{DrivePane, Focus};
 use super::super::edits::Modal;
 use super::super::ui::screen;
@@ -863,6 +863,7 @@ fn no_key_waits_for_another() {
 fn the_palette_finds_actions_by_the_words_a_dj_uses() {
     use super::super::palette::{Picker, Then};
     let (mut app, _dir) = app_with(library());
+    publishing_on(&mut app);
     app.track_state.select(Some(0));
     app.playlist_state.select(Some(1));
     app.open_palette();
@@ -909,6 +910,7 @@ fn the_palette_finds_actions_by_the_words_a_dj_uses() {
 fn every_key_is_in_the_help() {
     for (place, setup) in setups() {
         let (mut app, _dir) = app_with(library());
+        publishing_on(&mut app);
         setup(&mut app);
         let listed: Vec<String> = help_rows(&app, "").into_iter().map(|r| r.keys).collect();
         let here = scopes(&app);
@@ -1251,5 +1253,18 @@ fn prop_an_act_has_an_id_only_when_a_key_can_be_set_for_it(tc: hegel::TestCase) 
     assert_eq!(id.is_some(), bindable.contains(&act), "{act:?}: {id:?}");
     if let Some(id) = id {
         assert_eq!(ids::act(&id, &[]), Some(act), "{id}");
+    }
+}
+
+/// What's named for publishing or the localnetwork view is behind publishing's flag, and nothing
+/// else is: so a key added for either is left out while the flag is off. The view's own keys are
+/// only where it is, which has no tab then.
+#[test]
+fn whats_named_for_publishing_is_behind_its_flag() {
+    for b in KEYMAP.iter().filter(|b| b.scope != Scope::Profile) {
+        let text = format!("{} {} {} {}", b.name, b.help, b.words, b.label).to_lowercase();
+        let named = ["publish", "localnetwork"].iter().any(|w| text.contains(w));
+        assert_eq!(b.gate.is_some(), named, "{:?} ({})", b.act, b.name);
+        assert_eq!(gate(b.act), b.gate, "{:?} is behind one flag wherever it's bound", b.act);
     }
 }
