@@ -70,6 +70,24 @@ fn a_damaged_cache_is_no_cache() {
     assert_eq!(Cache::load(dir.path()), Cache::default(), "a folder in its place");
 }
 
+/// Listing what's on reads the cache as `known` does, for every key at once: the flags on as last
+/// answered, none once the answer is gone by, and never a request.
+#[cfg(feature = "account")]
+#[test]
+fn known_on_lists_the_flags_last_answered_on() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(known_on(dir.path()).is_empty(), "no answer");
+    let now = loclib_model::timestamp::now();
+    let on = Gates { signed_out: true, everyone: true, ..NOTHING_ON };
+    let mut cache = answered(None, TimeDelta::zero(), on, now);
+    cache.flags.push(Flag { key: keys::LIGHT_MODE.into(), gates: NOTHING_ON });
+    crate::fsutil::write_json_atomic(&dir.path().join(CACHE_FILE), &cache).unwrap();
+    assert_eq!(known_on(dir.path()), [FLAG]);
+    let gone_by = answered(None, LAST_KNOWN_GOOD + TimeDelta::hours(1), on, now);
+    crate::fsutil::write_json_atomic(&dir.path().join(CACHE_FILE), &gone_by).unwrap();
+    assert!(known_on(dir.path()).is_empty(), "gone by");
+}
+
 /// A key the website didn't list, or this version doesn't know, is off whatever else is on.
 #[test]
 fn an_unknown_key_is_off() {
@@ -89,6 +107,7 @@ fn a_build_without_the_account_has_every_flag_off() {
     let dir = tempfile::tempdir().unwrap();
     let off = |root: &std::path::Path| {
         assert!(!check(root, FLAG));
+        assert!(known_on(root).is_empty());
         let report = all(root, true);
         assert!(report.flags.iter().all(|flag| !flag.on), "{report:?}");
         assert_eq!((report.freshness, report.fetched_at, report.needs_sign_in), (Freshness::None, None, false));

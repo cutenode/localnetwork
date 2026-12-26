@@ -109,8 +109,10 @@ shows the plan again for the account you approved. Publishing again replaces the
 
 Publishing, importing published settings and keys, teal.fm plays, the records a plugin writes and
 the plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
-while it's off for you, they say publishing isn't available yet. Taking down what you published
-never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`.
+while it's off for you, they say publishing isn't available yet. Help and Tab leave out the commands
+that publish and take down, and `settings import`'s `--from-handle` and `--from-account`; those
+that publish refuse a dry run too. Taking down what you published never waits on it. Uploading a
+recording also needs `atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
@@ -217,7 +219,8 @@ locallibrary sets share last --performer <space-uri>   # show your newest set to
 Your personal space is a private space on your Atmosphere account where locallibrary keeps what
 follows you between computers. Only you and the Local Network apps you sign in to can read it, and
 nothing in it is published. It's off until you turn it on, and only there for accounts the
-`atmospherePersonalSpace` [feature flag](#feature-flags) is on for. Publishing's permission set
+`atmospherePersonalSpace` [feature flag](#feature-flags) is on for: until then `personal-space` and
+`sets share` stay out of help and say it isn't available yet. Publishing's permission set
 allows it, so a session signed in before that asks you to sign in again
 (`account login --publish`).
 
@@ -314,6 +317,10 @@ The website's answer is kept in `flags.json` in the vault folder for an hour, or
 check after you sign in, which asks again as your account. Between attempts it waits 15 minutes,
 and offline the last answer holds for two weeks. After that, or with no answer at all, every flag
 is off. Signing out removes the file.
+
+What a flag that's off holds back stays out of `--help` and shell completions, read from the last
+answer without asking, and running it anyway says in one line that it isn't available yet
+(taking down what you published still runs).
 
 The website says which flags name you in answer to a token your account's server signs. A session
 signed in before locallibrary asked for that token sees flags on for everyone and percentages, and

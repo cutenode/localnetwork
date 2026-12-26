@@ -25,20 +25,36 @@ fn from_off_to_synced_and_what_it_says_on_the_way() {
     pds.set_account(DID, "dj.example.com");
     let env = Env::new().with_directory(&pds.url);
 
-    let out = env.ok(&["personal-space"]);
-    assert!(out.contains("Not available to this account yet.") && out.contains("Off. `locallibrary"), "{out}");
-    let out = env.ok(&["personal-space", "on"]);
-    assert!(out.contains("Not available to this account yet.") && out.contains("kept there"), "{out}");
-    env.ok(&["personal-space", "off"]);
+    // Off, help and Tab leave it out, and it says so in one line and changes nothing. The
+    // website's answer is kept in the vault, for help to read.
+    locallibrary::Vault::open_or_init(&env.vault).unwrap();
+    env.ok(&["account", "flags", "--refresh"]);
+    let listed = || {
+        let help = env.ok(&["--help"]);
+        let tab = env.command().env("COMPLETE", "fish").args(["--", "locallibrary", ""]).output().unwrap();
+        let tab = String::from_utf8(tab.stdout).unwrap();
+        let (helped, tabbed) = (
+            help.lines().any(|l| l.trim_start().starts_with("personal-space ")),
+            tab.lines().any(|l| l.split('\t').next() == Some("personal-space")),
+        );
+        assert_eq!(helped, tabbed, "help and Tab agree:\n{help}\n{tab}");
+        helped
+    };
+    assert!(!listed());
+    for args in [&["personal-space"][..], &["personal-space", "on"]] {
+        assert_eq!(env.fails(1, args), "error: your personal space isn't available yet\n", "{args:?}");
+    }
 
     pds.set_flags(&[(FLAG, true, 0)], &[]);
     env.ok(&["account", "flags", "--refresh"]);
+    assert!(listed());
+    let out = env.ok(&["personal-space"]);
+    assert!(out.contains("Off. `locallibrary"), "{out}");
     let out = env.ok(&["personal-space", "sync"]);
     assert!(out.contains("The personal space is off. `locallibrary personal-space on` turns it on."), "{out}");
     assert_eq!(env.json(&["personal-space", "sync"])["outcome"], "nothing_to_do");
     let out = env.ok(&["personal-space", "on"]);
     assert!(out.contains("kept there") && out.contains("Not synced yet"), "{out}");
-    assert!(!out.contains("Not available"), "{out}");
     let out = env.ok(&["personal-space", "off", "settings"]);
     assert!(out.contains("settings   this computer only") && out.contains("sets       kept there"), "{out}");
     // A kind it doesn't keep is a mistake in the command, so a usage error.
@@ -63,7 +79,7 @@ fn from_off_to_synced_and_what_it_says_on_the_way() {
     assert!(env.ok(&["personal-space", "status"]).contains("Last synced "));
     // What it says of itself, never the copies a sync keeps (every set's notes among them).
     let v = env.json(&["personal-space", "status"]);
-    assert_eq!((&v["available"], &v["on"], &v["off"]), (&json!(true), &json!(true), &json!(["settings"])), "{v}");
+    assert_eq!((&v["on"], &v["off"]), (&json!(true), &json!(["settings"])), "{v}");
     assert!(v["synced_at"].is_string() && !v.to_string().contains("warm-up"), "{v}");
 
     // Off for this account now, as the website says.
@@ -259,7 +275,7 @@ fn prop_the_personal_space_commands_say_what_they_did(tc: hegel::TestCase) {
         if json_out {
             let v = env.json(&["personal-space"]);
             let said: BTreeSet<&str> = v["off"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
-            assert_eq!((&v["available"], &v["on"], &said), (&json!(true), &json!(*on), off), "{v}");
+            assert_eq!((&v["on"], &said), (&json!(*on), off), "{v}");
         } else {
             let out = env.ok(&["personal-space", "status"]);
             assert_eq!(out.contains("Off. `locallibrary personal-space on`"), !*on, "{out}");
