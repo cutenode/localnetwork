@@ -473,6 +473,19 @@ fn prop_plans_that_cant_be_json_say_why(tc: hegel::TestCase) {
     }
 }
 
+/// Up to four names read as a list. More name the first three and count the rest.
+#[hegel::test(test_cases = 50)]
+fn prop_more_than_four_names_count_the_rest(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let names: Vec<String> = tc.draw(gs::vecs(gs::text().min_size(1).max_size(4)).max_size(8));
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let expected = match refs.len() {
+        0..=4 => and_list(&refs),
+        n => format!("{}, {}, {} and {} more", refs[0], refs[1], refs[2], n - 3),
+    };
+    assert_eq!(first_few(&names), expected);
+}
+
 /// Names read as a list: none as nothing, one as itself, more with commas and an `and` before
 /// the last. A plan that touches no drives names none to open again.
 #[hegel::test(test_cases = 50)]

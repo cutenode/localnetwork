@@ -9,6 +9,7 @@ use clap::Args;
 use console::style;
 use locallibrary::Vault;
 use locallibrary::api;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 use loclib_model::diff::{Entry, PlaylistDiff};
 
@@ -84,7 +85,7 @@ fn entries(sign: &str, list: &[Entry]) {
 }
 
 pub fn render(d: &PlaylistDiff) {
-    say!("{} → {}", style(&d.left).bold(), style(&d.right).bold());
+    say!("{} → {}", style(printable(&d.left)).bold(), style(printable(&d.right)).bold());
     if d.is_empty() {
         ok(format!("no differences ({} playlist(s) the same)", d.unchanged_playlists));
         return;

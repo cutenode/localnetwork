@@ -144,7 +144,8 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
   another copy of an export from `--like` (an export's name or a drive) or write the latest
   snapshot (of `--export`, else the one export plugged in, else the vault's only one), write
   the settings profile, set the role and player name, read everything back, eject.
-  It stops at the first step that fails, and says which.
+  It stops at the first step that fails, and says which. Onto a drive of another export, it keeps
+  an undo copy first, says which playlists the drive loses, and asks for the drive's name typed.
 - `eject` unmounts a drive and powers it off (`diskutil eject`, `udisksctl`, Explorer's Eject),
   which takes the disk's other volumes too: it names them first. It's refused while a
   locallibrary operation is writing to the drive, and for a disk that also holds the vault or
@@ -246,7 +247,8 @@ the name of a drive locallibrary adopted; never by a volume label, which an unre
 carry while the drive you meant isn't plugged in. The confirmation asks for that adopted name, or
 the disk's identifier when the disk holds no adopted drive (on Linux, which doesn't mount the new
 volume, always the disk's identifier). `--yes` doesn't skip typing it (for
-`drive format` and `provision --format`): without a terminal, `--erase NAME` gives it, and a name
+`drive format`, `provision --format`, and a `sync`, `export push` or `provision` that makes a
+drive a drive of another export): without a terminal, `--erase NAME` gives it, and a name
 that doesn't match erases nothing.
 
 The whole disk is repartitioned: one MBR partition from 1 MiB to the end, holding FAT32 with the

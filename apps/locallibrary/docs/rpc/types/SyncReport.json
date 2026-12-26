@@ -35,6 +35,13 @@
           "type": "null"
         }
       ]
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The undo copy taken first (see [`SyncPlan::undo_copy`])."
     }
   },
   "required": [

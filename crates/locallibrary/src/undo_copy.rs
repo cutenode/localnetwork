@@ -1,6 +1,7 @@
 //! Undo copies kept on the drive itself, taken before locallibrary changes it in place (edits, My
 //! Tags, cues, merge, clean, convert, artwork, settings, the player name, the contact file,
-//! orphan removal, packs, and putting an undo copy back). They contain the database files plus every
+//! orphan removal, packs, putting an undo copy back, and a sync or push that copies a library of
+//! another export over the drive's, see [`crate::sync`]). They contain the database files plus every
 //! existing file the change overwrites or deletes (artwork images, analysis files, settings
 //! files, removed tracks' files), so restoring one undoes the change (`locallibrary undo`): files
 //! that were added stay on the drive but are no longer referenced, save those it wrote in place
@@ -8,8 +9,9 @@
 //! exception is the files of tracks rekordbox's next export puts back, as `clean` removes: a
 //! undo copy leaves them out, or every refresh would keep another copy of the demo samples, and
 //! putting it back brings those tracks back without them ([`UndoCopyInfo::without_undo_copy`]). An undo copy
-//! also carries the drive's journal of edits (see [`crate::edit::journal`]) and the player
-//! name and colour it remembers (`Carried`), and restoring one puts those back as they were:
+//! also carries the drive's journal of edits (see [`crate::edit::journal`]), the player name
+//! and color it remembers and the export it's a drive of (`Carried`), and restoring one puts
+//! those back as they were:
 //! `edits replay` then makes again exactly the edits the restored library had, also after an undo
 //! is redone. Restoring an undo copy an earlier version took, which carries neither, takes the edits
 //! it undoes off the journal instead.
@@ -38,6 +40,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::commit::{self, Changes, Content, NewFile, Options};
 use crate::device::{Device, LineageOp};
@@ -116,14 +119,23 @@ fn write_info(dir: &Path, info: &UndoCopyInfo) -> Result<()> {
 }
 
 /// What an undo copy carries besides the drive's files, in `carried.json` beside `undo-copy.json`: the
-/// player name and colour the drive remembered (see [`crate::player`]). The drive's journal, with
-/// the files its edits staged, is copied below the undo copy's own state folder, as on a drive. A
-/// undo copy without it was taken by an earlier version.
+/// player name and color the drive remembered (see [`crate::player`]), and the export it was a drive
+/// of. The drive's journal, with the files its edits staged, is copied below the undo copy's own
+/// state folder, as on a drive. An undo copy without it was taken by an earlier version.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Carried {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     player: Option<DbIdentity>,
+    /// The export the drive was a drive of (`Some(None)`: of none). `None` when an earlier version
+    /// took the undo copy without saying, as putting it back then leaves the drive's export as is.
+    #[serde(default, deserialize_with = "said", skip_serializing_if = "Option::is_none")]
+    export: Option<Option<Uuid>>,
+}
+
+/// A field that's there, `null` included, as `Some`: a missing one is `None` by its default.
+fn said<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Option<Uuid>>, D::Error> {
+    Option::<Uuid>::deserialize(d).map(Some)
 }
 
 const CARRIED: &str = "carried.json";
@@ -136,12 +148,20 @@ fn carry(device: &Device, dir: &Path) -> Result<()> {
     }
     std::fs::create_dir_all(dir).at(dir)?;
     journal::copy(device, &Device::open(dir)?)?;
-    let player = device.state().and_then(|s| s.player.clone());
-    fsutil::write_json_atomic(&dir.join(CARRIED), &Carried { player })
+    let state = device.state();
+    let carried =
+        Carried { player: state.and_then(|s| s.player.clone()), export: Some(state.and_then(|s| s.export_id)) };
+    fsutil::write_json_atomic(&dir.join(CARRIED), &carried)
 }
 
 fn carried(device: &Device, info: &UndoCopyInfo) -> Result<Option<Carried>> {
     fsutil::read_json_opt(&dir(device, &info.id).join(CARRIED))
+}
+
+/// The export the drive was a drive of when `info` was taken (`Some(None)`: of none), which putting
+/// it back makes it a drive of again; `None` when the undo copy doesn't say.
+pub(crate) fn export_of(device: &Device, info: &UndoCopyInfo) -> Result<Option<Option<Uuid>>> {
+    Ok(carried(device, info)?.and_then(|c| c.export))
 }
 
 /// The journal `info` carries (`None`: an earlier version took it, without one).
@@ -152,17 +172,23 @@ pub(crate) fn carried_journal(device: &Device, info: &UndoCopyInfo) -> Result<Op
     }
 }
 
-/// Put back what `info` carries, now that its files are back: the journal and the player name and
-/// colour as the drive had them. For an undo copy carrying neither, take the edits it undoes off the
-/// journal, and remember the name and colour the drive shows now (`shown`: before).
+/// Put back what `info` carries, now that its files are back: the journal, the player name and
+/// color as the drive had them, and the export it was a drive of. For an undo copy carrying none,
+/// take the edits it undoes off the journal, and remember the name and color the drive shows now
+/// (`shown`: before).
 fn put_back_carried(device: &mut Device, info: &UndoCopyInfo, shown: Option<DbIdentity>) -> Result<()> {
     let Some(carried) = carried(device, info)? else {
         journal::undone(device, info)?;
         return crate::player::after_undo(device, shown);
     };
     journal::copy(&Device::open(dir(device, &info.id))?, device)?;
-    if device.state().and_then(|s| s.player.as_ref()) != carried.player.as_ref() {
-        device.state_mut()?.player = carried.player;
+    let state = device.state();
+    let player = state.and_then(|s| s.player.as_ref()) != carried.player.as_ref();
+    let export = carried.export.filter(|e| *e != state.and_then(|s| s.export_id));
+    if player || export.is_some() {
+        let state = device.state_mut()?;
+        state.player = carried.player;
+        state.export_id = export.unwrap_or(state.export_id);
         device.save_state()?;
     }
     Ok(())
@@ -654,7 +680,8 @@ fn changed_since(device: &Device, info: &UndoCopyInfo, files: Option<Vec<String>
     let message = match &files {
         Some(f) => {
             let more = if f.len() > 2 { format!(" and {} more file(s)", f.len() - 2) } else { String::new() };
-            // Whole exports copied onto it since take no undo copy of their own: name them.
+            // Whole exports copied onto it since take no undo copy of their own, but for one of
+            // another export: name them.
             let copied = device.state().and_then(|s| {
                 s.lineage.iter().rev().find(|e| {
                     e.at > info.created

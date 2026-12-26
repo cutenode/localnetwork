@@ -455,8 +455,9 @@ pub struct ProvisionArgs {
     /// Eject the drive once it's ready
     #[arg(long)]
     eject: bool,
-    /// With --format, the name the confirmation would ask for typed (the drive's, else the disk's identifier): for scripts
-    #[arg(long, value_name = "NAME", requires = "format")]
+    /// The name the confirmation would ask for typed, with --format or when this makes a drive a
+    /// drive of another export (the drive's, else the disk's identifier): for scripts
+    #[arg(long, value_name = "NAME")]
     erase: Option<String>,
     /// Show the plan without changing anything
     #[arg(long)]
@@ -1181,7 +1182,7 @@ fn provision(a: ProvisionArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &
         }
         heading("Steps");
         for (i, s) in plan.steps.iter().enumerate() {
-            say!("  {}. {s}", i + 1);
+            say!("  {}. {}", i + 1, printable(s));
         }
         // Its own: the format plan above showed the format's.
         for w in &plan.plan.warnings {
@@ -1193,7 +1194,7 @@ fn provision(a: ProvisionArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &
     }
     let decline = match &plan.format {
         Some(f) => confirm_erase(&out, f, erase.as_deref()),
-        None => out.decide(false, "Go ahead?"),
+        None => out.decide_replacing(plan.replaces.as_ref(), false, erase.as_deref(), "Go ahead?"),
     };
     if let Some(o) = decline {
         return Ok(out.not_applied(&plan, o));
@@ -1223,6 +1224,7 @@ fn provision(a: ProvisionArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &
                 d.name.clone().unwrap_or_default(),
                 if r.eject.is_some() { " and ejected" } else { "" }
             ));
+            output::left_without(plan.replaces.as_ref());
         }
     }))
 }
@@ -1603,7 +1605,7 @@ pub fn target_results(results: &[api::TargetResult]) {
     for r in results {
         match (&r.report, &r.error) {
             (Some(rep), _) => {
-                print!("{}: ", style(&r.name).bold());
+                print!("{}: ", style(printable(&r.name)).bold());
                 render::sync_report(rep);
             }
             (None, Some(e)) => warn(format!("{}: {}", r.name, e.message)),

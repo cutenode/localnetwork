@@ -11,10 +11,11 @@ use locallibrary::api::{self, CueOp, EditCues, ListCues, TrackSelector};
 use locallibrary::cue_edit::{
     AutoCues, CueInfo, CuePlan, CuePosition, CueRef, CueReport, CueStyle, HotCue, SetCue, TrackCues, UpdateCue, clock,
 };
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 
 use crate::SelectArgs;
-use crate::output::{Outcome, Output, dim, heading, ok, warn};
+use crate::output::{Outcome, Output, dim, heading_styled, ok, warn};
 
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
@@ -432,7 +433,7 @@ fn cue_line(c: &CueInfo) -> String {
 
 fn render_list(list: &[TrackCues]) {
     for t in list {
-        heading(&format!("{}  {}", t.track.name, dim(format!("#{}, {:.2} BPM", t.track.id, t.bpm))));
+        heading_styled(format!("{}  {}", printable(&t.track.name), dim(format!("#{}, {:.2} BPM", t.track.id, t.bpm))));
         if t.cues.is_empty() {
             say!("  {}", dim("no cues"));
         }

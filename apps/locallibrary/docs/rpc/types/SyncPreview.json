@@ -37,6 +37,17 @@
         }
       ],
       "description": "The drives diverged, but the target's changes are all player-made (it came back from a\nset): it is saved in the vault before being overwritten (see [`crate::after_set`])."
+    },
+    "replaces": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Replaced"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it takes from the target, when it makes that a drive of another export."
     }
   },
   "required": [
