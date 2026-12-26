@@ -39,10 +39,10 @@ const planned = (given: Run, ...open: Pull[]) => {
 };
 
 describe('plan', () => {
-	it("publishes a CI run's story screenshots and reports on the open pull request whose head it ran", async () => {
+	it("publishes a CI run's story screenshots, reports and link previews on the open pull request whose head it ran", async () => {
 		expect(await planned(run(), sameRepo, elsewhere).result).toEqual({
 			artifacts:
-				'story-screenshot-diffs* lighthouse-summary budgets-summary web-size-summary localtoolbox-size-summary web-patch-coverage localtoolbox-patch-coverage rust-coverage fuzz-coverage-report dependency-review-summary',
+				'story-screenshot-diffs* lighthouse-summary budgets-summary web-size-summary localtoolbox-size-summary web-patch-coverage localtoolbox-patch-coverage rust-coverage fuzz-coverage-report dependency-review-summary link-previews',
 			pulls: [5],
 			sha: SHA,
 			run: 77
