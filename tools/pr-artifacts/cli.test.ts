@@ -61,9 +61,27 @@ describe('cli.ts page', () => {
 	});
 });
 
+it('prints the share cards that differ between two draws', () => {
+	for (const [side, set] of [
+		['head', 'set, laid out again'],
+		['base', 'set']
+	]) {
+		mkdirSync(join(scratch, side));
+		writeFileSync(join(scratch, side, 'a set.png'), set);
+		writeFileSync(join(scratch, side, 'the site.png'), 'site');
+	}
+
+	const { status, stdout } = cli('previews', join(scratch, 'head'), join(scratch, 'base'), join(scratch, 'out'));
+
+	expect(status).toBe(0);
+	expect(stdout).toBe('a set.png\n');
+});
+
 it('prints its usage for anything else', () => {
 	const { status, stderr } = cli('publish');
 
 	expect(status).toBe(1);
-	expect(stderr).toContain('usage: cli.ts plan | page <dir> <out> | redraws <app> <out>');
+	expect(stderr).toContain(
+		'usage: cli.ts plan | page <dir> <out> | redraws <app> <out> | previews <head> <base> <out>'
+	);
 });

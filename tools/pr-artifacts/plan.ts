@@ -22,7 +22,7 @@ export interface Payload {
 
 /** A page the publisher builds: its name on the pull request and the run's artifacts it reads. */
 export interface Kind {
-	page: 'screenshots' | 'redraws' | 'summary';
+	page: 'screenshots' | 'redraws' | 'summary' | 'previews';
 	name: string;
 	artifacts: string;
 }
@@ -77,6 +77,9 @@ export const DEPENDENCY_REVIEW: Kind = {
 	artifacts: 'dependency-review-summary'
 };
 
+/** Share cards a pull request changed, drawn at its head and at its base (a step in web-ci.yml's Lighthouse job). */
+export const LINK_PREVIEWS: Kind = { page: 'previews', name: 'Link previews', artifacts: 'link-previews' };
+
 /** Stories web-screenshots.yml drew differently from the branch's saved ones. */
 export const REDRAWS: Kind = { page: 'redraws', name: 'Story redraws', artifacts: 'story-redraws' };
 
@@ -93,7 +96,8 @@ export const kindsOf = ({ name, event, conclusion }: Run): Kind[] => {
 			LOCALTOOLBOX_COVERAGE,
 			RUST_COVERAGE,
 			FUZZ_COVERAGE,
-			DEPENDENCY_REVIEW
+			DEPENDENCY_REVIEW,
+			LINK_PREVIEWS
 		];
 	}
 
