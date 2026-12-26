@@ -273,6 +273,13 @@ fn noise(secs: f64, gain: f64) -> Vec<f32> {
 }
 
 #[test]
+fn the_level_is_the_rms_in_db() {
+    assert!((level_db(&[0.5, -0.5, 0.5, -0.5]) - 20.0 * 0.5f64.log10()).abs() < 1e-9);
+    assert!(level_db(&[0.1; 8]) < level_db(&[0.2; 8]));
+    assert_eq!(level_db(&[]), -120.0);
+}
+
+#[test]
 fn noise_is_flatter_than_a_tone() {
     let noisy = frame_features(&noise(2.0, 0.5)).flatness;
     let tonal = frame_features(&tone(2.0)).flatness;

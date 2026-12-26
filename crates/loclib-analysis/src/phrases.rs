@@ -20,8 +20,8 @@
 //! high-mood track's intro, up, down, chorus or outro, another's intro, verse, bridge, chorus or
 //! outro, its verses numbered by the first earlier verse they sound like. The mood, unless given,
 //! is another such model's, of the track's tempo, the balance of its bands, how busy and how
-//! dynamic it is, how tonal, how noise-like its spectrum is and how alike each bar's rhythm is to
-//! the next's.
+//! dynamic it is, how tonal, how noise-like its spectrum is, how alike each bar's rhythm is to
+//! the next's, how often its timbre recurs, its hi-hats, and how loud it is.
 
 use loclib_mixid::fingerprint::forward_fft;
 use loclib_model::analysis::{Beat, Mood, Phrase, PhraseKind, SongStructure};
@@ -70,7 +70,7 @@ const SAME_VERSE: f64 = 1.5;
 pub const SEGMENT_FEATURES: usize = 12;
 /// How many numbers a track's mood is worked out from (`Track::mood_features`).
 #[doc(hidden)]
-pub const MOOD_FEATURES: usize = 13;
+pub const MOOD_FEATURES: usize = 14;
 
 /// The onsets [`rhythm_regularity`] compares bars by: a 1024-sample window every 256 (6 ms).
 const ONSET_WINDOW: usize = 1024;
@@ -120,6 +120,8 @@ struct Track {
     flatness: f64,
     /// How alike each bar's onsets are to the next's ([`rhythm_regularity`]).
     rhythm: f64,
+    /// How loud the music is ([`level_db`]).
+    level: f64,
 }
 
 impl Track {
@@ -159,7 +161,9 @@ impl Track {
             halves,
             beat_novelty: structure::beat_novelty(&per_beat),
         };
-        Some(Track { beats: per_beat, layout, bars, flatness: frames.flatness, rhythm })
+        let to = beats.get(end).map_or(mono.len(), |b| (f64::from(b.time_ms) / 1000.0 * f64::from(RATE)) as usize);
+        let level = level_db(&mono[..to.min(mono.len())]);
+        Some(Track { beats: per_beat, layout, bars, flatness: frames.flatness, rhythm, level })
     }
 
     /// Its phrases in `mood`, starting where `config` says.
@@ -182,7 +186,9 @@ impl Track {
     /// half bars' timbre recurs 8 or more bars away, and the hi-hat onsets a beat. Held out by
     /// artist, flatness and rhythm took agreement with rekordbox's moods from 65% to 68%, and the
     /// mean of each mood's agreement from 51% to 54%; the timbre's recurrence and the hi-hats
-    /// took the mean of each mood's from 54% to 57% (see the `phrase_experiments` example).
+    /// took the mean of each mood's from 54% to 57% (see the `phrase_experiments` example). Last,
+    /// how loud the music is: every other number is against the track's own level, and
+    /// rekordbox's high-mood tracks are the loudest (median RMS -9.4 dB, mid -11.7, low -14.3).
     fn mood_features(&self, beats: &[Beat]) -> [f64; MOOD_FEATURES] {
         let end = self.layout.end;
         let music = if end > 8 { &self.beats[..end] } else { &self.beats[..] };
@@ -204,6 +210,7 @@ impl Track {
         let halves = &self.layout.halves;
         f[11] = structure::recurrence(halves, structure::HALF_TIMBRE..structure::HALF_TIMBRE + structure::TIMBRE_DIMS);
         f[12] = halves.iter().map(|h| h[structure::HAT]).sum::<f64>() / halves.len().max(1) as f64;
+        f[13] = self.level;
         f
     }
 }
@@ -452,6 +459,12 @@ fn onsets(mono: &[f32]) -> Vec<[f64; 4]> {
             flux
         })
         .collect()
+}
+
+/// The RMS level of `mono`, in dB of full scale (-120 for silence).
+pub(crate) fn level_db(mono: &[f32]) -> f64 {
+    let power = mono.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / mono.len().max(1) as f64;
+    10.0 * (power + 1e-12).log10()
 }
 
 /// How alike the rhythm of each bar of 4 beats (from `starts`, indices into `beats`) is to the

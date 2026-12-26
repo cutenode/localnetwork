@@ -334,6 +334,7 @@ fn signals() -> Vec<Signal> {
         base!("rhythm regularity", 10),
         base!("timbre recurrence", 11),
         base!("hat onsets/beat", 12),
+        base!("RMS level", 13),
         Signal { name: "kick onsets/beat", of: |t| mean_of(column(t, KICK).into_iter()) },
         Signal { name: "snare onsets/beat", of: |t| mean_of(column(t, SNARE).into_iter()) },
         Signal { name: "kick sd", of: |t| sd_of(&column(t, KICK)) },
@@ -1047,6 +1048,7 @@ fn mood_experiments(r: &mut Report, tracks: &[Track], artists: &[String]) {
     };
     mood_line(r, "every track high", &all_high);
     mood_line(r, "before (the first 11 numbers)", &score(&base[..11], &report_seeds, plain));
+    mood_line(r, "the first 13 numbers (no level)", &score(&base[..13], &report_seeds, plain));
     mood_line(r, &format!("now (the {MOOD_FEATURES} numbers)"), &score(&base, &report_seeds, plain));
     mood_line(r, "now, classes weighted", &score(&base, &report_seeds, Picker::Three { weighted: true }));
     mood_line(r, "now, high against the rest first", &score(&base, &report_seeds, Picker::HighFirst));
@@ -1203,8 +1205,8 @@ fn mood_experiments(r: &mut Report, tracks: &[Track], artists: &[String]) {
         eight.iter().copied().chain(["half-bar novelty mean", "novelty at boundaries"]).collect();
     let candidates: Vec<(String, Vec<&'static str>)> = vec![
         ("A: 8 (collection's greedy, no segmentation)".into(), eight.to_vec()),
-        ("B: 10 (collection's greedy)".into(), ten),
-        ("C (now): first 11 + timbre recurrence, hat onsets".into(), with(&["timbre recurrence", "hat onsets/beat"])),
+        ("B: 10 (collection's greedy)".into(), ten.clone()),
+        ("C: first 11 + timbre recurrence, hat onsets".into(), with(&["timbre recurrence", "hat onsets/beat"])),
         (
             "D: first 11 + harmonic sd, timbre spread, hat onsets".into(),
             with(&["harmonic sd", "timbre spread", "hat onsets/beat"]),
@@ -1213,6 +1215,10 @@ fn mood_experiments(r: &mut Report, tracks: &[Track], artists: &[String]) {
             "E: first 11 + timbre 2, timbre 3, percussive - harmonic, timbre recurrence".into(),
             with(&["timbre 2", "timbre 3", "percussive - harmonic", "timbre recurrence"]),
         ),
+        ("G: C + RMS level (now)".into(), with(&["timbre recurrence", "hat onsets/beat", "RMS level"])),
+        ("H: first 11 + RMS level".into(), with(&["RMS level"])),
+        ("I: D + RMS level".into(), with(&["harmonic sd", "timbre spread", "hat onsets/beat", "RMS level"])),
+        ("J: B + RMS level".into(), ten.iter().copied().chain(["RMS level"]).collect()),
         ("F: every signal".into(), sigs.iter().map(|s| s.name).collect()),
     ];
     for (name, set) in &candidates {
