@@ -13,7 +13,7 @@
 //! local maximum within a few bars, above a share of the largest, on a lattice of 4 bars whose
 //! phase is where the novelty is strongest, and kept only where the level changes enough), or
 //! settles them for the whole track at once against how often rekordbox makes a phrase that many
-//! bars long ([`super::segment`]). It can also start a phrase a beat early, on the beat 4 before
+//! bars long (as `phrases` did before). It can also start a phrase a beat early, on the beat 4 before
 //! a bar, where that beat changes much more than the bar's first.
 
 use loclib_model::analysis::Beat;
@@ -120,8 +120,8 @@ pub struct Config {
     pub method: Method,
     /// How much a boundary's novelty counts against its phrase's length.
     pub weight: f64,
-    /// How likely a phrase is to be each number of bars long (natural log), from 0 to
-    /// [`LONGEST`]; 0 is never used.
+    /// How likely a phrase is to be each number of bars long (natural log), from 0 to 64 bars;
+    /// 0 is never used.
     pub prior: Vec<f64>,
     /// With [`Method::Lengths`], how much starting a phrase on the lattice of 4 bars counts; with
     /// [`Method::Peaks`], whether peaks off it are dropped (above 0). 0 for no lattice.
@@ -175,7 +175,8 @@ impl Config {
     }
 }
 
-/// [`length_prior`] for each length from 0 to [`LONGEST`].
+/// The built-in prior (how often rekordbox made each length of phrase in a library of 728
+/// tracks) for each length from 0 to 64 bars.
 pub fn global_prior() -> Vec<f64> {
     (0..=LONGEST).map(length_prior).collect()
 }
@@ -396,7 +397,7 @@ pub fn salience(halves: &[Half]) -> Vec<f64> {
 }
 
 /// How much each of `beats`' numbers (standardized) differ between the 4 beats from it and the 4
-/// before, by [`distance`] of their means. 0 at the first beat.
+/// before, by the distance of their means (the chroma together counting half). 0 at the first beat.
 pub fn beat_novelty(beats: &[Features]) -> Vec<f64> {
     let z = super::standardised(beats);
     (0..z.len())

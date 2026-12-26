@@ -180,6 +180,19 @@ fn peaks_start_phrases_on_their_bars() {
 }
 
 #[test]
+fn a_peak_inside_the_first_bar_starts_no_phrase() {
+    // The sound changes on bar 0's third beat (half bar 1); unsnapped, that peak falls in the bar
+    // the first phrase already starts.
+    let l = layout(16, |h| sounding(if h < 1 { 0.0 } else { 1.0 }));
+    let c = Config { features: Feature::Timbre.bit(), method: Method::Peaks, snap: false, ..Config::default() };
+    let n = novelty(&l, Feature::Timbre, 8);
+    assert!(peaks(&n, 8, 0.1, &|_| true).contains(&1), "{n:?}");
+    let b = boundaries(&l, &c);
+    assert!(!b.beats.contains(&2), "{b:?}");
+    assert_eq!((b.bars[0], *b.bars.last().unwrap()), (0, 16));
+}
+
+#[test]
 fn a_phrase_starts_on_the_beat_before_when_that_beat_changes_far_more() {
     let mut l = changing();
     l.beat_novelty[23] = 5.0;
