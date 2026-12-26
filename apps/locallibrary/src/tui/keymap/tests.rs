@@ -356,6 +356,11 @@ fn prop_every_row_is_what_its_constructor_makes(tc: hegel::TestCase) {
         Some(prio) => rebuilt.hint(prio),
         None => rebuilt,
     };
+    let rebuilt = match (b.gate, b.takes_down) {
+        (Some(gate), true) => rebuilt.takes_down(gate),
+        (Some(gate), false) => rebuilt.gated(gate),
+        (None, _) => rebuilt,
+    };
     assert_eq!(format!("{rebuilt:?}"), format!("{b:?}"));
     if b.keys.is_empty() && b.act == Act::None {
         assert_eq!(format!("{:?}", note(b.scope, b.shown, b.help, b.group)), format!("{b:?}"));
@@ -1267,4 +1272,14 @@ fn whats_named_for_publishing_is_behind_its_flag() {
         assert_eq!(b.gate.is_some(), named, "{:?} ({})", b.act, b.name);
         assert_eq!(gate(b.act), b.gate, "{:?} is behind one flag wherever it's bound", b.act);
     }
+}
+
+/// A key built `.takes_down` is behind its flag like a `.gated` one, and only it says it still runs
+/// (the rows drawn above may miss the few that are gated).
+#[test]
+fn a_key_that_takes_down_is_gated_but_runs() {
+    let b = key(Scope::Global, &[], "", Act::None, "", "", Group::Player);
+    let (gated, down) = (b.gated(PUBLISHING), b.takes_down(PUBLISHING));
+    assert_eq!((gated.gate, gated.takes_down), (Some(PUBLISHING), false));
+    assert_eq!((down.gate, down.takes_down), (Some(PUBLISHING), true));
 }
