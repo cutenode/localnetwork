@@ -34,7 +34,7 @@ flowchart TD
     prepare["Prepare<br/>a checklist that gets a drive ready, and fixes"]
     drives["Drives<br/>exports, drives, snapshots, what players recorded"]
     recordings["Recordings<br/>recorded sets and their tracks"]
-    publish["localnetwork<br/>the DJ profile's sections that can be published,<br/>Atmosphere account"]
+    publish["localnetwork<br/>the DJ profile's sections that can be published,<br/>Atmosphere account<br/>(its tab only while publishing's flag is on)"]
     drives -->|"enter opens a drive, or a<br/>list players recorded"| library
     drives -.->|"enter on a snapshot: a playlist back<br/>onto the open drive, staying here"| library
     prepare -.->|"enter: a step on the open<br/>drive, staying here"| library
@@ -64,7 +64,7 @@ flowchart TD
     empty -->|"open a folder"| folder["Prompt: the folder holding an export"]
     folder --> open
     empty -->|"browse snapshots,<br/>while the vault has a library"| snapshots["Drives view, its snapshots"]
-    empty -->|"sign in, until someone is"| publish["localnetwork view, typing the handle"]
+    empty -->|"sign in, until someone is,<br/>while publishing's flag is on"| publish["localnetwork view, typing the handle"]
     open & collection -->|"the first this version,<br/>unless the hints are off"| intro["The footer names enter, e, : and ?<br/>until a key or a click"]
 ```
 
@@ -440,7 +440,7 @@ Source: [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/deck.r
 
 ## Signing in from the player
 
-The Atmosphere account's sign-in in the localnetwork view, kept off the UI thread. "sign in/out" (in `e` there, or `:`) starts it, and "sign in", in the empty library or `:`, goes there to start it.
+The Atmosphere account's sign-in in the localnetwork view, kept off the UI thread. "sign in/out" (in `e` there, or `:`) starts it, and "sign in", in the empty library or `:`, goes there to start it. While publishing's [feature flag](../account.md#feature-flags) is off, neither is offered and the view has no tab.
 
 ```mermaid
 stateDiagram-v2
@@ -455,7 +455,7 @@ stateDiagram-v2
     [*] --> Out
     [*] --> In: an account saved
     Out --> Typing: sign in/out, in e or the palette
-    Out --> Typing: sign in, from the empty library or the palette
+    Out --> Typing: sign in, from the empty library or the palette, while publishing's flag is on
     Typing --> Out: esc
     Typing --> Starting: enter
     In --> Ending: two days left, or past its end
