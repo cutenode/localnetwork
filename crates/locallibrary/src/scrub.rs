@@ -215,6 +215,15 @@ impl<'a> References<'a> {
         {
             return Some(Expected { hash, size: f.size, mtime: f.mtime, kind: ReferenceKind::Snapshot });
         }
+        // Audio smaller than the snapshot whose databases the drive still holds lists it was cut
+        // short since, even where an earlier scrub cached its hash as it is now.
+        if let Some(f) = self.listing.and_then(|s| s.files.iter().find(|f| f.path.to_lowercase() == key))
+            && e.class == FileClass::Audio
+            && e.size < f.size
+            && let Some(hash) = f.hash
+        {
+            return Some(Expected { hash, size: f.size, mtime: f.mtime, kind: ReferenceKind::History });
+        }
         let cached = self.index.lookup(e).map(|hash| Expected {
             hash,
             size: e.size,

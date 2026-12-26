@@ -1498,6 +1498,7 @@ The one code owner, who reviews every pull request ([CODEOWNERS](.github/CODEOWN
 - Blocks: Does a release change make dist release more than locallibrary, or drop the third-party notices? Guarded by [Check only locallibrary is released](.github/workflows/locallibrary-ci.yml) and [release.rego](tools/policy/release.rego).
 - Blocks: Does a job give the OIDC token Azure trusts to matrix legs that don't sign in, or hold it while it builds? Guarded by [oidc.rego](tools/policy/oidc.rego).
 - Blocks: Does a job's name name a runner its `runs-on` doesn't pick? Guarded by [runners.rego](tools/policy/runners.rego).
+- Blocks: Does a workflow check out without git's low-speed limit, so a stalled fetch hangs until the job's time limit? Guarded by [fetch.rego](tools/policy/fetch.rego).
 - Blocks: Is a release flag past its `removeBy`? Guarded by [has no flag past its removeBy](apps/web/src/lib/server/flags/catalog.test.ts).
 - Note: Does it put a slow or heavy suite on every pull request instead of in a weekly `*-scheduled.yml`? Nothing checks this yet.
 

@@ -602,15 +602,21 @@ pub fn track_fields_of(
 // Mixes
 // ---------------------------------------------------------------------------------------------
 
-/// The mix identifier for `drive` (default: every mounted export, see [`super::mix_sources`]). One
-/// drive's is kept with its library in `cache`; one for several is built each time.
+/// The mix identifier for `req`'s drive (default: every mounted export, see
+/// [`super::mix_sources`]) and collection. One drive's is kept with its library in `cache`; one
+/// for several, or with the collection, is built each time.
 fn identifier(
     cache: &LibraryCache,
     vault: &Vault,
-    drive: Option<&str>,
+    req: &super::IdentifyMix,
     ctx: &Ctx<'_>,
 ) -> Result<std::sync::Arc<Identifier>> {
     let (fingerprints, prefs) = (Cache::in_vault(vault), MixPrefs::load(vault)?);
+    let drive = req.drive.as_deref();
+    if req.collection.is_some() {
+        let sources = super::mix_libraries(drive, req.collection.as_ref())?;
+        return Ok(Identifier::of(sources, &fingerprints, &prefs, ctx)?.into());
+    }
     let mut drives = super::mix_sources(drive)?;
     if drives.len() > 1 {
         return Ok(Identifier::of(super::read_sources(drives)?, &fingerprints, &prefs, ctx)?.into());
@@ -631,7 +637,7 @@ fn identified(
     ctx: &Ctx<'_>,
 ) -> Result<(std::sync::Arc<Identifier>, MixReport)> {
     let cover = req.cover.as_deref().map(mix::CoverSource::given).transpose()?;
-    let id = identifier(cache, vault, req.drive.as_deref(), ctx)?;
+    let id = identifier(cache, vault, req, ctx)?;
     let options = mix::Options { tempo_range: req.tempo_range.unwrap_or(mix::DEFAULT_TEMPO_RANGE) };
     let mut report = id.identify(&req.mix, &options, ctx)?;
     if cover.is_some() {

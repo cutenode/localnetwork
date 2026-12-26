@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { within } from 'storybook/test';
+	import { expect, waitFor, within } from 'storybook/test';
 	import { phone } from '#lib/testing/viewports.ts';
 	import EpkPhotos from './EpkPhotos.svelte';
 
@@ -19,9 +19,14 @@
 		component: EpkPhotos,
 		tags: ['autodocs'],
 		args: { photos, base: '/photos' },
-		// Waits for each photo to load and decode, so a missing one fails the story.
+		// Waits for each photo to load, so a missing one fails the story. The photos load lazily, and Chromium 161 turns
+		// down decode() on a lazy image it hasn't started fetching, so this waits for the pixels instead.
 		play: async ({ canvasElement }) => {
-			for (const { alt } of photos) await within(canvasElement).getByRole<HTMLImageElement>('img', { name: alt }).decode();
+			for (const { alt } of photos) {
+				const img = within(canvasElement).getByRole<HTMLImageElement>('img', { name: alt });
+
+				await waitFor(() => expect(img.complete && img.naturalWidth > 0).toBe(true));
+			}
 		}
 	});
 </script>

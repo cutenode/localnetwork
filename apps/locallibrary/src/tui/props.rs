@@ -1768,6 +1768,7 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
             Relation::RightNewer,
             Relation::Diverged,
             Relation::Unrelated,
+            Relation::Damaged,
         ])));
         f.status.back_from_set = tc.draw(gs::optional(gs::integers::<usize>().max_value(3)));
         f.status.settings_drift = tc.draw(gs::integers::<usize>().max_value(2));

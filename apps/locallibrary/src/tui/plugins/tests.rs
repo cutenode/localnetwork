@@ -1523,7 +1523,7 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             let a = m.contributes.analyzers.iter().find(|x| x.name == a).unwrap();
             let fields = ["fields", "overwrite", "min_confidence"].map(String::from).to_vec();
             assert_eq!(form_open(app), (format!("Write from {}", named(&a.title)), fields));
-            // Both of its key and BPM, to start with.
+            // The key and BPM it gives, to start with.
             let roles: Vec<&str> =
                 [Role::Key, Role::Bpm].iter().filter(|r| a.roles.contains_key(*r)).map(|r| r.name()).collect();
             let Some(Modal::Form(f)) = &app.modal else { unreachable!() };

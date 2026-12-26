@@ -49,6 +49,9 @@ fn side(label: &str, fp: u8, lineage: &[u8], library: Library) -> Side {
         pending: false,
         mid_copy: false,
         packed_from: None,
+        files: Vec::new(),
+        library_plus: None,
+        on_drive: true,
     }
 }
 
@@ -305,4 +308,149 @@ fn prop_a_snapshot_database_listed_without_a_hash_cant_be_compared_from(tc: hege
     };
     let err = Side::from_snapshot(&vault, &snapshot, "stored").unwrap_err();
     assert_eq!(err.to_string(), Error::invalid(format!("{key} has no hash")).to_string());
+}
+
+/// A library file: audio counted by size, anything else hashed from `content`.
+fn file(path: &str, size: u64, content: &str) -> FileEntry {
+    let class = paths::classify(path).unwrap_or(FileClass::Audio);
+    let hash = (class != FileClass::Audio).then(|| Hash::of(content.as_bytes()));
+    FileEntry { path: path.into(), size, mtime: 0, class, hash }
+}
+
+/// The intact export: its database, an analysis file and two tracks' audio.
+fn intact() -> Vec<FileEntry> {
+    vec![
+        file(paths::EXPORT_PDB, 4096, "db"),
+        file("PIONEER/USBANLZ/P000/00000001/ANLZ0000.DAT", 100, "grid"),
+        file("Contents/a.mp3", 8_000_000, ""),
+        file("Contents/b.mp3", 6_000_000, ""),
+    ]
+}
+
+/// A drive holding `files`, fingerprinted from them, last synced at `synced`.
+fn holding(label: &str, files: Vec<FileEntry>, synced: Hash) -> Side {
+    let mut s = side(label, 0, &[], lib(&["a", "b"], "2026-01-01"));
+    s.fingerprint = crate::device::fingerprint(&files, None).unwrap();
+    s.lineage = vec![LineageEntry {
+        fingerprint: synced,
+        at: loclib_model::timestamp::now(),
+        op: LineageOp::Sync,
+        snapshot: None,
+        source: None,
+        tracks: 0,
+    }];
+    s.files = files;
+    s
+}
+
+#[test]
+fn a_drive_missing_audio_or_holding_it_cut_short_is_damaged_not_newer() {
+    let synced = crate::device::fingerprint(&intact(), None).unwrap().unwrap();
+    let good = holding("B", intact(), synced);
+    let mut files = intact();
+    files[2].size = 500_000;
+    files.remove(3);
+    let bad = holding("A", files, synced);
+    let c = compare(&bad, &good);
+    assert_eq!((c.relation, c.confidence, c.suggestion), (Relation::Damaged, Confidence::High, Suggestion::UpdateLeft));
+    let d = c.damage.as_ref().unwrap();
+    assert_eq!((d.left, d.drive.as_str(), d.intact.as_str()), (true, "A", "B"));
+    assert_eq!(
+        (&d.missing[..], &d.cut_short[..]),
+        (&["Contents/b.mp3".to_string()][..], &["Contents/a.mp3".to_string()][..])
+    );
+    assert_eq!(d.files().collect::<Vec<_>>(), ["Contents/b.mp3", "Contents/a.mp3"]);
+    assert_eq!(c.evidence[0].detail, "A is missing 1 audio file and has 1 cut short; B holds them intact");
+    let c = compare(&good, &bad);
+    assert_eq!((c.relation, c.suggestion), (Relation::Damaged, Suggestion::UpdateRight));
+    assert!(c.damage.is_some_and(|d| !d.left));
+
+    // A stored snapshot isn't a drive whose files get damaged: it's another state.
+    let mut stored = bad.clone();
+    stored.on_drive = false;
+    assert_ne!(compare(&stored, &good).relation, Relation::Damaged);
+    // A drive holding audio the other lacks, or larger, is the intact one.
+    let mut more = intact();
+    more[3].size += 1;
+    more.push(file("Contents/c.mp3", 1, ""));
+    let c = compare(&holding("A", more, synced), &good);
+    let d = c.damage.expect("B is the damaged one");
+    assert_eq!(
+        (d.left, &d.missing[..], &d.cut_short[..]),
+        (false, &["Contents/c.mp3".to_string()][..], &["Contents/b.mp3".to_string()][..])
+    );
+}
+
+#[test]
+fn a_database_edit_is_newer_even_with_audio_cut_short() {
+    let synced = crate::device::fingerprint(&intact(), None).unwrap().unwrap();
+    let good = holding("B", intact(), synced);
+    let mut edited = intact();
+    edited[0].hash = Some(Hash::of(b"db, edited"));
+    assert_eq!(compare(&holding("A", edited.clone(), synced), &good).relation, Relation::LeftNewer);
+    edited[2].size = 500_000;
+    let c = compare(&holding("A", edited, synced), &good);
+    assert_eq!((c.relation, c.damage.is_none()), (Relation::LeftNewer, true));
+}
+
+#[test]
+fn damage_says_what_is_wrong() {
+    let damage = |missing: usize, cut_short: usize| Damage {
+        left: true,
+        drive: "A".into(),
+        intact: "B".into(),
+        missing: vec![String::new(); missing],
+        cut_short: vec![String::new(); cut_short],
+    };
+    assert_eq!(damage(2, 0).describe(), "is missing 2 audio files");
+    assert_eq!(damage(0, 1).describe(), "has 1 audio file cut short");
+    assert_eq!(damage(1, 3).describe(), "is missing 1 audio file and has 3 cut short");
+}
+
+/// Whichever audio files one drive lacks or holds cut short, when nothing else differs it's
+/// damaged, named with exactly those files, either way round; any other change makes it
+/// something else.
+#[hegel::test(test_cases = 200)]
+fn prop_only_audio_lost_on_one_drive_makes_it_damaged(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(6));
+    let mut files = vec![file(paths::EXPORT_PDB, 4096, "db")];
+    for i in 0..n {
+        let size = tc.draw(gs::integers::<u64>().min_value(2).max_value(9_000_000));
+        files.push(file(&format!("Contents/{i}.mp3"), size, ""));
+    }
+    let synced = crate::device::fingerprint(&files, None).unwrap().unwrap();
+    // Each audio file kept, cut short or deleted, at least one of them not kept.
+    let fates: Vec<u8> = (0..n).map(|_| tc.draw(gs::integers::<u8>().max_value(2))).collect();
+    tc.assume(fates.iter().any(|f| *f > 0));
+    let mut damaged = vec![files[0].clone()];
+    let (mut missing, mut cut_short) = (Vec::new(), Vec::new());
+    for (f, fate) in files[1..].iter().zip(&fates) {
+        match fate {
+            0 => damaged.push(f.clone()),
+            1 => {
+                let size = tc.draw(gs::integers::<u64>().min_value(1).max_value(f.size - 1));
+                damaged.push(FileEntry { size, ..f.clone() });
+                cut_short.push(f.path.clone());
+            }
+            _ => missing.push(f.path.clone()),
+        }
+    }
+    let edited = tc.draw(gs::booleans());
+    if edited {
+        damaged[0].hash = Some(Hash::of(b"db, edited"));
+    }
+    let (bad, good) = (holding("A", damaged, synced), holding("B", files, synced));
+    let left = tc.draw(gs::booleans());
+    let c = if left { compare(&bad, &good) } else { compare(&good, &bad) };
+    if edited {
+        assert_ne!(c.relation, Relation::Damaged);
+        assert!(c.damage.is_none());
+        return;
+    }
+    assert_eq!((c.relation, c.confidence), (Relation::Damaged, Confidence::High), "{:?}", c.evidence);
+    let d = c.damage.unwrap();
+    assert_eq!((d.left, d.drive.as_str(), d.intact.as_str()), (left, "A", "B"));
+    assert_eq!((d.missing, d.cut_short), (missing, cut_short));
+    assert_eq!(c.suggestion, if left { Suggestion::UpdateLeft } else { Suggestion::UpdateRight });
 }

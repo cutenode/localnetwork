@@ -42,7 +42,7 @@ pub struct View {
 }
 
 /// A view [`open`] made.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Opened {
     #[serde(flatten)]
     pub view: View,
@@ -59,7 +59,7 @@ pub struct Opened {
 }
 
 /// A view as [`list`] finds it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct OpenView {
     #[serde(flatten)]
     pub view: View,
@@ -69,7 +69,7 @@ pub struct OpenView {
 }
 
 /// What [`close`] did.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Closed {
     pub path: PathBuf,
     /// Files in it that aren't the view's, which it left there (and the folders holding them).

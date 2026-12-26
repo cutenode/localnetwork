@@ -882,6 +882,8 @@ pub struct Scanned {
     /// The state a sync or push copied onto the drive, when the files it kept besides make its
     /// fingerprint differ (see [`StateAlias`]).
     pub alias: Option<Hash>,
+    /// OneLibrary's content hash, which stands in for its files in the fingerprint.
+    pub library_plus: Option<Hash>,
 }
 
 impl Scanned {
@@ -903,9 +905,9 @@ impl Device {
         tree.ensure_hashes(&mut index, needs_content_hash, ctx)?;
         index.retain_keys(&tree);
         self.save_index(&index)?;
-        let (fingerprint, legacy_fingerprints) = self.fingerprints(&tree)?;
+        let (fingerprint, legacy_fingerprints, library_plus) = self.fingerprinted(&tree)?;
         let alias = self.state().and_then(|s| s.alias).filter(|a| fingerprint == Some(a.fingerprint)).map(|a| a.holds);
-        Ok(Scanned { tree, fingerprint, legacy_fingerprints, alias })
+        Ok(Scanned { tree, fingerprint, legacy_fingerprints, alias, library_plus })
     }
 
     /// [`fingerprint`] of a scan of this drive (non-audio files hashed), reading OneLibrary's
@@ -917,6 +919,11 @@ impl Device {
     /// [`Device::fingerprint`], and the legacy fingerprints of the same state where they differ
     /// (see [`Scanned::legacy_fingerprints`]).
     pub fn fingerprints(&self, tree: &FileTree) -> Result<(Option<Hash>, Vec<Hash>)> {
+        self.fingerprinted(tree).map(|(current, legacy, _)| (current, legacy))
+    }
+
+    /// [`Device::fingerprints`], and OneLibrary's content hash the current one counts.
+    fn fingerprinted(&self, tree: &FileTree) -> Result<(Option<Hash>, Vec<Hash>, Option<Hash>)> {
         let plus = match tree.resolve(paths::LIBRARY_PLUS_DB) {
             Some(_) => crate::onelibrary::read_files(&self.root)
                 .and_then(|(db, wal)| crate::onelibrary::content_hashes(&db, wal.as_deref()))
@@ -935,7 +942,7 @@ impl Device {
                 legacy.push(fp);
             }
         }
-        Ok((current, legacy))
+        Ok((current, legacy, plus.map(|p| p.0)))
     }
 }
 

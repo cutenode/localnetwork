@@ -69,6 +69,14 @@ use locallibrary::progress::{CancelToken, Ctx};
 
 use crate::output::{Outcome, Output};
 
+/// What a command that writes files prints as its report: the file or folder written (or the
+/// files).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[schemars(inline)]
+struct Written<T> {
+    written: T,
+}
+
 /// The help of a `<DRIVE>` argument of a command about one particular drive (its name, role,
 /// undo copies, file system...): an export's name isn't taken.
 pub const DRIVE_HELP: &str = "The drive: its mount path, name or id prefix";
@@ -1262,21 +1270,25 @@ fn version_line() -> String {
 
 /// What `--json --version` prints: the version, the commit (`null` when it isn't known), the
 /// shapes `--json` prints (`schema`) and the sidecar's `protocol`.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct VersionJson {
+    version: &'static str,
+    commit: Option<&'static str>,
+    protocol: u32,
+}
+
 fn version_json() -> serde_json::Value {
     let commit = Some(env!("LOCALLIBRARY_COMMIT")).filter(|c| !c.is_empty());
-    output::with_schema(serde_json::json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "commit": commit,
-        "protocol": rpc::PROTOCOL,
-    }))
+    let version = VersionJson { version: env!("CARGO_PKG_VERSION"), commit, protocol: rpc::PROTOCOL };
+    serde_json::to_value(version).expect("serializable")
 }
 
 /// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
 /// about and what would resolve it, as the sidecar's `error.data`.
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
     let error = output::error_json(kind, detail, message);
-    let outcome = if kind == "cancelled" { "cancelled" } else { "error" };
-    output::print_json(serde_json::json!({ "error": error, "outcome": outcome }));
+    let outcome = if kind == "cancelled" { output::FailedOutcome::Cancelled } else { output::FailedOutcome::Error };
+    output::print_json(serde_json::to_value(output::Failed { error, outcome }).expect("serializable"));
 }
 
 /// A command line that can't be read: clap's message and exit status 2, or under `--json` the
@@ -1700,8 +1712,8 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Man(a) => return completion::man(a, out),
         Command::Rpc { emit_schema: Some(dir), .. } => {
             let written = rpc::emit_schema(&dir).with_context(|| format!("writing to {}", dir.display()))?;
-            return Ok(out.done(&serde_json::json!({ "written": written }), |_| {
-                for path in &written {
+            return Ok(out.done(&Written { written }, |w| {
+                for path in &w.written {
                     output::ok(format!("wrote {}", path.display()));
                 }
             }));
@@ -1914,6 +1926,13 @@ fn settings_scope(drive: Option<&str>) -> String {
     drive.map_or_else(|| "for all drives".into(), |d| format!("for {d}"))
 }
 
+/// What `settings export FILE` prints as its report: the file written, and the settings in it.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct SettingsWritten {
+    output: PathBuf,
+    settings: locallibrary::settings::transfer::SettingsExport,
+}
+
 fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
@@ -2030,8 +2049,8 @@ fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: 
                 return Ok(ExitCode::SUCCESS);
             };
             locallibrary::fsutil::write_output(&path, text.as_bytes(), replace)?;
-            return Ok(out.done(&serde_json::json!({ "output": path, "settings": doc }), |_| {
-                output::ok(format!("wrote {}", path.display()));
+            return Ok(out.done(&SettingsWritten { output: path, settings: doc }, |w| {
+                output::ok(format!("wrote {}", w.output.display()));
             }));
         }
         SettingsCommand::Import { drive: Some(file), replace, dry_run, .. }
@@ -2193,7 +2212,7 @@ fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             let bytes =
                 locallibrary::artwork::read_from_drive(&d, &lib, track)?.context("that track has no artwork")?;
             locallibrary::fsutil::write_output(&path, &bytes, replace)?;
-            Ok(out.done(&serde_json::json!({ "written": path }), |_| output::ok(format!("wrote {}", path.display()))))
+            Ok(out.done(&Written { written: path }, |w| output::ok(format!("wrote {}", w.written.display()))))
         }
     }
 }

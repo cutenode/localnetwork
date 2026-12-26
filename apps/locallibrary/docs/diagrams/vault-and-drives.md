@@ -273,7 +273,7 @@ flowchart TD
     settle -->|"in use: says so, looks again.<br/>--once gives up after 60 s"| settle
     ours -->|no| skip["Skipped, and why"]
     ours -->|yes| next{"Against the<br/>newest snapshot"}
-    next -->|"older, another export,<br/>diverged otherwise"| skip
+    next -->|"older, another export, damaged,<br/>diverged otherwise"| skip
     next -->|"saved beside it already"| done["Up to date, no group sync"]
     next -->|identical| saved["Up to date"]
     next -->|newer| pull["--pull: pull it.<br/>Without: say so"]
@@ -344,8 +344,10 @@ What `drive verify` compares with, and what `--repair` writes back.
 ```mermaid
 flowchart TD
     verify["drive verify reads every byte"] --> refs["Against a snapshot of this state, else the hash cache<br/>of what was written or verified, else an older snapshot,<br/>else what a scan read, which shows a change, never a match"]
+    verify --> short["Audio smaller than a snapshot whose databases<br/>the drive still holds: against that snapshot"]
     verify --> db["exportLibrary.db and its WAL: against a snapshot<br/>holding the same export, whatever their bytes"]
     refs --> found["Damaged, unreadable, missing"]
+    short --> found
     db --> found
     found -->|"--repair"| again["Each checked again: intact, or<br/>no good copy, is skipped"]
     again --> source["A copy from the vault, --against a drive,<br/>or --from a destination, fetched first"]

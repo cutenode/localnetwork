@@ -164,7 +164,8 @@ No check sees `CODEOWNERS`, the changelog, what the READMEs say, or settings out
   - no other job or step has `continue-on-error` unless `report_only` in `tools/policy/workflows.rego` names the issue that makes it required.
 - Every workflow and action:
   - a workflow runs its steps in bash (`defaults.run.shell`) and a composite action's step names its shell, so a failure piped into another command fails the step;
-  - a job checks the repository out before a step that runs a local action or `node` on one of its files.
+  - a job checks the repository out before a step that runs a local action or `node` on one of its files;
+  - a workflow that checks out sets git's low-speed limit in its `env`, so a stalled fetch fails and actions/checkout fetches again.
 - The ruleset: `.github/rulesets/protect-main.json` requires every `passed` check, each pinned to GitHub Actions.
 - Labels: the labels, labeler and issue forms know every app, every label a crate or plugin names exists, every file gets a label, and every code file an area.
 - Rust: packages share the workspace's settings, and the dev profile keeps its entries for the crates in `Cargo.lock`.

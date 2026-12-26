@@ -661,10 +661,11 @@ const LONG_MP3: u64 = 40_000_000;
 /// panic on a bad file (a WAV saying 0 Hz), and so can rodio asked for the channels or rate of a
 /// stream that has none, which playing it would ask on the UI thread. A panic while decoding as
 /// it plays is caught on the audio thread, in [`Looper`]'s `next`. An MP4 or FLAC that would make
-/// symphonia abort is refused before it gets there ([`probe::vet_container`]).
+/// symphonia abort is refused before it gets there ([`probe::vet_file`]). It's opened once, so
+/// what plays is the file that was vetted, even when the drive changes under it.
 pub fn open_file(path: &Path) -> Result<OpenedFile> {
-    probe::vet_container(path)?;
-    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    probe::vet_file(&mut file, path)?;
     let len = file.metadata().with_context(|| format!("reading {}", path.display()))?.len();
     let data = ReadAhead::new(file, len, path).with_context(|| format!("reading {}", path.display()))?;
     let mut builder = Decoder::builder().with_data(data).with_byte_len(len).with_seekable(true).with_gapless(true);

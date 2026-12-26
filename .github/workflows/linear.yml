@@ -25,6 +25,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
+env:
+  # A stalled fetch fails and actions/checkout fetches again (tools/policy/fetch.rego).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 # Explicitly bash, which turns pipefail on.
 defaults:
   run:

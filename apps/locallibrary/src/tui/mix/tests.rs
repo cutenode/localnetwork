@@ -2,8 +2,8 @@ use locallibrary::mix::{Alternate, MixInfo, MixSource, Span as Gap};
 use locallibrary::tokens::bands::{HIGH, LOW, MID};
 use ratatui::crossterm::event::KeyCode;
 
-use super::super::app::View;
 use super::super::app::testing::*;
+use super::super::app::{View, collection_root};
 use super::super::audio::Audio;
 use super::super::ui::screen;
 use super::*;
@@ -93,8 +93,8 @@ fn report() -> MixReport {
 }
 
 /// A set's one source: the drive at `root`, with no tracks.
-fn sources_at(root: &Path) -> Vec<(PathBuf, Arc<Library>)> {
-    vec![(root.to_path_buf(), Arc::new(Library::default()))]
+fn sources_at(root: &Path) -> Vec<Place> {
+    vec![Place { root: root.to_path_buf(), library: Arc::new(Library::default()), cues: None }]
 }
 
 fn opened_set() -> Opened {
@@ -181,20 +181,24 @@ fn the_header_names_each_drives_tracks() {
     assert!(screen.contains("Keychain: none of its 2 tracks has audio on the drive"), "{screen}");
 }
 
-/// A set is matched against the open drive, standing for its export with the library already read,
-/// then every other mounted drive.
+/// A set is matched against the open drive (or rekordbox's collection), standing for its export
+/// with the library already read, then every other mounted drive.
 #[test]
 fn a_set_is_matched_against_the_open_drive_then_the_others() {
     let dir = tempfile::tempdir().unwrap();
     let (open, other) = (demo_drive_in(dir.path(), "OPEN"), demo_drive_in(dir.path(), "OTHER"));
     locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
     let library = Arc::new(Library::default());
-    let found = sources(&open, library.clone());
+    let found = sources(Place { root: open.clone(), library: library.clone(), cues: None });
+    let collection = Place { root: collection_root(), library: library.clone(), cues: Some(Arc::new(Cues::default())) };
+    let from_collection = sources(collection);
     locallibrary::testing::volumes_on_this_thread(None);
     let found = found.unwrap();
     let folders: Vec<_> = found.iter().map(|s| s.device.root().file_name().unwrap()).collect();
     assert_eq!(folders, [open.file_name().unwrap(), other.file_name().unwrap()]);
     assert!(Arc::ptr_eq(&found[0].library, &library), "the open drive's library isn't read again");
+    let labels: Vec<String> = from_collection.unwrap().iter().map(|s| s.source.label()).collect();
+    assert_eq!(labels, ["rekordbox's collection", "OPEN", "OTHER"]);
 }
 
 /// The recordings and the tracklist scrolled down to their selection on a short screen come

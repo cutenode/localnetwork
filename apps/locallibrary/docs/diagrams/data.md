@@ -86,7 +86,7 @@ flowchart TD
     read --> export["collection export"]
     read --> player["The player: every file as a full path on this<br/>computer, cloud tracks in Dropbox or Google Drive,<br/>cues from master.db (its analysis files have none)"]
     master -.->|"rekordbox saves, u, a write or f5: the open<br/>collection is read again, the<br/>playing track's cues with it"| player
-    export --> write["Copy what differs, build both databases,<br/>swap them in"]
+    export --> write["Copy what differs (cues from master.db written<br/>into each track's .DAT and .EXT, as its share<br/>files have none), build both databases, swap them in"]
     write --> target["A drive, or a folder laid out like one"]
     target -->|"pull"| vault[("Vault")]
     vault -->|"export push"| drive["Any drive"]
@@ -128,7 +128,7 @@ flowchart TD
     queue["The player's queue from master.db:<br/>one playlist of its tracks"] --> has{"Target has a library?"}
     has -->|no| plan
     has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its export kept"]
-    plan --> saved["Save what only the target has in the vault"]
+    plan -->|"master.db: its cues written into each track's<br/>.DAT and .EXT (rekordbox's own hold none)"| saved["Save what only the target has in the vault"]
     saved --> undo_copy["Keep an undo copy of what it replaces, not audio,<br/>if it holds a library. Mark it as being written"]
     undo_copy --> copy["Copy what differs: export_write, as pack does"]
     copy --> build["Build both databases and exportExt.pdb,<br/>checked, then swapped in"]
@@ -180,8 +180,9 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 ```mermaid
 flowchart TD
     drives["--drive, else every mounted export's lead clone<br/>and every drive linked to none"] --> tracks["Their tracks up to 20 minutes"]
+    collection["--collection: rekordbox's collection,<br/>its files where they are on this computer"] --> tracks
     tracks --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
-    prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those drives,<br/>kept while under the limit"]
+    prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those places,<br/>kept while under the limit"]
     mix["A recording, or an Audacity project"] --> listen["Decoded and fingerprinted"]
     listen --> match["Matcher: where each track sits,<br/>at what speed"]
     index --> match
