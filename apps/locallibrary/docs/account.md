@@ -111,9 +111,10 @@ Publishing, importing published settings and keys, teal.fm plays, the records a 
 the plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
 while it's off for you, they say publishing to an Atmosphere account isn't available yet. Help and
 Tab leave out the commands that publish and take down, and `settings import`'s `--from-handle` and
-`--from-account`. `sets publish` stays, since its `--to` hands a set to a destination that runs
-anyway. Those that publish refuse a dry run too. Taking down what you published never waits on it.
-Uploading a recording also needs `atmosphereRecordingUploads`.
+`--from-account`. `sets publish` stays, since its `--to` hands a set to a plugin's destination, and
+one that writes to an Atmosphere account checks the flag itself. Those that publish refuse a dry
+run too. Taking down what you published never waits on it. Uploading a recording also needs
+`atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
