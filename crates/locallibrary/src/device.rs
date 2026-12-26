@@ -330,6 +330,9 @@ pub struct Device {
     /// Writes through this handle that began swapping files in (see [`crate::commit`]): one that
     /// failed after that changed the drive.
     swaps: u32,
+    /// For a snapshot read from the vault ([`Device::kept`]): each of its files' keys, in lower
+    /// case, with the key as the drive spelled it and where the vault keeps the file.
+    kept: Option<std::sync::Arc<rustc_hash::FxHashMap<String, (String, PathBuf)>>>,
 }
 
 /// Exclusive hold on a drive for an operation that writes it, so two operations (say a sync and
@@ -373,7 +376,22 @@ impl Device {
         // any drive.
         let root = if root == Path::new("/") { root.to_path_buf() } else { dunce_canonicalize(root) };
         let state = read_state(&root.join(paths::STATE_DIR).join("state.json"))?;
-        Ok(Device { root, state, swaps: 0 })
+        Ok(Device { root, state, swaps: 0, kept: None })
+    }
+
+    /// A drive as `snapshot` left it, read from `vault` with no drive plugged in: its files are
+    /// where the vault keeps them, so its tracks' audio, analysis and artwork read as a drive's.
+    /// Nothing is written through it.
+    pub fn kept(vault: &crate::Vault, snapshot: &crate::vault::Snapshot) -> Device {
+        let file = |f: &FileEntry| Some((f.path.to_lowercase(), (f.path.clone(), vault.object_path(&f.hash?))));
+        let kept = snapshot.files.iter().filter_map(file).collect();
+        Device { root: dunce_canonicalize(vault.root()), state: None, swaps: 0, kept: Some(std::sync::Arc::new(kept)) }
+    }
+
+    /// The file at `key` ignoring letter case, for a snapshot's drive: its key as the drive spelled
+    /// it, and where the vault keeps it.
+    fn kept_file(&self, key: &str) -> Option<&(String, PathBuf)> {
+        self.kept.as_ref()?.get(&paths::key(key).to_lowercase())
     }
 
     /// How many writes through this handle began changing the drive.
@@ -400,6 +418,9 @@ impl Device {
     }
 
     pub fn path(&self, key: &str) -> PathBuf {
+        if let Some((_, kept)) = self.kept_file(key) {
+            return kept.clone();
+        }
         let (root, key) = self.under(key);
         paths::to_fs(&root, key)
     }
@@ -427,6 +448,12 @@ impl Device {
         if !paths::is_safe_key(rest) {
             return Err(Error::invalid(format!("refusing unsafe path {key:?} from the database on {}", self.name())));
         }
+        if self.kept.is_some() {
+            return self
+                .kept_file(key)
+                .map(|(_, p)| p.clone())
+                .ok_or_else(|| Error::NotFound(format!("{key} in the vault")));
+        }
         let p = paths::to_fs(&root, rest);
         let mut existing = p.as_path();
         while !existing.exists() {
@@ -449,6 +476,9 @@ impl Device {
     pub fn file_key(&self, key: &str) -> Option<String> {
         if !paths::is_safe_key(key) {
             return None;
+        }
+        if self.kept.is_some() {
+            return self.kept_file(key).map(|(spelled, _)| spelled.clone());
         }
         let (mut at, mut found) = (self.root.clone(), Vec::new());
         for name in key.split('/') {

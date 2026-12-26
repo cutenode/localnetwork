@@ -7,7 +7,7 @@ use crate::common::media::wav_of;
 use crate::common::{self, path};
 
 use locallibrary::api::{self, IdentifyMix, LibraryCache};
-use locallibrary::mix::CoverSource;
+use locallibrary::mix::{CoverSource, MixReport};
 use locallibrary::progress::Ctx;
 use locallibrary::vault::Vault;
 
@@ -131,4 +131,73 @@ fn a_recording_is_matched_against_the_collection_when_asked() {
     // With extras, which a debug build finds no collection of rekordbox's own to take from.
     let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
     assert_eq!(got.report.sources, found.report.sources, "read back as it was kept");
+}
+
+/// With none of an export's drives plugged in, a recording is matched against the export as the
+/// vault's latest snapshot of it left it: its tracks' audio is the vault's copy. Named, the export
+/// is looked for there too, and a kept report is read back with it.
+#[test]
+fn a_recording_is_matched_against_an_export_the_vault_keeps() {
+    use locallibrary::sync::{self, PullOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
+    let main = common::demo_drive(&volumes, "Main");
+    let mut device = locallibrary::device::Device::open_export(&main).unwrap();
+    sync::pull(&vault, &mut device, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let mix = dir.path().join("Friday night.wav");
+    std::fs::write(&mix, wav_of(44_100, 16, 2, 2.0)).unwrap();
+    let ctx = Ctx::silent();
+    let labels = |drive: Option<&str>| -> Vec<String> {
+        api::mix_libraries(drive, None).unwrap().iter().map(|s| s.source.label()).collect()
+    };
+    assert_eq!(labels(None), ["Main"], "a plugged-in drive stands for its export");
+    let key = locallibrary::paths::key(&device.library().unwrap().tracks[0].file_path);
+    assert_eq!(device.file_key(&key.to_uppercase()).as_ref(), Some(&key), "the drive's own spelling");
+
+    std::fs::remove_dir_all(&main).unwrap();
+    assert_eq!(labels(None), ["Main in the vault"]);
+    assert_eq!(labels(Some("Main")), ["Main in the vault"]);
+    assert!(matches!(api::mix_libraries(Some("Elsewhere"), None), Err(locallibrary::Error::NotFound(_))));
+    // The vault's copy stands in for each of the export's files, found in any letter case under
+    // the drive's own spelling, and a file it doesn't have isn't looked for elsewhere.
+    let kept = &api::mix_libraries(None, None).unwrap()[0].device;
+    assert!(kept.path(&key).starts_with(vault.root()) && kept.path(&key).is_file(), "{key}");
+    assert_eq!(kept.file_key(&key.to_uppercase()), Some(key));
+    assert!(matches!(kept.checked_path("Contents/elsewhere.mp3"), Err(locallibrary::Error::NotFound(_))));
+
+    let identify = IdentifyMix { mix, drive: None, collection: None, tempo_range: None, cover: None };
+    let req = api::IdentifyMixRequest { identify, extras: false, save: true };
+    let found = api::mix_identify_cached(&LibraryCache::new(1), &vault, &req, &ctx).unwrap();
+    let library = &found.report.library;
+    assert_eq!((library.tracks, library.missing.len(), library.failed.len()), (2, 0, 2), "the vault's audio was read");
+    let json = serde_json::to_value(&found.report.sources).unwrap();
+    assert_eq!((&json[0]["kind"], &json[0]["export"]), (&"kept".into(), &"Main".into()), "{json}");
+    let id = found.saved.expect("kept");
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
+    assert_eq!(got.report.sources, found.report.sources);
+
+    // A kept report's play from the export gets its waveform from the vault's copy of its analysis.
+    let track = api::mix_libraries(None, None).unwrap()[0].library.tracks[0].clone();
+    let played = MixReport { plays: vec![super::report::play(&track, 0.0)], ..found.report };
+    let id = locallibrary::mix::report::save(&vault, &played).unwrap();
+    let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
+    assert!(got.extras[0].wave.is_some(), "{:?}", got.extras);
+}
+
+/// A name two mounted drives share is refused as it is, rather than looked for in the vault as a
+/// name no drive has would be.
+#[test]
+fn a_name_two_drives_share_is_refused() {
+    use locallibrary::sync::{self, PullOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    common::isolate(dir.path(), Some(vault.root()));
+    locallibrary::testing::volumes_on_this_thread(Some(vec![a.clone(), b.clone()]));
+    let mut device = locallibrary::device::Device::open_export(common::demo_drive(&a, "Main")).unwrap();
+    sync::pull(&vault, &mut device, &PullOptions::default(), &Ctx::silent()).unwrap();
+    common::demo_drive(&b, "Main");
+    let e = api::mix_libraries(Some("Main"), None).err().expect("refused");
+    assert!(matches!(e, locallibrary::Error::Invalid(_)), "{e}");
 }

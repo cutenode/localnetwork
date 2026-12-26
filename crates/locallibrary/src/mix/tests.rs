@@ -315,6 +315,16 @@ fn the_header_counts_each_sources_plays() {
     assert_eq!(counted("USB", None, 1, 0).skipped().unwrap(), "USB: its one track has no audio on the drive");
     assert_eq!(counted("USB", None, 0, 0).skipped().unwrap(), "USB: there are no tracks on the drive");
     assert_eq!(MixSource::drive("USB", None).skipped(), None, "a report from before sources were counted");
+    // An export none of whose drives is plugged in is named as the vault keeps it.
+    let kept = |indexed| MixSource::Kept {
+        export: "Away".into(),
+        export_id: uuid::Uuid::nil(),
+        snapshot: crate::hash::Hash::of(b"head"),
+        tracks: 4,
+        indexed,
+    };
+    assert_eq!((kept(4).label(), kept(4).is(&Device::open("/").unwrap())), ("Away in the vault".into(), false));
+    assert_eq!(kept(0).skipped().unwrap(), "Away: none of its 4 tracks has audio in the vault");
     // A drive named as its export is named once; one track is a track.
     r.sources[0] = counted("Campfire", Some("Campfire"), 20, 18);
     r.plays.truncate(1);

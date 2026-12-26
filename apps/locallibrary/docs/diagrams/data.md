@@ -177,6 +177,7 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 ```mermaid
 flowchart TD
     drives["--drive, else every mounted export's lead clone<br/>and every drive linked to none"] --> tracks["Their tracks up to 20 minutes"]
+    kept["Each export with none of its drives plugged in<br/>(or only archive or retired ones),<br/>as the vault's latest snapshot left it"] --> tracks
     collection["--collection: rekordbox's collection,<br/>its files where they are on this computer"] --> tracks
     tracks --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
     prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those places,<br/>kept while under the limit"]
@@ -186,11 +187,11 @@ flowchart TD
     match --> report["Mix report: plays, transitions,<br/>tempo, keys, a 3-band waveform"]
     report --> html["--html, --open: the interactive page"]
     report --> data["mix export: JSON for Local Network,<br/>or a plugin's format"]
-    report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| kept["Kept in the vault's reports/"]
+    report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| saved["Kept in the vault's reports/"]
     report --> set["sets new, from the recording"]
 ```
 
-Source: [`crates/locallibrary/src/mix/mod.rs`](../../../../crates/locallibrary/src/mix/mod.rs), [`crates/locallibrary/src/mix/index.rs`](../../../../crates/locallibrary/src/mix/index.rs), [`crates/loclib-audio/src/lib.rs`](../../../../crates/loclib-audio/src/lib.rs), [`crates/loclib-aup/src/lib.rs`](../../../../crates/loclib-aup/src/lib.rs), [`crates/loclib-mixid/src/lib.rs`](../../../../crates/loclib-mixid/src/lib.rs), [`crates/locallibrary/src/mix/report.rs`](../../../../crates/locallibrary/src/mix/report.rs), [`crates/locallibrary/src/mix/export.rs`](../../../../crates/locallibrary/src/mix/export.rs), [`src/mix_cmd.rs`](../../src/mix_cmd.rs)
+Source: [`crates/locallibrary/src/mix/mod.rs`](../../../../crates/locallibrary/src/mix/mod.rs), [`crates/locallibrary/src/mix/index.rs`](../../../../crates/locallibrary/src/mix/index.rs), [`crates/locallibrary/src/api/mix.rs`](../../../../crates/locallibrary/src/api/mix.rs), [`crates/loclib-audio/src/lib.rs`](../../../../crates/loclib-audio/src/lib.rs), [`crates/loclib-aup/src/lib.rs`](../../../../crates/loclib-aup/src/lib.rs), [`crates/loclib-mixid/src/lib.rs`](../../../../crates/loclib-mixid/src/lib.rs), [`crates/locallibrary/src/mix/report.rs`](../../../../crates/locallibrary/src/mix/report.rs), [`crates/locallibrary/src/mix/export.rs`](../../../../crates/locallibrary/src/mix/export.rs), [`src/mix_cmd.rs`](../../src/mix_cmd.rs)
 
 ## The DJ profile
 
