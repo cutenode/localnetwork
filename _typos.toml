@@ -3,6 +3,9 @@
 
 [files]
 extend-exclude = [
+    # The American English rename kit (LOC-1770): its config repeats this one's words and the script
+    # names the British spellings it replaces. Its last layer replaces this file and removes it.
+    "tools/american-english/",
     # Vendored crate, kept as upstream wrote it
     "vendor/",
     # anti-slop rules copied byte for byte from upstream (tools/oxlint/anti-slop/UPSTREAM.md)
