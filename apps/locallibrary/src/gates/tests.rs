@@ -96,7 +96,7 @@ fn reaching_for_what_a_flag_holds_back_is_refused_while_its_off() {
             (Some(Reason::Unavailable), Some(flag.into()))
         );
     }
-    // Taking down, and publishing at a plugin's destination (its own flag holds that back), run.
+    // Taking down runs, and so does handing a set to a plugin's destination (whose plan checks).
     for args in [
         &["settings", "import", "A"][..],
         &["settings", "unpublish"],
@@ -121,4 +121,14 @@ fn known_reads_the_flags_the_cache_has_on() {
     locallibrary::testing::flags_answered(dir.path(), &[keys::ATMOSPHERE_PUBLISHING]);
     let known = Known::read(dir.path());
     assert!(known.on(PUBLISHING) && !known.on(PERSONAL_SPACE));
+}
+
+/// What no flag holds back runs in every build, one without the commands a flag holds back too.
+#[test]
+fn what_no_flag_holds_back_runs_in_every_build() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [&["sets", "list"][..], &["settings", "import", "A"]] {
+        let matches = crate::Cli::command().try_get_matches_from([&["locallibrary"][..], args].concat()).unwrap();
+        assert!(require(&matches, dir.path()).is_ok(), "{args:?}");
+    }
 }

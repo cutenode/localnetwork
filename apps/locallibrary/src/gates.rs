@@ -96,10 +96,13 @@ pub fn hide(cmd: &mut Command, known: &Known) {
 
 /// Refused when the command line `matches` reaches for something behind a flag that's off for the
 /// vault at `root`, before anything runs.
-pub fn require(matches: &ArgMatches, root: &Path) -> locallibrary::Result<()> {
+pub fn require<'a>(matches: &'a ArgMatches, root: &Path) -> locallibrary::Result<()> {
     for held in HELD {
-        let Some(m) = held.path.iter().try_fold(matches, |m, name| m.subcommand_matches(name)) else { continue };
-        let given = |id: &&str| m.value_source(id) == Some(ValueSource::CommandLine);
+        // By the name run, not `subcommand_matches`: in a build without it, that asks of a command
+        // that isn't there, which clap's debug checks refuse.
+        let sub = |m: &'a ArgMatches, name: &&str| m.subcommand().filter(|(n, _)| n == name).map(|(_, m)| m);
+        let Some(m) = held.path.iter().try_fold(matches, sub) else { continue };
+        let given = |id: &&str| m.ids().any(|i| i == *id) && m.value_source(id) == Some(ValueSource::CommandLine);
         let reached = match held.reach {
             Reach::Command => true,
             Reach::TakeDown => false,
