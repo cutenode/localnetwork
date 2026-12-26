@@ -33,11 +33,12 @@ use super::super::phrase_chip;
 
 const CAPTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../web/src/lib/tui/captures");
 const WIDGETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/loclib-waveform/src");
-/// The player's own widgets with stories: its header, its footer and the Keys screen.
-const CHROME: [&str; 3] = [
+/// The player's own widgets with stories: its header, its footer, the Keys screen and Settings.
+const CHROME: [&str; 4] = [
     concat!(env!("CARGO_MANIFEST_DIR"), "/src/tui/ui/header.rs"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/src/tui/ui/footer.rs"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/src/tui/ui/keybinds.rs"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/tui/ui/settings.rs"),
 ];
 const RERUN: &str = "LOCALLIBRARY_BLESS=1 cargo nextest run -p locallibrary -E 'test(/tui::ui::tests::stories::/)'";
 const MODES: [(Mode, &str); 2] = [(Mode::Dark, "dark"), (Mode::Light, "light")];
@@ -302,7 +303,8 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
 #[cfg_attr(windows, ignore = "crossterm may draw through the console API, not escape codes")]
 fn the_stories_are_what_the_player_draws() {
     let t = track();
-    let stories: Vec<Story> = stories(&t).into_iter().chain(chrome::stories()).chain(keys::stories()).collect();
+    let stories: Vec<Story> =
+        stories(&t).into_iter().chain(chrome::stories()).chain(keys::stories()).chain(settings::stories()).collect();
     let root = Path::new(CAPTURES);
     let mut made = BTreeSet::new();
     let mut pages = serde_json::Map::new();
@@ -341,8 +343,13 @@ fn the_stories_are_what_the_player_draws() {
 #[test]
 fn every_widget_has_a_story() {
     let t = track();
-    let storied: BTreeSet<&str> =
-        stories(&t).into_iter().chain(chrome::stories()).chain(keys::stories()).map(|s| s.widget).collect();
+    let storied: BTreeSet<&str> = stories(&t)
+        .into_iter()
+        .chain(chrome::stories())
+        .chain(keys::stories())
+        .chain(settings::stories())
+        .map(|s| s.widget)
+        .collect();
     let widgets: BTreeSet<String> = (files_in(Path::new(WIDGETS)).into_iter().chain(CHROME.map(PathBuf::from)))
         .collect::<Vec<_>>()
         .iter()
@@ -363,6 +370,7 @@ fn every_widget_has_a_story() {
 
 mod chrome;
 mod keys;
+mod settings;
 
 /// A story that moves draws something new in every frame: one that repeats a frame is stuck.
 #[test]

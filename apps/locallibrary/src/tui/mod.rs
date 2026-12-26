@@ -37,6 +37,7 @@ mod props;
 mod queue_picks;
 #[cfg(test)]
 mod screens;
+mod settings;
 mod state;
 mod stderr;
 mod terminal;

@@ -561,6 +561,56 @@
       "cols": 160,
       "rows": 45,
       "moves": false
+    },
+    "settings/defaults-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "settings/defaults-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
+    },
+    "settings/players-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "settings/players-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
+    },
+    "settings/sections-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "settings/sections-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
+    },
+    "settings/search-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "settings/search-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
+    },
+    "settings/no-match-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "settings/no-match-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
     }
   }
 }

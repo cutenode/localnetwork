@@ -149,6 +149,10 @@ impl App {
         if self.keys.is_some() && !ctrl_c {
             return self.on_keys_key(key);
         }
+        // So does the Settings dialog: what's typed searches it.
+        if self.settings.is_some() && !ctrl_c && self.modal.is_none() {
+            return self.on_settings_key(key);
+        }
         // ctrl-c is pressed to stop things too: the first only says a second quits. ctrl-q (and
         // the quit's other keys) quit at once.
         if ctrl_c {
@@ -462,6 +466,7 @@ impl App {
             Act::Run(job) => self.run_cli(job),
             Act::Copy(command) => self.copy_command(command),
             Act::Keys => self.open_keys(),
+            Act::Settings => self.open_settings(),
             #[cfg(feature = "account")]
             Act::KeysImport => self.ask_keys_from(),
             #[cfg(not(feature = "account"))]

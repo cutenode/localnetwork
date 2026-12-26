@@ -111,7 +111,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
+    first["Taken first, in order: the Keys screen, Settings (in :),<br/>help ?, messages (in :), the outputs (in :), a dialog,<br/>the search box, picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -128,7 +128,7 @@ flowchart TD
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
 
-Source: [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/mouse.rs`](../../src/tui/app/mouse.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/form.rs`](../../src/tui/form.rs), [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
+Source: [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/mouse.rs`](../../src/tui/app/mouse.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/form.rs`](../../src/tui/form.rs), [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/settings.rs`](../../src/tui/settings.rs)
 
 ## Jobs list
 
@@ -269,7 +269,7 @@ What happens to a dialog that work in the background opens while you're busy wit
 flowchart TD
     job["Work done in the background: a plan, results,<br/>a list a plugin asks you to choose from"]
     job -->|"a plan u can take back"| applied["Made at once, saying u undoes it"]
-    job --> taken{"Do the keys go elsewhere? A dialog, the search box,<br/>picking a playlist, the outputs, help, messages,<br/>a path or handle being typed"}
+    job --> taken{"Do the keys go elsewhere? A dialog, the Keys screen,<br/>Settings, the search box, picking a playlist, the outputs,<br/>help, messages, a path or handle being typed"}
     taken -->|"no"| shown["Shown. A plan takes no keys for<br/>a moment, so it's read first"]
     taken -->|"yes"| waiting["In line, the first in first out. The status<br/>line says it shows once this is closed"]
     waiting -->|"each tick, once nothing has the keys"| shown

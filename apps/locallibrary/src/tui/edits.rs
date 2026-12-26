@@ -855,6 +855,7 @@ impl App {
             || self.mix.input.is_some()
             || self.profile.account.typing()
             || self.keys.is_some()
+            || self.settings.is_some()
     }
 
     /// Open a dialog that comes from the background (a plan, a task's results). While another

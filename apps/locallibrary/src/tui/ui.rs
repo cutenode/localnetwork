@@ -9,6 +9,7 @@ mod keybinds;
 mod library;
 mod overlays;
 mod player;
+mod settings;
 mod shell;
 mod strip;
 
@@ -22,6 +23,7 @@ pub(super) use keybinds::KeysDialog;
 pub(super) use library::*;
 pub(super) use overlays::*;
 pub(super) use player::*;
+pub(super) use settings::SettingsDialog;
 pub(super) use shell::Density;
 use shell::{Shell, draw_too_small};
 pub(super) use strip::DeckWaves;
@@ -118,9 +120,17 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     f.render_widget(&footer, shell.footer);
     // The cursor goes on the row with focus, or on the view's tab where the view doesn't say which
     // row that is; not under what's over the view, which has the focus then.
-    let covered = app.modal.is_some() || app.deck.outputs.is_some() || app.keys.is_some() || app.help || app.show_log;
+    let covered = app.modal.is_some()
+        || app.deck.outputs.is_some()
+        || app.keys.is_some()
+        || app.settings.is_some()
+        || app.help
+        || app.show_log;
     let tab = app.areas.tabs.iter().find(|(v, _)| *v == app.view).map(|(_, r)| r.as_position());
     app.areas.focus = if covered { None } else { app.areas.focus.or(tab) };
+    if let Some(settings) = SettingsDialog::of(app) {
+        f.render_widget(&settings, over);
+    }
     match &app.modal {
         Some(Modal::Menu(_)) => draw_menu(f, app, over),
         Some(Modal::Confirm(_)) => draw_confirm(f, app, over),
