@@ -67,3 +67,7 @@ required-features = ["dsp"]
 [[example]]
 name = "phrases_vs_rekordbox"
 required-features = ["dsp"]
+
+[[example]]
+name = "phrase_experiments"
+required-features = ["dsp"]

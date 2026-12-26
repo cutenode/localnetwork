@@ -7,11 +7,12 @@
 //! first beat to where the music ends (the last beat within 17 dB of the track's median level:
 //! rekordbox's own end there or within a bar of it for three tracks in four).
 //!
-//! A phrase may start on any bar where the bars' numbers change (the novelty of their
-//! self-similarity, over 1 to 8 bars either side). Which of those it starts at is settled for the
-//! whole track at once: a boundary scores its novelty and a phrase how often rekordbox makes one
-//! that many bars long (8 by far the most, then 4 and 16), so a stretch of 32 bars that doesn't
-//! change becomes four phrases of 8.
+//! A phrase may start on any bar where the sound changes: the novelty of the bars' numbers'
+//! self-similarity (over 1 to 8 bars either side), added to that of each half bar's percussive
+//! level and timbre (a checkerboard over 4 bars either side, see [`structure`]). Which of those it
+//! starts at is settled for the whole track at once: a boundary scores its novelty and a phrase
+//! how often rekordbox makes one that many bars long (8 by far the most, then 4 and 16), so a
+//! stretch of 32 bars that doesn't change becomes four phrases of 8.
 //!
 //! Each phrase is named by a small linear model ([`model`]) of how loud it is (the bass, the
 //! highs, the onsets) against the rest of the track and its neighbours, and where it falls in it,
@@ -19,7 +20,8 @@
 //! high-mood track's intro, up, down, chorus or outro, another's intro, verse, bridge, chorus or
 //! outro, its verses numbered by the first earlier verse they sound like. The mood, unless given,
 //! is another such model's, of the track's tempo, the balance of its bands, how busy and how
-//! dynamic it is and how tonal.
+//! dynamic it is, how tonal, how noise-like its spectrum is and how alike each bar's rhythm is to
+//! the next's.
 
 use loclib_mixid::fingerprint::forward_fft;
 use loclib_model::analysis::{Beat, Mood, Phrase, PhraseKind, SongStructure};
@@ -29,8 +31,11 @@ use crate::RATE;
 
 #[doc(hidden)]
 pub mod model;
+#[doc(hidden)]
+pub mod structure;
 
 use model::{HIGH_KINDS, Linear, MOOD, OTHER_KINDS};
+use structure::Layout;
 
 const WINDOW: usize = 4096;
 const HOP: usize = 2048;
@@ -40,7 +45,8 @@ const BAND_EDGES: [f64; 6] = [20.0, 120.0, 400.0, 2_000.0, 6_000.0, 16_000.0];
 const BANDS: usize = BAND_EDGES.len() - 1;
 /// A frame's, beat's or bar's numbers: the bands' levels (natural log of power), the chroma, the
 /// flux and the whole band's level.
-const DIMS: usize = BANDS + 12 + 2;
+#[doc(hidden)]
+pub const DIMS: usize = BANDS + 12 + 2;
 const CHROMA: usize = BANDS;
 const FLUX: usize = BANDS + 12;
 const LEVEL: usize = BANDS + 13;
@@ -64,46 +70,66 @@ const SAME_VERSE: f64 = 1.5;
 pub const SEGMENT_FEATURES: usize = 12;
 /// How many numbers a track's mood is worked out from (`Track::mood_features`).
 #[doc(hidden)]
-pub const MOOD_FEATURES: usize = 9;
+pub const MOOD_FEATURES: usize = 13;
+
+/// The onsets [`rhythm_regularity`] compares bars by: a 1024-sample window every 256 (6 ms).
+const ONSET_WINDOW: usize = 1024;
+const ONSET_HOP: usize = 256;
+/// Where in a bar of 4 beats its onsets are taken: at each 16th note.
+const STEPS: usize = 16;
 
 /// The phrases of the track whose mono mix at [`RATE`] is `mono`, against `beats` (rekordbox's
 /// grid or one of ours: phrases start on beat 1 of a bar, or the grid's first beat), in `mood`
 /// or the mood worked out from the audio. `None` without two bars of music to tell apart.
 pub fn phrases(mono: &[f32], beats: &[Beat], mood: Option<Mood>) -> Option<SongStructure> {
     let track = Track::of(mono, beats)?;
-    let bounds = segment(&novelty(&track.z), NOVELTY_WEIGHT);
     let mood = mood.unwrap_or_else(|| MOOD.classify(&track.mood_features(beats)));
-    let kinds = label(mood, &track.z, &bounds);
-    let beat = |bar: usize| u16::try_from(track.starts.get(bar).copied().unwrap_or(track.end) + 1).unwrap_or(u16::MAX);
-    let phrases = bounds
-        .windows(2)
-        .zip(kinds)
-        .map(|(w, kind)| Phrase { kind, start_beat: beat(w[0]), end_beat: beat(w[1]), fill_beat: None })
-        .collect();
-    Some(SongStructure { mood, phrases })
+    Some(track.structure(mood, &structure::Config::default()))
+}
+
+/// What [`phrases`] works out from a track before it picks where its phrases start, for the
+/// experiments in the `phrase_experiments` example.
+#[doc(hidden)]
+pub struct Analysis {
+    /// Its bars and half bars.
+    pub layout: Layout,
+    /// What its mood is picked from.
+    pub mood: [f64; MOOD_FEATURES],
+    /// Each beat's numbers (before standardizing).
+    pub beats: Vec<[f64; DIMS]>,
+}
+
+/// What [`phrases`] works out from `mono` on `beats` before it picks where phrases start.
+#[doc(hidden)]
+pub fn analyse(mono: &[f32], beats: &[Beat]) -> Option<Analysis> {
+    let track = Track::of(mono, beats)?;
+    let mood = track.mood_features(beats);
+    Some(Analysis { mood, beats: track.beats, layout: track.layout })
 }
 
 /// What a track's phrases are worked out from.
 struct Track {
     /// Each beat's numbers.
     beats: Vec<Features>,
-    /// Where each bar starts, as indices into the beats, up to where the music ends.
-    starts: Vec<usize>,
-    /// The beat the music ends at (not part of it).
-    end: usize,
-    /// Each bar's numbers, and standardized over the bars.
+    /// Its bars and half bars.
+    layout: Layout,
+    /// Each bar's numbers, before standardizing.
     bars: Vec<Features>,
-    z: Vec<Features>,
+    /// The frames' mean spectral flatness (the natural log of the spectrum's geometric mean over
+    /// its arithmetic mean): near 0 for noise, far below for a few tones.
+    flatness: f64,
+    /// How alike each bar's onsets are to the next's ([`rhythm_regularity`]).
+    rhythm: f64,
 }
 
 impl Track {
     fn of(mono: &[f32], beats: &[Beat]) -> Option<Track> {
         let frames = frame_features(mono);
-        if frames.is_empty() || beats.len() >= usize::from(u16::MAX) {
+        if frames.rows.is_empty() || beats.len() >= usize::from(u16::MAX) {
             return None;
         }
         let all: Vec<usize> = (0..beats.len()).collect();
-        let per_beat = span_features(&frames, beats, &all);
+        let per_beat = span_features(&frames.rows, beats, &all);
         let end = music_end(&per_beat);
         let starts: Vec<usize> = bar_starts(beats).into_iter().filter(|s| *s < end).collect();
         if starts.len() < 2 {
@@ -114,15 +140,52 @@ impl Track {
             .enumerate()
             .map(|(i, s)| mean(&per_beat[*s..starts.get(i + 1).copied().unwrap_or(end)]))
             .collect();
-        let z = standardised(&bars);
-        Some(Track { beats: per_beat, starts, end, bars, z })
+        let onsets = onsets(mono);
+        let full: Vec<f64> = onsets.iter().map(|o| o[0]).collect();
+        let rhythm = rhythm_regularity(&full, beats, &starts);
+        let half_starts = structure::half_starts(&starts, end);
+        let signals = structure::Signals {
+            frames: &frames.rows,
+            spectrum: &frames.spectrum,
+            bands: frames.bands,
+            onsets: &onsets,
+        };
+        let halves = structure::halves(&signals, beats, &half_starts, end);
+        let layout = Layout {
+            bars: standardised(&bars),
+            starts,
+            end,
+            half_starts,
+            halves,
+            beat_novelty: structure::beat_novelty(&per_beat),
+        };
+        Some(Track { beats: per_beat, layout, bars, flatness: frames.flatness, rhythm })
+    }
+
+    /// Its phrases in `mood`, starting where `config` says.
+    fn structure(&self, mood: Mood, config: &structure::Config) -> SongStructure {
+        let bounds = structure::boundaries(&self.layout, config);
+        let kinds = label(mood, &self.layout.bars, &bounds.bars);
+        let beat = |b: usize| u16::try_from(b + 1).unwrap_or(u16::MAX);
+        let phrases = bounds
+            .beats
+            .windows(2)
+            .zip(kinds)
+            .map(|(w, kind)| Phrase { kind, start_beat: beat(w[0]), end_beat: beat(w[1]), fill_beat: None })
+            .collect();
+        SongStructure { mood, phrases }
     }
 
     /// What [`MOOD`] is worked out from: the tempo, each band's level against the whole band's, the
-    /// onsets, how far apart the loud and quiet bars are (the 90th and 10th percentiles), and the
-    /// chroma's entropy.
+    /// onsets, how far apart the loud and quiet bars are (the 90th and 10th percentiles), the
+    /// chroma's entropy, the spectral flatness, how alike the bars' rhythms are, how often the
+    /// half bars' timbre recurs 8 or more bars away, and the hi-hat onsets a beat. Held out by
+    /// artist, flatness and rhythm took agreement with rekordbox's moods from 65% to 68%, and the
+    /// mean of each mood's agreement from 51% to 54%; the timbre's recurrence and the hi-hats
+    /// took the mean of each mood's from 54% to 57% (see the `phrase_experiments` example).
     fn mood_features(&self, beats: &[Beat]) -> [f64; MOOD_FEATURES] {
-        let music = if self.end > 8 { &self.beats[..self.end] } else { &self.beats[..] };
+        let end = self.layout.end;
+        let music = if end > 8 { &self.beats[..end] } else { &self.beats[..] };
         let n = music.len().max(1) as f64;
         let mut f = [0f64; MOOD_FEATURES];
         f[0] = beats.first().map_or(120.0, |b| b.bpm) / 100.0;
@@ -136,6 +199,11 @@ impl Track {
         f[7] = percentile(&levels, 90.0) - percentile(&levels, 10.0);
         let chroma = mean(music);
         f[8] = -chroma[CHROMA..CHROMA + 12].iter().map(|p| p * (p + 1e-12).ln()).sum::<f64>();
+        f[9] = self.flatness;
+        f[10] = self.rhythm;
+        let halves = &self.layout.halves;
+        f[11] = structure::recurrence(halves, structure::HALF_TIMBRE..structure::HALF_TIMBRE + structure::TIMBRE_DIMS);
+        f[12] = halves.iter().map(|h| h[structure::HAT]).sum::<f64>() / halves.len().max(1) as f64;
         f
     }
 }
@@ -155,11 +223,11 @@ pub struct TrainingRows {
 #[doc(hidden)]
 pub fn training_rows(mono: &[f32], beats: &[Beat], phrase_starts: &[usize]) -> Option<TrainingRows> {
     let track = Track::of(mono, beats)?;
-    let n = track.starts.len();
+    let n = track.layout.starts.len();
     let (mut bounds, mut which) = (Vec::new(), Vec::new());
     // The first phrase starts the first bar, wherever it starts.
     for (i, s) in phrase_starts.iter().enumerate() {
-        let bar = if i == 0 { 0 } else { track.starts.partition_point(|b| b < s) };
+        let bar = if i == 0 { 0 } else { track.layout.starts.partition_point(|b| b < s) };
         if bar < n && bounds.last().is_none_or(|l| bar > *l) {
             bounds.push(bar);
             which.push(i);
@@ -169,7 +237,7 @@ pub fn training_rows(mono: &[f32], beats: &[Beat], phrase_starts: &[usize]) -> O
         return None;
     }
     bounds.push(n);
-    let rows = segment_features(&track.z, &bounds);
+    let rows = segment_features(&track.layout.bars, &bounds);
     Some(TrainingRows { segments: which.into_iter().zip(rows).collect(), mood: track.mood_features(beats) })
 }
 
@@ -245,10 +313,39 @@ fn mean(rows: &[Features]) -> Features {
     sum.map(|s| s / rows.len().max(1) as f64)
 }
 
-/// Each frame's numbers, a frame every [`HOP`] samples.
-fn frame_features(mono: &[f32]) -> Vec<Features> {
+/// Which of the sixth-octave bands from 30 Hz to 16 kHz each bin of a [`WINDOW`] holds, numbered
+/// from 0 without gaps (a band narrower than a bin shares it), and how many there are.
+fn log_bands() -> (Vec<Option<usize>>, usize) {
+    let hz = |k: usize| k as f64 * f64::from(RATE) / WINDOW as f64;
+    let raw: Vec<Option<i64>> = (0..WINDOW / 2)
+        .map(|k| (30.0..16_000.0).contains(&hz(k)).then(|| (6.0 * (hz(k) / 30.0).log2()).floor() as i64))
+        .collect();
+    let (mut out, mut count, mut last) = (Vec::with_capacity(raw.len()), 0, None);
+    for r in raw {
+        if r.is_some() && r != last {
+            count += 1;
+            last = r;
+        }
+        out.push(r.map(|_| count - 1));
+    }
+    (out, count)
+}
+
+/// What [`frame_features`] finds: each frame's numbers, their mean spectral flatness, and each
+/// frame's power in each of [`log_bands`]' bands (`bands` a frame).
+struct Frames {
+    rows: Vec<Features>,
+    flatness: f64,
+    spectrum: Vec<f32>,
+    bands: usize,
+}
+
+/// Each frame's numbers, a frame every [`HOP`] samples, their mean spectral flatness and their
+/// spectrum in sixth octaves.
+fn frame_features(mono: &[f32]) -> Frames {
+    let (log_band, bands) = log_bands();
     if mono.len() < WINDOW {
-        return Vec::new();
+        return Frames { rows: Vec::new(), flatness: 0.0, spectrum: Vec::new(), bands };
     }
     let fft = forward_fft(WINDOW);
     let hann: Vec<f32> =
@@ -270,20 +367,32 @@ fn frame_features(mono: &[f32]) -> Vec<Features> {
     let mut last = vec![0f32; bins];
     let frames = (mono.len() - WINDOW) / HOP + 1;
     let mut out = Vec::with_capacity(frames);
+    let mut spectrum = vec![0f32; frames * bands];
+    let mut flatness = 0f64;
     for i in 0..frames {
         for (b, (x, w)) in buf.iter_mut().zip(mono[i * HOP..i * HOP + WINDOW].iter().zip(&hann)) {
             *b = Complex::new(x * w, 0.0);
         }
         fft.process(&mut buf);
         let mut f = [0f64; DIMS];
-        let mut total = 0f64;
+        // The log of the powers' product, taken every 16 (well within an f64's range) to save
+        // working out a log for every bin.
+        let (mut total, mut logs, mut product) = (0f64, 0f64, 1f64);
         for k in 1..bins {
             let power = f64::from(buf[k].norm_sqr());
+            product *= power + 1e-12;
+            if k % 16 == 0 {
+                logs += product.ln();
+                product = 1.0;
+            }
             if let Some(b) = band[k] {
                 f[b] += power;
             }
             if let Some(p) = pitch[k] {
                 f[CHROMA + p] += power;
+            }
+            if let Some(g) = log_band[k] {
+                spectrum[i * bands + g] += power as f32;
             }
             total += power;
             let m = (1.0 + 100.0 * buf[k].norm()).ln();
@@ -298,9 +407,85 @@ fn frame_features(mono: &[f32]) -> Vec<Features> {
             *v /= chroma_sum;
         }
         f[LEVEL] = (1e-6 + total).ln();
+        let n = (bins - 1) as f64;
+        flatness += (logs + product.ln()) / n - ((total + 1e-9) / n).ln();
         out.push(f);
     }
-    out
+    Frames { rows: out, flatness: flatness / frames as f64, spectrum, bands }
+}
+
+/// Where in a [`ONSET_WINDOW`]'s bins the kick (up to 150 Hz), snare (150 Hz to 4 kHz) and
+/// hi-hat (6 to 16 kHz) bands are.
+const ONSET_BANDS: [std::ops::Range<usize>; 3] = [1..4, 4..93, 140..372];
+
+/// The onsets of `mono`: the spectral flux (of the log magnitudes) of a frame every
+/// [`ONSET_HOP`] samples, over every bin and over each of [`ONSET_BANDS`].
+fn onsets(mono: &[f32]) -> Vec<[f64; 4]> {
+    if mono.len() < ONSET_WINDOW {
+        return Vec::new();
+    }
+    let fft = forward_fft(ONSET_WINDOW);
+    let hann: Vec<f32> =
+        (0..ONSET_WINDOW).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / ONSET_WINDOW as f32).cos()).collect();
+    let mut buf = vec![Complex::new(0f32, 0f32); ONSET_WINDOW];
+    let mut last = vec![0f32; ONSET_WINDOW / 2];
+    let frames = (mono.len() - ONSET_WINDOW) / ONSET_HOP + 1;
+    (0..frames)
+        .map(|i| {
+            let at = &mono[i * ONSET_HOP..i * ONSET_HOP + ONSET_WINDOW];
+            for (b, (x, w)) in buf.iter_mut().zip(at.iter().zip(&hann)) {
+                *b = Complex::new(x * w, 0.0);
+            }
+            fft.process(&mut buf);
+            let mut flux = [0f64; 4];
+            for (k, (c, l)) in buf.iter().zip(&mut last).enumerate().skip(1) {
+                let m = (1.0 + 100.0 * c.norm()).ln();
+                let rise = f64::from((m - *l).max(0.0));
+                flux[0] += rise;
+                for (f, band) in flux[1..].iter_mut().zip(&ONSET_BANDS) {
+                    if band.contains(&k) {
+                        *f += rise;
+                    }
+                }
+                *l = m;
+            }
+            flux
+        })
+        .collect()
+}
+
+/// How alike the rhythm of each bar of 4 beats (from `starts`, indices into `beats`) is to the
+/// next's: the mean cosine similarity of their `onsets` at each 16th note (the most within a
+/// frame of it), each less its mean. A loop of drums comes near 1; a breakbeat chopped up, or no
+/// drums at all, near 0. 0 without two such bars.
+pub(crate) fn rhythm_regularity(onsets: &[f64], beats: &[Beat], starts: &[usize]) -> f64 {
+    let secs = |i: usize| f64::from(beats[i].time_ms) / 1000.0;
+    let at = |t: f64| {
+        let c = ((t * f64::from(RATE) - (ONSET_WINDOW / 2) as f64) / ONSET_HOP as f64).round().max(0.0) as usize;
+        onsets
+            .get(c.saturating_sub(1)..(c + 2).min(onsets.len()))
+            .map_or(0.0, |w| w.iter().copied().fold(0.0, f64::max))
+    };
+    let patterns: Vec<[f64; STEPS]> = starts
+        .windows(2)
+        .filter(|w| w[1] - w[0] == 4)
+        .map(|w| {
+            let (from, step) = (secs(w[0]), (secs(w[1]) - secs(w[0])) / STEPS as f64);
+            let mut p: [f64; STEPS] = std::array::from_fn(|s| at(from + s as f64 * step));
+            let mean = p.iter().sum::<f64>() / STEPS as f64;
+            p.iter_mut().for_each(|v| *v -= mean);
+            p
+        })
+        .collect();
+    let alike: Vec<f64> = patterns
+        .windows(2)
+        .map(|w| {
+            let dot: f64 = w[0].iter().zip(&w[1]).map(|(a, b)| a * b).sum();
+            let norm = |p: &[f64; STEPS]| p.iter().map(|v| v * v).sum::<f64>().sqrt();
+            dot / (norm(&w[0]) * norm(&w[1])).max(1e-12)
+        })
+        .collect();
+    alike.iter().sum::<f64>() / alike.len().max(1) as f64
 }
 
 /// The mean of the frames centered in each span of beats from each of `starts` (indices into
@@ -420,7 +605,13 @@ pub(crate) fn length_prior(bars: usize) -> f64 {
 
 /// Where phrases start, as bar numbers from 0 and ending with the number of bars: the boundaries
 /// whose novelty (times `weight`) and phrase lengths ([`length_prior`]) score the most together.
-pub(crate) fn segment(novelty: &[f64], weight: f64) -> Vec<usize> {
+#[cfg(test)]
+fn segment(novelty: &[f64], weight: f64) -> Vec<usize> {
+    segment_by(novelty, weight, &length_prior)
+}
+
+/// [`segment`] with how likely each length of phrase is (natural log) from `prior`.
+pub(crate) fn segment_by(novelty: &[f64], weight: f64, prior: &dyn Fn(usize) -> f64) -> Vec<usize> {
     let n = novelty.len();
     if n == 0 {
         return vec![0];
@@ -431,7 +622,7 @@ pub(crate) fn segment(novelty: &[f64], weight: f64) -> Vec<usize> {
     for b in 1..=n {
         let at = if b < n { weight * novelty[b] } else { 0.0 };
         for a in b.saturating_sub(LONGEST)..b {
-            let s = best[a] + length_prior(b - a) + at;
+            let s = best[a] + prior(b - a) + at;
             if s > best[b] {
                 (best[b], from[b]) = (s, a);
             }

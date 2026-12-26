@@ -235,9 +235,10 @@ fn the_last_bar_is_measured_up_to_where_the_music_ends() {
     let (mut mono, _) = quiet_loud_quiet(4, 4);
     mono.resize(20 * 2 * RATE as usize, 0.0);
     let t = Track::of(&mono, &grid(80, 1)).unwrap();
-    assert!((48..=49).contains(&t.end), "{}", t.end);
-    let last = *t.starts.last().unwrap();
-    assert_eq!(t.bars.last(), Some(&mean(&t.beats[last..t.end])));
+    let end = t.layout.end;
+    assert!((48..=49).contains(&end), "{end}");
+    let last = *t.layout.starts.last().unwrap();
+    assert_eq!(t.bars.last(), Some(&mean(&t.beats[last..end])));
 }
 
 #[test]
@@ -256,6 +257,90 @@ fn the_models_are_fitted_to_a_row_for_each_phrase_starting_on_a_bar() {
     assert!(rows.segments[1].1[0] > rows.segments[0].1[0], "{:?}", rows.segments);
     assert!(training_rows(&mono, &beats, &[]).is_none());
     assert!(training_rows(&[], &[], &[0]).is_none());
+}
+
+/// `secs` of noise (xorshift), at `gain`.
+fn noise(secs: f64, gain: f64) -> Vec<f32> {
+    let mut x = 0x2545_f491_u32;
+    (0..(secs * f64::from(RATE)) as usize)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            (gain * (f64::from(x) / f64::from(u32::MAX) - 0.5)) as f32
+        })
+        .collect()
+}
+
+#[test]
+fn noise_is_flatter_than_a_tone() {
+    let noisy = frame_features(&noise(2.0, 0.5)).flatness;
+    let tonal = frame_features(&tone(2.0)).flatness;
+    // Noise's power is spread over every bin (its log flatness near Euler's -0.58); a sine's sits
+    // in a few.
+    assert!((-1.0..0.0).contains(&noisy), "{noisy}");
+    assert!(tonal < noisy - 5.0, "{tonal} {noisy}");
+    let none = frame_features(&[0.0; 100]);
+    assert!(none.rows.is_empty() && none.spectrum.is_empty() && none.flatness == 0.0);
+}
+
+/// Clicks of noise at `at` (seconds), 10 ms long, in `secs` of silence.
+fn clicks_at(at: &[f64], secs: f64) -> Vec<f32> {
+    let rate = f64::from(RATE);
+    let burst = noise(0.01, 1.6);
+    let mut mono = vec![0f32; (secs * rate) as usize];
+    for t in at {
+        let from = (t * rate) as usize;
+        for (m, b) in mono[from..].iter_mut().zip(&burst) {
+            *m = *b;
+        }
+    }
+    mono
+}
+
+/// The onset frame nearest `secs`.
+fn frame_at(secs: f64) -> usize {
+    ((secs * f64::from(RATE) - (ONSET_WINDOW / 2) as f64) / ONSET_HOP as f64).round() as usize
+}
+
+#[test]
+fn onsets_are_where_the_clicks_start() {
+    let o: Vec<f64> = onsets(&clicks_at(&[0.5, 1.0], 1.5)).iter().map(|o| o[0]).collect();
+    let peak = |near: f64| {
+        let f = frame_at(near);
+        o[f - 3..f + 4].iter().copied().fold(0.0, f64::max)
+    };
+    assert!(peak(0.5) > 100.0 && peak(1.0) > 100.0, "{} {}", peak(0.5), peak(1.0));
+    assert!(o[frame_at(0.75)] < 1.0, "{}", o[frame_at(0.75)]);
+    assert!(onsets(&[0.0; 1000]).is_empty());
+}
+
+/// Onsets of `bars` bars at 120 BPM, a 16th of each bar marked when `hit(bar, step)`.
+fn onsets_of(bars: usize, hit: impl Fn(usize, usize) -> bool) -> Vec<f64> {
+    let mut o = vec![0.0; frame_at(bars as f64 * 2.0) + 4];
+    for bar in 0..bars {
+        for step in 0..STEPS {
+            if hit(bar, step) {
+                o[frame_at(bar as f64 * 2.0 + step as f64 * 0.125)] = 1.0;
+            }
+        }
+    }
+    o
+}
+
+#[test]
+fn a_drum_loop_is_regular_and_a_chopped_break_is_not() {
+    let beats = grid(33, 1);
+    let starts = bar_starts(&beats);
+    let looped = onsets_of(8, |_, step| [0, 4, 6, 8, 12].contains(&step));
+    assert!((rhythm_regularity(&looped, &beats, &starts) - 1.0).abs() < 1e-9);
+    // Each bar's hits a different two of its 16ths.
+    let chopped = onsets_of(8, |bar, step| step == bar || step == (bar * 5 + 3) % STEPS);
+    assert!(rhythm_regularity(&chopped, &beats, &starts) < 0.1, "{}", rhythm_regularity(&chopped, &beats, &starts));
+    // Without drums, or without two bars of 4 beats, there's nothing to compare.
+    assert_eq!(rhythm_regularity(&[0.0; 400], &beats, &starts), 0.0);
+    assert_eq!(rhythm_regularity(&looped, &grid(7, 1), &bar_starts(&grid(7, 1))), 0.0);
+    assert_eq!(rhythm_regularity(&[], &beats, &starts), 0.0);
 }
 
 use hegel::TestCase;
@@ -364,21 +449,22 @@ fn prop_bars_and_phrases_stop_where_the_music_does(tc: TestCase) {
         return;
     };
     assert!(music > 0);
-    assert!((music * 4..=music * 4 + 1).contains(&t.end) && t.end <= beats.len(), "{} of {music} bars", t.end);
-    assert_eq!(t.starts[0], 0);
-    assert!(t.starts.windows(2).all(|w| w[0] < w[1]) && t.starts.iter().all(|s| *s < t.end), "{:?}", t.starts);
-    for (i, s) in t.starts.iter().enumerate() {
-        assert_eq!(t.bars[i], mean(&t.beats[*s..t.starts.get(i + 1).copied().unwrap_or(t.end)]));
+    let (starts, end) = (&t.layout.starts, t.layout.end);
+    assert!((music * 4..=music * 4 + 1).contains(&end) && end <= beats.len(), "{} of {music} bars", end);
+    assert_eq!(starts[0], 0);
+    assert!(starts.windows(2).all(|w| w[0] < w[1]) && starts.iter().all(|s| *s < end), "{:?}", starts);
+    for (i, s) in starts.iter().enumerate() {
+        assert_eq!(t.bars[i], mean(&t.beats[*s..starts.get(i + 1).copied().unwrap_or(end)]));
     }
     let mood = tc.draw(gs::sampled_from(vec![None, Some(Mood::High), Some(Mood::Mid), Some(Mood::Low)]));
     let s = phrases(&mono, &beats, mood).unwrap();
     assert!(mood.is_none_or(|m| m == s.mood), "{s:?}");
     assert_eq!(s.phrases[0].start_beat, 1);
-    assert_eq!(usize::from(s.phrases[s.phrases.len() - 1].end_beat), t.end + 1, "{s:?}");
+    assert_eq!(usize::from(s.phrases[s.phrases.len() - 1].end_beat), end + 1, "{s:?}");
     // A phrase every few bars, and one after the music.
     let every = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
-    let mut theirs: Vec<usize> = t.starts.iter().step_by(every).copied().collect();
-    theirs.push(t.end);
+    let mut theirs: Vec<usize> = starts.iter().step_by(every).copied().collect();
+    theirs.push(end);
     let rows = training_rows(&mono, &beats, &theirs).unwrap();
     let which: Vec<usize> = rows.segments.iter().map(|(i, _)| *i).collect();
     assert_eq!(which, (0..theirs.len() - 1).collect::<Vec<_>>());
@@ -392,4 +478,28 @@ fn prop_8_bars_is_the_likeliest_phrase(tc: TestCase) {
     let bars = tc.draw(gs::integers::<usize>().min_value(1).max_value(200));
     let p = length_prior(bars);
     assert!(p.is_finite() && p <= length_prior(8), "{bars}: {p}");
+}
+
+/// Whatever the onsets, the bars' rhythms are alike by a mean cosine (from -1 to 1), and a bar's
+/// pattern repeated in every bar is exactly alike.
+#[hegel::test(test_cases = 100)]
+fn prop_rhythms_are_alike_by_a_mean_cosine(tc: TestCase) {
+    let bars = tc.draw(gs::integers::<usize>().min_value(1).max_value(12));
+    let first = tc.draw(gs::integers::<u16>().min_value(1).max_value(4));
+    let beats = grid(bars * 4 + 1, first);
+    let starts = bar_starts(&beats);
+    let len = frame_at(bars as f64 * 2.0) + 4;
+    let random = tc.draw(gs::vecs(gs::floats::<f64>().min_value(0.0).max_value(100.0)).min_size(len).max_size(len));
+    let r = rhythm_regularity(&random, &beats, &starts);
+    assert!((-1.0 - 1e-9..=1.0 + 1e-9).contains(&r), "{r}");
+    let pattern = tc.draw(gs::vecs(gs::booleans()).min_size(STEPS).max_size(STEPS));
+    // On a grid from beat 1, each bar's pattern is the same; the beat after the last bar ends it.
+    let looped = onsets_of(bars, |_, step| pattern[step]);
+    let r = rhythm_regularity(&looped, &grid(bars * 4 + 1, 1), &bar_starts(&grid(bars * 4 + 1, 1)));
+    let varied = pattern.iter().any(|p| *p) && !pattern.iter().all(|p| *p);
+    if bars >= 2 && varied {
+        assert!((r - 1.0).abs() < 1e-9, "{r} for {pattern:?}");
+    } else {
+        assert_eq!(r, 0.0, "{bars} bars of {pattern:?}");
+    }
 }
