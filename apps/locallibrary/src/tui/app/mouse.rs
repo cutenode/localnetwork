@@ -113,6 +113,17 @@ impl App {
             }
             return;
         }
+        // The Settings dialog as the Keys screen: the wheel moves, and a click is esc.
+        if self.settings.is_some() && self.modal.is_none() {
+            let step = |code| KeyEvent::new(code, KeyModifiers::NONE);
+            match m.kind {
+                MouseEventKind::ScrollUp => (0..3).for_each(|_| self.on_settings_key(step(KeyCode::Up))),
+                MouseEventKind::ScrollDown => (0..3).for_each(|_| self.on_settings_key(step(KeyCode::Down))),
+                MouseEventKind::Down(_) => self.on_settings_key(step(KeyCode::Esc)),
+                _ => {}
+            }
+            return;
+        }
         // The Keys screen as the help: the wheel moves through the list, and a click is esc (back a
         // step, or closed from the list).
         if self.keys.is_some() {

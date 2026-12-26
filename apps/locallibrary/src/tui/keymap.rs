@@ -101,6 +101,8 @@ pub enum Scope {
     KeysSwap,
     /// An answer that can't be kept: enter waits for another key.
     KeysRefused,
+    /// The Settings dialog (`settings`, by name in `:`): typing searches the settings.
+    Settings,
 }
 
 impl Scope {
@@ -141,6 +143,7 @@ pub mod dialogs {
     pub const KEYS_RESET: [Scope; 3] = dialog_scopes(Scope::KeysReset, false);
     pub const KEYS_SWAP: [Scope; 3] = dialog_scopes(Scope::KeysSwap, false);
     pub const KEYS_REFUSED: [Scope; 3] = dialog_scopes(Scope::KeysRefused, false);
+    pub const SETTINGS: [Scope; 3] = dialog_scopes(Scope::Settings, true);
 }
 
 /// A key a binding answers to.
@@ -590,6 +593,8 @@ pub enum Act {
     Copy(&'static str),
     /// The keys: change any of them (see `tui::keybinds`).
     Keys,
+    /// The Settings dialog: what's set here, in one place (see `tui::settings`).
+    Settings,
     /// Use keys someone published, by their handle.
     KeysImport,
     /// Every key back to its default.
@@ -987,6 +992,7 @@ pub static KEYMAP: &[Binding] = &[
     note(S::Global, "", "with no hints the footer still says ? help; \"no ? help with no hints\" in : turns that off too", G::Player),
     key(S::Global, &[], "", A::Messages, "messages since starting", "messages: everything the status line said since starting", G::Player).words("log, errors, status"),
     key(S::Global, &[K::Ch('&')], "&", A::Jobs, "jobs: what's running", "jobs: what's running, with a cancel for each that can still stop", G::Player).words("cancel"),
+    key(S::Global, &[], "", A::Settings, "settings", "settings: how the player looks, its keys, My Settings for every drive and the plugins' settings, in one place", G::Player).words("preferences, options, config, my settings, player settings"),
     key(S::Global, &[], "", A::Keys, "change the keys", "change any key, or give an action one: pick it and press the new key", G::Player).words("keybinds, shortcuts, hotkeys, remap, rebind"),
     key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys"),
     key(S::Global, &[], "", A::KeysReset, "all keys back to their defaults", "every key as it came (asks first)", G::Commands).words("reset keys, default keys"),
@@ -1134,6 +1140,12 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::KeysSwap, "esc", A::Escape, 1).label("cancel"),
     tip(S::KeysRefused, "", A::Activate, 2).label("try another"),
     tip(S::KeysRefused, "esc", A::Escape, 1).label("cancel"),
+    key(S::Settings, &[K::Code(C::Tab), K::Code(C::BackTab)], "tab", A::Focus(false), "", "in the settings: go between the sections and their settings; ←→ change a choice", G::Dialogs).label("sections").hint(4),
+    key(S::Settings, &[K::Code(C::Right)], "", A::Change(1), "", "", G::Dialogs).label("change"),
+    key(S::Settings, &[K::Code(C::Left)], "", A::Change(-1), "", "", G::Dialogs),
+    tip(S::Settings, "←→", A::Change(1), 6),
+    tip(S::Settings, "", A::Activate, 2).label("change"),
+    tip(S::Settings, "esc", A::Escape, 1).label("close"),
     key(S::List, &[K::Code(C::Up), K::Ch('k')], "↑ ↓  j k", A::Move(-1), "", "move; pgup pgdn a page, home end the ends (in a list you type into, the arrows and those keys only)", G::Dialogs),
     tip(S::List, "↑↓", A::Move(-1), 5),
     key(S::List, &[K::Code(C::Down), K::Ch('j')], "", A::Move(1), "", "", G::Dialogs),
