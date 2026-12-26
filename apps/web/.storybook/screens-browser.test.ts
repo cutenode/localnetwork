@@ -1,6 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emulated } from './screens-browser.ts';
+import { browserImage, emulated, pinnedImage } from './screens-browser.ts';
+
+describe('browserImage', () => {
+	// It throws when screens-browser.json pins another version than the one installed, so a Playwright upgrade that
+	// leaves the pin behind fails here.
+	it("pulls the installed Playwright's image from GitHub's copy, by the digest the pin names", () => {
+		expect(browserImage().image).toMatch(/^ghcr\.io\/cutenode\/playwright@sha256:[0-9a-f]{64}$/);
+	});
+
+	it('refuses a pin of another version, and says how to move it', () => {
+		const pin = { source: 'mcr.microsoft.com/playwright:v1.64.1-noble', digest: 'sha256:a', mirror: 'm' };
+
+		expect(() => pinnedImage('1.66.0', pin)).toThrow(
+			/Playwright is 1\.66\.0, but .*pins mcr\.microsoft\.com\/playwright:v1\.64\.1-noble.*web-browser-mirror\.yml/
+		);
+		expect(pinnedImage('1.64.1', pin)).toBe('m@sha256:a');
+	});
+});
 
 describe('emulated', () => {
 	it('runs the amd64 browser natively on an x64 machine, as on CI', () => {

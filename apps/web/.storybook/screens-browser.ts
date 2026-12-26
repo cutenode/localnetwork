@@ -80,10 +80,32 @@ export const SCREENS_BROWSER_ARGS = [
  *  stories' browser gave it, so caches machines already filled stay in use. `pnpm fixtures:captures` uses it too. */
 export const NPM_CACHE = 'locallibrary-tui-browser-npm';
 
+/** screens-browser.json: Playwright's image, its index digest, and the copy of it CI and every machine pull. */
+export interface BrowserPin {
+	source: string;
+	digest: string;
+	mirror: string;
+}
+
+/** The pinned copy of `version`'s image, by digest. A pin of another version's image throws, saying how to move it. */
+export const pinnedImage = (version: string, { source, digest, mirror }: BrowserPin) => {
+	if (!source.endsWith(`:v${version}-noble`))
+		throw new Error(
+			`Playwright is ${version}, but .storybook/screens-browser.json pins ${source}: point it at v${version}'s image, with the index digest \`docker buildx imagetools inspect\` prints, and copy it with \`gh workflow run web-browser-mirror.yml --ref <branch>\``
+		);
+
+	return `${mirror}@${digest}`;
+};
+
 /** The image of the Playwright the tests use: its server and its client must be the same version. */
 export const browserImage = () => {
+	const require = createRequire(import.meta.url);
 	// SAFETY: it's playwright's own package.json, and every package.json has a version.
-	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+	const { version } = require('playwright/package.json') as { version: string };
+	// Pulled from GitHub's copy, which web-browser-mirror.yml makes on dispatch and when main's pin changes (LOC-1513).
+	// Read here, not imported, so Vite's config doesn't load it and a new pin runs only the stories' jobs.
+	// SAFETY: it's the pin kept beside this file, three strings.
+	const pin = require('./screens-browser.json') as BrowserPin;
 
-	return { version, image: `mcr.microsoft.com/playwright:v${version}-noble` };
+	return { version, image: pinnedImage(version, pin) };
 };
