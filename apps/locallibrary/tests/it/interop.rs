@@ -401,10 +401,9 @@ fn a_drive_is_built_from_a_traktor_collection() {
     assert!(planned.contains("1 track(s) left out, e.g. ") && planned.contains("c.wav: isn't there"), "{planned}");
     let unlaid = "Traktor Pro: a collection.nml's tracks, cues, beat grids and playlists: 1 beat grid(s) left out: the track's length isn't known, or is over a day";
     assert!(planned.contains(unlaid), "{planned}");
-    // Analyzing as it builds says what it analyzes, or that nothing could.
-    let analysed = env.ok(&[&from[..], &["--option", &option, "--analyze", "--dry-run"]].concat());
-    let said = analysed.contains("analyze 2 track(s) with") || analysed.contains("no analyzer is chosen");
-    assert!(said, "{analysed}");
+    // Analyzing as it builds says what the default analyzer, the sound plugin's, will analyze.
+    let analyzed = env.ok(&[&from[..], &["--option", &option, "--analyze", "--dry-run"]].concat());
+    assert!(analyzed.contains("analyze 2 track(s) with sound.tempo-key-loudness once confirmed"), "{analyzed}");
     env.ok(&[&["--yes"][..], &from, &["--option", &option]].concat());
 
     let built = Device::open(&stick).unwrap();

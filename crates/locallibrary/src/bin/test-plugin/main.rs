@@ -20,7 +20,8 @@
 //! than echo's as its `panel` setting does (see `Test::render_panel`), and a check or a guard as
 //! its `findings` setting does (see `checked`); a command given a `view` answers it as it is (once
 //! its `blobs` are written); an analyzer named `heard` answers the fields written in the audio file
-//! as JSON (beat grids, phrases and waveforms too, writing the files its `blobs` give first), and
+//! as JSON (beat grids, phrases and waveforms too, writing the files its `blobs` give first, and
+//! taking away the files and folders its `remove` names and copying its `copy` pairs), and
 //! one named `order` answers fields `a` (null for a one-byte audio file) then `b`, or fails naming
 //! an empty audio file; its exporter names the playlists it's given in a note, and would write to
 //! `outside`, or files of the `sizes` given, or writes `extra` too without saying so first, or says
