@@ -1,6 +1,6 @@
 [package]
 name = "loclib-drive-speed"
-description = "How long a write to a USB stick or SD card will take, from its rate, file and folder costs measured on it by a short test"
+description = "How long a write to a USB drive or SD card will take, from its rate, file and folder costs measured on it by a short test"
 readme = "README.md"
 keywords = ["usb", "drive", "speed", "estimate", "dj"]
 categories = ["filesystem", "hardware-support"]

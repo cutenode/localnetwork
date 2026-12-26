@@ -99,12 +99,12 @@ fn directory_array_is_where_the_music_is() {
         "/Users/dj/Downloads/b.mp3",
         "/Users/dj/Music/c.mp3",
         "/Users/dj/Musical/d.mp3",
-        "/Volumes/USB STICK/e.mp3",
+        "/Volumes/USB DRIVE/e.mp3",
         "/opt/f.mp3",
         "tidal:tracks:1",
         "relative/g.mp3",
     ];
-    assert_eq!(directories(paths, &mac()), ["/Users/dj/Music", "/Users/dj", "/Volumes/USB STICK", "/"]);
+    assert_eq!(directories(paths, &mac()), ["/Users/dj/Music", "/Users/dj", "/Volumes/USB DRIVE", "/"]);
     let windows = Folders {
         common_app_data: r"C:\ProgramData".into(),
         app_data: r"C:\Users\dj\AppData\Roaming".into(),

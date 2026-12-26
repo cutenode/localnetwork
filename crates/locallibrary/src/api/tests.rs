@@ -127,19 +127,19 @@ fn a_disk_to_erase_is_named_by_an_adopted_drive_never_a_label() {
     let dir = tempfile::tempdir().unwrap();
     crate::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
     let path = |name: &str| device::dunce_canonicalize(&dir.path().join(name));
-    // An external disk labelled Backup; the stick adopted as "Backup" isn't plugged in.
+    // An external disk labeled Backup; the drive adopted as "Backup" isn't plugged in.
     std::fs::create_dir(dir.path().join("Backup")).unwrap();
     let err = resolve("Backup", false, false).unwrap_err();
     assert!(err.to_string().contains("is the label of the volume at"), "{err}");
     assert_eq!(resolve("Backup", true, false).unwrap().root(), path("Backup"), "other commands still take labels");
 
     // Now it is: the adopted drive is the one meant, where a label would be ambiguous.
-    std::fs::create_dir(dir.path().join("STICK")).unwrap();
-    Device::open(dir.path().join("STICK")).unwrap().adopt(Some("Backup")).unwrap();
-    assert_eq!(resolve("backup", false, false).unwrap().root(), path("STICK"));
+    std::fs::create_dir(dir.path().join("THUMB")).unwrap();
+    Device::open(dir.path().join("THUMB")).unwrap().adopt(Some("Backup")).unwrap();
+    assert_eq!(resolve("backup", false, false).unwrap().root(), path("THUMB"));
     assert!(resolve("Backup", true, false).unwrap_err().to_string().contains("matches 2 drives"));
     // An adopted drive's volume label isn't its name either.
-    assert!(resolve("STICK", false, false).is_err());
+    assert!(resolve("THUMB", false, false).is_err());
     crate::testing::volumes_on_this_thread(None);
 }
 
@@ -167,7 +167,7 @@ fn prop_a_disk_to_erase_is_named_by_adopted_name_alone(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
     crate::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
     let labels =
-        tc.draw(gs::vecs(gs::sampled_from(vec!["Backup", "STICK", "Gig"])).min_size(1).max_size(3).unique(true));
+        tc.draw(gs::vecs(gs::sampled_from(vec!["Backup", "THUMB", "Gig"])).min_size(1).max_size(3).unique(true));
     // (root, label, adopted name)
     let mut mounted: Vec<(PathBuf, &str, Option<&str>)> = Vec::new();
     for label in labels {
@@ -178,7 +178,7 @@ fn prop_a_disk_to_erase_is_named_by_adopted_name_alone(tc: hegel::TestCase) {
         }
         mounted.push((device::dunce_canonicalize(&dir.path().join(label)), label, name));
     }
-    let word = tc.draw(gs::sampled_from(vec!["backup", "BACKUP", "Main", "stick", "Gig", "Nowhere"]));
+    let word = tc.draw(gs::sampled_from(vec!["backup", "BACKUP", "Main", "thumb", "Gig", "Nowhere"]));
     let lower = word.to_lowercase();
     let is = |s: &str| s.to_lowercase() == lower;
     let adopted: Vec<&PathBuf> = mounted.iter().filter(|m| m.2.is_some_and(is)).map(|m| &m.0).collect();
@@ -393,7 +393,7 @@ fn prop_a_format_through_the_api_erases_only_the_disk_confirmed(tc: hegel::TestC
     let volume = json!({ "name": "sdb1", "path": part, "type": "part", "size": 63_000_000_000u64, "fstype": "vfat",
             "fsver": "FAT32", "label": "DNA", "mountpoint": d.root() });
     let listing = json!({ "blockdevices": [{ "name": "sdb", "path": dev, "type": "disk", "tran": "usb", "pttype": "dos",
-            "model": "Stick", "size": 64_000_000_000u64, "children": [volume] }] });
+            "model": "Thumb", "size": 64_000_000_000u64, "children": [volume] }] });
     fake.lsblk(None, &listing);
     fake.lsblk(Some(&dev), &listing);
     fake.answer("umount", &[&d.root().display().to_string()], "");

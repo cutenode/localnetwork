@@ -54,7 +54,7 @@ export const locallibrary: Tool = {
 	tagline: 'Keeps your rekordbox USB drives in sync, backed up and edited.',
 	pitch: 'A terminal app that keeps your rekordbox USB drives in sync, backed up and edited.',
 	summary:
-		'A command line tool and terminal player for DJs who export from rekordbox to a stick and play it on CDJs or XDJs. Every change shows its plan and asks first, and undo takes the last one back.',
+		'A command line tool and terminal player for DJs who export from rekordbox to a USB drive and play it on CDJs or XDJs. Every change shows its plan and asks first, and undo takes the last one back.',
 	// The player full screen, playing Knife Party's "Bonfire" into its bridge.
 	clip,
 	cues: [

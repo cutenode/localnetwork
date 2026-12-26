@@ -33,19 +33,19 @@ fn drives_are_described_in_words() {
 
     // With --all, folders without a library are listed too.
     env.blank("Empty");
-    // A blank stick rekordbox has seen (it made PIONEER) is to be made a copy: pulling it can't
+    // A blank drive rekordbox has seen (it made PIONEER) is to be made a copy: pulling it can't
     // start an export, and it has no settings files to differ from the profile.
-    let stick = env.blank("Stick");
-    std::fs::create_dir(stick.join("PIONEER")).unwrap();
-    let err = env.fails(1, &["pull", "Stick"]);
+    let thumb = env.blank("Thumb");
+    std::fs::create_dir(thumb.join("PIONEER")).unwrap();
+    let err = env.fails(1, &["pull", "Thumb"]);
     assert!(
-        err.contains("hint: It's blank, so make it a copy of Main: locallibrary provision Stick --like Main"),
+        err.contains("hint: It's blank, so make it a copy of Main: locallibrary provision Thumb --like Main"),
         "{err}"
     );
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
-    let blank = line(&env.ok(&["status"]), "  Stick ").to_string();
-    assert!(blank.ends_with("blank (locallibrary provision Stick --like Main)  no My Settings yet"), "{blank}");
-    std::fs::remove_dir_all(&stick).unwrap();
+    let blank = line(&env.ok(&["status"]), "  Thumb ").to_string();
+    assert!(blank.ends_with("blank (locallibrary provision Thumb --like Main)  no My Settings yet"), "{blank}");
+    std::fs::remove_dir_all(&thumb).unwrap();
     let unreadable = env.blank("Unreadable").join(PDB);
     std::fs::create_dir_all(unreadable.parent().unwrap()).unwrap();
     std::fs::write(&unreadable, "not a database").unwrap();

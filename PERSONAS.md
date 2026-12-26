@@ -337,7 +337,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 | "project" | DJ, act or performer (the code and the web README still say project) |
 | "EPK" | press kit |
 | "played with" | credit |
-| "USB", "stick" | drive |
+| "USB" | drive |
 | "backup" | backup (a whole copy of rekordbox's collection), else snapshot or undo copy |
 | "set prep" | prepare |
 | "basket" | session queue |

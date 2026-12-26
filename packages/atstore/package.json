@@ -6,14 +6,14 @@
 	"type": "module",
 	"scripts": {
 		"assets": "node src/cli.ts",
-		"check": "tsc",
+		"check": "tsrs",
 		"lint": "oxlint --type-aware --deny-warnings",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
 		"test": "vitest run --project unit",
 		"test:coverage": "vitest run --project unit --coverage",
 		"test:repeat": "vitest run --project unit --repeats=1",
-		"test:sticks": "vitest run --project sticks",
+		"test:drives": "vitest run --project drives",
 		"verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test:coverage && pnpm test:repeat"
 	},
 	"devDependencies": {
@@ -27,7 +27,7 @@
 		"oxlint": "1.98.0",
 		"oxlint-tsgolint": "^7.0.2004",
 		"playwright": "^1.66.0",
-		"typescript": "^6.0.3",
+		"tsrs": "7.1.0",
 		"vitest": "^5.1.2"
 	},
 	"engines": {

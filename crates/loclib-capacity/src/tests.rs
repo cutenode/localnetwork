@@ -85,7 +85,7 @@ fn a_probe_stopped_part_way_leaves_a_disk_that_no_longer_mounts() {
 }
 
 /// A disk that keeps only as many bytes as `data` holds, drops writes past them and fails
-/// reads there, as many fake sticks do once their real capacity is used up.
+/// reads there, as many fake drives do once their real capacity is used up.
 struct DroppingDisk {
     data: Vec<u8>,
 }

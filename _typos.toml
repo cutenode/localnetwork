@@ -46,9 +46,16 @@ extend-ignore-re = [
     '''\s/FO\b''',
     # unicode-range code points (U+0100-02BA)
     '''U\+[0-9A-Fa-f]{1,6}(-[0-9A-Fa-f]{1,6})?''',
+    # "stick" as a verb, which the drive rule below leaves alone: what sticks out, a panel that
+    # sticks below the header or as the page scrolls, sticks to the top, stick to or with a plan
+    '''(?i)\bsticks?(Out| out| below| above| where| as the page| its| to the (top|bottom))\b''',
+    '''(?i)\b(to|will|would|'ll|should|must|can|we|you|they|just) stick (to|with)\b''',
 ]
 
 [default.extend-words]
+# A drive is a drive (or a USB drive where the kind matters), never a stick
+stick = "drive"
+sticks = "drives"
 # The OpenType width axis tag (font-variation-settings, Fontsource file names)
 wdth = "wdth"
 # Linear's GraphQL filter for "not in" (tools/linear)

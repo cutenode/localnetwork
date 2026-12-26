@@ -16,9 +16,9 @@ use locallibrary::sync::{self, PullOptions};
 use locallibrary::vault::Vault;
 use locallibrary::{Error, Result};
 
-/// A 64 GB USB stick whose one FAT32 volume is mounted at `mount`. No disk answers to its
+/// A 64 GB USB drive whose one FAT32 volume is mounted at `mount`. No disk answers to its
 /// identifier, so a format that got as far as looking for it again would find nothing.
-fn stick(mount: Option<&Path>) -> Disk {
+fn thumb(mount: Option<&Path>) -> Disk {
     Disk {
         id: "disk999".into(),
         device: "/dev/disk999".into(),
@@ -38,7 +38,7 @@ fn stick(mount: Option<&Path>) -> Disk {
             size: 63_998_951_424,
             filesystem: Some(FsKind::Fat32),
             filesystem_name: Some("MS-DOS FAT32".into()),
-            label: Some("STICK".into()),
+            label: Some("THUMB".into()),
             mount: mount.map(Path::to_path_buf),
             cluster_size: Some(32768),
             uuid: Some("1234-ABCD".into()),
@@ -64,7 +64,7 @@ fn pulled(dir: &Path) -> (Vault, Device) {
 fn a_library_that_isnt_in_a_vault_is_lost() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
-    let p = plan(stick(Some(&root)), &FormatOptions::default(), None).unwrap();
+    let p = plan(thumb(Some(&root)), &FormatOptions::default(), None).unwrap();
     let erased = &p.erases[0];
     assert_eq!((erased.tracks, erased.in_vault, erased.drive_name.as_deref()), (Some(2), None, None));
     assert!(
@@ -74,7 +74,7 @@ fn a_library_that_isnt_in_a_vault_is_lost() {
     );
     // FAT32 on MBR, named as the volume was, confirmed by the disk's identifier.
     assert_eq!((p.filesystem, p.scheme, p.cluster_size), (Filesystem::Fat32, Scheme::Mbr, 32768));
-    assert_eq!((p.label.as_str(), p.keeps_name.as_deref(), p.confirmation()), ("STICK", None, "disk999"));
+    assert_eq!((p.label.as_str(), p.keeps_name.as_deref(), p.confirmation()), ("THUMB", None, "disk999"));
     assert_eq!(p.compatibility.verdict, Verdict::AllPlayers);
     assert!(p.compatibility.notes.iter().any(|n| n == "FAT32 can't hold files of 4 GB or more"));
     assert!(!p.steps.is_empty());
@@ -85,7 +85,7 @@ fn a_pulled_library_is_safe_and_the_drive_keeps_its_name() {
     let dir = tempfile::tempdir().unwrap();
     let (vault, main) = pulled(dir.path());
     fleet::set_role(&vault, main.id().unwrap(), Some(Role::Backup)).unwrap();
-    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
+    let p = plan(thumb(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
     let erased = &p.erases[0];
     assert_eq!(
         (erased.in_vault, erased.drive_name.as_deref(), erased.role),
@@ -96,7 +96,7 @@ fn a_pulled_library_is_safe_and_the_drive_keeps_its_name() {
 
     // A track exported since the pull isn't in the vault.
     common::export_new_track(main.root(), "Artist", "Unsaved");
-    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
+    let p = plan(thumb(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
     assert_eq!(p.erases[0].in_vault, Some(false));
     assert!(
         p.warnings.iter().any(|w| w.ends_with("(3 tracks) that isn't in the vault. Pull it first to keep a copy.")),
@@ -104,7 +104,7 @@ fn a_pulled_library_is_safe_and_the_drive_keeps_its_name() {
         p.warnings
     );
     let named = FormatOptions { label: Some("Club drive".into()), ..Default::default() };
-    assert_eq!(plan(stick(Some(main.root())), &named, Some(&vault)).unwrap().label, "CLUB DRIVE");
+    assert_eq!(plan(thumb(Some(main.root())), &named, Some(&vault)).unwrap().label, "CLUB DRIVE");
 }
 
 #[test]
@@ -113,16 +113,16 @@ fn archive_and_retired_drives_are_kept_as_they_are() {
     let (vault, main) = pulled(dir.path());
     let id = main.id().unwrap();
     fleet::set_role(&vault, id, Some(Role::Archive)).unwrap();
-    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
+    let refused = plan(thumb(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
     assert_eq!(refused.reason(), Some(Reason::Archive), "{refused}");
     locallibrary::op::allow_archive_writes(true);
-    let allowed = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault));
+    let allowed = plan(thumb(Some(main.root())), &FormatOptions::default(), Some(&vault));
     locallibrary::op::allow_archive_writes(false);
     assert_eq!(allowed.unwrap().erases[0].role, Some(Role::Archive));
 
     fleet::set_role(&vault, id, None).unwrap();
     fleet::retire(&vault, id, false).unwrap();
-    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
+    let refused = plan(thumb(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
     assert_eq!(refused.reason(), Some(Reason::Retired), "{refused}");
 }
 
@@ -130,20 +130,20 @@ fn archive_and_retired_drives_are_kept_as_they_are() {
 /// goes without saying).
 #[test]
 fn unmounted_volumes_are_erased_too() {
-    let mut disk = stick(None);
+    let mut disk = thumb(None);
     let mut efi = disk.volumes[0].clone();
     (efi.id, efi.label, efi.size) = ("disk999s2".into(), Some("EFI".into()), 209_715_200);
     disk.volumes.push(efi);
     let p = plan(disk, &FormatOptions::default(), None).unwrap();
     let unmounted: Vec<&String> = p.warnings.iter().filter(|w| w.contains("isn't mounted")).collect();
-    assert_eq!(unmounted, ["STICK (64.0 GB) isn't mounted, so its contents can't be shown; it will be erased too."]);
+    assert_eq!(unmounted, ["THUMB (64.0 GB) isn't mounted, so its contents can't be shown; it will be erased too."]);
     assert_eq!(p.erases.len(), 2);
 }
 
 #[test]
 fn exfat_only_works_on_newer_players() {
     let opts = FormatOptions { filesystem: Some(Filesystem::Exfat), ..Default::default() };
-    let p = plan(stick(None), &opts, None).unwrap();
+    let p = plan(thumb(None), &opts, None).unwrap();
     assert_eq!((p.filesystem, p.cluster_size), (Filesystem::Exfat, 128 * 1024));
     assert_eq!(p.compatibility.verdict, Verdict::SomePlayers);
     assert!(p.warnings.iter().any(|w| w == "this drive won't work on every player (see above)"), "{:?}", p.warnings);
@@ -155,12 +155,12 @@ fn hfs_and_the_capacity_check_where_they_are_available() {
     let hfs = FormatOptions { filesystem: Some(Filesystem::Hfsplus), ..Default::default() };
     let checked = FormatOptions { check_capacity: true, ..Default::default() };
     if cfg!(windows) {
-        assert!(plan(stick(None), &hfs, None).unwrap_err().to_string().contains("can't create HFS+"));
-        assert!(plan(stick(None), &checked, None).unwrap_err().to_string().contains("isn't available on Windows"));
+        assert!(plan(thumb(None), &hfs, None).unwrap_err().to_string().contains("can't create HFS+"));
+        assert!(plan(thumb(None), &checked, None).unwrap_err().to_string().contains("isn't available on Windows"));
         return;
     }
-    assert_eq!(plan(stick(None), &hfs, None).unwrap().cluster_size, 4096);
-    let p = plan(stick(None), &checked, None).unwrap();
+    assert_eq!(plan(thumb(None), &hfs, None).unwrap().cluster_size, 4096);
+    let p = plan(thumb(None), &checked, None).unwrap();
     assert!(p.steps[0].starts_with("test the real capacity: write and read back "), "{:?}", p.steps);
     assert!(p.steps[1].starts_with("diskutil eraseDisk"), "{:?}", p.steps);
 }
@@ -171,7 +171,7 @@ fn hfs_and_the_capacity_check_where_they_are_available() {
 fn applying_stops_before_the_disk_is_touched() {
     let dir = tempfile::tempdir().unwrap();
     let (vault, main) = pulled(dir.path());
-    let disk = stick(Some(main.root()));
+    let disk = thumb(Some(main.root()));
     let identity = disk.identity();
     let opts = FormatOptions::default();
     let apply = |ctx: &Ctx<'_>| format::apply(disk.clone(), &identity, &opts, Some(&vault), &[], ctx);

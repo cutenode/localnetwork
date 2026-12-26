@@ -16,7 +16,7 @@ use super::Plugins;
 use super::process::Slot;
 use crate::api;
 use crate::error::IoContext;
-use crate::op::{Operation, Planned, Probe, Touched};
+use crate::op::{Operation, Planned, Probe, Touched, either};
 use crate::progress::Ctx;
 use crate::sets::SetBook;
 use crate::vault::Vault;
@@ -194,16 +194,6 @@ fn of(exporter: &Exporter, mut source: ExportSource, vault: Option<&Vault>) -> R
         }
     }
     Ok(source)
-}
-
-/// `a, b or c`.
-fn either(parts: impl Iterator<Item = String>) -> String {
-    let parts: Vec<String> = parts.collect();
-    match parts.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-        None => String::new(),
-    }
 }
 
 /// `file`'s key below `dir`, when it's there.

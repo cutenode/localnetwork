@@ -13,7 +13,7 @@
   taken as unchanged by its size and modification time alone (FAT32 keeps those to 2 s, so a
   rewrite then can look the same): sync, pack, collection export and the after-a-set changes
   compare it by content, and taking embedded art back out checks each file by content.
-- A sync or pack onto a stick with no `exportLibrary.db` leaves it without a player name and
+- A sync or pack onto a drive with no `exportLibrary.db` leaves it without a player name and
   colour, where it took the source's, and the plan says so.
 - A My Tag category numbered past what `exportExt.pdb` holds in a OneLibrary database no longer
   makes an edit that plans cleanly and fails as it's applied: `exportExt.pdb` gets a free id, and

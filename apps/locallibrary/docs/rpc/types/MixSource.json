@@ -18,6 +18,31 @@
           ],
           "format": "uuid",
           "description": "The drive's identity, to find it again by (absent for a drive locallibrary never\nadopted)."
+        },
+        "export": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the export it's a clone of, when the vault has one."
+        },
+        "tracks": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "Tracks in its export (absent in a report from before they were counted)."
+        },
+        "indexed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "Of those, the ones whose audio could be fingerprinted."
         }
       },
       "required": [
@@ -26,5 +51,5 @@
       ]
     }
   ],
-  "description": "Where a mix's tracks were looked for. Only drives for now: tagged by `kind` so others (the\nrekordbox collection) can join."
+  "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for.\nOnly drives for now: tagged by `kind` so others (the rekordbox collection) can join."
 }

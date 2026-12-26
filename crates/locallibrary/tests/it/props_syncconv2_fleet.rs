@@ -111,7 +111,7 @@ fn prop_a_drive_takes_a_registered_identity(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut known = Device::open(common::blank(dir.path(), "Known")).unwrap();
-    let name = tc.draw(gs::sampled_from(vec!["Main", "Gig stick", "Ünï"]));
+    let name = tc.draw(gs::sampled_from(vec!["Main", "Gig drive", "Ünï"]));
     known.adopt(Some(name)).unwrap();
     sync::register_drive(&vault, &known, None).unwrap();
     let id = known.id().unwrap();

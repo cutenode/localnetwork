@@ -88,7 +88,7 @@ fn mix(library: &Library, recording: PathBuf) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
+        sources: vec![MixSource::drive("DNA", None)],
         library: Default::default(),
         plays: vec![play(&library.tracks[0], 0.0), play(&library.tracks[1], 110.0), play(&gone, 230.0)],
         transitions: Vec::new(),
@@ -118,7 +118,7 @@ fn the_export_carries_what_the_drive_says_about_each_track() {
     let mut r = mix(&library, recording.clone());
     r.mix.cover = Some(CoverSource::Embedded(recording));
 
-    let e = export::build(&r, Some(Drive::new(&d, &library)), &ProfilePrefs::default());
+    let e = export::build(&r, &[Some(Drive::new(&d, &library))], &ProfilePrefs::default());
     assert!(e.mix.cover.as_deref().is_some_and(|c| c.starts_with("data:image/jpeg;base64,")));
     let (one, two, gone) = (&e.plays[0].track, &e.plays[1].track, &e.plays[2].track);
     assert!(one.artwork.as_deref().is_some_and(|a| a.starts_with("data:image/jpeg;base64,")));
@@ -142,7 +142,7 @@ fn the_export_carries_what_the_drive_says_about_each_track() {
     assert!(gone.overview.is_none() && gone.cues.is_empty(), "nothing from a file the drive no longer has");
 
     // A track the profile hides keeps what doesn't name it, and loses its art.
-    let hidden = export::build(&r, Some(Drive::new(&d, &library)), &hiding(&library.tracks[0]));
+    let hidden = export::build(&r, &[Some(Drive::new(&d, &library))], &hiding(&library.tracks[0]));
     let t = &hidden.plays[0].track;
     assert_eq!((t.title.as_str(), t.artwork.as_deref()), (UNNAMED, None));
     assert!(t.overview.is_some() && t.cues.len() == 1);
@@ -161,7 +161,7 @@ fn the_page_shows_each_tracks_art_waveform_and_cues() {
     let r = mix(&library, dir.path().join("friday.wav"));
     let at = dir.path().join("reports/friday.html");
 
-    let v = page_data(&report::page(&r, Some(Drive::new(&d, &library)), None, &at, &ProfilePrefs::default(), false));
+    let v = page_data(&report::page(&r, &[Some(Drive::new(&d, &library))], None, &at, &ProfilePrefs::default(), false));
     let extras = v["extras"].as_array().unwrap();
     assert!(extras[0]["art"].as_str().unwrap().starts_with("data:image/jpeg;base64,"));
     assert_eq!(extras[1]["art"], Value::Null);
@@ -170,7 +170,8 @@ fn the_page_shows_each_tracks_art_waveform_and_cues() {
     assert_eq!(extras[2], serde_json::json!({ "wave": null, "phrases": [], "cues": [] }));
 
     // A hidden track's art would name it.
-    let v = page_data(&report::page(&r, Some(Drive::new(&d, &library)), None, &at, &hiding(&library.tracks[0]), false));
+    let v =
+        page_data(&report::page(&r, &[Some(Drive::new(&d, &library))], None, &at, &hiding(&library.tracks[0]), false));
     assert_eq!((&v["extras"][0]["art"], v["extras"][0]["wave"].is_string()), (&Value::Null, true));
 
     // Followed along elsewhere, a cue says its name too.

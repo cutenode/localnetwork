@@ -26,8 +26,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       # Without install scripts: none of this reads what the web app's `prepare` makes, the network lexicons among it.
@@ -69,6 +69,17 @@ jobs:
         with:
           name: localtoolbox-sizes
           path: apps/localtoolbox/sizes.json
+      # svelte-check-native on tsrs beside `pnpm check`, until it replaces svelte-check (LOC-1952). A failure here
+      # while `pnpm check` passed is a difference between the two, and doesn't fail the job. It runs last, so no other
+      # step sees it blank Svelte's `declare module '*.svelte'` in node_modules. It can run on main: this job's
+      # install takes `--ignore-scripts`, so it never saves pnpm's store.
+      - name: svelte-check-native (shadow)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: apps/localtoolbox
+        run: |
+          pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.svelte-check-native.json
+          pnpm exec svelte-check-native --fail-on-warnings --tsconfig ./tsconfig.node.svelte-check-native.json
 
   # Coverage and size for the pull request: the coverage against main's latest
   # (davelosert/vitest-coverage-report-action, with each changed file's) in the run's summary, and
@@ -112,7 +123,7 @@ jobs:
           name: localtoolbox-coverage
           path: ${{ runner.temp }}/main-coverage
       - if: hashFiles('apps/localtoolbox/localtoolbox-coverage/coverage-summary.json') != ''
-        uses: davelosert/vitest-coverage-report-action@8f86cfb56ed6d5613ea8cdc5259f207fbfd51ece # v2.13.1
+        uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
         with:
           working-directory: apps/localtoolbox
           json-summary-path: localtoolbox-coverage/coverage-summary.json

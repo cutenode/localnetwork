@@ -160,7 +160,7 @@ pub enum DriveRow {
 }
 
 /// A drive remembered to act on later (the drive menu's, the one `u` undoes on): where it was
-/// mounted, and its identity when it has one, so a drive mounted there since (two sticks with one
+/// mounted, and its identity when it has one, so a drive mounted there since (two drives with one
 /// volume name mount at the same path) isn't taken for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveKey {

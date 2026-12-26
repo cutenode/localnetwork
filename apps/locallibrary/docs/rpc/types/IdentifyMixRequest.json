@@ -11,6 +11,7 @@
         "string",
         "null"
       ],
+      "description": "The drive or export to look in. Default: every mounted export and rekordbox drive (see\n[`mix_sources`]).",
       "default": null
     },
     "tempo_range": {

@@ -533,7 +533,7 @@ fn the_volumes_switch_shows_only_its_folders() {
     let vols = env.root.join("vols");
     demo_drive(&vols, "FAKE");
     let elsewhere = demo_drive(&env.root, "Elsewhere");
-    env.json(&["--yes", "drive", "adopt", path(&elsewhere), "--name", "Probestick"]);
+    env.json(&["--yes", "drive", "adopt", path(&elsewhere), "--name", "Probedrive"]);
     #[cfg(unix)]
     std::os::unix::fs::symlink("/", vols.join("Boot")).unwrap();
     let twice = std::env::join_paths([&vols, &vols]).unwrap();
@@ -547,7 +547,7 @@ fn the_volumes_switch_shows_only_its_folders() {
     assert_eq!(names, ["FAKE"], "{drives}");
     assert!(err.contains("LOCALLIBRARY_VOLUMES is set (a test switch)"), "{err}");
     assert_eq!(run(&["--json", "drive", "info", "FAKE"]).0["volume_name"], "FAKE");
-    assert_eq!(run(&["--json", "drive", "info", "Probestick"]).0["error"]["kind"], "not_found");
+    assert_eq!(run(&["--json", "drive", "info", "Probedrive"]).0["error"]["kind"], "not_found");
 }
 
 /// Under sudo the default vault is root's on most systems: a format asks for `--vault` rather
@@ -1148,7 +1148,7 @@ fn sigterm_stops_at_a_safe_point() {
     assert_eq!(status.code(), Some(0), "stopped by the signal itself: {status:?}");
 }
 
-/// Regression: `pack` said which snapshot it saved the stick's state in, and which undo copy `undo`
+/// Regression: `pack` said which snapshot it saved the drive's state in, and which undo copy `undo`
 /// puts back, only with `--json`.
 #[test]
 fn pack_says_what_it_saved_and_how_to_undo_it() {

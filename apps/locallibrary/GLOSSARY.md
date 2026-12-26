@@ -221,7 +221,7 @@ _Avoid_: log in, log out, authenticate, connect, set keys, add credentials
 
 **Drive**:
 A rekordbox USB or SD drive that locallibrary reads and writes.
-_Avoid_: stick, device, volume, USB
+_Avoid_: device, volume, USB
 
 **Vault**:
 Where locallibrary keeps what it saves on this computer: snapshots of drives, the history lists

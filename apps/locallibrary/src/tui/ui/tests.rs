@@ -594,7 +594,7 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     let s = screen(&mut app, 140, 30);
     assert!(s.contains("These drives are blank.") && !s.contains("not in the vault yet"), "{s}");
     // With another that holds an export, the row says both.
-    app.drives.push(drive("STICK", None));
+    app.drives.push(drive("THUMB", None));
     assert!(screen(&mut app, 140, 30).contains("  blank, or not in the vault yet"));
     app.drives.pop();
     app.drives[0].has_export = true;
