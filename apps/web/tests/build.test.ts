@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { beforeAll, expect, it } from 'vitest';
+import { sites } from '@localnetwork/ui/sites.ts';
 import { measure, readBundle } from '../scripts/bundle-sizes.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -71,6 +72,14 @@ it('keeps edit mode out of what visitors load', () => {
 	// Its editor (the leave question is in it) loads with import() once they open it, so no page loads it up front.
 	for (const [id, scripts] of [['every page', initialLoad] as const, ...routes])
 		for (const file of scripts) expect(has(file, 'Leave without saving?'), `${id}: ${file}`).toBe(false);
+});
+
+it('keeps the sites out of what every page loads', () => {
+	// The website's layout passes the frame no sites, and the frame's components import only site.ts, so none of the
+	// files sites.ts collects (packages/ui/src/sites/) is in what every page loads.
+	const everyPage = [...initialLoad].map((file) => readFileSync(join(CLIENT, file), 'utf8')).join('\n');
+
+	expect(sites.filter(({ blurb }) => everyPage.includes(blurb)).map(({ name }) => name)).toEqual([]);
 });
 
 it("keeps edit mode's styles out of what visitors load", () => {

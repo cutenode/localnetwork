@@ -5,7 +5,8 @@ import { render } from 'vitest-browser-svelte';
 import Mark from '@localnetwork/ui/Mark.svelte';
 import SiteFooter from '@localnetwork/ui/SiteFooter.svelte';
 import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
-import { siteStyle, sites } from '@localnetwork/ui/site.ts';
+import { markColors, siteStyle } from '@localnetwork/ui/site.ts';
+import { sites } from '@localnetwork/ui/sites.ts';
 import locallibrary from '@localnetwork/ui/sites/locallibrary.ts';
 // The accents come from the design system's stylesheet, so the tests draw with it.
 import '../../routes/layout.css';
@@ -159,6 +160,38 @@ describe('Mark', () => {
 		expect(rects.map((rect) => Number(rect.getAttribute('height')))).toEqual([...locallibrary.bars]);
 		expect(rects.map((rect) => Number(rect.getAttribute('y')))).toEqual(
 			locallibrary.bars.map((height) => (20 - height) / 2)
+		);
+	});
+
+	it("draws a site's colors in the current mode only", async () => {
+		const colors = markColors(locallibrary, sites);
+		const { container } = await render(Mark, { bars: locallibrary.bars, colors });
+		const svg = container.querySelector('svg');
+
+		if (svg === null) throw new Error('Mark drew no svg');
+
+		// The mark takes the mode of the nearest element that sets one, as theme.css matches it.
+		const shownIn = (mode?: 'light' | 'green') => {
+			const element = document.createElement('div');
+
+			element.dataset.site = 'locallibrary';
+
+			if (mode) element.classList.add(mode);
+
+			element.append(svg);
+			document.body.append(element);
+			onTestFinished(() => element.remove());
+
+			return [...svg.querySelectorAll('g')].flatMap((g) =>
+				getComputedStyle(g).display === 'none' ? [] : [g.dataset.mode]
+			);
+		};
+
+		expect(shownIn()).toEqual(['dark']);
+		expect(shownIn('light')).toEqual(['light']);
+		expect(shownIn('green')).toEqual(['green']);
+		expect([...svg.querySelectorAll('g[data-mode="green"] rect')].map((rect) => rect.getAttribute('fill'))).toEqual(
+			colors.green
 		);
 	});
 });

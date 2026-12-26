@@ -4,7 +4,7 @@
 	import { Dropdown } from './dropdown.svelte.ts';
 	import Mark from './Mark.svelte';
 	import Monogram from './Monogram.svelte';
-	import type { MarkBars, Site } from './site.ts';
+	import { markColors, type MarkBars, type MarkColors, type Site } from './site.ts';
 
 	/**
 	 * `shortcut` is the key that opens it (announced, not drawn); `badge` a count waiting there; `also`
@@ -29,12 +29,13 @@
 	 * width. On a phone it doesn't fit beside the logo, so it moves to the foot of the menu, in a row
 	 * that shows `modesLabel`. Screen readers skip that label and read the switch's own name. The
 	 * phone menu puts the handle on the Account row rather than a row of its own.
-	 * `name` and `bars` are the site's own name and mark. Given `sites`, a switcher beside the logo lists every site in
+	 * `name`, `bars` and `colors` are the site's own name and mark. Given `sites`, a switcher beside the logo lists every site in
 	 * localnetwork, and the phone menu ends with them.
 	 */
 	let {
 		name = 'Local Network',
 		bars,
+		colors,
 		sites,
 		links,
 		actions,
@@ -46,6 +47,7 @@
 	}: {
 		name?: string;
 		bars?: MarkBars;
+		colors?: MarkColors;
 		sites?: Site[];
 		links: Link[];
 		actions: Link[];
@@ -97,7 +99,7 @@
 {#snippet siteItems(all: Site[], itemClass: string)}
 	{#each all as site (site.url)}
 		<a href={site.url} aria-current={site.name === name ? 'true' : undefined} onclick={() => (siteMenu.open = false)} class={itemClass}>
-			<Mark bars={site.bars} class="h-4" />
+			<Mark bars={site.bars} colors={markColors(site, all)} class="h-4" />
 			<span class="flex min-w-0 flex-col">{site.name}<span class="truncate text-small font-normal text-muted">{site.blurb}</span></span>
 		</a>
 	{/each}
@@ -122,7 +124,7 @@
 <header class="@container sticky top-0 z-35 border-b border-line bg-bg print:hidden" style:view-transition-name="site-header" style:view-transition-class="still">
 	<div class="flex min-h-16 items-center gap-x-8 px-4 @min-[40rem]:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-nav leading-none whitespace-nowrap text-fg no-underline">
-			<Mark {bars} />
+			<Mark {bars} {colors} />
 			<span class="@max-[20rem]:sr-only">{name}</span>
 		</a>
 		{#if sites}
