@@ -355,10 +355,22 @@ impl Test {
                     heard[field.as_str()] = answer.pointer(at).cloned().unwrap_or(Value::Null);
                 }
             }
+            // The files and folders its `remove` names go, and each `[from, to]` in its `copy` is
+            // copied, as anything else might change them while it runs.
+            let io = |e: std::io::Error| RpcError::failed("io", e.to_string());
+            for gone in heard["remove"].as_array().into_iter().flatten().filter_map(Value::as_str).map(Path::new) {
+                if gone.is_dir() { std::fs::remove_dir_all(gone) } else { std::fs::remove_file(gone) }.map_err(io)?;
+            }
+            for pair in heard["copy"].as_array().into_iter().flatten() {
+                std::fs::copy(pair[0].as_str().unwrap_or_default(), pair[1].as_str().unwrap_or_default())
+                    .map_err(io)?;
+            }
             if let Some(o) = heard.as_object_mut() {
                 o.remove("blobs");
                 o.remove("read");
                 o.remove("read_into");
+                o.remove("remove");
+                o.remove("copy");
             }
             return Ok(Analysis { fields: params(heard)? });
         }

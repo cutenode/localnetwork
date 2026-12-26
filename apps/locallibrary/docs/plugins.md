@@ -594,15 +594,17 @@ slot taken) is listed as a warning, and so is what the plugin says it couldn't r
 grids and waveforms a track comes with go into analysis files made for it, each read back first.
 With `--analyze`, the analyzers chosen for beat grids, waveforms, keys and BPMs (`plugin roles`)
 work out what the source doesn't give, once for each file, after you confirm the build, and the
-store keeps what they work out by audio file, so building again analyses only new or changed
-files. The plan says how many files each will analyse; a dry run runs none of them and writes
-nothing. A track an analyzer can't analyse is built without it, saying so. The sidecar's
-`plugins.source.plan` with `analyze` runs them as it plans, so the plan it answers is the one
-applied. A read that comes to more than 64 million beats and cues across its pages (50,000
-ten-minute tracks at 128 BPM have that many) is stopped, saying so. Building again copies only what
-changed; a library on the drive that wasn't built from that source is only replaced with
-`--replace`. In the player, "build from …" in the palette and a drive's menu asks for the folders
-and options first; it doesn't analyse yet, which only the command line and the sidecar do.
+store keeps what they work out by audio file, so building again analyzes only new or changed
+files. The plan says how many files each will analyze; a dry run runs none of them and writes
+nothing. If the drive changed by the time they finish, or other files would go than the plan said,
+the build is refused and nothing is written. A track an analyzer can't analyze is built without it,
+saying so. The sidecar's `plugins.source.plan` with `analyze` runs them as it plans, so the plan it
+answers is the one applied. A read that comes to more than 64 million beats and cues across its
+pages (50,000 ten-minute tracks at 128 BPM have that many) is stopped, saying so. Building again
+copies only what changed; a library on the drive that wasn't built from that source is only
+replaced with `--replace`. In the player, "build from …" in the palette and a drive's menu asks
+for the folders and options first; it doesn't analyze yet, which only the command line and the
+sidecar do.
 
 ## Panels
 

@@ -392,9 +392,31 @@ fn from_source(
     Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, analyze: false, export })
 }
 
+/// `req`'s build planned again once its analyzers ran, with what they worked out: refused if the
+/// drive changed since `shown` was planned, or the new plan removes other files than `shown` said.
+fn analyzed(
+    shown: &Planned<CollectionExportPlan, CollectionExportOptions>,
+    req: &SourceExport,
+    vault: &Option<PathBuf>,
+    ctx: &Ctx<'_>,
+) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+    let vault = crate::open_vault(vault)?;
+    let analyzed = crate::plugins::host()?.plan_source_export_analysed(req, &vault, ctx)?;
+    shown.check(Some(&vault))?;
+    let removes = |p: &CollectionExportPlan| p.deletes.iter().map(|d| d.path.clone()).collect::<Vec<_>>();
+    if removes(&analyzed) != removes(shown) {
+        let source = shown.source.as_deref().unwrap_or("the source");
+        let changed =
+            format!("{} or {source} changed since the plan was made: other files would go; plan again", shown.target);
+        return Err(locallibrary::Error::StalePlan(changed).into());
+    }
+    Ok(analyzed)
+}
+
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.
 /// With `analysing` (a library source's tracks to analyze), the analyzers run once it's confirmed,
-/// as they write to the vault, and what's written is planned again with what they worked out.
+/// as they write to the vault, and what's written is planned again with what they worked out, as
+/// long as the drive is as shown and the same files go.
 fn write(
     plan: Planned<CollectionExportPlan, CollectionExportOptions>,
     analysing: Option<SourceExport>,
@@ -458,21 +480,30 @@ fn write(
         }
         return Ok(out.not_applied(&plan, o));
     }
-    let plan = match analysing {
+    let to_analyze = plan.summary.iter().any(|s| s.starts_with("analyze "));
+    let plan = match analysing.filter(|_| to_analyze) {
         Some(req) => {
-            let analysed =
-                crate::plugins::host()?.plan_source_export_analysed(&req, &crate::open_vault(vault)?, ctx)?;
+            let analyzed = analyzed(&plan, &req, vault, ctx).inspect_err(|_| {
+                // Nothing was written to a folder made for the export either.
+                if plan.made_folder {
+                    let _ = std::fs::remove_dir(&plan.target_root);
+                }
+            })?;
             if !out.json {
-                for s in
-                    analysed.summary.iter().filter(|s| s.starts_with("analyzed") || s.starts_with("give the tracks"))
+                let new = |s: &&String| !plan.summary.contains(s);
+                for s in analyzed
+                    .summary
+                    .iter()
+                    .filter(|s| s.starts_with("analyzed") || s.starts_with("give the tracks"))
+                    .filter(new)
                 {
                     say!("  {}", dim(s));
                 }
-                for w in analysed.warnings.iter().filter(|w| !plan.warnings.contains(w)) {
+                for w in analyzed.warnings.iter().filter(|w| !plan.warnings.contains(w)) {
                     warn(w);
                 }
             }
-            analysed
+            analyzed
         }
         None => plan,
     };
