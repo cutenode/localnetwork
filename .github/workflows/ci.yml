@@ -1199,7 +1199,8 @@ jobs:
       # A merge queue group the queue rebuilt or took out gets a new branch name, so concurrency
       # never cancels the run for the old one, and its macOS and Windows jobs would hold those
       # runners to the end. Each group's run cancels this workflow's runs whose group branch GitHub
-      # has deleted.
+      # has deleted. By force: a plain cancel leaves jobs under `always()` running, and macos-retry in
+      # locallibrary-ci.yml would hold a macOS runner for an hour.
       - if: github.event_name == 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1214,7 +1215,7 @@ jobs:
             # gh exits 1 on the 404 it looks for, so its output is checked rather than piped.
             if ! response=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --silent 2>&1) && [[ $response == *'HTTP 404'* ]]; then
               echo "Cancelling run $id: $branch is gone"
-              gh run cancel "$id" || true
+              gh api -X POST "repos/$GH_REPO/actions/runs/$id/force-cancel" --silent || true
             fi
           done
 
@@ -1225,6 +1226,8 @@ jobs:
       # The budgets' bases, from other runs' artifacts, and the fuzz corpus the weekly run keeps as
       # one.
       actions: read
+      # Why GitHub canceled the macOS job, for macos-lost.
+      checks: read
       contents: read
       # The pull requests' bodies, for budget-raise lines.
       pull-requests: read
@@ -1382,12 +1385,13 @@ jobs:
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
   # tools/policy/workflows.rego). It passes only when every tool's workflow succeeded or was skipped
   # while its changes output was false, and the run isn't a draft's (.github/actions/gate). Any other
-  # result fails it, such as `abandoned` for a call whose macOS job never got a runner (LOC-1703), or
-  # skipped with work to do (it didn't run). A call's result covers every job in it, so a job
-  # skipped because one it needs didn't finish (#88's tests, after its macOS build was cancelled)
-  # fails its tool's. It runs under `always()`, never skipped: under `!cancelled()` a macOS job
-  # GitHub cancelled when it got no runner made `cancelled()` true here, in a run nobody cancelled,
-  # and the skipped check let nine merge queue groups through (LOC-1668).
+  # result fails it, such as `abandoned` for a call whose macOS job never got a runner (LOC-1703)
+  # unless the call ran it again and that passed (LOC-1983), or skipped with work to do (it didn't
+  # run). A call's result covers every job in it, so a job skipped because one it needs didn't
+  # finish (#88's tests, after its macOS build was cancelled) fails its tool's. It runs under
+  # `always()`, never skipped: under `!cancelled()` a macOS job GitHub cancelled when it got no
+  # runner made `cancelled()` true here, in a run nobody cancelled, and the skipped check let nine
+  # merge queue groups through (LOC-1668).
   passed:
     name: CI passed
     if: always()

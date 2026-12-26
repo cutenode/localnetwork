@@ -106,6 +106,10 @@ on:
         type: string
         required: false
         default: ''
+    outputs:
+      retried:
+        description: Whether macos-retry ran the macOS job again because GitHub never gave it a runner, for the gate to read (.github/actions/gate). The gate then reads a skipped job as one with nothing to do, so every job that needs another runs under `always()` and checks those results (tools/policy/results.rego).
+        value: ${{ jobs.macos-lost.outputs.lost }}
     secrets:
       SCCACHE_R2_ACCESS_KEY_ID:
         description: The R2 token .github/actions/sccache compiles with, which the sccache-write and sccache-read environments hold.
@@ -391,7 +395,7 @@ jobs:
 
   test:
     needs: build
-    if: inputs.tests
+    if: always() && inputs.tests && needs.build.result == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -504,7 +508,7 @@ jobs:
   # without measuring.
   budgets:
     needs: build
-    if: inputs.linux || inputs.budgets
+    if: always() && (inputs.linux || inputs.budgets) && needs.build.result == 'success'
     runs-on: ubuntu-latest
     # The base's archive, when no run measured the base.
     timeout-minutes: 45
@@ -881,7 +885,7 @@ jobs:
   hegel:
     name: Hegel coverage
     needs: build
-    if: inputs.hegel
+    if: always() && inputs.hegel && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -984,7 +988,7 @@ jobs:
   # rather than the next Monday. A crash fails the job and uploads its input.
   fuzz:
     needs: fuzz-targets
-    if: needs.fuzz-targets.outputs.targets != ''
+    if: always() && needs.fuzz-targets.result == 'success' && needs.fuzz-targets.outputs.targets != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -1020,7 +1024,7 @@ jobs:
   # fails the job. The report job puts the table on the pull request.
   fuzz-coverage:
     needs: fuzz-targets
-    if: needs.fuzz-targets.outputs.targets != ''
+    if: always() && needs.fuzz-targets.result == 'success' && needs.fuzz-targets.outputs.targets != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -1073,7 +1077,7 @@ jobs:
   coverage:
     needs: [test, hegel]
     # It reports on the shards whether or not the Hegel run passed, which fails the run on its own.
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    if: always() && needs.test.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1185,29 +1189,21 @@ jobs:
   # macOS job leaves out the CLI's properties (`props_cli_*`), about 5 of a shard's 34 minutes in
   # run 46826455568 (LOC-1234): they compare the CLI's human output with its JSON, which nothing only
   # macOS does changes, so Linux and Windows run them in every group, and locallibrary-cache.yml
-  # runs them on macOS nightly.
+  # runs them on macOS nightly. macOS is a job of its own, with the same env and steps, so that
+  # macos-retry can start the moment it ends rather than after Windows' shards.
   other-os:
-    if: inputs.windows || inputs.macos
+    if: inputs.windows
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows && inputs.macos && '["macos-latest", "windows-latest"]' || inputs.macos && '["macos-latest"]' || '["windows-latest"]') }}
-        part: [1, 2, lint, all]
-        exclude:
-          - os: macos-latest
-            part: 1
-          - os: macos-latest
-            part: 2
-          - os: macos-latest
-            part: lint
-          - os: windows-latest
-            part: all
+        os: [windows-latest]
+        part: [1, 2, lint]
     runs-on: ${{ matrix.os }}
     # One Windows job of it all took 57 minutes in run 45622612913 with a warm cache, 40 of them
     # building and running the tests; half of the tests still need room for a cold cache. macOS's
     # one job builds cold every time, in about 50 to 64 minutes (see above).
     timeout-minutes: 90
-    env:
+    env: &other-os-env
       LOCALLIBRARY_REQUIRE_SQLCIPHER: 1
       # Keep the number of Windows shards in step with the matrix.
       SHARD: ${{ matrix.part == 'all' && '1/1' || format('{0}/2', matrix.part) }}
@@ -1216,7 +1212,7 @@ jobs:
       # The tests this job runs (see above).
       TESTS: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'not test(/^props_cli_/)' || 'all()' }}
     environment: *sccache-environment
-    steps:
+    steps: &other-os-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1299,6 +1295,84 @@ jobs:
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
           retention-days: 14
+
+  # other-os on macOS, a matrix of one so its env and steps read as Windows' do.
+  macos:
+    name: other-os (${{ matrix.os }}, ${{ matrix.part }})
+    if: inputs.macos
+    strategy:
+      matrix: &macos-matrix
+        os: [macos-latest]
+        part: [all]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env: *other-os-env
+    environment: *sccache-environment
+    steps: *other-os-steps
+
+  # Whether GitHub canceled a group's macOS job because it never found an arm64 runner for it
+  # ("not acquired", after about 20 minutes). That isn't the group's fault, and failing it rebuilt
+  # every group behind it: 5 of the 13 group macOS jobs that got a runner or waited that long out
+  # on 2026-12-25 from 15:43Z, with at most 2 of the org's 5 macOS slots in use each time
+  # (LOC-1983). A job canceled any other way, or in a group the queue already dropped, isn't run
+  # again. Under `always()`, as GitHub's cancel turns `cancelled()` true for the jobs after it
+  # (LOC-1668).
+  macos-lost:
+    needs: macos
+    if: always() && inputs.macos && github.event_name == 'merge_group' && needs.macos.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The run's jobs, and the macOS job's annotations, which say why it was canceled.
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      lost: ${{ steps.lost.outputs.lost }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: /tools/gh-api.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: lost
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          lost=false
+          job=$(tools/gh-api.sh "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -r '.jobs[]
+            | select((.name | endswith("other-os (macos-latest, all)")) and .conclusion == "cancelled" and (.runner_name // "") == "") | .id')
+          if [[ -n $job ]] && tools/gh-api.sh "repos/$GH_REPO/check-runs/$job/annotations" |
+            jq -e 'any(.[]; .message | startswith("The job was not acquired by Runner"))' > /dev/null; then
+            # gh exits 1 on the 404 of a group the queue dropped, so its output is checked rather than piped.
+            if ! response=$(gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --silent 2>&1) && [[ $response == *'HTTP 404'* ]]; then
+              echo "::notice::$BRANCH is gone, so its macOS job isn't run again"
+            else
+              echo "::notice::GitHub never gave job $job a macOS runner, so macos-retry runs it again"
+              lost=true
+            fi
+          fi
+          echo "lost=$lost" >> "$GITHUB_OUTPUT"
+
+  # The macOS job once more, when macos-lost says GitHub never gave it a runner. The gate passes the
+  # call when this passes in its place (`retried`, .github/actions/gate). Once: a second wait would
+  # pass the queue's 120-minute check timeout. A group's macOS job is created about 3 minutes in and
+  # dropped about 20 later, and one that gets a runner waits a median of 5 minutes (p90 16) and runs
+  # 33 to 64, so this ends by about 107 minutes.
+  macos-retry:
+    name: other-os (${{ matrix.os }}, ${{ matrix.part }}, retry)
+    needs: macos-lost
+    if: always() && needs.macos-lost.outputs.lost == 'true'
+    strategy:
+      matrix: *macos-matrix
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env: *other-os-env
+    environment: *sccache-environment
+    steps: *other-os-steps
 
   # The oldest Rust the workspace supports: `rust-version` in Cargo.toml (keep the two in step).
   # Only the library and the CLI, what `cargo install` builds (with their default features): the

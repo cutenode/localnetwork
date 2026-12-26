@@ -32,8 +32,8 @@ type JsonMap = { [key: string]: Json };
 type Workflow = JsonMap & { jobs?: Record<string, JsonMap> };
 
 // The changes job's outputs each job runs on. Ones that only run beside others (the build, fuzz
-// targets, a report) start what reads them. other-os and the HappyView deploy start nothing: a pull
-// request runs other-os on labels alone, and never deploys.
+// targets, a report) start what reads them. other-os, its macOS jobs and the HappyView deploy start
+// nothing: a pull request runs other-os on labels alone, and never deploys.
 const TESTS = 'locallibrary_tests';
 
 export const CALLS = {
@@ -56,6 +56,9 @@ export const CALLS = {
 			'fuzz-coverage': ['locallibrary_fuzz'],
 			coverage: [TESTS],
 			'other-os': [],
+			macos: [],
+			'macos-lost': [],
+			'macos-retry': [],
 			msrv: ['locallibrary_msrv'],
 			deny: ['locallibrary_deny'],
 			semver: ['locallibrary_semver']

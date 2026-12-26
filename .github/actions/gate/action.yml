@@ -2,15 +2,16 @@ name: Gate
 description: >-
   The step of a "... passed" check the ruleset requires. It passes only when every job the check
   needs succeeded or was skipped with nothing to do, and the run wasn't a draft's. Any other result
-  fails it, including ones GitHub's docs don't list: a call whose jobs GitHub cancelled on its own
-  ends `abandoned`. The gate used to fail only on the results it named, so three merge queue groups
-  with Windows failing merged that way (LOC-1703). The job runs under `always()`, so it never ends
-  skipped, which the ruleset counts as passing: under `!cancelled()` a job GitHub cancelled on its
-  own (a macOS runner it never got) turned `cancelled()` true for the rest of a run that wasn't
-  cancelled, the check was skipped, and nine merge queue groups merged without their macOS jobs,
-  two of them with Windows failing (LOC-1668). A pull request's run that a newer one on the same
-  commit cancelled force-cancels itself, so its check ends cancelled beside the newer run's instead
-  of red (LOC-1527). Needs `actions: write` for that, and tools/gh-api.sh checked out.
+  fails it, including ones GitHub's docs don't list: a call whose jobs GitHub canceled on its own
+  ends `abandoned`, unless the call ran that job again and it passed (`retried`, LOC-1983). The
+  gate used to fail only on the results it named, so three merge queue groups with Windows failing
+  merged that way (LOC-1703). The job runs under `always()`, so it never ends skipped, which the
+  ruleset counts as passing: under `!cancelled()` a job GitHub canceled on its own (a macOS runner
+  it never got) turned `cancelled()` true for the rest of a run that wasn't canceled, the check was
+  skipped, and nine merge queue groups merged without their macOS jobs, two of them with Windows
+  failing (LOC-1668). A pull request's run that a newer one on the same commit canceled
+  force-cancels itself, so its check ends canceled beside the newer run's instead of red
+  (LOC-1527). Needs `actions: write` for that, and tools/gh-api.sh checked out.
 
 inputs:
   needs:
@@ -49,6 +50,22 @@ runs:
         bad=$(jq -r --argjson work "$WORK" 'to_entries[] | .value.result as $result
           | select($result != "success" and ($result != "skipped" or $work[.key | gsub("-"; "_")] == "true"))
           | "\(.key) \({failure: "failed", cancelled: "was cancelled", skipped: "was skipped with work to do"}[$result] // "ended \($result)")"' <<< "$NEEDS")
+        # A call whose job GitHub never gave a runner, and ran again (`retried`, locallibrary-ci.yml's
+        # macos-retry, LOC-1983), ends as if that job failed. It passes when the run's jobs say every
+        # one of the call's jobs passed or was skipped, but those canceled with no runner, each with
+        # a `<name>, retry)` job that passed. A skip there means nothing to do: the call's jobs that
+        # need others run under `always()` and check those results (tools/policy/results.rego).
+        for call in $(jq -r 'to_entries[] | select(.value.outputs.retried == "true") | .key' <<< "$NEEDS"); do
+          if tools/gh-api.sh "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e --arg call "$call" '
+            [.jobs[] | select(.name | startswith("\($call) / "))] as $jobs
+            | [$jobs[] | select(.conclusion == "success") | .name] as $passed
+            | .total_count == (.jobs | length) and ($jobs | length) > 0 and all($jobs[];
+              .conclusion == "success" or .conclusion == "skipped" or (.conclusion == "cancelled" and (.runner_name // "") == ""
+                and (.name | sub("\\)$"; ", retry)")) as $retry | any($passed[]; . == $retry)))' > /dev/null; then
+            echo "::notice title=Run again::$call's job that GitHub never gave a runner passed when run again."
+            bad=$(grep -v "^$call " <<< "$bad" || true)
+          fi
+        done
         if [[ -z $bad ]]; then
           exit 0
         fi
