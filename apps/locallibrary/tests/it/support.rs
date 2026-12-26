@@ -277,13 +277,16 @@ impl Env {
         c
     }
 
+    /// `args` run, its `--json` output checked against docs/cli.schema.json.
     pub fn run(&self, args: &[&str]) -> Run {
         let out = self.command().args(args).output().unwrap();
-        Run {
+        let run = Run {
             out: String::from_utf8(out.stdout).unwrap(),
             err: String::from_utf8(out.stderr).unwrap(),
             code: out.status.code().unwrap(),
-        }
+        };
+        crate::cli_schema::check(args, &run.out, &self.plugins);
+        run
     }
 
     /// stdout of a run that exits with `code`.

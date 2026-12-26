@@ -1,6 +1,7 @@
 //! `docs/cli.schema.json`: what each command prints with `--json`, made from the types it prints.
 //! A command says what it prints beside its code, with [`json_output!`]. The tests here write the
-//! file, and fail when it's out of date or a command says nothing.
+//! file, and fail when it's out of date or a command says nothing; the integration tests check
+//! every `--json` document they read against it (`tests/it/cli_schema.rs`).
 
 /// What the commands in a module print with `--json`, each by its words (`"drive info"`): the
 /// type it prints, or the types when it prints one of several (`Checked<A> | Envelope<B, C>`).
