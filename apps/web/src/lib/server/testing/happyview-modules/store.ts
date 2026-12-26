@@ -186,11 +186,6 @@ const REAL_TYPES = new Set([700, 701]);
 
 const BOOLEAN = 16;
 
-/** Postgres's text for each of those, which the modules read themselves, rather than PGlite's JavaScript values. */
-export const AS_TEXT = Object.fromEntries(
-	[...TEXT_TYPES, ...INTEGER_TYPES, ...REAL_TYPES, BOOLEAN].map((type) => [type, (text: string) => text])
-);
-
 /** A query's rows as Postgres answers them, each a value per column, with the columns' names and types. */
 type Rows = { fields: { name: string; dataTypeID: number }[]; rows: (string | null)[][] };
 

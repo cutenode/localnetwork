@@ -1,12 +1,12 @@
-import type { PGlite } from '@electric-sql/pglite';
 import { type LexiconDoc, Lexicons, type LexXrpcParameters, ValidationError } from '@atproto/lexicon';
 import type { JsonObject, JsonValue } from '@atproto/lex-json';
 import { LEXICON_DOCS, lexicons, REFERENCED_DOCS } from '../atproto/lexicons';
 import type { JsonRecord } from '../atproto/repo-client';
+import { Client } from 'pg';
+import { inject } from 'vitest';
 import { z } from 'zod';
-import { startPostgres } from './pglite';
 import { inRun, type Run, type Web } from './happyview-modules/run';
-import { AS_TEXT, type Database } from './happyview-modules/store';
+import type { Database } from './happyview-modules/store';
 
 export type { Web };
 
@@ -61,11 +61,21 @@ const isNumber = <T>(value: T): value is Extract<T, number> =>
 	Object.prototype.toString.call(value) === '[object Number]';
 
 /**
- * One Postgres for every FakeHappyView in the process, started as a test file imports this. Started on the first query
- * instead, its start (a 40 MB data directory) ran on the clock of whichever test came first, which on a busy CI runner
- * took seconds.
+ * One Postgres for every FakeHappyView in the process: the one its worker slot's test files share (pglite.setup.ts),
+ * connected as a test file imports this. It answers with Postgres's text for every column, which the modules read
+ * themselves (store.ts's rowObjects).
  */
-const postgres = await startPostgres();
+const postgres = new Client({
+	connectionString: `postgres://postgres@${inject('postgres')[Number(process.env.VITEST_POOL_ID) - 1]}/postgres`,
+	types: { getTypeParser: () => (text: string) => text }
+});
+
+await postgres.connect();
+
+// Each file starts from an empty database: the schemas the slot's earlier files made go.
+await postgres.query(`DO $$ DECLARE s text; BEGIN
+	FOR s IN SELECT nspname FROM pg_namespace WHERE nspname LIKE 'fake\\_%' LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP;
+END $$`);
 
 /**
  * A TypeScript script's handle(input, ctx), its module's default export. It answers in JSON, or with nothing; HappyView
@@ -192,7 +202,7 @@ let turns: Promise<unknown> = Promise.resolve();
  * Runs `use` once every statement before it has, so no other instance's statement comes between it and the search
  * path it set.
  */
-function takeTurn<T>(use: (pg: PGlite) => Promise<T>): Promise<T> {
+function takeTurn<T>(use: (client: Client) => Promise<T>): Promise<T> {
 	const next = turns.then(async () => use(postgres));
 	turns = next.catch(() => undefined);
 
@@ -209,8 +219,8 @@ function database(): Database {
 	let ready: Promise<void> | undefined;
 
 	const start = () =>
-		takeTurn(async (pg) => {
-			await pg.exec(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}; ${SCHEMA}`);
+		takeTurn(async (client) => {
+			await client.query(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}; ${SCHEMA}`);
 			searchPath = schema;
 		});
 
@@ -218,19 +228,15 @@ function database(): Database {
 		async query(statement, params) {
 			await (ready ??= start());
 
-			return takeTurn(async (pg) => {
-				if (searchPath !== schema) await pg.exec(`SET search_path TO ${schema}`);
+			return takeTurn(async (client) => {
+				if (searchPath !== schema) await client.query(`SET search_path TO ${schema}`);
 				searchPath = schema;
 
-				return pg.query<(string | null)[]>(statement, params, { rowMode: 'array', parsers: AS_TEXT });
+				return client.query<(string | null)[]>({ text: statement, values: params, rowMode: 'array' });
 			});
 		}
 	};
 }
-
-// A process's first schema takes Postgres about 45 ms to make and the next ones about 7, so the first is made as a test
-// file imports this, rather than on the clock of whichever test queries first.
-await database().query('SELECT 1', []);
 
 /** POST /admin/backfill's body, for one collection: up to 500 accounts in `dids`, and `did` added to them. */
 const BACKFILL = z.object({

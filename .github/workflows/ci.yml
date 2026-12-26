@@ -668,7 +668,8 @@ jobs:
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
             # vendored PDB reader too. The reader's check runs vitest's server project on src/lib/mix,
             # which loads what those files import, vite.config.ts and its imports, the globalSetup
-            # and its imports, and the app's package.json (tools/queue/jobs.test.ts walks the imports).
+            # and the threads it starts, with their imports, and the app's package.json
+            # (tools/queue/jobs.test.ts walks the imports).
             mix_report:
               - 'apps/locallibrary/src/**'
               - 'apps/locallibrary/{Cargo.toml,build.rs}'
@@ -690,7 +691,7 @@ jobs:
               - 'apps/web/scripts/mix-fixture.ts'
               - 'apps/web/package.json'
               - 'apps/web/{vite.config,shared-chunk}.ts'
-              - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
+              - 'apps/web/src/lib/server/testing/pglite{,.setup,.thread}.ts'
               - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/src/lib/{dj,dj-schema,nsid,supports,web-url}.ts'
               - 'apps/web/src/lib/og/card-colors-schema.ts'

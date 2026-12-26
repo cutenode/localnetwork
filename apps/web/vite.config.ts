@@ -162,8 +162,8 @@ const TUI_SCREENS = { element: '[data-tui-story]', motion: true };
 
 // A project of tests run in Node, with HappyView's modules (above), the tools' captures as Storybook gets them
 // (.storybook/captures.ts), so no test run encodes them (from cold, encoding them took ten seconds before a test that
-// imports one could start), and the Postgres data directory the test emulator starts from. Its tests run in a new order
-// inside each file too, under the same seed as the file order below.
+// imports one could start), and a Postgres for each worker slot, which the test emulator uses (pglite.setup.ts). Its
+// tests run in a new order inside each file too, under the same seed as the file order below.
 const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>): TestProjectInlineConfiguration => ({
 	extends: './vite.config.ts',
 	plugins: [captures()],
