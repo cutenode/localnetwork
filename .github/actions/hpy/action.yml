@@ -1,7 +1,7 @@
 name: hpy
 description: >-
   Installs HappyProto's hpy CLI in /usr/local/bin, for web-ci.yml's HappyView jobs. hpy has no action, so this
-  installs its release build, checked by SHA-256 (npm has it too, as `hpy` under the beta tag). It's pinned to the
+  installs its release build, checked by SHA-256 (npm has it too from beta.8 on, as `hpy@beta`). It's pinned to the
   beta line, which has everything they use: check, test and types with --locked, and deploy.
 
 runs:
