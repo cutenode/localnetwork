@@ -232,7 +232,7 @@ fn outputs_by_name_fall_back_to_the_default() {
 /// it is told once; a track whose file has gone says it couldn't be opened; and a track ends
 /// saying why when it has no audio in it or breaks as it plays, and says nothing when it plays
 /// through. The player's queue test gets to each of these only when its tracks have opened in
-/// time, or (a file it takes away) before.
+/// time, and to a file that's gone only when it takes one away before the opener gets to it.
 #[hegel::test(test_cases = 20)]
 fn prop_what_goes_wrong_with_an_output_or_a_track_is_said(tc: hegel::TestCase) {
     use hegel::generators as gs;

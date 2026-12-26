@@ -56,7 +56,8 @@ pub struct SourceFormat {
 /// Open `path` and read its first audio track's format, refusing one no decoder can play.
 /// symphonia can panic in here on a malformed header: [`decode`] catches that, other callers
 /// catch it themselves. An MP4 or FLAC that would have it ask for more memory than the file could
-/// fill, an abort nothing can catch, is refused before it reads it ([`vet_container`]).
+/// fill, an abort nothing can catch, is refused before it reads it ([`vet_file`], on the file it
+/// then reads).
 pub fn open(path: &Path) -> Result<(Box<dyn FormatReader>, Track)> {
     let mut file = File::open(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })?;
     vet_file(&mut file, path)?;
