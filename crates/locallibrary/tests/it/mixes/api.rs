@@ -157,6 +157,13 @@ fn a_recording_is_matched_against_an_export_the_vault_keeps() {
     assert_eq!(labels(None), ["Main in the vault"]);
     assert_eq!(labels(Some("Main")), ["Main in the vault"]);
     assert!(matches!(api::mix_libraries(Some("Elsewhere"), None), Err(locallibrary::Error::NotFound(_))));
+    // The vault's copy stands in for each of the export's files, found in any letter case under
+    // the drive's own spelling.
+    let kept = &api::mix_libraries(None, None).unwrap()[0];
+    let file = &kept.library.tracks[0].file_path;
+    assert!(kept.device.path(file).starts_with(vault.root()) && kept.device.path(file).is_file(), "{file}");
+    let key = locallibrary::paths::key(file);
+    assert_eq!(kept.device.file_key(&key.to_uppercase()), Some(key));
 
     let identify = IdentifyMix { mix, drive: None, collection: None, tempo_range: None, cover: None };
     let req = api::IdentifyMixRequest { identify, extras: false, save: true };
@@ -175,4 +182,21 @@ fn a_recording_is_matched_against_an_export_the_vault_keeps() {
     let id = locallibrary::mix::report::save(&vault, &played).unwrap();
     let got = api::mix_report_get(vault.root(), &api::ReportRef { id, extras: true }).unwrap();
     assert!(got.extras[0].wave.is_some(), "{:?}", got.extras);
+}
+
+/// A name two mounted drives share is refused as it is, rather than looked for in the vault as a
+/// name no drive has would be.
+#[test]
+fn a_name_two_drives_share_is_refused() {
+    use locallibrary::sync::{self, PullOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    common::isolate(dir.path(), Some(vault.root()));
+    locallibrary::testing::volumes_on_this_thread(Some(vec![a.clone(), b.clone()]));
+    let mut device = locallibrary::device::Device::open_export(common::demo_drive(&a, "Main")).unwrap();
+    sync::pull(&vault, &mut device, &PullOptions::default(), &Ctx::silent()).unwrap();
+    common::demo_drive(&b, "Main");
+    let e = api::mix_libraries(Some("Main"), None).err().expect("refused");
+    assert!(matches!(e, locallibrary::Error::Invalid(_)), "{e}");
 }
