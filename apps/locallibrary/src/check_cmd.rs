@@ -13,6 +13,10 @@ use locallibrary::progress::Ctx;
 
 use crate::output::{Outcome, Output, dim, heading};
 
+json_output! {
+    "check" => crate::output::Checked<CheckReport>,
+}
+
 /// How to give the models a check tests against, when none are given or remembered.
 pub const PLAYERS_HINT: &str = "`--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
 

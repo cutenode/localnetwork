@@ -14,6 +14,15 @@ use locallibrary::progress::Ctx;
 use crate::edit_cmd::{render_plan, render_report};
 use crate::output::{self, Outcome, Output, dim, heading, warn};
 
+// `undo --list` prints its `UndoList` from main.rs.
+json_output! {
+    "art unembed" => output::Envelope<Planned<api::UnembedPlan>, locallibrary::artwork::UnembedReport>,
+    "drive restore" => output::Envelope<Planned<PlaylistRestorePreview>, locallibrary::edit::EditReport>,
+    "undo" => api::UndoList
+        | output::Envelope<Planned<api::UndoPlan, bool>, api::Undone>
+        | output::Envelope<Planned<api::UnembedPlan>, locallibrary::artwork::UnembedReport>,
+}
+
 pub fn playlist(
     req: api::PlaylistRestoreRequest,
     vault: &Option<PathBuf>,

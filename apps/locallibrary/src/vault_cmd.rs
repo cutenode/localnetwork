@@ -20,6 +20,29 @@ use serde::Serialize;
 use crate::output::{self, Outcome, Output};
 use crate::render;
 
+json_output! {
+    "pull" => output::Envelope<(), locallibrary::sync::PullReport> | output::Envelope<(), api::JobReport>,
+    "vault prune" => output::Envelope<locallibrary::op::Planned<api::PruneReport>, api::PruneReport>,
+    "vault copy" => output::Envelope<api::CopyReport, api::CopyReport>,
+    "vault copies" => Vec<api::CopyStatus>,
+    "vault index-limit" => IndexLimitShown | output::Envelope<(), IndexLimitShown>,
+    "vault copy-on-write" => CopyOnWriteShown | output::Envelope<(), CopyOnWriteShown>,
+    "vault collection-covers" => CollectionCoversShown | output::Envelope<(), CollectionCoversShown>,
+    "vault label" => output::Envelope<output::OneStep, locallibrary::vault::SnapshotLabel>,
+    "vault unlabel" => output::Envelope<output::OneStep, locallibrary::vault::SnapshotLabel>,
+    "vault browse" => view::Opened | output::Envelope<(), view::Opened> | output::Envelope<(), view::Closed>,
+    "vault views" => Vec<view::OpenView>,
+    "vault unbrowse" => output::Envelope<(), Vec<view::Closed>>,
+    "vault restore" => output::Checked<FetchReport>,
+    "export prune" => output::Envelope<locallibrary::op::Planned<api::PruneReport>, api::PruneReport>,
+}
+
+#[cfg(feature = "peers")]
+json_output! {
+    "vault serve" => locallibrary::peers::ServeEvent | output::Envelope<(), locallibrary::peers::ServeReport>,
+    "vault fetch" => output::Checked<FetchReport>,
+}
+
 /// `pull`: an unknown `--export` name is asked about in a terminal, and refused elsewhere (and
 /// with `--yes`, so a script's typo doesn't start an export) unless `--new-export`.
 pub fn pull(vault: &Vault, mut req: api::PullRequest, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
@@ -336,7 +359,7 @@ pub fn copy_on_write(vault: &Option<PathBuf>, on: Option<bool>, out: Output) -> 
 }
 
 /// What `vault collection-covers` says.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct CollectionCoversShown {
     collection_covers: bool,
 }

@@ -14,6 +14,14 @@ use locallibrary::personal_space::{self, Kind, NO_SPACES, Saved, Side, Skipped, 
 
 use crate::output::{Outcome, Output, dim, heading, ok, warn};
 
+json_output! {
+    "personal-space" => Status,
+    "personal-space status" => Status,
+    "personal-space on" => Status,
+    "personal-space off" => Status,
+    "personal-space sync" => crate::output::Checked<SyncReport>,
+}
+
 /// `personal-space`: with no subcommand, what it keeps.
 #[derive(Args)]
 pub struct PersonalSpaceArgs {

@@ -18,6 +18,10 @@ use loclib_plugin::{ImportKind, Importer};
 use crate::jobs_cmd::usage;
 use crate::output::{self, Outcome, Output, dim, warn};
 
+json_output! {
+    "library import" => output::Envelope<Planned<PluginImport>, locallibrary::plugin::PluginImported>,
+}
+
 #[derive(Args)]
 #[command(after_long_help = "Examples:
   locallibrary library import --format traktor collection.nml Home --dry-run

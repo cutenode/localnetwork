@@ -31,6 +31,15 @@ pub use atmosphere::{again, again_request, host, sign_in_again};
 use crate::output::Output;
 use crate::plugins;
 
+json_output! {
+    "account" => Listing
+        | locallibrary::plugin::Accounts
+        | crate::output::Envelope<(), locallibrary::plugin::AccountSignedIn>
+        | crate::output::Envelope<(), Vec<locallibrary::plugin::Access>>
+        | crate::output::Envelope<(), locallibrary::plugin::AccountSignedOut>
+        | crate::output::Envelope<(), locallibrary::plugin::AutoRestore>,
+}
+
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct AccountArgs {
