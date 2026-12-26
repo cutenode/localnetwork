@@ -9,6 +9,7 @@ use super::*;
 use crate::masterdb::{DEFAULT_KEY, open};
 use crate::test_util::{ANALYSIS_DIR, Fixture, UPDATE_COUNT, analysed, codec, scratch_db, writable};
 
+mod artwork;
 mod props;
 mod restore;
 

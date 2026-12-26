@@ -30,7 +30,7 @@
 
 <Story name="Full page" asChild>{@render landing(live)}</Story>
 
-<Story name="Full page on a tablet" asChild globals={tablet}>{@render landing(live)}</Story>
+<Story name="Full page on a tablet" asChild globals={tablet} tags={['desktop-only']}>{@render landing(live)}</Story>
 
 <Story name="Full page on a phone" asChild globals={phone}>{@render landing(live)}</Story>
 

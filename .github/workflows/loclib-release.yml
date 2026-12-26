@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       # tools/crates-io needs only Node: it uses none of the root's packages.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -69,7 +69,7 @@ jobs:
           fi
           echo "crates=$crates" >> "$GITHUB_OUTPUT"
       - if: steps.new.outputs.crates == ''
-        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
         with:
           command: release
         env:

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { NeedsRow } from '#lib/home.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 
 	/**
 	 * What's waiting on someone, most pressing first. The first row is the page's one primary action unless `lead` is

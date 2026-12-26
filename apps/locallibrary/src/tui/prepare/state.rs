@@ -43,7 +43,7 @@ pub fn save(app: &App, root: &Path) -> Vec<Span<'static>> {
     let Some(fd) = app.fleet_drive(root) else { return Vec::new() };
     // The Drives view leads with the mark (standing() is always it, then the words); here the words
     // go first (see [`marked`]).
-    let [icon, words] = <[Span<'static>; 2]>::try_from(standing(&fd.status, false)).expect("a mark and words");
+    let [icon, words] = <[Span<'static>; 2]>::try_from(standing(fd, false)).expect("a mark and words");
     let mut out = vec![words, Span::styled(format!(" {}", icon.content.trim_end()), icon.style)];
     if let Some(h) = &fd.status.head {
         out.push(Span::styled(format!(" · latest {}", shown_time(h.created, "%b %-d %H:%M")), faint()));

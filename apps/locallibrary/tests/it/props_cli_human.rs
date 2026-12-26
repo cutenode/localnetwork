@@ -137,7 +137,7 @@ fn damage(file: &Path) {
 pub fn write(path: &Path, bytes: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
-    filetime::set_file_mtime(path, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+    locallibrary::fsutil::set_mtime(path, 1_790_000_000).unwrap();
 }
 
 /// The template's drives and vault, with what `s` adds.
@@ -203,8 +203,7 @@ pub fn build(s: State) -> Env {
         let samples = ed.create_playlist("Samples", 0, false).unwrap();
         ed.set_playlist_entries(samples, &ids).unwrap();
         ed.save(a.join(crate::support::PDB)).unwrap();
-        filetime::set_file_mtime(a.join(crate::support::PDB), filetime::FileTime::from_unix_time(1_800_000_000, 0))
-            .unwrap();
+        locallibrary::fsutil::set_mtime(&a.join(crate::support::PDB), 1_800_000_000).unwrap();
     }
     if s.folders {
         yes(&["playlist", "new", "A", "Crates", "--folder"]);
@@ -342,11 +341,10 @@ pub fn twin(fx: &Env) -> Env {
     // First every file settled: the hash cache distrusts a hash taken too soon after a file's mtime
     // (`fsutil::settled`), so until then the two copies, run side by side but not in step, could
     // count different files verified.
-    let secs = || filetime::FileTime::now().unix_seconds();
+    let secs = || loclib_model::timestamp::now().timestamp();
     let mtimes = walkdir::WalkDir::new(root).into_iter().flatten().filter_map(|e| e.metadata().ok());
     let now = secs();
-    let newest =
-        mtimes.map(|m| filetime::FileTime::from_last_modification_time(&m).unix_seconds()).filter(|t| *t <= now);
+    let newest = mtimes.map(|m| locallibrary::fsutil::mtime_secs(&m)).filter(|t| *t <= now);
     if let Some(newest) = newest.max() {
         while !locallibrary::fsutil::settled(newest, secs()) {
             std::thread::sleep(std::time::Duration::from_millis(100));

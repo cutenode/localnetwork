@@ -5,7 +5,7 @@
 	import { clock } from '#lib/mix/report.ts';
 	import { type PlayerSource, type PlayerTrack, trackAt } from '#lib/mix/source.ts';
 	import { follow, type Widget } from '#lib/mix/widgets.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import MixEmbed from './MixEmbed.page-only.svelte';
 
 	/**

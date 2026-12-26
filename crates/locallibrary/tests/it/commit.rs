@@ -231,12 +231,12 @@ fn repair() {
     // A byte of the audio rots; its size and time stay.
     let audio = paths::key(&d.library().unwrap().tracks[0].file_path);
     let p = paths::to_fs(&root, &audio);
-    let mtime = filetime::FileTime::from_last_modification_time(&std::fs::metadata(&p).unwrap());
+    let mtime = std::fs::metadata(&p).unwrap().modified().unwrap();
     let mut bytes = std::fs::read(&p).unwrap();
     let mid = bytes.len() / 2;
     bytes[mid] ^= 0xff;
     std::fs::write(&p, bytes).unwrap();
-    filetime::set_file_mtime(&p, mtime).unwrap();
+    locallibrary::fsutil::set_modified(&p, mtime).unwrap();
     let r = scrub::scrub(&d, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     let problems: Vec<_> = r.problems().cloned().collect();
     assert_eq!(problems.len(), 1);

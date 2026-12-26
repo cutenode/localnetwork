@@ -4,7 +4,7 @@
 	import HandleInput from '#lib/components/HandleInput.svelte';
 	import StaffTable from '#lib/components/StaffTable.svelte';
 	import StrayMembers from '#lib/components/StrayMembers.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { StaffRole } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 

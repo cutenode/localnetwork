@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 
 	/**
 	 * An account's or page's photo, or its monogram when there isn't one. Sizes match Monogram's. `2xl` heads a

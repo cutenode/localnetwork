@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import Mark from './Mark.svelte';
+	import Mark from '@localnetwork/ui/Mark.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Mark', component: Mark, tags: ['autodocs'] });
 </script>

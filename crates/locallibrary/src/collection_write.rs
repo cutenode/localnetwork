@@ -1156,11 +1156,13 @@ impl Operation for CollectionFlushPlan {
 }
 
 mod analysis;
+mod cover;
 mod restore;
 pub(crate) use restore::restore_command;
 pub use restore::{CollectionRestorePlan, CollectionRestoreReport, restore_plan};
 mod values;
 pub use analysis::{AnalysisPlan, AnalysisTrack, analysis_plan};
+pub use cover::save_cover;
 pub use values::{ValuesPlan, ValuesTrack, values_plan};
 
 #[cfg(test)]

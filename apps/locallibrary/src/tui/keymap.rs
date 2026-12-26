@@ -566,6 +566,8 @@ pub enum Act {
     Hints(Hints),
     /// The footer's `? help` with no hints, or not.
     HelpHint(bool),
+    /// Saving a collection track's embedded cover into the collection, on or off.
+    CollectionCovers(bool),
     /// Open a folder holding an export, by a path typed.
     OpenFolder,
     /// The Drives view, on the vault's snapshots.

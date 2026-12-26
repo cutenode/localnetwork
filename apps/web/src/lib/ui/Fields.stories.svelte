@@ -3,9 +3,9 @@
 	import { expect, within } from 'storybook/test';
 	import { light } from '#lib/testing/light.ts';
 	import { FEE_TIERS } from '#lib/taxonomy/options.ts';
-	import Button from './Button.svelte';
-	import Field from './Field.svelte';
-	import TextField from './TextField.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Field from '@localnetwork/ui/Field.svelte';
+	import TextField from '@localnetwork/ui/TextField.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Fields', component: TextField, tags: ['autodocs'] });
 

@@ -84,9 +84,10 @@ const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
 
 // Each story renders in a browser, fails on an accessibility violation (.storybook/preview.ts), and after its play test
-// is screenshotted and compared with the one saved beside it, in the browser `.storybook/screens-browser.ts` starts so
-// it looks the same on every machine. `pnpm test:storybook --update` saves them again. `element` is what to screenshot
-// when it isn't the story's own root, and `motion` draws without reduced motion, for stories that play on their own.
+// is screenshotted and compared with the one saved beside it, in the browser `.storybook/screens-browser.setup.ts`
+// starts so it looks the same on every machine. `pnpm test:storybook --update` saves them again. `element` is what to
+// screenshot when it isn't the story's own root, and `motion` draws without reduced motion, for stories that play on
+// their own.
 const storybookProject = (
 	name: string,
 	options: Parameters<typeof storybookTest>[0],
@@ -110,7 +111,7 @@ const storybookProject = (
 			name,
 			// Storybook's plugin collects the files main.ts names, and keeps this.
 			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
-			globalSetup: ['./.storybook/screens-browser.ts'],
+			globalSetup: ['./.storybook/screens-browser.setup.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',
 				'./src/lib/testing/console-errors.ts',
@@ -128,7 +129,7 @@ const storybookProject = (
 					? browserTests(contextOptions)
 					: playwright({
 							// The browser in its container reaches this machine's dev server at 127.0.0.1 through Playwright's
-							// own connection, so Docker needn't share this machine's network (.storybook/screens-browser.ts).
+							// own connection, so Docker needn't share this machine's network (.storybook/screens-browser.setup.ts).
 							connectOptions: { wsEndpoint: SCREENS_BROWSER, exposeNetwork: '<loopback>' },
 							launchOptions: { args: SCREENS_BROWSER_ARGS },
 							contextOptions
@@ -192,7 +193,8 @@ const ALONE = [
 // the group takes with Lucide's icons.
 const SHARED_MODULE_SIZE = 4096;
 
-const LIB = /[\\/]src[\\/]lib[\\/]/;
+// Ours: src/lib, and the design system's (packages/ui).
+const LIB = /[\\/](?:src[\\/]lib|packages[\\/]ui[\\/]src)[\\/]/;
 
 const PARAGLIDE_RUNTIME = /[\\/]src[\\/]lib[\\/]paraglide[\\/]runtime\.js$/;
 
@@ -246,6 +248,9 @@ export default defineConfig({
 		// The message functions and locale runtime in src/lib/paraglide, from messages/ (project.inlang/paraglide.config.ts).
 		paraglideVitePlugin({ project: './project.inlang' }),
 		tailwindcss(),
+		// The e2e tests' dev server (playwright.config.ts) takes the tools' captures as committed files: vite-imagetools'
+		// dev server encodes a capture again on every request, which took up to 3.7 s each on CI (LOC-1598).
+		process.env.CAPTURES === 'committed' && captures(),
 		// `?enhanced` images: AVIF and WebP at each width, with their size set so nothing shifts as they load.
 		enhancedImages(),
 		sveltekit({
@@ -354,8 +359,12 @@ export default defineConfig({
 		],
 		coverage: {
 			provider: 'v8',
+			// For packages/ui, outside this folder.
+			allowExternal: true,
 			include: [
 				'src/lib/**/*.{ts,svelte}',
+				// The design system, whose tests and stories are the site's (packages/ui).
+				'../../packages/ui/src/**/*.{ts,svelte}',
 				// The HappyView project's scripts, which the server tests run through FakeHappyView.
 				'happyview/src/**/*.ts',
 				'src/routes/**/+*.server.ts',
@@ -442,8 +451,8 @@ export default defineConfig({
 				test: { name: 'docker', environment: 'node', include: ['tests/docker.test.ts'] }
 			},
 			storybookProject('storybook', { tags: { exclude: ['tui'] } }),
-			// Every story again at a phone's width, unless it's tagged `desktop-only` (with why beside it). A story
-			// that pins its own width keeps it.
+			// Every story again at a phone's width, unless it's tagged `desktop-only`: one that pins a wider width (the
+			// story-desktop-only ast-grep rule), which would only be drawn again, or one with why beside it (LOC-1870).
 			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only', 'tui'] } }),
 			// The TUI's stories (tagged `tui`), each screenshotted as its terminal, without reduced motion, which would keep a
 			// moving one's player from starting (src/lib/tui/Cast.svelte). Wide enough for a 160 column widget whole, so

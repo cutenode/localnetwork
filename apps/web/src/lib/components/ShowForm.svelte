@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import type { ShowFormValues } from '#lib/shows.ts';
-	import Card from '#lib/ui/Card.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
 	import PlacePicker from './PlacePicker.svelte';
 
 	/** The announce form: what, when and where on the venue's clock, and a ticket link. `editing` adds cancelling, and the versions its save swaps on. */

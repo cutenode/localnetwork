@@ -3,7 +3,7 @@
 	import type { ClassValue } from 'svelte/elements';
 	import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
 	import type { PageMeta } from '#lib/meta.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 
 	/**
 	 * A plain link to Bluesky's composer with the page's title and address (LOC-1294), so it works without scripts and asks

@@ -1,0 +1,35 @@
+id: design-tokens-only
+valid:
+  - |
+    <canvas class={['block w-full', extra]} style:background-color={ground}></canvas>
+  - |
+    <p class="font-mono text-micro text-muted" style:max-width="60ch">Played</p>
+  - |
+    <a href="#fab" class="link">Jump</a>
+  - |
+    <span class="w-[390px] max-w-[38rem]" style:font-family="var(--theme-title-family)">Title</span>
+  - |
+    <text font-size="13" class="fill-fg-subtle">8A</text>
+invalid:
+  - |
+    <canvas class={['block w-full bg-[#14061f]', extra]}></canvas>
+  - |
+    <div class="border-[rgb(10,10,10)]"></div>
+  - |
+    <span class="grid size-5 text-[9px] font-bold">3</span>
+  - |
+    <span class="font-[Inter]">Hi</span>
+  - |
+    <p style="color: #fff">Hi</p>
+  - |
+    <p style="font-family: Inter, sans-serif">Hi</p>
+  - |
+    <p style:color="#abc">Hi</p>
+  - |
+    <p style:font-family="Inter, sans-serif">Hi</p>
+  - |
+    <h1 style:font-size={phone ? '2rem' : '3rem'}>Hi</h1>
+  - |
+    <style>
+      .x { color: #123456; }
+    </style>

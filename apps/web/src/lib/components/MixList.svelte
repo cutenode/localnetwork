@@ -4,8 +4,8 @@
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { embedUrl, mixPlatform } from '#lib/mix/links.ts';
 	import type { DjSetView, Mix } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
 	import MixEmbed from './mix/MixEmbed.page-only.svelte';
 	import LinkedSet from './LinkedSet.svelte';
 	import { webHref } from '#lib/web-url.ts';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Activity, BadgeCheck, ClipboardCheck, LayoutDashboard, MapPin, ScrollText, ShieldCheck, Tags, ToggleRight, UsersRound } from '@lucide/svelte';
-	import SidebarLayout from '#lib/ui/SidebarLayout.svelte';
+	import SidebarLayout from '@localnetwork/ui/SidebarLayout.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();

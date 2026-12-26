@@ -63,7 +63,7 @@ The built-in plugins that read and change exports, what each adds, and the serve
 flowchart LR
     sound["sound"] --> soundadds["Analyzer tempo-key-loudness: tempo, key,<br/>loudness, beat grid, waveform<br/>events: suggests analysing new tracks"]
     musicbrainz["musicbrainz"] --> mbadds["Analyzer ids<br/>musicbrainz.org"]
-    coverart["coverart"] --> coveradds["Providers covers, tags<br/>events: suggests fetching covers<br/>musicbrainz.org, coverartarchive.org,<br/>archive.org, *.archive.org"]
+    coverart["coverart"] --> coveradds["Analyzer cover: the Cover Art<br/>Archive's, where the file has none<br/>Providers covers, tags<br/>events: suggests fetching covers<br/>musicbrainz.org, coverartarchive.org,<br/>archive.org, *.archive.org"]
     discogs["discogs"] --> discogsadds["Providers covers, tags<br/>discogs account: a personal access token<br/>api.discogs.com, i.discogs.com"]
     demos["demos"] --> demoadds["Check tracks, operation clean"]
     tracklist["tracklist"] --> trackadds["Operation import: playlist import<br/>Importer and source for rekordbox XML"]
@@ -286,12 +286,13 @@ flowchart TD
     each -->|"its audio isn't there"| failed["A warning, counted as failed"]
     each -->|"fields kept for this file<br/>and analyzer version"| kept["Left as it is"]
     each -->|"otherwise"| ask["track/analyze, a few at a time"]
-    ask -->|"answered, fields as declared"| fields[("Fields in cache/,<br/>grids and waveforms beside them")]
+    ask -->|"answered, fields as declared"| fields[("Fields in cache/,<br/>grids, waveforms and covers beside them")]
     ask -->|"it failed"| failed
     ask -->|"a field it didn't declare"| failed
     bench["analysis bench: the analyzers chosen<br/>for key and bpm, on a drive's tracks or files"] --> measure["track/analyze afresh, a few at a time.<br/>Files on no drive: library reads refused"]
     measure --> scored["Scored against the dataset, nothing kept"]
     fields -->|"a track with no key or BPM"| shown["The player's Key and BPM columns,<br/>after a ~, and the playing track's key"]
+    fields -->|"a collection track with no cover<br/>saved or in its file"| cover["The playing track's cover"]
 ```
 
 Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs), [`src/tui/plugins/analyzers.rs`](../../src/tui/plugins/analyzers.rs)

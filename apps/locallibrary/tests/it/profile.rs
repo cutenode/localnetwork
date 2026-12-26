@@ -139,7 +139,7 @@ fn choices_shape_the_document() {
 }
 
 /// With no drives named, the profile reads the mounted drives the vault knows (those pulled):
-/// a stick someone else plugged in doesn't count as the DJ's sets. A vault that knows none
+/// a drive someone else plugged in doesn't count as the DJ's sets. A vault that knows none
 /// reads every mounted drive.
 #[test]
 fn the_profile_reads_the_djs_own_drives() {

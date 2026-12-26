@@ -307,7 +307,7 @@ fn a_saved_session_keeps_its_secrets_apart_and_signing_out_removes_it() {
     assert_eq!(back.token_set.access_token.as_str(), "access-token");
     let info = status(root).unwrap().unwrap();
     assert_eq!((info.did.as_str(), info.storage), ("did:plc:abc", Storage::File));
-    assert_eq!(info.days_left(), SESSION_LIMIT_DAYS - 1);
+    assert_eq!(info.days_left(info.signed_in_at), SESSION_LIMIT_DAYS);
 
     // Another account replaces the first, secrets and all, and keeps its own.
     block_on(jacquard_oauth::authstore::ClientAuthStore::upsert_session(
@@ -731,11 +731,12 @@ fn signing_out_where_revoking_answers_no_content_revokes() {
 
 #[test]
 fn sessions_last_until_they_have_to_be_renewed() {
+    let now = loclib_model::timestamp::now();
     let mut info = signed_in_with(&["atproto"]);
-    assert!(!info.expired() && info.name() == "@dj.example.com");
-    info.sign_in_again_by = loclib_model::timestamp::now() - chrono::Duration::days(1);
+    assert!(!info.expired(now) && info.name() == "@dj.example.com");
+    info.sign_in_again_by = now - chrono::Duration::days(1);
     info.handle = None;
-    assert!(info.expired() && info.days_left() < 0 && info.name() == "did:plc:abc");
+    assert!(info.expired(now) && info.days_left(now) == -1 && info.name() == "did:plc:abc");
     // Not a record type at all: nothing allows it.
     assert!(missing_scope(&signed_in_with(&["atproto", "transition:generic"]), "not an nsid").is_none());
     assert_eq!(missing_scope(&info, "not an nsid").as_deref(), Some("repo:not an nsid?action=create&action=update"));

@@ -272,10 +272,10 @@ pub(super) fn declined(plugins: &Plugins, d: &AccountSignedIn) {
     warn(format!("the service didn't allow {} to {}", access.plugin, titles(t, &d.declined).join(", ")));
 }
 
-/// When an account that signs itself out at `at` does: on its day and in how many days, at its
-/// time when that's today, or that it has.
-pub fn signing_out(at: chrono::DateTime<chrono::Utc>) -> String {
-    let left = at - loclib_model::timestamp::now();
+/// When, as of `now`, an account that signs itself out at `at` does: on its day and in how many
+/// days, at its time when that's today, or that it has.
+pub fn signing_out(at: chrono::DateTime<chrono::Utc>, now: chrono::DateTime<chrono::Utc>) -> String {
+    let left = at - now;
     match left.num_days() {
         _ if left <= chrono::Duration::zero() => format!("signed itself out at {}", local_time(at, "%Y-%m-%d %H:%M")),
         0 => format!("signs itself out at {} (today)", local_time(at, "%Y-%m-%d %H:%M")),
@@ -303,15 +303,16 @@ fn show(plugins: &Plugins, a: &Account, accesses: &[Access], remembered: &[Acces
         (true, true) => "signed in, refreshed on its own".into(),
         (true, false) => "signed in".into(),
     };
+    let now = loclib_model::timestamp::now();
     if let Some(at) = a.signs_out.filter(|_| a.signed_in) {
-        state = format!("{state} · {}", signing_out(at));
+        state = format!("{state} · {}", signing_out(at, now));
     }
     match a.scopes.is_empty() {
         true => say!("  {}", dim(state)),
         false => say!("  {}", dim(format!("{state} · allowed: {}", a.scopes.join(" ")))),
     }
-    if let Some(at) = a.signs_out.filter(|_| a.due_soon()) {
-        warn(format!("it {}: {again}", signing_out(at)));
+    if let Some(at) = a.signs_out.filter(|_| a.due_soon(now)) {
+        warn(format!("it {}: {again}", signing_out(at, now)));
     }
     let who = |of: &[Access]| -> String {
         let each = of.iter().map(|x| if x.default { format!("{} (default)", x.plugin) } else { x.plugin.clone() });

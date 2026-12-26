@@ -532,6 +532,8 @@ async function main() {
 		USERINPUT_SPACE: userinputSpace.uri,
 		SYNC_POLL_INTERVAL_MS: '10000',
 		GEOCODER: process.env.GEOCODER ?? 'open-meteo',
+		// Bluesky's labeler isn't on this network's PLC, and its accounts aren't Bluesky's to label.
+		MODERATION_LABELER: 'none',
 		LOG_LEVEL: process.env.LOG_LEVEL ?? 'debug'
 	};
 

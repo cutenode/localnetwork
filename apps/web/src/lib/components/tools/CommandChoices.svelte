@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Check, Copy } from '@lucide/svelte';
 	import type { InstallChoice, InstallLink, VisitorOs } from '#lib/tools/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import CodeBlock from '#lib/ui/CodeBlock.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
 
 	/**
 	 * An install step's command for each kind of computer, one at a time, so a copy takes one command and never another

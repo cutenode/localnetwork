@@ -28,7 +28,7 @@
   size="icon-sm"
   variant="ghost"
   {style}
-  class="w-7 border-transparent text-[10px] font-bold hover:brightness-110"
+  class="w-7 border-transparent text-micro font-bold hover:brightness-110"
   {disabled}
   aria-label={`${badge}: ${action}`}
   {title}

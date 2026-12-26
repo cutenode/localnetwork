@@ -661,7 +661,8 @@ fn the_sound_plugin_measures_tracks() {
 
 /// The coverart plugin locallibrary ships says which servers it talks to and that it finds cover
 /// art for `art fetch` and track details for `track fetch`, planning none itself; tracks the drive
-/// doesn't have are refused before anything goes online.
+/// doesn't have are refused before anything goes online. Its cover analyzer, for tracks with no
+/// cover in their file, asks MusicBrainz, which tests can't reach.
 #[test]
 fn the_coverart_plugin_finds_nothing_without_going_online() {
     let env = Env::new();
@@ -680,10 +681,8 @@ fn the_coverart_plugin_finds_nothing_without_going_online() {
         let missing = env.fails(1, &[&args[..], &["--track", "99", "--dry-run"]].concat());
         assert!(missing.contains("error: not found: track #99"), "{missing}");
     }
-    assert!(
-        env.fails(2, &["analyze", "USB", "--plugin", "coverart"])
-            .contains("error: the coverart plugin has no analyzer\n")
-    );
+    let offline = env.fails(1, &["analyze", "USB", "--plugin", "coverart"]);
+    assert!(offline.contains("the Cover art plugin failed: couldn't reach MusicBrainz"), "{offline}");
 }
 
 /// A track whose artwork is gone has `check` and `doctor` name `art fetch` beside `art auto`: the

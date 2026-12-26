@@ -3,7 +3,7 @@
 	import NearInput from '#lib/components/NearInput.svelte';
 	import ShowList from '#lib/components/ShowList.svelte';
 	import UnreadableEvents from '#lib/components/UnreadableEvents.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -1,20 +1,24 @@
-//! Mixes: which of a drive's tracks a recorded DJ set plays.
+//! Mixes: which of the drives' tracks a recorded DJ set plays.
 
 use std::path::{Path, PathBuf};
 
+use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use super::{default_drive, known_drives, registry, resolve_drive};
+use super::jobs::{group_of, known_clones};
+use super::{default_drive, known_drives, lead_clone, mounted_exports, registry, resolve_drive};
 use crate::device::Device;
 use crate::mix::index::{Cache, IndexReport};
 use crate::mix::prefs::MixPrefs;
-use crate::mix::report::{self, Drive, PlayExtras, SavedReport, ShownFields};
-use crate::mix::{Identifier, MixReport};
+use crate::mix::report::{self, Drive, Drives, PlayExtras, SavedReport, ShownFields};
+use crate::mix::{Identifier, MixReport, SourceLibrary};
+use crate::model::Library;
 use crate::profile::ProfilePrefs;
 use crate::progress::Ctx;
 use crate::vault::Vault;
-use crate::{Result, fsutil};
+use crate::{Error, Result, fleet, fsutil, op};
 
 /// The drive whose library mixes are matched against: the one named, else the one a command
 /// takes when given none (see [`default_drive`]).
@@ -25,25 +29,87 @@ pub fn mix_drive(spec: Option<&str>) -> Result<Device> {
     }
 }
 
+/// Where a mix's tracks are looked for, each with the name of the export it's a clone of: the
+/// drive named (an export's name meaning its lead clone), else every mounted export (its lead
+/// clone, see [`lead_clone`]; archive and retired drives left out) and then every mounted
+/// rekordbox drive linked to no export. With none mounted, the error names the drives to plug in.
+pub fn mix_sources(spec: Option<&str>) -> Result<Vec<(Device, Option<String>)>> {
+    let vault = registry();
+    let exports: FxHashMap<Uuid, String> = match &vault {
+        Some(v) => v.exports()?.into_iter().map(|e| (e.id, e.name)).collect(),
+        None => FxHashMap::default(),
+    };
+    if let Some(spec) = spec {
+        let device = resolve_drive(spec)?;
+        let export = device.state().and_then(|s| s.export_id).and_then(|id| exports.get(&id).cloned());
+        return Ok(vec![(device, export)]);
+    }
+    let mounted = mounted_exports();
+    if mounted.is_empty() {
+        return Err(nothing_mounted(vault.as_ref()));
+    }
+    let (linked, unlinked): (Vec<Device>, Vec<Device>) =
+        mounted.into_iter().partition(|d| d.state().is_some_and(|s| s.export_id.is_some()));
+    let mut sources = Vec::new();
+    for set in fleet::sets(vault.as_ref(), &linked)?.into_iter().filter(|s| !s.members.is_empty()) {
+        let export = set.export.clone();
+        sources.push((lead_clone(vault.as_ref(), &group_of(set), &Ctx::silent())?, export));
+    }
+    for device in unlinked {
+        sources.push((device, None));
+    }
+    if sources.is_empty() {
+        return Err(Error::NotFound(
+            "a mounted rekordbox drive but archive and retired ones (give one's mount path to match against it)".into(),
+        ));
+    }
+    Ok(sources)
+}
+
+/// [`mix_sources`]' drives with their exports read.
+pub fn read_sources(drives: Vec<(Device, Option<String>)>) -> Result<Vec<SourceLibrary>> {
+    drives.into_iter().map(|(d, export)| SourceLibrary::read(d, export)).collect()
+}
+
+/// Why there's nothing to match against: no rekordbox drive is mounted. Which of the vault's
+/// exports' drives to plug in, when it knows some.
+fn nothing_mounted(vault: Option<&Vault>) -> Error {
+    let exports = vault.and_then(|v| v.exports().ok()).unwrap_or_default();
+    let known = exports.iter().filter_map(|e| {
+        let names = known_clones(vault?, e.id);
+        (!names.is_empty()).then(|| format!("{}'s drives ({})", e.name, op::either(names.into_iter())))
+    });
+    match op::either(known) {
+        known if known.is_empty() => {
+            Error::NotFound("a mounted rekordbox drive (plug one in, or give its mount path)".into())
+        }
+        known => {
+            Error::NotFound(format!("a mounted rekordbox drive (plug in one of {known}, or give a drive's mount path)"))
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IndexMixLibrary {
-    /// Default: the only mounted rekordbox drive, or the newest drive of the one export plugged in.
+    /// Default: every mounted export and rekordbox drive (see [`mix_sources`]).
     #[serde(default)]
     pub drive: Option<String>,
 }
 
-/// Fingerprint a drive's tracks ahead of identifying mixes (identifying does this on demand).
-/// Fingerprints are cached in the vault, so each audio file is decoded once.
+/// Fingerprint the tracks mixes are matched against ahead of identifying them (identifying does
+/// this on demand). Fingerprints are cached in the vault, so each audio file is decoded once.
 pub fn mix_index(vault: &Vault, req: &IndexMixLibrary, ctx: &Ctx<'_>) -> Result<IndexReport> {
-    let device = mix_drive(req.drive.as_deref())?;
-    Ok(Identifier::new(&device, &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)?.report)
+    let sources = read_sources(mix_sources(req.drive.as_deref())?)?;
+    Ok(Identifier::of(sources, &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)?.report)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct IdentifyMix {
     /// Audio file or Audacity project (`.aup3`/`.aup4`).
     pub mix: PathBuf,
+    /// The drive or export to look in. Default: every mounted export and rekordbox drive (see
+    /// [`mix_sources`]).
     #[serde(default)]
     pub drive: Option<String>,
     /// Playback speeds to search, as a fraction: 0.16 is ±16%.
@@ -92,8 +158,9 @@ pub struct IdentifiedMix {
     /// Audio a browser can play for the mix: the recording, or for an Audacity project an export
     /// next to it (the file is there; `null` when there's none).
     pub audio: Option<PathBuf>,
-    /// Each play's overview waveform, hot cues and phrases from the drive, in the order of
-    /// `plays` (asked for with `extras`; empty when the drive isn't mounted).
+    /// Each play's overview waveform, hot cues and phrases from the drive its track was found
+    /// on, in the order of `plays` (asked for with `extras`; empty when none is mounted, and a
+    /// play's own empty when its drive isn't).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<PlayExtras>,
     /// The id the report is kept under in the vault's reports (`mix.reports.get`), when saved.
@@ -102,21 +169,39 @@ pub struct IdentifiedMix {
 }
 
 impl IdentifiedMix {
-    /// `report`, with its audio and the extras `drive` gives (when asked for).
-    pub(crate) fn of(report: MixReport, drive: Option<Drive<'_>>, extras: bool) -> IdentifiedMix {
-        let extras = match (extras, drive) {
-            (true, Some(d)) => report.plays.iter().enumerate().map(|(i, p)| report::extras(d, p, i, false)).collect(),
-            _ => Vec::new(),
+    /// `report`, with its audio and the extras its sources' `drives` give (when asked for).
+    pub(crate) fn of(report: MixReport, drives: &Drives<'_>, extras: bool) -> IdentifiedMix {
+        let extras = match extras && drives.iter().any(Option::is_some) {
+            true => report
+                .plays
+                .iter()
+                .enumerate()
+                .map(|(i, p)| report::drive_of(drives, p).map(|d| report::extras(d, p, i, false)).unwrap_or_default())
+                .collect(),
+            false => Vec::new(),
         };
         let audio = report::playable_audio(&report.mix.path).filter(|a| a.is_file());
         IdentifiedMix { report, audio, extras, saved: None }
     }
 }
 
-/// The drive a kept report was matched against, when it's mounted: by its identity (or, for a
-/// drive without one, its name).
-fn report_drive(r: &MixReport) -> Option<Device> {
-    known_drives(true).into_iter().find(|d| r.matched_against(d))
+/// The drives a kept report's sources are, with their exports, in the order of its sources: each
+/// one mounted (found by its identity, or by its name without one) and readable, else `None`.
+fn report_drives(r: &MixReport) -> Vec<Option<(Device, Library)>> {
+    let mut mounted = known_drives(true);
+    r.sources
+        .iter()
+        .map(|s| {
+            let d = mounted.swap_remove(mounted.iter().position(|d| s.is(d))?);
+            let library = d.library().ok()?;
+            Some((d, library))
+        })
+        .collect()
+}
+
+/// [`report_drives`], as the report's pages take them, showing `fields`.
+fn drives_of<'a>(held: &'a [Option<(Device, Library)>], fields: Option<ShownFields<'a>>) -> Vec<Option<Drive<'a>>> {
+    held.iter().map(|h| h.as_ref().map(|(d, l)| Drive { fields, ..Drive::new(d, l) })).collect()
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -124,8 +209,8 @@ fn report_drive(r: &MixReport) -> Option<Device> {
 pub struct ReportRef {
     /// The report's id (`mix.reports.list`).
     pub id: String,
-    /// Also each play's waveform, hot cues and phrases, from the drive the mix was matched
-    /// against when it's mounted.
+    /// Also each play's waveform, hot cues and phrases, from the drive its track was found on
+    /// when it's mounted.
     #[serde(default)]
     pub extras: bool,
 }
@@ -138,10 +223,8 @@ pub fn mix_reports_list(vault_root: &Path) -> Result<Vec<SavedReport>> {
 /// A report kept in the vault's reports folder.
 pub fn mix_report_get(vault_root: &Path, req: &ReportRef) -> Result<IdentifiedMix> {
     let r = report::load(vault_root, &req.id)?;
-    let device = req.extras.then(|| report_drive(&r)).flatten();
-    let library = device.as_ref().and_then(|d| d.library().ok());
-    let drive = device.as_ref().zip(library.as_ref()).map(|(d, l)| Drive::new(d, l));
-    let mut got = IdentifiedMix::of(r, drive, req.extras);
+    let held = if req.extras { report_drives(&r) } else { Vec::new() };
+    let mut got = IdentifiedMix::of(r, &drives_of(&held, None), req.extras);
     got.saved = Some(req.id.clone());
     Ok(got)
 }
@@ -169,17 +252,15 @@ pub struct ReportPage {
 }
 
 /// Write a kept report's interactive page into the vault's reports folder (again), with the
-/// tracks' waveforms, cues, phrases, covers and the `fields` shown from the drive when it's
-/// mounted, the mix's audio linked relative to the page, and the tracks the profile hides
-/// unnamed.
+/// tracks' waveforms, cues, phrases, covers and the `fields` shown from the drives they were
+/// found on when they're mounted, the mix's audio linked relative to the page, and the tracks the
+/// profile hides unnamed.
 pub fn mix_report_html(vault: &Vault, req: &ReportHtml, fields: Option<ShownFields<'_>>) -> Result<ReportPage> {
     let r = report::load(vault.root(), &req.id)?;
-    let device = report_drive(&r);
-    let library = device.as_ref().and_then(|d| d.library().ok());
-    let drive = device.as_ref().zip(library.as_ref()).map(|(d, l)| Drive { fields, ..Drive::new(d, l) });
+    let held = report_drives(&r);
     let path = report::reports_dir(vault.root()).join(format!("{}.html", req.id));
     let audio = report::playable_audio(&r.mix.path).filter(|a| a.is_file());
-    let page = report::page(&r, drive, audio.as_deref(), &path, &ProfilePrefs::load(vault)?, false);
+    let page = report::page(&r, &drives_of(&held, fields), audio.as_deref(), &path, &ProfilePrefs::load(vault)?, false);
     fsutil::write_atomic(&path, page.as_bytes())?;
     Ok(ReportPage { id: req.id.clone(), path, bytes: page.len() as u64, html: req.inline.then_some(page) })
 }

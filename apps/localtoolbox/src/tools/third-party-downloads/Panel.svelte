@@ -715,7 +715,7 @@
                 <p class={['flex items-start gap-1 text-caption', state.tone]}>
                   <span
                     class="shrink-0 rounded-full border border-line-strong px-1.5 font-mono
-                           text-[10px] leading-4 text-muted"
+                           text-micro leading-4 text-muted"
                   >
                     {row.site.name}
                   </span>

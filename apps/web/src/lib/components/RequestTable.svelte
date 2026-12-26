@@ -5,7 +5,7 @@
 	import { requestTitle, timeAgo } from '#lib/format.ts';
 	import { reviewHref } from '#lib/requests.ts';
 	import type { RequestView } from '#lib/types.ts';
-	import ResponsiveTable from '#lib/ui/ResponsiveTable.page-only.svelte';
+	import ResponsiveTable from '@localnetwork/ui/ResponsiveTable.page-only.svelte';
 
 	/** Requests to staff that match the console's filters. */
 	let { requests }: { requests: RequestView[] } = $props();

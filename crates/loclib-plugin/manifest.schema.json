@@ -971,6 +971,11 @@
           "description": "A waveform in three bands, in a blob (feature `analysis`).",
           "type": "string",
           "const": "waveform"
+        },
+        {
+          "description": "A cover, an image in a blob (feature `analysis`).",
+          "type": "string",
+          "const": "cover"
         }
       ]
     },

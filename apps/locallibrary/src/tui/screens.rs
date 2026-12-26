@@ -84,6 +84,8 @@ pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
         log: Some(log),
         same_identity_as: Vec::new(),
         exported_over_edits: 0,
+        copy_of: None,
+        behind: None,
     }]));
     app.drives = vec![info];
     app.drive_state.select(Some(0));

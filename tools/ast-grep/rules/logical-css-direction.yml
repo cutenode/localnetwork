@@ -10,6 +10,7 @@ message: This uses a physical direction, which stays put in a right-to-left lang
 note: Use the logical class, like `ms-2` for `ml-2`, `pe-4` for `pr-4`, `start-0` for `left-0` and `text-start` for `text-left`.
 files:
   - 'apps/web/**/*.svelte'
+  - 'packages/ui/**/*.svelte'
 ignores:
   # Files from before the rule. Take a file off once it uses logical directions.
   - 'apps/web/src/lib/components/ChannelTopics.svelte'
@@ -43,9 +44,6 @@ ignores:
   - 'apps/web/src/lib/components/tools/ToolboxMenu.svelte'
   - 'apps/web/src/lib/profile-tabs/About.svelte'
   - 'apps/web/src/lib/ui/HomepageProposals.stories.svelte'
-  - 'apps/web/src/lib/ui/ModeSwitch.svelte'
-  - 'apps/web/src/lib/ui/SidebarLayout.svelte'
-  - 'apps/web/src/lib/ui/SiteHeader.svelte'
   - 'apps/web/src/routes/admin/projects/[[]slug[]]/+page.svelte'
   - 'apps/web/src/routes/admin/system/+page.svelte'
   - 'apps/web/src/routes/charts/+page.svelte'
@@ -56,6 +54,9 @@ ignores:
   - 'apps/web/src/routes/projects/[[]slug[]]/+page.svelte'
   - 'apps/web/src/routes/shows/+page.svelte'
   - 'apps/web/src/routes/tools/[[]tool[]]/docs/[[]page[]]/+page.svelte'
+  - 'packages/ui/src/ModeSwitch.svelte'
+  - 'packages/ui/src/SidebarLayout.svelte'
+  - 'packages/ui/src/SiteHeader.svelte'
 rule:
   any:
     - kind: start_tag

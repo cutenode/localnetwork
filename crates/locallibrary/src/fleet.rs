@@ -11,7 +11,7 @@
 //! * [`recognise`] and [`adopt_as`]: a drive that lost `.locallibrary/` (erased elsewhere, or
 //!   cleaned by another tool) is matched to the drive it was by its contents or its hardware.
 //! * [`duplicates`] and [`reidentify`]: a drive copied in Finder or with a cloning tool carries
-//!   the original's identity file along, so two sticks claim one id. The hardware recorded when
+//!   the original's identity file along, so two drives claim one id. The hardware recorded when
 //!   the identity was given says which one is the original.
 //! * [`DriveLog`]: a short logbook per drive (data written, ejects, check results, problems).
 
@@ -98,7 +98,7 @@ impl Hardware {
     }
 
     /// Whether both were seen on the same physical disk. Only a serial number can say so: cheap
-    /// sticks often report none, or the same one for every unit of a model, so this is a hint.
+    /// drives often report none, or the same one for every unit of a model, so this is a hint.
     pub fn same_disk(&self, other: &Hardware) -> bool {
         matches!((&self.serial, &other.serial), (Some(a), Some(b)) if a == b)
             && self.model == other.model

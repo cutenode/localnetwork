@@ -143,8 +143,8 @@ describe('keptSearch', () => {
 		expect(keptSearch(new URL('http://same.site/@dj.test/press-kits/k'))).toBe('');
 	});
 
-	it('keeps every param as sent', () => {
-		fc.assert(
+	it('keeps every param as sent', async () => {
+		await fc.assert(
 			fc.property(
 				fc.array(fc.tuple(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 })), { maxLength: 5 }),
 				(params) => {
@@ -219,8 +219,8 @@ describe('safeNext on any value', () => {
 			return url.origin === SITE && !url.pathname.startsWith('//');
 		});
 
-	it('only hands back a path on the site', () => {
-		fc.assert(
+	it('only hands back a path on the site', async () => {
+		await fc.assert(
 			fc.property(next, (value) => {
 				expect(safeNext(value)).toSatisfy(staysOnSite);
 				expect(withQuery(value, { email: 'declined' })).toSatisfy(staysOnSite);

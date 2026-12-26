@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { siteNav } from '#lib/nav.ts';
-	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 
 	/**
 	 * A story's page under the site header, signed in, as the layout draws it, so a panel that sticks below the header

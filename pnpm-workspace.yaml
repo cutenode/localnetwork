@@ -11,9 +11,9 @@ engineStrict: true
 # binary, sharp uses its prebuilt @img package, core-js and protobufjs only print, and ssh2 and
 # cpu-features (testcontainers' Docker client) build optional native speedups for Docker over SSH.
 allowBuilds:
-  '@ast-grep/cli@0.51.0': true
+  '@ast-grep/cli@0.51.4': true
   better-sqlite3@12.11.1: true
-  lefthook@2.2.2: true
+  lefthook@2.3.3: true
   core-js: false
   esbuild: false
   protobufjs: false
@@ -147,12 +147,11 @@ blockExoticSubdeps: true
 trustPolicy: no-downgrade
 # Versions whose own maintainers published them by hand after earlier releases had provenance.
 # Each is pinned, so the next release is checked again. chokidar 4.0.2 on (paulmillr; 4.0.1 had
-# provenance, 5.x has trusted publishing, svelte-check takes ^4). lefthook 2.2.2 (mrexox; 2.2.1 came
-# from GitHub Actions). chromium-bidi, which puppeteer-core pins exactly (chrome-devtools-npm; the
-# last release with provenance was 17.0.2). @yarnpkg/libzip 3.2.2, which @lavamoat/harden's
-# @yarnpkg/core takes at ^3.2.2 (arcanis; 3.2.0 and 3.2.1 came from yarnbot with provenance).
+# provenance, 5.x has trusted publishing, svelte-check takes ^4). chromium-bidi, which
+# puppeteer-core pins exactly (chrome-devtools-npm; the last release with provenance was 17.0.2).
+# @yarnpkg/libzip 3.2.2, which @lavamoat/harden's @yarnpkg/core takes at ^3.2.2 (arcanis; 3.2.0
+# and 3.2.1 came from yarnbot with provenance).
 trustPolicyExclude:
   - '@yarnpkg/libzip@3.2.2'
   - chokidar@4.0.3
   - chromium-bidi@157.0.8090-0
-  - lefthook@2.2.2

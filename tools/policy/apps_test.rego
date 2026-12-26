@@ -58,6 +58,11 @@ test_lefthook_other_command if {
 	"lefthook.yml: set `lefthook: pnpm exec lefthook`, so every worktree's hooks run its own lefthook" in apps.deny with input as fixtures.with_file("lefthook.yml", broken)
 }
 
+test_pre_push_not_piped if {
+	broken := json.remove(fixtures.file("lefthook.yml"), ["pre-push/piped"])
+	"lefthook.yml: set pre-push's `piped: true`, so the first failed job ends the hook" in apps.deny with input as fixtures.with_file("lefthook.yml", broken)
+}
+
 test_missing_hook if {
 	hooks := fixtures.file("lefthook.yml")
 	broken := object.union(hooks, {"pre-push": {"jobs": [{"root": "apps/site/", "run": "pnpm check"}]}})

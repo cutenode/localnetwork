@@ -6,6 +6,9 @@
 //   node tools/budgets/cli.ts check <job> <base-dir> <head-dir> [<raises-file> [entries]]
 //       fails on a metric that grew past its allowance (times `entries`, the pull requests a merge
 //       queue group holds) and the raises <raises-file> declares for it; with no <raises-file>, none
+//   node tools/budgets/cli.ts remeasure <job> <base-dir> <head-dir> [<raises-file> [entries]]
+//       passes when check fails only on instruction counts, which the runner's CPU moves, so a base
+//       another runner measured can't settle them and the job measures it again on its own (LOC-1232)
 //   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir>
 //       see baseline.ts
 //   node tools/budgets/cli.ts key <commit> <name> <runner-file>
@@ -184,13 +187,8 @@ function measuredIn(dir: string, area: string): Measured | undefined {
 	return existsSync(path) ? readJson<Measured>(path) : undefined;
 }
 
-function check(
-	job: string,
-	baseDir: string,
-	headDir: string,
-	raisesFile: string | undefined,
-	entries: number
-): Outcome {
+/** `check`'s rows, the lines of what fails, and the instruction counts among them grown past their room. */
+function judged(job: string, baseDir: string, headDir: string, raisesFile: string | undefined, entries: number) {
 	const raised = declared(raisesFile === undefined ? [] : lineRaises(readFileSync(raisesFile, 'utf8')));
 	const rows: Row[] = [];
 	const found: string[] = [];
@@ -213,7 +211,30 @@ function check(
 		);
 	}
 
+	const counts = rows.filter(
+		(row) => row.unit === 'instructions' && row.growth !== undefined && problems([row], entries, raised).length > 0
+	);
+
+	return { rows, found, counts };
+}
+
+function check(...args: Parameters<typeof judged>): Outcome {
+	const { rows, found } = judged(...args);
+
 	return { lines: [...table(rows), '', ...found], ok: found.length === 0 };
+}
+
+/**
+ * Passes when what `check` fails is all instruction counts: glibc picks its string functions by the
+ * CPU, so one commit counts thousands apart on two runners, and only a base measured on the head's
+ * runner tells a change from that. Sizes and package lists come out the same on any runner.
+ */
+function remeasure(...args: Parameters<typeof judged>): Outcome {
+	const { found, counts } = judged(...args);
+
+	if (found.length === 0 || counts.length < found.length) return { lines: [], ok: false };
+
+	return { lines: [`Over only on instruction counts: ${counts.map(({ metric }) => metric).join(', ')}`], ok: true };
 }
 
 /** Fails a metric whose repeated measurements in `dirs` spread over half its allowance: the allowance is too tight. */
@@ -301,12 +322,13 @@ function current(base: string, branch: string, repo: string, number: string): Ou
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run([command, ...args]: string[]): Outcome {
-	if (command === 'check' && args.length >= 3 && args.length <= 5) {
+	if ((command === 'check' || command === 'remeasure') && args.length >= 3 && args.length <= 5) {
 		// SAFETY: the length is checked just above.
 		const [job, baseDir, headDir, raisesFile, entries] = args as [string, string, string, string?, string?];
 		const groupSize = Number(entries ?? '1');
 
-		if (Number.isInteger(groupSize) && groupSize > 0) return check(job, baseDir, headDir, raisesFile, groupSize);
+		if (Number.isInteger(groupSize) && groupSize > 0)
+			return (command === 'check' ? check : remeasure)(job, baseDir, headDir, raisesFile, groupSize);
 	}
 
 	if (command === 'noise' && args.length >= 3) {
@@ -333,6 +355,7 @@ export function run([command, ...args]: string[]): Outcome {
 	return {
 		lines: [
 			'usage: cli.ts check <job> <base-dir> <head-dir> [<raises-file> [entries]]',
+			'       cli.ts remeasure <job> <base-dir> <head-dir> [<raises-file> [entries]]',
 			'       cli.ts noise <job> <dir> <dir>...',
 			'       cli.ts raises <base-ref> <raises-file>',
 			'       cli.ts current <base-ref> <branch> <repo> <pull-request>'

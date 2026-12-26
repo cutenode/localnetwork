@@ -85,8 +85,8 @@ describe("ci.yml's production job", () => {
 		expect(runs({ ...PASSED, cancelled: true, 'needs.passed.result': result })).toBe(false);
 	});
 
-	// "CI passed" fails when a job failed, was cancelled, or was skipped with work to do, and it's
-	// never skipped (LOC-1668), so a skipped one means it never got to run.
+	// "CI passed" fails unless every job succeeded or was skipped with nothing to do, and it's never
+	// skipped (LOC-1668), so a skipped one means it never got to run.
 	it.each(['failure', 'cancelled', 'skipped'])('leaves production alone when "CI passed" ended %s', (result) => {
 		expect(runs({ ...PASSED, 'needs.passed.result': result })).toBe(false);
 	});

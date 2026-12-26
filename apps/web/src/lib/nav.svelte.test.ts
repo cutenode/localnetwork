@@ -2,7 +2,7 @@ import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Viewer } from '#lib/types.ts';
-import SiteHeader from '#lib/ui/SiteHeader.svelte';
+import SiteHeader from '@localnetwork/ui/SiteHeader.svelte';
 import { siteNav } from './nav.ts';
 
 const viewer = (isStaff: boolean): Viewer => ({

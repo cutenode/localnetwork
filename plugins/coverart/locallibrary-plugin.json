@@ -39,6 +39,18 @@
 		}
 	],
 	"contributes": {
+		"analyzers": [
+			{
+				"name": "cover",
+				"title": "Cover from the Cover Art Archive",
+				"version": "1",
+				"fields": {
+					"cover": "cover",
+					"source": "string",
+					"release_group": "string"
+				}
+			}
+		],
 		"providers": [
 			{
 				"name": "covers",

@@ -16,7 +16,7 @@ const workspace = {
 };
 
 describe('Rust', () => {
-	it('reads what include_str! and include_bytes! embed from outside the crate, from the file', () => {
+	it('reads what include_str! and include_bytes! embed but code of its own, from the file', () => {
 		const repo = {
 			...workspace,
 			'crates/lib/src/lib.rs':
@@ -24,6 +24,7 @@ describe('Rust', () => {
 		};
 
 		expect(scan(repo)).toEqual([
+			{ from: 'crates/lib/src/lib.rs', path: 'crates/lib/README.md' },
 			{ from: 'crates/lib/src/lib.rs', path: 'crates/other/README.md' },
 			{ from: 'crates/lib/src/lib.rs', path: 'packages/tokens/mix.json' }
 		]);
@@ -45,9 +46,22 @@ describe('Rust', () => {
 		expect(scan(repo)).toEqual([
 			{ from: 'apps/tool/src/bug/tests.rs', path: '.github/ISSUE_TEMPLATE/tool-bug.yml' },
 			{ from: 'apps/tool/src/bug/tests.rs', path: 'apps/site/services.json' },
+			{ from: 'apps/tool/src/bug/tests.rs', path: 'apps/tool/Cargo.toml' },
 			{ from: 'apps/tool/src/bug/tests.rs', path: 'crates/lib/tests/' },
 			{ from: 'apps/tool/src/bug/tests.rs', path: 'crates/lib/tests/data/a.pdb' }
 		]);
+	});
+
+	it('takes the file of a name a folder has over the ones a folder down', () => {
+		const repo = {
+			...workspace,
+			'apps/tool/docs/player.md': '',
+			'apps/tool/docs/diagrams/player.md': '',
+			'apps/tool/src/docs/tests.rs':
+				'const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs");\nlet path = Path::new(DOCS).join("player.md");'
+		};
+
+		expect(scan(repo)).toEqual([{ from: 'apps/tool/src/docs/tests.rs', path: 'apps/tool/docs/player.md' }]);
 	});
 
 	it('takes a crate inside another as its own', () => {
@@ -83,6 +97,17 @@ describe('TypeScript, JavaScript and Svelte', () => {
 			{ from: 'apps/site/src/routes/matrix.test.ts', path: '.github/ISSUE_TEMPLATE/tool-bug.yml' },
 			{ from: 'apps/site/src/routes/matrix.test.ts', path: 'docs/matrix.md' }
 		]);
+	});
+
+	it("reads a file of its own project only when it isn't code, which its paths filter can leave out", () => {
+		const repo = {
+			'apps/site/docs/guide.md': '',
+			'apps/site/src/lib/x.ts': '',
+			'apps/site/src/guide.test.ts':
+				"import guide from '../docs/guide.md?raw';\nimport { x } from './lib/x.ts';\nreaddirSync(resolve(import.meta.dirname, './lib'));"
+		};
+
+		expect(scan(repo)).toEqual([{ from: 'apps/site/src/guide.test.ts', path: 'apps/site/docs/guide.md' }]);
 	});
 
 	it('reads every file an import.meta.glob pattern matches', () => {

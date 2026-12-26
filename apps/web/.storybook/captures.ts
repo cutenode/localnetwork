@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { basename, extname, join, relative, resolve } from 'node:path';
 import type { Picture } from '@sveltejs/enhanced-img';
 import type { Plugin } from 'vite';
 
@@ -42,10 +42,21 @@ export const sourceHash = (file: string) => createHash('sha256').update(readFile
 const PREFIX = '\0capture:';
 
 /** Answers each `?enhanced` import with its committed picture, and fails on one that has none or whose capture has
- *  changed since, instead of encoding it here. */
+ *  changed since, instead of encoding it here. A dev server with it serves the files at `FILES_URL`, as Storybook does
+ *  from its static folder. */
 export const captures = (): Plugin => ({
 	name: 'captures',
 	enforce: 'pre',
+	configureServer(server) {
+		server.middlewares.use(FILES_URL, (req, res, next) => {
+			const file = join(FILES, basename(req.url ?? ''));
+
+			if (!existsSync(file)) return next();
+
+			res.setHeader('Content-Type', `image/${extname(file).slice(1)}`);
+			createReadStream(file).pipe(res);
+		});
+	},
 	async resolveId(source, importer) {
 		const [path, query] = splitQuery(source);
 

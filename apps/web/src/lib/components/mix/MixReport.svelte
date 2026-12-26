@@ -5,9 +5,9 @@
 	import { mixPlatform } from '#lib/mix/links.ts';
 	import { clock, keyPath, summarize, type MixReport } from '#lib/mix/report.ts';
 	import { linkSources, type PlayerSource, preferred } from '#lib/mix/source.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
-	import Monogram from '#lib/ui/Monogram.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
 	import { webHref } from '#lib/web-url.ts';
 	import KeyWheel from './KeyWheel.svelte';
 	import MixTimeline from './MixTimeline.svelte';

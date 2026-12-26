@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import CodeBlock from './CodeBlock.svelte';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Code block',

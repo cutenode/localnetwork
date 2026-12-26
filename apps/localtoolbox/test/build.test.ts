@@ -252,10 +252,11 @@ describe('the bundle', () => {
 		visit(entry!);
 		const size = [...boot].reduce((sum, file) => sum + read(file).length, 0);
 
-		// About 105 KB. The room above it is for the shell to grow, not for a
-		// sheet or a library: the settings sheet imported statically, on its own,
-		// takes it to 290.
-		expect(size, `${[...boot].join(', ')}: ${Math.round(size / 1024)} KB`).toBeLessThan(120 * 1024);
+		// About 123 KB, half of it Svelte's runtime (core), which Svelte 5.61 took
+		// up by 7 KB. The room above it is for the shell to grow, not for a sheet
+		// or a library: the settings sheet imported statically, on its own, takes
+		// it to 290.
+		expect(size, `${[...boot].join(', ')}: ${Math.round(size / 1024)} KB`).toBeLessThan(128 * 1024);
 
 		// One chunk per panel, and one each for the two sheets, which are not
 		// panels but bring the same component library with them.

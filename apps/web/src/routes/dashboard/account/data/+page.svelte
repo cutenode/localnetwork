@@ -4,8 +4,8 @@
 	import LinkRows from '#lib/components/LinkRows.svelte';
 	import { formatDate } from '#lib/format.ts';
 	import type { HeldRecordView } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

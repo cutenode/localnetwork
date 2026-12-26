@@ -3,8 +3,8 @@
 	import { pluralize } from '#lib/format.ts';
 	import SideMark, { sides } from '#lib/components/landing/SideMark.svelte';
 	import { madeUpBands } from '#lib/mix/wave.ts';
-	import Section from '#lib/ui/Section.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Section from '@localnetwork/ui/Section.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import type { PageProps } from './$types';
 

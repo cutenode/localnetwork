@@ -1,6 +1,6 @@
 <script lang="ts">
-	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import ScrollRegion from '@localnetwork/ui/ScrollRegion.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

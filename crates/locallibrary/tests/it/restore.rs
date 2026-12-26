@@ -373,13 +373,13 @@ fn undo_puts_tracks_back_with_their_modification_times() {
     let root = common::bigger_drive(dir.path(), "Main");
     let track = pdb_library(&root).tracks[0].clone();
     let audio = paths::to_fs(&root, &paths::key(&track.file_path));
-    let then = filetime::FileTime::from_unix_time(1_577_836_800, 0);
-    filetime::set_file_mtime(&audio, then).unwrap();
+    let then = 1_577_836_800;
+    locallibrary::fsutil::set_mtime(&audio, then).unwrap();
     apply(&root, &[Edit::DeleteTracks { tracks: ids(&[track.id]), keep_files: false }]);
     assert!(!audio.exists());
     api::undo_apply(&undo_request(&root), &Ctx::silent()).unwrap();
-    let mtime = filetime::FileTime::from_last_modification_time(&std::fs::metadata(&audio).unwrap());
-    assert_eq!(mtime.unix_seconds(), then.unix_seconds(), "a sync would copy it again otherwise");
+    let mtime = locallibrary::fsutil::mtime_secs(&std::fs::metadata(&audio).unwrap());
+    assert_eq!(mtime, then, "a sync would copy it again otherwise");
 }
 
 /// Make a file nothing but root can read: a test that still passes shows it wasn't read.

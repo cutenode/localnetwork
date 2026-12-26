@@ -6,6 +6,7 @@ import { silentLogger } from '#lib/server/logger.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { DjService } from '#lib/server/services/dj.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { liftedLabel, TAKEDOWN_REASON, takedownLabel } from '#lib/server/testing/labels.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -18,10 +19,12 @@ const OSKAR = 'did:plc:oskar';
 
 const FAN = 'did:plc:fan';
 
+const ADMIN = 'did:plc:admin';
+
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
 beforeEach(async () => {
-	t = await createTestServices({ capable: [FAN, MARA] });
+	t = await createTestServices({ admins: [ADMIN], capable: [FAN, MARA] });
 
 	// Mara has a profile here; Oskar has only his account.
 	await t.net.client(MARA).putRecord({
@@ -246,6 +249,56 @@ it("says an account isn't active, the same way whatever the reason, and that a d
 	t.accountStatus.set(MARA, 'deleted');
 	await t.accountStatuses.refresh();
 	await expect(loadMara()).rejects.toMatchObject({ status: 410, body: { title: '@mara.test was deleted' } });
+});
+
+it.each([
+	['account', MARA],
+	['profile', `at://${MARA}/${COLLECTION.profile}/self`]
+])("hides a profile Bluesky's moderation service took down on its %s, telling only staff why", async (_, subject) => {
+	const loadMara = async (viewer: Viewer | null = null) =>
+		callRoute(load, { app: app(), viewer, params: { handle: 'mara.test' }, url: '/@mara.test' });
+
+	t.labels.push(takedownLabel(subject));
+
+	await expect(loadMara(await t.viewer(ADMIN))).rejects.toMatchObject({
+		status: 404,
+		body: { reason: TAKEDOWN_REASON }
+	});
+
+	for (const viewer of [null, await t.viewer(FAN)])
+		await expect(loadMara(viewer)).rejects.toMatchObject({
+			status: 404,
+			body: { title: "@mara.test isn't active", reason: undefined }
+		});
+});
+
+it("tells staff what the account's PDS says when that's what hides it", async () => {
+	t.accountStatus.set(MARA, 'deactivated');
+
+	await expect(
+		callRoute(load, { app: app(), viewer: await t.viewer(ADMIN), params: { handle: 'mara.test' }, url: '/@mara.test' })
+	).rejects.toMatchObject({ status: 404, body: { reason: "Hidden because the account's PDS says it's deactivated." } });
+});
+
+it('shows the profile again once the takedown is lifted', async () => {
+	t.labels.push(takedownLabel(MARA));
+	await expect(
+		callRoute(load, { app: app(), params: { handle: 'mara.test' }, url: '/@mara.test' })
+	).rejects.toMatchObject({
+		status: 404
+	});
+
+	t.labels.push(liftedLabel(MARA));
+	t.accountStatus.set(MARA, 'active');
+	await t.accountStatuses.refresh();
+
+	const data = await routeEvent({
+		app: app(),
+		params: { handle: 'mara.test' },
+		url: '/@mara.test'
+	}).loadData<PageServerData>(load);
+
+	expect(data).toMatchObject({ name: 'Mara Lind' });
 });
 
 it("shows the profile again once its account is active again, and refuses to follow it while it isn't", async () => {

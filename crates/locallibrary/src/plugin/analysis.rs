@@ -32,10 +32,15 @@ pub enum AnalysisPart {
     Phrases,
     /// The waveform (a `waveform` field).
     Waveform,
+    /// The cover (a `cover` field): shown where a track has none saved, not written yet.
+    Cover,
 }
 
 impl AnalysisPart {
-    pub const ALL: [AnalysisPart; 3] = [AnalysisPart::Grid, AnalysisPart::Phrases, AnalysisPart::Waveform];
+    pub const ALL: [AnalysisPart; 4] =
+        [AnalysisPart::Grid, AnalysisPart::Phrases, AnalysisPart::Waveform, AnalysisPart::Cover];
+    /// The parts `plugins.apply_analysis` writes into a track's analysis files: all but the cover.
+    pub const WRITTEN: [AnalysisPart; 3] = [AnalysisPart::Grid, AnalysisPart::Phrases, AnalysisPart::Waveform];
 
     /// The type of the field it's in.
     pub fn kind(self) -> FieldType {
@@ -43,6 +48,7 @@ impl AnalysisPart {
             AnalysisPart::Grid => FieldType::Beats,
             AnalysisPart::Phrases => FieldType::Phrases,
             AnalysisPart::Waveform => FieldType::Waveform,
+            AnalysisPart::Cover => FieldType::Cover,
         }
     }
 
@@ -52,6 +58,7 @@ impl AnalysisPart {
             AnalysisPart::Grid => "grid",
             AnalysisPart::Phrases => "phrases",
             AnalysisPart::Waveform => "waveform",
+            AnalysisPart::Cover => "cover",
         }
     }
 }
@@ -95,6 +102,11 @@ impl Plugins {
     /// analyzer has worked them out for yet, and those whose files can't take them (none, or
     /// rekordbox's colour waveforms), are left out with a warning.
     pub fn plan_apply_analysis(&self, req: &ApplyAnalysis, vault: &Vault, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+        if req.parts.iter().any(|p| !AnalysisPart::WRITTEN.contains(p)) {
+            return Err(Error::invalid(
+                "an analyzer's cover isn't written to tracks yet: the player shows it where a track has none",
+            ));
+        }
         let (analyzers, chosen, title) = match (&req.plugin, &req.analyzer) {
             (Some(plugin), Some(analyzer)) => {
                 let slot = self.slot(plugin)?;

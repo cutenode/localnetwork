@@ -164,6 +164,10 @@
 				"copy_on_write": {
 					"description": "Whether a pull makes a track rekordbox's collection holds on the vault's volume a copy-on-write copy of the collection's file. Off when it's not set.",
 					"type": "boolean"
+				},
+				"collection_covers": {
+					"description": "Whether the player saves a track's embedded cover into rekordbox's collection when the collection has none for it. On when it's not set.",
+					"type": "boolean"
 				}
 			}
 		},

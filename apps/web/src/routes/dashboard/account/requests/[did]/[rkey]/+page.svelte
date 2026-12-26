@@ -7,8 +7,8 @@
 	import { requestStanding } from '#lib/request-standing.ts';
 	import { claimTerms } from '#lib/requests.ts';
 	import { labelFor } from '#lib/taxonomy/options.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
 	import type { PageProps } from './$types';
 	import { webHref } from '#lib/web-url.ts';
 

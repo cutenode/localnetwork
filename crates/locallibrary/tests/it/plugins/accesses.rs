@@ -972,7 +972,8 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
             );
         }
         let listed = m.f.plugins.accounts_and_accesses(&m.f.vault).unwrap().accounts;
-        let due: Vec<(bool, bool)> = listed.iter().map(|a| (a.signed_in, a.due_soon())).collect();
+        let now = loclib_model::timestamp::now();
+        let due: Vec<(bool, bool)> = listed.iter().map(|a| (a.signed_in, a.due_soon(now))).collect();
         let expected = match standing {
             SignedOut | SessionEnded | Lost => vec![(false, false)],
             Expiring => vec![(true, true)],

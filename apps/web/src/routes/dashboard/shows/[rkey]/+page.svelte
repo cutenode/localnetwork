@@ -7,7 +7,7 @@
 	import ShowForm from '#lib/components/ShowForm.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { type ShowFormValues, showFormDefaults } from '#lib/shows.ts';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

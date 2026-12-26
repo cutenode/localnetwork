@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'svelte';
+import { flushSync, type ComponentProps } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -287,7 +287,9 @@ describe('LookEditor', () => {
 		const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 		await open(nightShift);
 
-		await page.getByRole('button', { name: 'Copy code' }).click();
+		// From the keyboard: a click() would advance the fake timers for as long as it takes, into the two seconds.
+		page.getByRole('button', { name: 'Copy code' }).element().focus();
+		await userEvent.keyboard('{Enter}');
 
 		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 		expect(copy.mock.calls[0]?.[0]).toContain('--name: "Night Shift";');
@@ -295,7 +297,9 @@ describe('LookEditor', () => {
 		await vi.advanceTimersByTimeAsync(1999);
 		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 		await vi.advanceTimersByTimeAsync(1);
-		await expect.element(page.getByRole('button', { name: 'Copy code' })).toBeVisible();
+		flushSync();
+		// Looked up once, as expect.element would advance the timers until it's back.
+		expect(page.getByRole('button', { name: 'Copy code' }).query()).not.toBeNull();
 	});
 
 	it('stays on Copy code when the browser won’t copy', async () => {

@@ -62,11 +62,11 @@ flowchart LR
     ownunpublish["profile unpublish,<br/>settings unpublish"] --> owngone["Deletes your profile<br/>or My Settings"]
     keysdown["The player's take down<br/>your published keys"] --> keysgone["Deletes your keys; the player<br/>publishes them again only when asked"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
-    teal["teal.listened, with<br/>teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]
+    teal["The player once a listen counts,<br/>or teal.listened, with teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```
 
-Source: [`crates/locallibrary/src/publish.rs`](../../../../crates/locallibrary/src/publish.rs), [`crates/locallibrary/src/atmosphere/lexicon.rs`](../../../../crates/locallibrary/src/atmosphere/lexicon.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs), [`docs/account.md`](../account.md), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`lexicons/computer/localnetwork`](../../../../lexicons/computer/localnetwork), [`crates/locallibrary/src/api/keybinds.rs`](../../../../crates/locallibrary/src/api/keybinds.rs)
+Source: [`crates/locallibrary/src/publish.rs`](../../../../crates/locallibrary/src/publish.rs), [`crates/locallibrary/src/atmosphere/lexicon.rs`](../../../../crates/locallibrary/src/atmosphere/lexicon.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs), [`docs/account.md`](../account.md), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`lexicons/computer/localnetwork`](../../../../lexicons/computer/localnetwork), [`crates/locallibrary/src/api/keybinds.rs`](../../../../crates/locallibrary/src/api/keybinds.rs), [`src/tui/app/teal.rs`](../../src/tui/app/teal.rs)
 
 ## Publishing a set
 

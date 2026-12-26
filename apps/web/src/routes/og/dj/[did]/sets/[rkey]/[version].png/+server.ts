@@ -5,6 +5,7 @@ import { cardPaths } from '#lib/server/og/paths.ts';
 import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { setCard } from '#lib/server/og/set-card.ts';
+import { hideTakenDown } from '#lib/server/active-accounts.ts';
 import { hideInactiveAccount, personName } from '#lib/server/profile-page.ts';
 import type { RequestHandler } from './$types';
 
@@ -19,6 +20,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const set = await app.recordings.set(params.did, params.rkey);
 
 	if (!set) error(404, 'Not found');
+	await hideTakenDown(app, set.uri, 'Not found', null);
 	const { profile, name } = await personName(app, await app.accounts.view(params.did));
 	const { props, version } = setCard(set, name, profile);
 	const path = cardPaths.set(params.did, params.rkey, version);

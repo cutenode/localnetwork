@@ -28,10 +28,10 @@
 	};
 </script>
 
-<Story name="A DJ's" args={neon} globals={desktop} />
+<Story name="A DJ's" args={neon} globals={desktop} tags={['desktop-only']} />
 
 <Story name="A DJ's, phone, light" args={neon} globals={phone} beforeEach={light} />
 
-<Story name="None yet" args={none} globals={desktop} />
+<Story name="None yet" args={none} globals={desktop} tags={['desktop-only']} />
 
 <Story name="None yet, phone, light" args={none} globals={phone} beforeEach={light} />

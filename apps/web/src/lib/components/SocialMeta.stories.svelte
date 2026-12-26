@@ -3,7 +3,7 @@
 	import { expect } from 'storybook/test';
 	import type { PageMeta } from '#lib/meta.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
-	import CodeBlock from '#lib/ui/CodeBlock.svelte';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
 	import SocialMeta from './SocialMeta.svelte';
 
 	// No autodocs: every story on one docs page would write into the same head, and each preview would show them all.

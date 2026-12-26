@@ -8,7 +8,7 @@
     },
     "extras": {
       "type": "boolean",
-      "description": "Also each play's waveform, hot cues and phrases, from the drive the mix was matched\nagainst when it's mounted.",
+      "description": "Also each play's waveform, hot cues and phrases, from the drive its track was found on\nwhen it's mounted.",
       "default": false
     }
   },

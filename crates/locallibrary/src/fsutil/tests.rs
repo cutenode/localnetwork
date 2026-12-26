@@ -55,6 +55,20 @@ fn a_copy_that_doesnt_match_its_hash_is_refused() {
     assert_eq!(mtime_secs(&fs::metadata(&dst).unwrap()), 1_600_000_000);
 }
 
+/// Regression: setting a time opened the file for writing, so a read-only one, like a vault object,
+/// couldn't be dated.
+#[cfg(unix)]
+#[test]
+fn a_read_only_file_can_be_dated() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("object");
+    fs::write(&path, b"audio").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    set_mtime(&path, 1_600_000_000).unwrap();
+    assert_eq!(mtime_secs(&fs::metadata(&path).unwrap()), 1_600_000_000);
+}
+
 #[test]
 fn missing_files_read_as_nothing_and_remove_as_nothing() {
     let dir = tempfile::tempdir().unwrap();

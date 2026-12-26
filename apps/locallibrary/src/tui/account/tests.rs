@@ -332,8 +332,10 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     use hegel::generators as gs;
     let (mut app, _dir) = blank(View::Profile);
     let days = tc.draw(gs::sampled_from(&[-400i64, -1, 1, 3, 200][..]));
-    let until =
-        (loclib_model::timestamp::now() + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
+    // Half a day past a whole number of days, so the bar, which reads the clock a moment later,
+    // agrees with what's expected at `now`.
+    let now = loclib_model::timestamp::now();
+    let until = (now + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
     let mut info = signed_in(&until);
     let loopback = tc.draw(gs::booleans());
     if loopback {
@@ -345,7 +347,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     let bar = shown(&app.profile.account, 220);
     assert!(bar.contains(&format!("Atmosphere account {}", info.name())), "{bar}");
     assert_eq!(bar.contains("as the development client"), loopback, "{bar}");
-    if info.expired() {
+    if info.expired(now) {
         assert!(bar.contains("session ended"), "{bar}");
     } else if days == 1 {
         let by = local_time(info.sign_in_again_by, "%Y-%m-%d");
@@ -358,7 +360,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     } else {
         assert!(!bar.contains("session"), "{bar}");
     }
-    let says = if info.due_soon() { " sign in again" } else { " sign out" };
+    let says = if info.due_soon(now) { " sign in again" } else { " sign out" };
     let line = app.profile.account.line(width);
     let narrow = shown(&app.profile.account, width);
     assert!(bar.ends_with(says) && narrow.ends_with(says), "{narrow}");
@@ -374,7 +376,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     }
     // About to end or ended, the key signs in again (not pressed here: that goes to the network),
     // and signing out is its own action.
-    let sign_out = if info.due_soon() {
+    let sign_out = if info.due_soon(now) {
         assert_eq!(app.profile.account.action(), format!("sign in again as {}", info.name()));
         assert_eq!(app.profile.account.sign_out_too(), Some(format!("sign out of {}", info.name())));
         Act::ProfileSignOut

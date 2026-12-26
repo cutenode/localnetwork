@@ -98,20 +98,29 @@ fn a_torn_file_with_its_sources_time_is_unfinished() {
 }
 
 /// A note whose removal never reached the disk outlives the write that made it. A later write,
-/// cut off in turn, keeps the file it finished replacing, whatever the stale note says about it.
+/// cut off in turn, keeps the file it finished replacing, whatever the stale note says about it,
+/// even when it started in the same millisecond, as two writes in a row on a fast drive can.
 #[hegel::test(test_cases = 4)]
-#[hegel::explicit_test_case(by_tidy = false)]
-#[hegel::explicit_test_case(by_tidy = true)]
+#[hegel::explicit_test_case(by_tidy = false, same_millisecond = false)]
+#[hegel::explicit_test_case(by_tidy = true, same_millisecond = false)]
+#[hegel::explicit_test_case(by_tidy = false, same_millisecond = true)]
+#[hegel::explicit_test_case(by_tidy = true, same_millisecond = true)]
 fn prop_a_stale_note_leaves_a_later_writes_files(tc: hegel::TestCase) {
     let by_tidy = tc.draw(hegel::generators::booleans());
+    let same_millisecond = tc.draw(hegel::generators::booleans());
     let dir = tempfile::tempdir().unwrap();
     let mut d = cut_off(dir.path());
+    let first = started(&d);
     let key = "Contents/a.mp3";
     note(&d, [(key.to_string(), 4, TIME)].into_iter()).unwrap();
     put(&d, key, b"old!", TIME);
     // The write finished, but the note's removal was lost (not `forget`).
     d.finish(None, &Ctx::silent()).unwrap();
     d.begin(LineageOp::Sync, "replace it", None).unwrap();
+    if same_millisecond {
+        d.state_mut().unwrap().pending.as_mut().unwrap().started = first.unwrap();
+        d.save_state().unwrap();
+    }
     put(&d, key, b"new audio", TIME + 300);
     // Cut off here: the next run finds the drive marked, and the first write's note.
     let mut d = Device::open(dir.path()).unwrap();

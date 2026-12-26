@@ -1,11 +1,13 @@
 // `node tools/queue/cli.ts`, on a merge queue group: prints `tested=true` or `tested=false` for the
 // step's outputs, and why to the log. windows.ts says what it compares. `node tools/queue/cli.ts
 // passes ...` prints a pull request's pass keys, `group-passed ...` whether a group's pull request
-// saved a pass for one of its jobs (passes.ts), and `wiring ...` the jobs a pull request's change to
-// a reusable workflow can fail (wiring.ts). Only those three load the root's dependencies: the
-// Windows step runs on Node alone.
+// saved a pass for one of its jobs (passes.ts), `wiring ...` the jobs a pull request's change to
+// a reusable workflow can fail (wiring.ts), and `codeql-unchanged` the CodeQL languages that the
+// NUL-separated files on stdin leave alone (codeql.ts). Only those four load the root's
+// dependencies: the Windows step runs on Node alone.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import type { Outcome } from '../outcome.ts';
 import { windowsTested } from './windows.ts';
 
@@ -44,6 +46,17 @@ async function group() {
 	process.stdout.write(`passed=${verdict.passed}\n`);
 }
 
+async function codeqlUnchanged() {
+	const { unchanged } = await import('./codeql.ts');
+	const files = (await text(process.stdin)).split('\0').filter(Boolean);
+	// The filters' globs are written for ordinary paths, so a name with a newline or another control
+	// character gets every language analyzed rather than trusted to match.
+	const odd = files.find((file) => /\p{Cc}/u.test(file));
+
+	if (odd !== undefined) console.error(`Analyzing every language for ${JSON.stringify(odd)}`);
+	process.stdout.write(`unchanged=${JSON.stringify(odd === undefined ? unchanged(files) : [])}\n`);
+}
+
 function windows() {
 	const verdict = windowsTested({ sha, repo, workflowsChanged: process.env.WORKFLOWS_CHANGED }, get);
 
@@ -61,4 +74,5 @@ const [, , command] = process.argv;
 if (command === 'passes') await printed('./passes.ts');
 else if (command === 'wiring') await printed('./wiring.ts');
 else if (command === 'group-passed') await group();
+else if (command === 'codeql-unchanged') await codeqlUnchanged();
 else windows();

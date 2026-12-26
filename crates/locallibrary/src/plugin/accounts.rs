@@ -66,10 +66,10 @@ const MAX_ANSWER: u64 = 1 << 20;
 /// refreshed, or whose refresh token runs out.
 pub const WARN_DAYS: i64 = 2;
 
-/// Whether an account that signs itself out at `at` is to be warned about now: it does within
-/// [`WARN_DAYS`], or did.
-pub fn due_soon(at: DateTime<Utc>) -> bool {
-    at - loclib_model::timestamp::now() <= chrono::Duration::days(WARN_DAYS)
+/// Whether an account that signs itself out at `at` is to be warned about at `now`: it does
+/// within [`WARN_DAYS`], or did.
+pub fn due_soon(at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    at - now <= chrono::Duration::days(WARN_DAYS)
 }
 
 /// What a token endpoint answers besides OAuth 2's own fields: how many seconds the refresh token
@@ -120,10 +120,10 @@ struct Tokens {
 }
 
 impl Tokens {
-    /// What a token endpoint answered, keeping the refresh token it had (and when that runs out)
-    /// and the scopes when a refresh's answer leaves them out.
-    fn from(answer: &Answer, had: Option<Tokens>) -> Tokens {
-        let at = |d: Duration| chrono::Duration::from_std(d).ok().map(|d| loclib_model::timestamp::now() + d);
+    /// What a token endpoint answered at `now`, keeping the refresh token it had (and when that
+    /// runs out) and the scopes when a refresh's answer leaves them out.
+    fn from(answer: &Answer, had: Option<Tokens>, now: DateTime<Utc>) -> Tokens {
+        let at = |d: Duration| chrono::Duration::from_std(d).ok().map(|d| now + d);
         let scopes = answer.scopes().map(|s| s.iter().map(|s| s.to_string()).collect());
         let refresh_token = answer.refresh_token().map(|t| t.secret().clone());
         let lasts = answer.extra_fields().refresh_token_expires_in.map(Duration::from_secs).and_then(at);
@@ -320,7 +320,7 @@ impl Plugin {
         let send = |r: HttpRequest| self.send_token(t, r);
         match client.exchange_refresh_token(&RefreshToken::new(refresh)).request(&send) {
             Ok(answer) => {
-                let fresh = Tokens::from(&answer, Some(had));
+                let fresh = Tokens::from(&answer, Some(had), loclib_model::timestamp::now());
                 self.seen(&fresh);
                 Ok(Some(fresh))
             }

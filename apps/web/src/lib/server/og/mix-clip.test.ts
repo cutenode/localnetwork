@@ -7,7 +7,7 @@ import { type MixPlay, type MixReport, playColor } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { lookOf } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
-import { onColour } from '#lib/ui/contrast.ts';
+import { onColour } from '@localnetwork/ui/contrast.ts';
 import { backdropUnderFrames, fieldLayers } from '#lib/server/testing/backdrops.ts';
 import { clipTimeline, drawMixClip, nowPlaying } from './mix-clip';
 import { drawCard, layoutLayers, renderCard } from './render';
@@ -66,8 +66,8 @@ describe("a mix clip's timeline", () => {
 		fc.integer({ min: 0, max: 86_400 })
 	);
 
-	it('runs six seconds in at most 37 frames, each a while, whatever times the report gives', () => {
-		fc.assert(
+	it('runs six seconds in at most 37 frames, each a while, whatever times the report gives', async () => {
+		await fc.assert(
 			fc.property(
 				anyTime,
 				fc.array(anyTime, { maxLength: 2000 }),

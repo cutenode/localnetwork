@@ -6,7 +6,7 @@
 	import { bookingsByTurn } from '#lib/bookings.page-only.ts';
 	import { withDetail } from '#lib/format.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
 	let {

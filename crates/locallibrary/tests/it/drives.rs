@@ -311,8 +311,8 @@ fn scrub_without_a_vault_uses_the_drives_own_records_and_a_sibling() {
     // Wait out FAT's racy window so the records count.
     let audio = first_audio(&b);
     let path = paths::to_fs(b.root(), &audio);
-    let old = filetime::FileTime::from_unix_time(filetime::FileTime::now().unix_seconds() - 60, 0);
-    filetime::set_file_mtime(&path, old).unwrap();
+    let old = loclib_model::timestamp::now().timestamp() - 60;
+    locallibrary::fsutil::set_mtime(&path, old).unwrap();
     let r0 = scrub::scrub(&b, None, &[], &ScrubOptions::default(), &ctx()).unwrap();
     assert!(r0.is_clean());
 
@@ -382,11 +382,11 @@ fn player_names_are_per_drive_and_survive_sync() {
     assert_eq!(c.relation, Relation::Identical);
 }
 
-/// Regression: a sync or pack onto a stick with no exportLibrary.db gave it the source's player
-/// name and colour, as there was none to keep, so a set stick showed up on the players as the main
+/// Regression: a sync or pack onto a drive with no exportLibrary.db gave it the source's player
+/// name and color, as there was none to keep, so a set drive showed up on the players as the main
 /// drive. It's left with none, and the plan says so.
 #[test]
-fn a_stick_without_onelibrary_gets_no_player_name() {
+fn a_drive_without_onelibrary_gets_no_player_name() {
     use locallibrary::pack::{self, PackOptions};
     let dir = tempfile::tempdir().unwrap();
     let a_root = common::bigger_drive(dir.path(), "A");

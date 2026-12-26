@@ -117,7 +117,7 @@
 	{@render page(data(NEON, 'negotiating'))}
 </Story>
 
-<Story name="Your turn on a tablet" asChild globals={tablet}>
+<Story name="Your turn on a tablet" asChild globals={tablet} tags={['desktop-only']}>
 	{@render page(data(NEON, 'negotiating'))}
 </Story>
 

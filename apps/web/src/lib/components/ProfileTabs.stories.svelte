@@ -18,6 +18,7 @@
 <Story
 	name="Every tab"
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		const tab = (name: string) => canvas.getByRole('tab', { name });
@@ -38,12 +39,13 @@
 	name="Linked to Sets"
 	args={{ requested: 'sets' }}
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).getByRole('tabpanel', { name: 'Sets' })).toBeInTheDocument();
 	}}
 />
 
-<Story name="Linked to Sets, light" args={{ requested: 'sets' }} globals={desktop} beforeEach={light} />
+<Story name="Linked to Sets, light" args={{ requested: 'sets' }} globals={desktop} tags={['desktop-only']} beforeEach={light} />
 
 <Story name="Linked to Sets on a phone" args={{ requested: 'sets' }} globals={phone} />
 

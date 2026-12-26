@@ -142,14 +142,12 @@ fn prop_the_publish_scopes_cover_exactly_locallibrarys_records(tc: TestCase) {
 fn prop_days_left_and_expiry_agree_with_the_due_date(tc: TestCase) {
     let day = 86_400;
     let offset = tc.draw(gs::integers::<i64>().min_value(-40 * day).max_value(40 * day));
-    // Checked a moment after it's due: far enough from a day's boundary not to cross it.
-    tc.assume((offset.rem_euclid(day)) > 5 && offset.rem_euclid(day) < day - 5);
     let handle = tc.draw(gs::optional(gs::text().min_size(1).max_size(12)));
-    let account =
-        info("did:plc:abc", handle.clone(), vec![], loclib_model::timestamp::now() + chrono::Duration::seconds(offset));
-    assert_eq!(account.days_left(), offset / day, "{offset}");
-    assert_eq!(account.expired(), offset < 0);
-    assert_eq!(account.due_soon(), offset <= locallibrary::plugin::WARN_DAYS * day, "{offset}");
+    let now = loclib_model::timestamp::now();
+    let account = info("did:plc:abc", handle.clone(), vec![], now + chrono::Duration::seconds(offset));
+    assert_eq!(account.days_left(now), offset / day, "{offset}");
+    assert_eq!(account.expired(now), offset <= 0);
+    assert_eq!(account.due_soon(now), offset <= locallibrary::plugin::WARN_DAYS * day, "{offset}");
     assert_eq!(account.name(), handle.map_or("did:plc:abc".to_string(), |h| format!("@{h}")));
 }
 
@@ -798,9 +796,11 @@ fn prop_checking_and_signing_out_agree_with_a_model(tc: TestCase) {
         assert_eq!(status.last_handle, last_handle);
         assert_eq!(atmosphere::last_handle(root), last_handle);
         assert_eq!(root.join(session_store::SECRETS_FILE).exists(), account.is_some(), "secrets only while signed in");
+        // Counted from when it signed in, not from the clock now: a read now can fall in the same
+        // millisecond as the sign-in's, or the next.
         if let Some(a) = &account {
-            let expected = Some(SESSION_LIMIT_DAYS - 1);
-            assert_eq!(atmosphere::status(root).unwrap().map(|i| i.days_left()), expected, "{a:?}");
+            let left = atmosphere::status(root).unwrap().map(|i| i.days_left(i.signed_in_at));
+            assert_eq!(left, Some(SESSION_LIMIT_DAYS), "{a:?}");
         }
     }
 }

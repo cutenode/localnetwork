@@ -58,7 +58,7 @@ pub struct SettingsExport {
     #[serde(default)]
     pub mix: Map<String, Value>,
     /// What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of
-    /// rekordbox's collection.
+    /// rekordbox's collection, and whether the player saves covers into it.
     #[serde(default)]
     pub vault: Map<String, Value>,
     /// The host's settings for plugins: which analyzer each field role is read from, when a

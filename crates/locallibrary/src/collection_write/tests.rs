@@ -1720,6 +1720,7 @@ fn a_collection_edit_record_with_a_key_it_doesnt_have_is_refused() {
     }
 }
 
+mod cover;
 mod props;
 mod restore;
 mod values;

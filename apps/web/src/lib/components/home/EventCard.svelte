@@ -3,7 +3,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import type { HomeEvent } from '#lib/home-events.ts';
 	import { EVENT_STATUS, isCancelled, venueClock, venueDay } from '#lib/shows.ts';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
 	import { webHref } from '#lib/web-url.ts';
 
 	/**

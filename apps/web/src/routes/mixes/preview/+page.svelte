@@ -3,9 +3,9 @@
 	import MixReport from '#lib/components/mix/MixReport.svelte';
 	import type { MixReport as Report } from '#lib/mix/report.ts';
 	import { parseMixReport, parseMixReportText } from '#lib/mix/schema.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import CodeBlock from '#lib/ui/CodeBlock.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 
 	let report = $state<Report | null>(null);
 

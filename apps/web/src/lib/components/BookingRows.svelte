@@ -2,7 +2,7 @@
 	import { type BookingGroup, bookingMark, isBookedSide } from '#lib/bookings.page-only.ts';
 	import { accountLabel, timeAgo } from '#lib/format.ts';
 	import type { BookingListThread } from '#lib/types.ts';
-	import DateBlock from '#lib/ui/DateBlock.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
 	import StatusPill from './StatusPill.svelte';
 
 	/**

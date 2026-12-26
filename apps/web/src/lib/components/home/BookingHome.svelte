@@ -6,11 +6,11 @@
 	import ShowList from '#lib/components/ShowList.svelte';
 	import { performerSummary } from '#lib/performers.ts';
 	import { pluralize } from '#lib/format.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
-	import Section from '#lib/ui/Section.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Section from '@localnetwork/ui/Section.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import type { PageData } from '../../../routes/$types';
 
 	/** The home page for booking DJs, while the socialHome flag is off. */

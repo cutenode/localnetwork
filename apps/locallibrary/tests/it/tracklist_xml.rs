@@ -94,9 +94,9 @@ fn a_drive_is_built_from_a_rekordbox_xml_collection() {
     );
     let xml_file = env.outside("rekordbox.xml");
     std::fs::write(&xml_file, collection).unwrap();
-    let stick = env.outside("stick");
+    let thumb = env.outside("drive");
     let option = format!("file={}", xml_file.display());
-    let build = ["collection", "export", path(&stick), "--from", "tracklist:rekordbox-xml", "--folder", path(&music)];
+    let build = ["collection", "export", path(&thumb), "--from", "tracklist:rekordbox-xml", "--folder", path(&music)];
     let build = [&build[..], &["--option", &option]].concat();
     let dry = env.run(&[&build[..], &["--dry-run"]].concat());
     let said = format!("{}{}", dry.out, dry.err);
@@ -109,7 +109,7 @@ fn a_drive_is_built_from_a_rekordbox_xml_collection() {
 
     let done = env.run(&[&["--yes"][..], &build].concat());
     assert_eq!(done.code, 0, "{}{}", done.out, done.err);
-    let s = path(&stick);
+    let s = path(&thumb);
     let tracks = env.json(&["tracks", s]);
     let glue = tracks["tracks"].as_array().unwrap().iter().find(|t| t["title"] == "Glue").unwrap();
     let fields = (glue["artist"].as_str(), glue["genre"].as_str(), glue["bpm"].as_f64());

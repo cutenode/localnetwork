@@ -571,9 +571,9 @@ fn prop_repairing_what_verify_found_puts_the_library_back(tc: TestCase) {
         let at = tc.draw(gs::integers::<usize>().max_value(bytes.len() - 1));
         let mut worse = bytes.clone();
         worse[at] ^= tc.draw(gs::integers::<u8>().min_value(1));
-        let mtime = filetime::FileTime::from_last_modification_time(&std::fs::metadata(path).unwrap());
+        let mtime = std::fs::metadata(path).unwrap().modified().unwrap();
         std::fs::write(path, worse).unwrap();
-        filetime::set_file_mtime(path, mtime).unwrap();
+        locallibrary::fsutil::set_modified(path, mtime).unwrap();
     }
     let relative = |p: &Path| p.strip_prefix(&a).unwrap().to_string_lossy().replace('\\', "/");
     let found = s.ok("drive.verify", check.clone());

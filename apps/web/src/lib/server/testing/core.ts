@@ -1,7 +1,8 @@
-import { XRPCError } from '@atproto/api';
-import { type AccountStatus, AccountStatuses } from '../atproto/account-status';
+import { type ComAtprotoLabelDefs, XRPCError } from '@atproto/api';
+import { type AccountStatus, AccountStatuses, withTakedowns } from '../atproto/account-status';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri, rootSpaces } from '../atproto/spaces';
+import { takedownLookup } from '../atproto/takedown-labels';
 import { AuditLog } from '../audit/log';
 import { ensureRootSpaces } from '../bootstrap';
 import type { Core } from '../core';
@@ -37,7 +38,7 @@ import { PerformerService } from '../services/performer-registry';
 import { PerformerTeams } from '../services/performer-teams';
 import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
-import { ProfileService } from '../services/profiles';
+import { ProfileService, profileUri } from '../services/profiles';
 import { ThemeService } from '../services/themes';
 import { RsvpService } from '../services/rsvps';
 import { RequestService } from '../services/requests';
@@ -107,8 +108,19 @@ export async function createTestServices(
 	 */
 	const accountStatus = new Map<string, AccountStatus>();
 
+	/**
+	 * The moderation labeler's labels, as it would answer queryLabels about the subjects (accounts, records) asked: none
+	 * unless a test adds them. Nothing keeps its answers, so a page asks again each time.
+	 */
+	const labels: ComAtprotoLabelDefs.Label[] = [];
+	const takedowns = takedownLookup(async (subjects) => labels.filter((label) => subjects.includes(label.uri)));
+
 	const accountStatuses = new AccountStatuses({
-		lookup: async (did) => accountStatus.get(did) ?? 'active',
+		lookup: withTakedowns(
+			async (did) => accountStatus.get(did) ?? 'active',
+			takedowns,
+			(did) => [did, profileUri(did)]
+		),
 		accounts: async () => [...accountStatus.keys()],
 		logger: silentLogger,
 		freshMs: 0
@@ -137,6 +149,7 @@ export async function createTestServices(
 		audit,
 		accounts,
 		accountStatuses,
+		takedowns,
 		notify: notifications.notify.bind(notifications),
 		watchSpace: async () => {},
 		fetchSpaceBlob: async (_space, _repo, cid) => {
@@ -331,6 +344,7 @@ export async function createTestServices(
 		accounts,
 		accountStatus,
 		accountStatuses,
+		labels,
 		notifications,
 		sets,
 		requests,

@@ -20,6 +20,10 @@ pub struct VaultPrefs {
     /// turned on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub copy_on_write: bool,
+    /// Whether the player saves a track's embedded cover into rekordbox's collection when the
+    /// collection has none for it, as rekordbox saves one. On unless set to false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collection_covers: Option<bool>,
 }
 
 impl VaultPrefs {
@@ -29,5 +33,10 @@ impl VaultPrefs {
 
     pub fn save(&self, vault: &Vault) -> Result<()> {
         fsutil::write_json_atomic(&vault.root().join(PREFS_FILE), self)
+    }
+
+    /// Whether covers are saved into rekordbox's collection ([`VaultPrefs::collection_covers`]).
+    pub fn saves_collection_covers(&self) -> bool {
+        self.collection_covers != Some(false)
     }
 }

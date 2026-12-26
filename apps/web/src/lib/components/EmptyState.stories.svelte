@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import EmptyState from './EmptyState.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Empty state', component: EmptyState, tags: ['autodocs'] });

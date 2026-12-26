@@ -6,7 +6,7 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import { gzipped } from '#lib/server/compress.ts';
 import { PREVIEW_COOKIE } from '#lib/server/flags/preview.ts';
-import { COLOR_SCHEME_COOKIE, colorScheme } from '#lib/color-scheme.ts';
+import { COLOR_SCHEME_COOKIE, colorScheme } from '@localnetwork/ui/color-scheme.ts';
 import { CRAWLER_HEAD, withCrawlerHead } from '#lib/server/crawler-head.ts';
 import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/http.ts';
 import { createLogger, type Logger } from '#lib/server/logger.ts';

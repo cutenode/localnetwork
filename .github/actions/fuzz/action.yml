@@ -12,11 +12,20 @@ inputs:
   seconds:
     description: How long each target runs.
     required: true
+  sccache-access-key-id:
+    description: The R2 token .github/actions/sccache compiles with; empty for none.
+    default: ""
+  sccache-secret-access-key:
+    description: Its secret access key.
+    default: ""
 
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/fuzz-setup
+      with:
+        sccache-access-key-id: ${{ inputs.sccache-access-key-id }}
+        sccache-secret-access-key: ${{ inputs.sccache-secret-access-key }}
     # Built up front, so the runs don't queue on cargo's lock to build the same thing: every target
     # in one build, or each chosen one. Each target's log is printed whole once they've all finished.
     - shell: bash

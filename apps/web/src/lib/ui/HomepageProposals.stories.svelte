@@ -5,16 +5,16 @@
 	import { locallibrary } from '#lib/tools/locallibrary.ts';
 	import { localtoolbox } from '#lib/tools/localtoolbox.ts';
 	import type { ShowEvent, ShowRecord } from '#lib/types.ts';
-	import Button from './Button.svelte';
-	import Card from './Card.svelte';
-	import { onColour } from './contrast.ts';
-	import CodeBlock from './CodeBlock.svelte';
-	import DateBlock from './DateBlock.svelte';
-	import Eyebrow from './Eyebrow.svelte';
-	import Monogram from './Monogram.svelte';
-	import Section from './Section.svelte';
-	import SectionHeader from './SectionHeader.svelte';
-	import Tag from './Tag.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import { onColour } from '@localnetwork/ui/contrast.ts';
+	import CodeBlock from '@localnetwork/ui/CodeBlock.svelte';
+	import DateBlock from '@localnetwork/ui/DateBlock.svelte';
+	import Eyebrow from '@localnetwork/ui/Eyebrow.svelte';
+	import Monogram from '@localnetwork/ui/Monogram.svelte';
+	import Section from '@localnetwork/ui/Section.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import Waveform from './Waveform.svelte';
 
 	/**

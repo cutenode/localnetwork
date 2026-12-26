@@ -6,12 +6,12 @@ use super::*;
 fn mount_folders_are_not_volumes() {
     let dir = tempfile::tempdir().unwrap();
     let (media, user) = (dir.path().join("media"), dir.path().join("media/sam"));
-    for v in [user.join("STICK"), media.join("usb0")] {
+    for v in [user.join("THUMB"), media.join("usb0")] {
         std::fs::create_dir_all(v).unwrap();
     }
     let mut found = in_mount_folders(&[user.clone(), media.clone()]);
     found.sort();
-    assert_eq!(found, [user.join("STICK"), media.join("usb0")]);
+    assert_eq!(found, [user.join("THUMB"), media.join("usb0")]);
 }
 
 fn entry(fp: u8) -> LineageEntry {
@@ -349,11 +349,11 @@ fn prop_a_formatted_drive_keeps_only_its_identity(tc: hegel::TestCase) {
 /// folders it names, each once however it's named; without it the disks are shown. Linux's mount
 /// folders hold volumes, but aren't volumes themselves, even when one holds another.
 #[hegel::test(test_cases = 30)]
-#[hegel::explicit_test_case(names = vec!["STICK", "usb0"], user = true, twice = true)]
+#[hegel::explicit_test_case(names = vec!["THUMB", "usb0"], user = true, twice = true)]
 fn prop_the_test_switch_shows_only_its_own_folders(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let names: Vec<&str> =
-        tc.draw(gs::vecs(gs::sampled_from(vec!["STICK", "usb0", "Main", "B"])).max_size(3).unique(true));
+        tc.draw(gs::vecs(gs::sampled_from(vec!["THUMB", "usb0", "Main", "B"])).max_size(3).unique(true));
     let user = tc.draw(gs::booleans());
     let twice = tc.draw(gs::booleans());
     let dir = tempfile::tempdir().unwrap();
@@ -528,7 +528,7 @@ fn a_scan_rewrites_the_hash_cache_only_when_a_file_changed() {
         let p = root.join(key);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, bytes).unwrap();
-        filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(1_600_000_000, 0)).unwrap();
+        crate::fsutil::set_mtime(&p, 1_600_000_000).unwrap();
     };
     write(paths::EXPORT_PDB, b"pdb");
     write("PIONEER/USBANLZ/P000/00000001/ANLZ0000.DAT", b"anlz");

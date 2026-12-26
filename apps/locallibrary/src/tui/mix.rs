@@ -15,8 +15,8 @@ use locallibrary::api;
 use locallibrary::mix::export;
 use locallibrary::mix::index::Cache;
 use locallibrary::mix::prefs::MixPrefs;
-use locallibrary::mix::report::{self, Drive};
-use locallibrary::mix::{self, Identifier, MixReport, MixWaveform, Play, Transition};
+use locallibrary::mix::report::{self, Drive, ShownFields};
+use locallibrary::mix::{self, Identifier, MixReport, MixSource, MixWaveform, Play, SourceLibrary, Transition};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase};
 use locallibrary::tokens::bands;
@@ -101,9 +101,8 @@ fn file_name(p: &Path) -> String {
 /// An identified set, and what drawing it needs from the drive.
 pub struct Opened {
     pub report: MixReport,
-    /// The drive whose library it was matched against.
-    pub root: PathBuf,
-    library: Arc<Library>,
+    /// Where each of the report's sources is, and its export, in the order of its sources.
+    pub sources: Vec<(PathBuf, Arc<Library>)>,
     /// Each play's analysis files from the drive (waveform, cues, phrases), in play order.
     pub analyses: Arc<[TrackAnalysis]>,
     pub cover: Option<Art>,
@@ -511,20 +510,36 @@ fn identify(
         }
     };
     let ctx = Ctx::new(&on_event, cancel);
-    let device = Device::open(root)?;
     // Fingerprints are cached in the vault, made here if there's none yet.
     let vault = Vault::open_or_init(vault_root)?;
-    let id =
-        Identifier::with_library(&device, library.clone(), &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, &ctx)?;
+    let id = Identifier::of(sources(root, library)?, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, &ctx)?;
     let report = id.identify(path, &mix::Options::default(), &ctx)?;
-    let analyses = report.plays.iter().map(|p| api::analysis_of(&device, &p.track)).collect();
+    let analyses = report.plays.iter().map(|p| api::analysis_of(&id.sources[p.source].device, &p.track)).collect();
     let cover = report.mix.cover.as_ref().and_then(|c| c.read().ok()).and_then(|b| Art::decode(&b));
     // The player plays the recording itself; for a project, the audio exported from it.
     let audio = match loclib_aup::is_project(&report.mix.path) {
         true => report::project_audio(&report.mix.path),
         false => Some(report.mix.path.clone()),
     };
-    Ok(Opened { report, root: device.root().to_path_buf(), library, analyses, cover, audio })
+    let sources = id.sources.iter().map(|s| (s.device.root().to_path_buf(), s.library.clone())).collect();
+    Ok(Opened { report, sources, analyses, cover, audio })
+}
+
+/// Where a set's tracks are looked for: the drive or collection open at `root` (its export read
+/// already), then every other mounted export (see [`api::mix_sources`]). The open drive stands for
+/// its export.
+fn sources(root: &Path, library: Arc<Library>) -> locallibrary::Result<Vec<SourceLibrary>> {
+    let (open, export) = api::mix_sources(Some(&root.display().to_string()))?.remove(0);
+    let export_id = open.state().and_then(|s| s.export_id);
+    let mut sources = vec![SourceLibrary::with_library(open, library, export)];
+    // With none mounted, the open one is enough.
+    for (d, export) in api::mix_sources(None).unwrap_or_default() {
+        let its = d.state().and_then(|s| s.export_id);
+        if d.root() != sources[0].device.root() && (its.is_none() || its != export_id) {
+            sources.push(SourceLibrary::read(d, export)?);
+        }
+    }
+    Ok(sources)
 }
 
 /// A finished identification (ignored when another was started since).
@@ -666,21 +681,44 @@ fn jump(app: &mut App, forward: bool) {
 fn locate(app: &mut App) {
     let Some(Ok(o)) = &app.mix.opened else { return };
     let Some(p) = app.mix.selected_play() else { return };
-    let (root, path) = (o.root.clone(), p.track.file_path.clone());
+    let Some((root, _)) = o.sources.get(p.source) else { return };
+    let (root, path) = (root.clone(), p.track.file_path.clone());
     app.locate(&root, &path);
 }
 
 /// What writing the set's report or export (to the vault's reports folder, as `locallibrary mix
 /// --open` and `mix export` do) needs, read on a worker: the vault, the DJ's profile choices and the
-/// drive the set was matched against, which must still be the one at its root.
-fn for_writing(vault_root: &Path, report: &MixReport, root: &Path) -> Result<(Vault, ProfilePrefs, Device), String> {
-    let device = Device::open(root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
-    if !report.matched_against(&device) {
-        return Err(format!("the drive at {} isn't the one the set was matched against", root.display()));
+/// drives the set was matched against, each of which must still be the one at its root.
+fn for_writing(
+    vault_root: &Path,
+    report: &MixReport,
+    sources: &[(PathBuf, Arc<Library>)],
+) -> Result<(Vault, ProfilePrefs, Vec<Device>), String> {
+    let mut devices = Vec::new();
+    for ((root, _), source) in sources.iter().zip(&report.sources) {
+        let device = Device::open(root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
+        if !source.is(&device) {
+            return Err(format!("the drive at {} isn't the one the set was matched against", root.display()));
+        }
+        devices.push(device);
     }
     let vault = Vault::open_or_init(vault_root).map_err(|e| e.to_string())?;
     let prefs = api::profile_prefs(&vault).map_err(|e| e.to_string())?;
-    Ok((vault, prefs, device))
+    Ok((vault, prefs, devices))
+}
+
+/// The set's drives as its report and export take them, with each play's analysis read already.
+fn drives<'a>(
+    devices: &'a [Device],
+    sources: &'a [(PathBuf, Arc<Library>)],
+    analyses: &'a [TrackAnalysis],
+    fields: Option<ShownFields<'a>>,
+) -> Vec<Option<Drive<'a>>> {
+    devices
+        .iter()
+        .zip(sources)
+        .map(|(device, (_, library))| Some(Drive { device, library, analyses: Some(analyses), fields }))
+        .collect()
 }
 
 /// Save the set as data for Local Network (as `locallibrary mix export` does), in the
@@ -690,16 +728,15 @@ fn export_data(app: &mut App) {
         app.toast("open a set first", Level::Info);
         return;
     };
-    let (report, library, analyses, root) = (o.report.clone(), o.library.clone(), o.analyses.clone(), o.root.clone());
+    let (report, sources, analyses) = (o.report.clone(), o.sources.clone(), o.analyses.clone());
     let vault_root = app.vault_root.clone();
     app.toast(format!("saving {}.mix.json…", report::id(&report)), Level::Info);
     app.spawn(move || {
-        let (vault, prefs, device) = match for_writing(&vault_root, &report, &root) {
+        let (vault, prefs, devices) = match for_writing(&vault_root, &report, &sources) {
             Ok(w) => w,
             Err(e) => return Msg::Note(e, Level::Error),
         };
-        let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
-        let doc = export::build(&report, Some(drive), &prefs);
+        let doc = export::build(&report, &drives(&devices, &sources, &analyses, None), &prefs);
         let path = report::report_file(&vault, &report, "mix.json");
         let r = serde_json::to_vec(&doc).map_err(|e| e.to_string()).and_then(|json| write_file(&path, &json));
         match r {
@@ -722,19 +759,19 @@ fn html_report(app: &mut App) {
         app.toast("open a set first", Level::Info);
         return;
     };
-    let (report, library, analyses, root) = (o.report.clone(), o.library.clone(), o.analyses.clone(), o.root.clone());
+    let (report, sources, analyses) = (o.report.clone(), o.sources.clone(), o.analyses.clone());
     let vault_root = app.vault_root.clone();
     app.toast(format!("writing {}.html…", report::id(&report)), Level::Info);
     app.spawn(move || {
-        let (vault, prefs, device) = match for_writing(&vault_root, &report, &root) {
+        let (vault, prefs, devices) = match for_writing(&vault_root, &report, &sources) {
             Ok(w) => w,
             Err(e) => return Msg::Note(e, Level::Error),
         };
         let shown = crate::plugins::shown_fields(Some(vault.clone()));
-        let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: Some(&shown) };
+        let drives = drives(&devices, &sources, &analyses, Some(&shown));
         let path = report::report_file(&vault, &report, "html");
         let audio = report::playable_audio(&report.mix.path);
-        let page = report::page(&report, Some(drive), audio.as_deref(), &path, &prefs, false);
+        let page = report::page(&report, &drives, audio.as_deref(), &path, &prefs, false);
         if let Err(e) = write_file(&path, page.as_bytes()) {
             return Msg::Note(e, Level::Error);
         }
@@ -1219,6 +1256,7 @@ fn draw_report(f: &mut Frame, t: &mut MixTab, area: Rect, cx: &Context) {
     if o.audio.is_none() {
         facts.push("no audio to play".into());
     }
+    facts.extend(r.sources.iter().filter_map(MixSource::skipped));
     let mut keys = vec![Span::styled(" keys ", faint())];
     for (i, p) in r.plays.iter().enumerate() {
         if i > 0 {

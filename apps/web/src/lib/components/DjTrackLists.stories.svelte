@@ -15,6 +15,7 @@
 <Story
 	name="Every list"
 	globals={desktop}
+	tags={['desktop-only']}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 
@@ -23,8 +24,8 @@
 	}}
 />
 
-<Story name="Only Picks" args={{ playlists: [] }} globals={desktop} />
+<Story name="Only Picks" args={{ playlists: [] }} globals={desktop} tags={['desktop-only']} />
 
-<Story name="Only playlists" args={{ picks: null }} globals={desktop} />
+<Story name="Only playlists" args={{ picks: null }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Phone" globals={phone} />

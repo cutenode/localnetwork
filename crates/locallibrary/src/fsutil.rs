@@ -5,8 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use filetime::FileTime;
+use chrono::{DateTime, Utc};
 use rayon::prelude::*;
 
 use crate::error::{Action, IoContext, Reason};
@@ -206,7 +207,7 @@ pub fn copy_file(
         tmp.as_file().sync_all().at(tmp.path())?;
     }
     if let Some(secs) = mtime {
-        filetime::set_file_handle_times(tmp.as_file(), None, Some(FileTime::from_unix_time(secs, 0))).at(tmp.path())?;
+        tmp.as_file().set_modified(unix_time(secs)).at(tmp.path())?;
     }
     replace(tmp.into_temp_path(), dst)?;
     Ok(hash)
@@ -362,7 +363,7 @@ pub fn stage_copy(
     let (tmp, hash) = copy_checked(src, temp_beside(dst)?, dst, expected, ctx)?;
     tmp.as_file().sync_all().at(tmp.path())?;
     if let Some(secs) = mtime {
-        filetime::set_file_handle_times(tmp.as_file(), None, Some(FileTime::from_unix_time(secs, 0))).at(tmp.path())?;
+        tmp.as_file().set_modified(unix_time(secs)).at(tmp.path())?;
     }
     Ok((tmp, hash))
 }
@@ -523,12 +524,25 @@ pub fn sync_dir(dir: &Path) {
 
 /// Set a file's modification time (unix seconds).
 pub fn set_mtime(path: &Path, secs: i64) -> Result<()> {
-    filetime::set_file_mtime(path, FileTime::from_unix_time(secs, 0)).at(path)
+    set_modified(path, unix_time(secs))
 }
 
-/// Modification time in unix seconds.
+/// Set a file's modification time.
+pub fn set_modified(path: &Path, time: SystemTime) -> Result<()> {
+    // Unix lets a file's owner set its times through any handle, read-only files included, but
+    // Windows only through a handle that may write.
+    File::options().read(true).write(cfg!(windows)).open(path).and_then(|f| f.set_modified(time)).at(path)
+}
+
+/// Modification time in unix seconds, rounded down. Every platform locallibrary builds for keeps
+/// one, so the 0 for a platform that doesn't is never seen.
 pub fn mtime_secs(meta: &fs::Metadata) -> i64 {
-    FileTime::from_last_modification_time(meta).unix_seconds()
+    meta.modified().map_or(0, |t| DateTime::<Utc>::from(t).timestamp())
+}
+
+/// The time `secs` unix seconds name, or the epoch for one too far off for a date to hold.
+fn unix_time(secs: i64) -> SystemTime {
+    DateTime::from_timestamp(secs, 0).map_or(UNIX_EPOCH, SystemTime::from)
 }
 
 /// How far apart two mtimes of the same file may be: FAT32 stores them with 2 second

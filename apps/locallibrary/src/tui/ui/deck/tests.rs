@@ -921,8 +921,12 @@ fn prop_what_an_analyzer_put_in_is_marked(tc: hegel::TestCase) {
     }
     let own = drawn(&mut app, w, h);
     let (zoom, overview) = (app.areas.zoom, app.areas.overview);
-    let filled =
-        Filled { grid: tc.draw(gs::booleans()), preview: tc.draw(gs::booleans()), detail: tc.draw(gs::booleans()) };
+    let filled = Filled {
+        grid: tc.draw(gs::booleans()),
+        preview: tc.draw(gs::booleans()),
+        detail: tc.draw(gs::booleans()),
+        cover: false,
+    };
     app.now.as_mut().unwrap().filled = filled;
     let heard = drawn(&mut app, w, h);
 
@@ -954,6 +958,34 @@ fn prop_what_an_analyzer_put_in_is_marked(tc: hegel::TestCase) {
             assert!(d.fg.is_none_or(|c| c == cell.fg) && cell.modifier.contains(d.add_modifier), "{cell:?}");
         }
     }
+}
+
+/// An analyzer's cover, which the collection hasn't got, has a dim `~` at its foot, to its right,
+/// as the analyzer's keys, grids and waveforms do. The waveforms don't move for it, and with
+/// no art there's none.
+#[test]
+fn an_analyzers_cover_is_marked() {
+    theme::set_test_tier(Some(Tier::Truecolor));
+    let (mut app, _dir) = on_deck_art();
+    app.deck_layout = true;
+    assert!(app.shows_art());
+    let own = drawn(&mut app, 160, 45);
+    let waves = (app.areas.zoom, app.areas.overview);
+    app.now.as_mut().unwrap().filled.cover = true;
+    let heard = drawn(&mut app, 160, 45);
+    assert_eq!((app.areas.zoom, app.areas.overview), waves, "the waveforms keep their columns");
+    let d = dim();
+    theme::set_test_tier(None);
+    let cells = (0..45).flat_map(|y| (0..160).map(move |x| (x, y)));
+    // Time passes between the frames, so only a new `~` is looked for.
+    let marked: Vec<(u16, u16)> = cells.filter(|&at| heard[at].symbol() == "~" && own[at].symbol() != "~").collect();
+    let [at] = marked[..] else { panic!("one mark: {marked:?}") };
+    let cell = &heard[at];
+    assert!(d.fg.is_none_or(|c| c == cell.fg) && cell.modifier.contains(d.add_modifier), "{cell:?}");
+    let mode = app.band_mode();
+    let now = app.now.as_mut().unwrap();
+    now.art = None;
+    assert!(!now.drawn_filled(mode).cover);
 }
 
 /// A message too long for the status row takes rows of its own just above it, so it covers none of

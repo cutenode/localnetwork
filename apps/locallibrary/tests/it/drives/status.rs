@@ -12,7 +12,7 @@ fn drives_are_described_in_words() {
 
     let info = env.ok(&["drive", "info", "A"]);
     for fact in [
-        "id          not adopted (locallibrary drive adopt)",
+        "id          not adopted (locallibrary drive adopt A)",
         "export      2 tracks, 0 playlists in 0 folders, 1 artists",
         "playtime    5m 00s",
         "artwork     2 track(s) without artwork",
@@ -20,7 +20,7 @@ fn drives_are_described_in_words() {
     ] {
         assert!(info.contains(fact), "{fact:?} in:\n{info}");
     }
-    assert!(line(&env.ok(&["status"]), "A ").contains("not in the vault (locallibrary pull)"));
+    assert!(line(&env.ok(&["status"]), "A ").contains("not in the vault (locallibrary pull A)"));
 
     // Saved, then changed.
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
@@ -33,15 +33,38 @@ fn drives_are_described_in_words() {
 
     // With --all, folders without a library are listed too.
     env.blank("Empty");
+    // A blank drive rekordbox has seen (it made PIONEER) is to be made a copy: pulling it can't
+    // start an export, and it has no settings files to differ from the profile.
+    let thumb = env.blank("Thumb");
+    std::fs::create_dir(thumb.join("PIONEER")).unwrap();
+    let err = env.fails(1, &["pull", "Thumb"]);
+    assert!(
+        err.contains("hint: It's blank, so make it a copy of Main: locallibrary provision Thumb --like Main"),
+        "{err}"
+    );
+    env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    let blank = line(&env.ok(&["status"]), "  Thumb ").to_string();
+    assert!(blank.ends_with("blank (locallibrary provision Thumb --like Main)  no My Settings yet"), "{blank}");
+    std::fs::remove_dir_all(&thumb).unwrap();
     let unreadable = env.blank("Unreadable").join(PDB);
     std::fs::create_dir_all(unreadable.parent().unwrap()).unwrap();
     std::fs::write(&unreadable, "not a database").unwrap();
     let all = env.ok(&["drive", "ls", "--all"]);
     assert!(
-        line(&all, "Empty").contains("  no export  ") && line(&all, "Unreadable").contains("  unreadable export  ")
+        line(&all, "Empty").contains("  blank (locallibrary provision Empty --like Main)  ")
+            && line(&all, "Unreadable").contains("  unreadable export  ")
     );
     assert!(!env.ok(&["drive", "ls"]).contains("Empty"));
-    assert!(env.ok(&["drive", "info", "Empty"]).contains("\n  export      none\n"));
+    let info = env.ok(&["drive", "info", "Empty"]);
+    assert!(info.contains("\n  export      blank (locallibrary provision Empty --like Main)\n"), "{info}");
+    assert!(info.contains("\n  id          none yet\n"), "{info}");
+    // Each run reads the disk's free space, which can change between them.
+    let without_space = |s: &str| s.lines().filter(|l| !l.starts_with("  space ")).collect::<Vec<_>>().join("\n");
+    assert_eq!(without_space(&env.ok(&["drive", "Empty"])), without_space(&info), "drive NAME is drive info NAME");
+    // With no vault there's no library to copy: it's only blank.
+    let elsewhere = env.outside("no vault");
+    let alone = env.ok(&["--vault", path(&elsewhere), "drive", "Empty"]);
+    assert!(alone.contains("\n  export      blank\n"), "{alone}");
     // One drive that can't be read doesn't keep the others from being listed; the run says so.
     let r = env.run(&["tracks"]);
     assert_eq!(r.code, 5, "some of several failed");
@@ -62,7 +85,7 @@ fn status_says_where_each_drive_stands() {
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
     env.ok(&["pull", "Main"]);
     env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
-    assert!(line(&env.ok(&["status"]), "B ").ends_with("up to date"));
+    assert!(line(&env.ok(&["status"]), "  B ").ends_with("up to date"));
     // The vault moves on without B (unplugged, or the edit would reach it too).
     let unplugged = |drive: &std::path::Path, run: &dyn Fn()| {
         std::fs::rename(drive, env.outside("away")).unwrap();
@@ -73,11 +96,11 @@ fn status_says_where_each_drive_stands() {
         env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", "3"]);
     });
     env.ok(&["pull", "Main"]);
-    assert!(line(&env.ok(&["status"]), "B ").contains("behind the vault (locallibrary export push)"));
+    assert!(line(&env.ok(&["status"]), "  B ").contains("behind Main (locallibrary sync --export Main)"));
     unplugged(&a, &|| {
         env.ok(&["--yes", "track", "set", "B", "--track", "2", "--rating", "1"]);
     });
-    assert!(line(&env.ok(&["status"]), "B ").contains("diverged from the vault"));
+    assert!(line(&env.ok(&["status"]), "  B ").contains("diverged from the vault"));
 
     // Syncing the group needs a decision now, and the error says how to make each one.
     let r = env.run(&["sync"]);
@@ -134,14 +157,18 @@ fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
         });
     }
     let said = format!("vault moved {vault_moved}, drive edited {drive_edited}");
-    let state = line(&env.ok(&["status"]), "B ").to_string();
+    let state = line(&env.ok(&["status"]), "  B ").to_string();
     let expected = match (vault_moved, drive_edited) {
         (false, false) => "up to date",
-        (true, false) => "behind the vault (locallibrary export push)",
-        (false, true) => "has changes not in the vault (locallibrary pull)",
+        (true, false) => "behind Main (locallibrary sync --export Main)",
+        (false, true) => "has changes not in the vault (locallibrary pull B)",
         (true, true) => "diverged from the vault",
     };
     assert!(state.contains(expected), "{said}: {state}");
+    // B with changes Main lacks leaves Main behind it, though Main is what the vault holds.
+    let main = line(&env.ok(&["status"]), "  Main ").to_string();
+    let behind = (vault_moved, drive_edited) == (false, true);
+    assert_eq!(main.contains("behind B (locallibrary sync --export Main)"), behind, "{said}: {main}");
     let compared = env.ok(&["diff", "Main", "B", "--summary"]);
     let ending = match (vault_moved, drive_edited) {
         (false, false) => None,
@@ -191,7 +218,7 @@ fn a_drive_says_when_its_two_databases_differ() {
     let hint = line(&info, "give each what the other has: locallibrary convert ");
     let convert = locallibrary::command_line::locallibrary(&["convert", path(&a), "--to", "onelibrary"]);
     assert!(hint.ends_with(&format!("{convert}, then --to device-library")), "{hint}");
-    assert!(line(&env.ok(&["status"]), "A ").ends_with("export.pdb and OneLibrary differ (locallibrary drive info)"));
+    assert!(line(&env.ok(&["status"]), "A ").ends_with("export.pdb and OneLibrary differ (locallibrary drive info A)"));
 
     // Following it leaves only the changed title: each database gains the other's track and
     // playlist, and keeps its own.
@@ -261,10 +288,10 @@ fn status_shows_each_library_with_its_clones() {
 Home  3 of 4 clones plugged in · not identical · changes not saved
   REKORDBOX  primary  up to date
   BACKUP     backup   up to date
-  SD         set      back from a set: 2 new sessions (pull saves them)
+  SD         set      back from a set: 2 new sessions (locallibrary pull SD)
   Spare      backup   not plugged in · up to date
 No export
-  LOOSE               not in the vault (locallibrary pull)
+  LOOSE               not in the vault (locallibrary pull LOOSE)
 ";
     assert!(out.starts_with(expected), "{out}");
 

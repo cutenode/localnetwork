@@ -8,7 +8,7 @@
 	import { type EpkFormValues, photoSize, pressChecks, type Visibility } from '#lib/epk.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
-	import TextField from '#lib/ui/TextField.svelte';
+	import TextField from '@localnetwork/ui/TextField.svelte';
 	import AccessMatrix from './AccessMatrix.svelte';
 
 	/**

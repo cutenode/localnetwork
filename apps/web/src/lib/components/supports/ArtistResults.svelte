@@ -3,7 +3,7 @@
 	import { pluralize } from '#lib/format.ts';
 	import { artistHref } from '#lib/supports.ts';
 	import type { SupportedArtist } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import GhostRows from './GhostRows.svelte';
 	import MusicBrainzLink from './MusicBrainzLink.svelte';
 

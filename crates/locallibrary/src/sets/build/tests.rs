@@ -73,7 +73,7 @@ pub(crate) fn report(plays: &[(u32, f64, f64)]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
+        sources: vec![MixSource::drive("DNA", None)],
         library: Default::default(),
         plays: plays.iter().map(play).collect(),
         transitions: Vec::new(),

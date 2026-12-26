@@ -287,20 +287,23 @@ impl AccountInfo {
         self.handle.as_ref().map_or_else(|| self.did.clone(), |h| format!("@{h}"))
     }
 
-    /// Whole days until [`AccountInfo::sign_in_again_by`] (negative once it's passed).
-    pub fn days_left(&self) -> i64 {
-        (self.sign_in_again_by - loclib_model::timestamp::now()).num_days()
+    // The three below take `now` rather than reading the clock, so a caller asking more than one
+    // reads it once: two reads can fall on either side of a day's boundary or the due time.
+
+    /// Whole days from `now` until [`AccountInfo::sign_in_again_by`] (negative once it's passed).
+    pub fn days_left(&self, now: DateTime<Utc>) -> i64 {
+        (self.sign_in_again_by - now).num_days()
     }
 
-    /// Whether the session has outlived what Bluesky's servers allow.
-    pub fn expired(&self) -> bool {
-        loclib_model::timestamp::now() >= self.sign_in_again_by
+    /// Whether, at `now`, the session has outlived what Bluesky's servers allow.
+    pub fn expired(&self, now: DateTime<Utc>) -> bool {
+        now >= self.sign_in_again_by
     }
 
-    /// Whether signing in again is due within [`crate::plugin::WARN_DAYS`], or was: front ends
-    /// warn, offering to.
-    pub fn due_soon(&self) -> bool {
-        crate::plugin::due_soon(self.sign_in_again_by)
+    /// Whether, at `now`, signing in again is due within [`crate::plugin::WARN_DAYS`], or was:
+    /// front ends warn, offering to.
+    pub fn due_soon(&self, now: DateTime<Utc>) -> bool {
+        crate::plugin::due_soon(self.sign_in_again_by, now)
     }
 }
 

@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import FlagGroupTable from '#lib/components/FlagGroupTable.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

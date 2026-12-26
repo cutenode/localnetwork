@@ -26,6 +26,10 @@ _Avoid_: library, drive library, collection
 A drive holding the same export as another. Clones of one export stay alike through syncs.
 _Avoid_: mirror, replica
 
+**Blank drive**:
+A drive with no rekordbox export on it, new or wiped. `provision` makes it a clone of an export.
+_Avoid_: empty drive, drive of no export (that also takes a drive whose export the vault lacks)
+
 **Lead clone**:
 The clone a command given an export's name uses: the newest one plugged in, or the primary when
 they're identical or can't be put in order.
@@ -217,7 +221,7 @@ _Avoid_: log in, log out, authenticate, connect, set keys, add credentials
 
 **Drive**:
 A rekordbox USB or SD drive that locallibrary reads and writes.
-_Avoid_: stick, device, volume, USB
+_Avoid_: device, volume, USB
 
 **Vault**:
 Where locallibrary keeps what it saves on this computer: snapshots of drives, the history lists

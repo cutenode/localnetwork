@@ -34,6 +34,15 @@ fn a_recordings_report_is_kept_and_read_back() {
     assert!(found.report.plays.is_empty() && found.extras.is_empty());
     assert_eq!(found.audio.as_deref(), Some(mix.as_path()), "the recording plays in a browser itself");
     let id = found.saved.expect("kept");
+    // Given no drive, with two mounted, it's matched against both.
+    common::demo_drive(&dir.path().join("volumes"), "Backup");
+    let both = IdentifyMix { drive: None, ..identify.clone() };
+    let req = api::IdentifyMixRequest { identify: both, extras: false, save: false };
+    let found = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap();
+    let mut names: Vec<&str> = found.report.sources.iter().map(|s| s.name()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Backup", "Main"]);
+    std::fs::remove_dir_all(dir.path().join("volumes/Backup")).unwrap();
 
     let kept = api::mix_reports_list(vault.root()).unwrap();
     assert_eq!(kept.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [id.as_str()]);

@@ -3,8 +3,10 @@
 //! files). Each line keeps the size and modified time of the manifest it was read from, and a
 //! manifest written since (the same snapshot saved over it, or a change behind the vault's back)
 //! is a miss, as is a snapshot the index hasn't seen: a miss reads the manifest once and adds the
-//! line. So a line can't go stale, and deleting the file loses nothing; it's rebuilt as snapshots
-//! are read.
+//! line. A line read moments after its manifest was written never answers, since a rewrite in the
+//! same tick of the file system's clock can leave the same size and time ("racy", as git calls it;
+//! see [`crate::fsutil::settled`]). So a line can't go stale, and deleting the file loses nothing;
+//! it's rebuilt as snapshots are read.
 //!
 //! The first line is `{"format":N}`, then one `[stamp, details]` line per snapshot, appended (the
 //! last line for a snapshot counts). A file of another format, or with a line that won't read, is
@@ -21,31 +23,37 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use super::SnapshotInfo;
+use crate::fsutil;
 use crate::hash::Hash;
 
 pub(crate) const FILE: &str = "snapshots.idx";
 
 /// Bump it when what a line holds, or how a detail is worked out from a manifest, changes: files
 /// of another format are rebuilt.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 #[derive(Serialize, Deserialize, PartialEq)]
 struct Header {
     format: u32,
 }
 
-/// Which write of a manifest a line was read from: its size, and when it was modified, in
-/// nanoseconds since the Unix epoch.
+/// Which write of a manifest a line was read from: its size, when it was modified (in
+/// nanoseconds since the Unix epoch), and whether that was clearly before now, so that any
+/// rewrite since shows as another time ([`fsutil::settled`]).
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(super) struct Stamp {
     size: u64,
     modified: Option<u64>,
+    settled: bool,
 }
 
 impl Stamp {
     pub fn of(m: &fs::Metadata) -> Stamp {
         let since_epoch = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-        Stamp { size: m.len(), modified: since_epoch.and_then(|d| u64::try_from(d.as_nanos()).ok()) }
+        let now = loclib_model::timestamp::now().timestamp();
+        let settled =
+            since_epoch.and_then(|d| i64::try_from(d.as_secs()).ok()).is_some_and(|s| fsutil::settled(s, now));
+        Stamp { size: m.len(), modified: since_epoch.and_then(|d| u64::try_from(d.as_nanos()).ok()), settled }
     }
 }
 
@@ -69,11 +77,12 @@ fn with<R>(root: &Path, f: impl FnOnce(&mut Lines) -> R) -> R {
     f(&mut all[i].1)
 }
 
-/// Snapshot `id`'s details, when they were read from its manifest as `stamp` says it is.
+/// Snapshot `id`'s details, when they were read from its manifest as `stamp` says it is, and
+/// clearly after it was written.
 pub(super) fn get(root: &Path, id: &Hash, stamp: Stamp) -> Option<SnapshotInfo> {
     with(root, |lines| {
         let (read_from, info) = lines.get(id)?;
-        (*read_from == stamp).then(|| info.clone())
+        (read_from.settled && *read_from == stamp).then(|| info.clone())
     })
 }
 

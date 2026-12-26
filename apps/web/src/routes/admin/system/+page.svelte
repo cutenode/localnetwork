@@ -4,9 +4,9 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { pluralize, shortDid, timeAgo } from '#lib/format.ts';
-	import Card from '#lib/ui/Card.svelte';
-	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import ScrollRegion from '@localnetwork/ui/ScrollRegion.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { ScriptHealth } from '#lib/server/happyview/client.ts';
 	import type { DeployedScripts } from '#lib/server/happyview/deployed.ts';
 	import type { PageProps } from './$types';

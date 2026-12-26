@@ -1,5 +1,5 @@
 //! `pull` and the vault's upkeep:
-//! `vault label|unlabel|prune|copy|copies|browse|views|unbrowse|restore|serve|fetch|index-limit|copy-on-write`.
+//! `vault label|unlabel|prune|copy|copies|browse|views|unbrowse|restore|serve|fetch|index-limit|copy-on-write|collection-covers`.
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -333,6 +333,33 @@ pub fn copy_on_write(vault: &Option<PathBuf>, on: Option<bool>, out: Output) -> 
     prefs.copy_on_write = on;
     prefs.save(&vault)?;
     Ok(out.done(&CopyOnWriteShown { copy_on_write: on }, |s| output::ok(said(s))))
+}
+
+/// What `vault collection-covers` says.
+#[derive(Serialize)]
+struct CollectionCoversShown {
+    collection_covers: bool,
+}
+
+/// `vault collection-covers`: whether the player saves files' covers into rekordbox's
+/// collection, or `on` set as that.
+pub fn collection_covers(vault: &Option<PathBuf>, on: Option<bool>, out: Output) -> Result<ExitCode> {
+    let said = |s: &CollectionCoversShown| match s.collection_covers {
+        true => "the player saves a file's cover in rekordbox's collection when it lists none",
+        false => "the player doesn't save files' covers in rekordbox's collection",
+    };
+    let Some(on) = on else {
+        let prefs = crate::diff_cmd::read_or_empty(vault, VaultPrefs::load)?;
+        out.emit(&CollectionCoversShown { collection_covers: prefs.saves_collection_covers() }, |s| {
+            say!("{}", said(s))
+        });
+        return Ok(ExitCode::SUCCESS);
+    };
+    let vault = crate::open_vault(vault)?;
+    let mut prefs = VaultPrefs::load(&vault)?;
+    prefs.collection_covers = Some(on);
+    prefs.save(&vault)?;
+    Ok(out.done(&CollectionCoversShown { collection_covers: on }, |s| output::ok(said(s))))
 }
 
 /// `vault label` and `vault unlabel`.

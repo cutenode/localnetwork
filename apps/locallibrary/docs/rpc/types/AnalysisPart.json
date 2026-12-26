@@ -14,6 +14,11 @@
       "type": "string",
       "const": "waveform",
       "description": "The waveform (a `waveform` field)."
+    },
+    {
+      "type": "string",
+      "const": "cover",
+      "description": "The cover (a `cover` field): shown where a track has none saved, not written yet."
     }
   ],
   "description": "A part of a track's analysis an analyzer can work out."

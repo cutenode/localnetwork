@@ -8,8 +8,8 @@
 	import { formatDateTime, placeLabel, profileHref, requestTitle, timeAgo } from '#lib/format.ts';
 	import { claimTerms, reviewHref } from '#lib/requests.ts';
 	import { labelFor } from '#lib/taxonomy/options.ts';
-	import Card from '#lib/ui/Card.svelte';
-	import Eyebrow from '#lib/ui/Eyebrow.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
+	import Eyebrow from '@localnetwork/ui/Eyebrow.svelte';
 	import type { PageProps } from './$types';
 	import { webHref } from '#lib/web-url.ts';
 

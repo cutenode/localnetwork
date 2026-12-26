@@ -231,15 +231,25 @@ function snippets({ path, missing }: FileResult, text: string): string[] {
 /** Why there's no diff from `base`. */
 export const missingBase = (base: string) => `patch compares with ${base}, which this checkout doesn't have`;
 
+/** The commit where the branch left `base`; undefined when this checkout doesn't have `base`. */
+export function mergeBase(base: string): string | undefined {
+	const left = git('merge-base', base, 'HEAD');
+
+	return left.status === 0 ? left.stdout.trim() : undefined;
+}
+
 /**
  * The lines each file's diff adds, from where the branch left `base` to the working tree, which takes in
  * staged and unstaged edits; undefined when this checkout doesn't have `base`.
  */
 export function branchLines(base: string): Map<string, number[]> | undefined {
-	const left = git('merge-base', base, 'HEAD');
+	const left = mergeBase(base);
 
-	if (left.status !== 0) return undefined;
+	return left === undefined ? undefined : linesSince(left);
+}
 
+/** The lines each file's diff adds from the commit `left` to the working tree, staged and unstaged edits included. */
+export function linesSince(left: string): Map<string, number[]> {
 	// The prefixes, renames and unquoted paths are set here so a user's git config can't change what's parsed.
 	const diff = git(
 		'-c',
@@ -251,7 +261,7 @@ export function branchLines(base: string): Map<string, number[]> | undefined {
 		'--src-prefix=a/',
 		'--dst-prefix=b/',
 		'-U0',
-		left.stdout.trim()
+		left
 	);
 
 	return addedLines(diff.stdout);

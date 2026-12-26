@@ -157,7 +157,7 @@ impl FieldDisplay {
     pub const MAX_WIDTH: u16 = 40;
 
     /// `value` as hosts show it, by these hints: null is `-` (worked out, nothing to show), and so
-    /// is a beat grid, phrases or a waveform, which no column shows.
+    /// is a beat grid, phrases, a waveform or a cover, which no column shows.
     pub fn show(&self, value: &FieldValue) -> String {
         let n = match value {
             FieldValue::Null | FieldValue::Structured(_) => return "-".into(),
@@ -344,6 +344,9 @@ pub enum FieldType {
     /// A waveform in three bands, in a blob (feature `analysis`).
     #[serde(rename = "waveform")]
     Waveform,
+    /// A cover, an image in a blob (feature `analysis`).
+    #[serde(rename = "cover")]
+    Cover,
 }
 
 impl FieldType {
@@ -363,9 +366,10 @@ impl FieldType {
         )
     }
 
-    /// A beat grid, phrases or a waveform: kept apart from the columns (see [`crate::Output`]).
+    /// A beat grid, phrases, a waveform or a cover: kept apart from the columns (see
+    /// [`crate::Output`]).
     pub fn is_structured(self) -> bool {
-        matches!(self, FieldType::Beats | FieldType::Phrases | FieldType::Waveform)
+        matches!(self, FieldType::Beats | FieldType::Phrases | FieldType::Waveform | FieldType::Cover)
     }
 }
 
@@ -387,9 +391,9 @@ pub enum FieldValue {
     Strings(Vec<String>),
     /// Worked out, with nothing to show.
     Null,
-    /// A beat grid, phrases or a waveform (feature `analysis`), as JSON: what [`crate::Output`]
-    /// reads. Made with [`FieldValue::beats`], [`FieldValue::phrases`] and
-    /// [`FieldValue::waveform`]; never a column.
+    /// A beat grid, phrases, a waveform or a cover (feature `analysis`), as JSON: what
+    /// [`crate::Output`] reads. Made with [`FieldValue::beats`], [`FieldValue::phrases`],
+    /// [`FieldValue::waveform`] and [`FieldValue::cover`]; never a column.
     #[schemars(skip)]
     Structured(serde_json::Value),
 }

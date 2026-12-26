@@ -47,7 +47,7 @@ fn report() -> MixReport {
             labels: vec![],
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "DNA".into(), id: None }],
+        sources: vec![MixSource::drive("DNA", None)],
         library: Default::default(),
         plays: vec![play.clone(), play],
         transitions: vec![Transition {
@@ -75,7 +75,7 @@ fn report() -> MixReport {
 
 #[test]
 fn exports_what_a_page_needs_and_nothing_local() {
-    let e = build(&report(), None, &ProfilePrefs::default());
+    let e = build(&report(), &[], &ProfilePrefs::default());
     assert_eq!((e.format, e.version), (FORMAT, VERSION));
     assert_eq!(e.mix.title, "Friday");
     assert_eq!(e.mix.genre, None);
@@ -113,7 +113,7 @@ fn a_phrase_past_the_half_tempo_grid_is_left_out() {
         ..Default::default()
     }];
     let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
-    let e = build(&r, Some(drive), &ProfilePrefs::default());
+    let e = build(&r, &[Some(drive)], &ProfilePrefs::default());
     assert_eq!(e.plays[0].track.phrases.len(), 1);
 }
 
@@ -129,7 +129,7 @@ fn hidden_tracks_and_guessed_covers_stay_out() {
     r.mix.cover = Some(CoverSource::File(png));
     let mut prefs = ProfilePrefs::default();
     prefs.hidden.push("loopmasters - demo track 1".into());
-    let e = build(&r, None, &prefs);
+    let e = build(&r, &[], &prefs);
     let t = &e.plays[1].track;
     assert_eq!((t.title.as_str(), t.artist.as_deref(), t.album.as_deref()), (UNNAMED, Some(UNNAMED), None));
     assert_eq!(t.bpm, Some(128.0), "how it was played still shows");
@@ -146,7 +146,7 @@ fn a_given_cover_is_shared() {
     image::RgbImage::from_pixel(32, 32, image::Rgb([200, 40, 90])).save(&png).unwrap();
     let mut r = report();
     r.mix.cover = Some(CoverSource::Given(png));
-    let cover = build(&r, None, &ProfilePrefs::default()).mix.cover;
+    let cover = build(&r, &[], &ProfilePrefs::default()).mix.cover;
     assert!(cover.is_some_and(|c| c.starts_with("data:image/jpeg;base64,")));
 }
 
@@ -294,7 +294,7 @@ fn prop_exports_count_what_the_report_found(tc: TestCase) {
     let on_drive = tc.draw(gs::booleans());
     let drive =
         on_drive.then_some(Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None });
-    let e = build(&r, drive, &prefs);
+    let e = build(&r, &[drive], &prefs);
 
     assert_eq!(
         (e.plays.len(), e.transitions.len(), e.unidentified.len()),
@@ -459,7 +459,7 @@ fn prop_exports_carry_thumbnails_of_only_what_may_be_shared(tc: TestCase) {
         })
         .collect();
     let drive = Drive { device: &device, library: &library, analyses: None, fields: None };
-    let e = build(&r, Some(drive), &prefs);
+    let e = build(&r, &[Some(drive)], &prefs);
 
     let thumbnail_side = |url: &str| {
         let jpeg = BASE64_STANDARD.decode(url.strip_prefix("data:image/jpeg;base64,").unwrap()).unwrap();
@@ -488,7 +488,7 @@ fn prop_exports_name_what_has_a_name_and_call_the_rest_untitled(tc: TestCase) {
     if hidden {
         prefs.hidden_artists.push(r.plays[0].track.artist.clone());
     }
-    let e = build(&r, None, &prefs);
+    let e = build(&r, &[], &prefs);
     let named = |s: &str, untitled: &str| match s.trim() {
         "" => untitled.to_string(),
         t => t.to_string(),

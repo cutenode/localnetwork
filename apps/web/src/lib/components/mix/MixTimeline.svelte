@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { bandFills, clock, CONFIDENT, lanes, playColor, playingAt, timeStep, type MixReport } from '#lib/mix/report.ts';
-	import { onColour } from '#lib/ui/contrast.ts';
+	import { onColour } from '@localnetwork/ui/contrast.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 
 	let { report, selected = $bindable(null) }: { report: MixReport; selected?: number | null } = $props();

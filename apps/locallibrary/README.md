@@ -1,7 +1,7 @@
 # locallibrary
 
 locallibrary looks after your rekordbox library and the USB drives that carry it. If you export
-from rekordbox to a stick and play from it on CDJs or XDJs, it can:
+from rekordbox to a USB drive and play from it on CDJs or XDJs, it can:
 
 - keep every copy of your library identical to the drive you export to, copying only what changed;
 - tell you which drive is newest, and why;
@@ -104,7 +104,7 @@ Every change shows what it will do and asks first. It ends with the commands you
 With one export plugged in, the commands above need nothing more. Edits name the export:
 `locallibrary playlist new Home Friday` makes the playlist on its newest drive, then copies that
 onto the other drives of the export that are plugged in (one with changes of its own is left
-alone, and the plan says so). Where you mean one particular stick, give its name (its volume name,
+alone, and the plan says so). Where you mean one particular drive, give its name (its volume name,
 such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every command by what it's for.
 
 ## Is it safe?
@@ -137,7 +137,7 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
 | --- | --- |
 | library | your music, playlists and analysis, as rekordbox keeps them on your computer |
 | export | what one drive holds: the tracks and playlists exported from your library; most commands take an export's name |
-| drive | a USB stick or SD card holding a copy of an export (a clone of it) |
+| drive | a USB drive or SD card holding a copy of an export (a clone of it) |
 | lead clone | the drive a command given an export's name uses: the newest of its drives plugged in (the primary when they're identical or can't be ordered) |
 | vault | the folder on your computer where locallibrary keeps the history of your exports (`~/Library/Application Support/locallibrary` on a Mac) |
 | snapshot | one saved state of an export in the vault; `locallibrary pull` makes one |
@@ -181,9 +181,9 @@ Some of locallibrary's parts are Rust crates of their own, which don't depend on
   analysis (beat grid, cues, waveforms, phrases)
 - [loclib-equipment](../../crates/loclib-equipment): what each Pioneer DJ / AlphaTheta player and mixer
   reads from a USB drive, with sources, also as JSON
-- [loclib-capacity](../../crates/loclib-capacity): catching fake-capacity USB sticks and cards by
+- [loclib-capacity](../../crates/loclib-capacity): catching fake-capacity USB drives and cards by
   writing and reading back test regions across the whole disk
-- [loclib-drive-speed](../../crates/loclib-drive-speed): how long a write to a USB stick or card will
+- [loclib-drive-speed](../../crates/loclib-drive-speed): how long a write to a USB drive or card will
   take, from its rate and its file and folder costs, measured on it by a short test
 - [loclib-format](../../crates/loclib-format): finding external disks and formatting them with the
   system's own tools, and writing FAT32 at any size up to 2 TiB, with the cluster size you choose
@@ -246,12 +246,12 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
   wiki](https://github.com/mixxxdj/mixxx/wiki/Serato-Database-Format) (crates), and
   [libdjinterop](https://github.com/xsco/libdjinterop) (Engine DJ's library schema).
 
-## Licence
+## License
 
 MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
-([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
+([its license](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
-include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
+include `THIRD-PARTY-NOTICES.md`, the licenses of every crate the binary is built from
 ([Releasing](CONTRIBUTING.md#releasing)).
 
 ## Diagrams
@@ -467,7 +467,7 @@ flowchart TD
     hub --> tracks["tracks<br/>list, search, filter, sort"]
     hub --> export["export<br/>ls, rename, log, push, prune"]
     hub --> library["library<br/>export, import"]
-    hub --> vault["vault<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
+    hub --> vault["vault<br/>info, gc, verify, index-limit, copy-on-write, collection-covers, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
     hub --> diff["diff<br/>entries between two drives or snapshots"]
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]

@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import Bowser from 'bowser';
+import { getParser } from 'bowser';
 import { lookOf } from '#lib/components/tools/HotCues.svelte';
 import { slimCapture } from '#lib/components/tools/sources.ts';
 import { profileHref } from '#lib/format.ts';
@@ -15,7 +15,7 @@ const isVisitorOs = (name: string): name is VisitorOs => SYSTEMS.includes(name);
 
 /** The system the visitor's browser says it runs on, which picks the install steps' first choice. */
 function visitorOs(userAgent: string | null): VisitorOs | undefined {
-	const name = userAgent ? Bowser.getParser(userAgent).getOSName(true) : '';
+	const name = userAgent ? getParser(userAgent).getOSName(true) : '';
 
 	return isVisitorOs(name) ? name : undefined;
 }

@@ -160,7 +160,7 @@ fn sessions_are_dated_by_their_own_drives_pulls_and_listed_once() {
     assert_eq!(got.sessions[1].window, window);
 }
 
-/// A CDJ-3000X, XDJ-AZ or OPUS-QUAD stick has no export.pdb: its sessions are in OneLibrary.
+/// A CDJ-3000X, XDJ-AZ or OPUS-QUAD drive has no export.pdb: its sessions are in OneLibrary.
 #[test]
 fn sessions_on_a_onelibrary_only_drive_are_found() {
     let desk = Desk::new();
@@ -495,7 +495,7 @@ fn recording(title: &str, tracks: &[&Track]) -> MixReport {
             labels: Vec::new(),
             cover: None,
         },
-        sources: vec![MixSource::Drive { name: "Main".into(), id: None }],
+        sources: vec![MixSource::drive("Main", None)],
         library: Default::default(),
         plays: tracks.iter().map(|t| play(t)).collect(),
         transitions: Vec::new(),

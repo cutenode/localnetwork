@@ -49,24 +49,24 @@ impl Fixture {
     }
 
     /// The folder the drive is built in.
-    fn stick(&self) -> PathBuf {
-        self._dir.path().join("stick")
+    fn thumb(&self) -> PathBuf {
+        self._dir.path().join("drive")
     }
 
-    /// Building the stick from what the source reads in `chosen`, with `options`.
+    /// Building the drive from what the source reads in `chosen`, with `options`.
     fn request(&self, chosen: &[&Path], options: Value) -> SourceExport {
         SourceExport {
             plugin: "echo".into(),
             source: "folder".into(),
             options,
             folders: chosen.iter().map(|g| g.to_path_buf()).collect(),
-            drive: self.stick().display().to_string(),
+            drive: self.thumb().display().to_string(),
             analyze: false,
             export: CollectionExportOptions::default(),
         }
     }
 
-    /// Plans building the stick from what the source reads in `chosen`, with `options`.
+    /// Plans building the drive from what the source reads in `chosen`, with `options`.
     fn build(
         &self,
         chosen: &[&Path],
@@ -85,9 +85,9 @@ fn put(path: &Path, bytes: &[u8], told: Option<Value>) {
     }
 }
 
-/// The library on the stick, by title: each track with its analysis there.
-fn built(stick: &Path) -> Vec<(locallibrary::Track, anlz::TrackAnalysis)> {
-    let device = locallibrary::Device::open(stick).unwrap();
+/// The library on the drive, by title: each track with its analysis there.
+fn built(thumb: &Path) -> Vec<(locallibrary::Track, anlz::TrackAnalysis)> {
+    let device = locallibrary::Device::open(thumb).unwrap();
     let mut tracks: Vec<_> = device
         .library()
         .unwrap()
@@ -154,12 +154,12 @@ fn a_source_builds_a_drive_from_the_audio_files_it_was_granted() {
 
     let report = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert_eq!((report.tracks, report.playlists, report.tagged_tracks), (2, 2, 1));
-    let tracks = built(&f.stick());
+    let tracks = built(&f.thumb());
     let [(a, at), (b, bt)] = &tracks[..] else { panic!("two tracks: {tracks:?}") };
     assert_eq!((a.artist.as_str(), a.album.as_str(), a.key.as_str(), a.bpm, a.rating), ("Art", "Alb", "Am", 124.0, 5));
     assert_eq!((a.duration_secs, a.sample_rate, b.title.as_str(), b.duration_secs), (10, 44_100, "b", 2));
     assert!(a.file_path.starts_with("/Contents/Art/Alb/"), "{}", a.file_path);
-    let copied = paths::to_fs(&f.stick(), &paths::key(&a.file_path));
+    let copied = paths::to_fs(&f.thumb(), &paths::key(&a.file_path));
     assert_eq!(std::fs::read(copied).unwrap(), std::fs::read(music.join("a.wav")).unwrap());
     let mut cues: Vec<(Option<u8>, u32, Option<u32>, &str)> =
         at.cues.iter().map(|c| (c.hot_cue, c.start_ms, c.end_ms, c.comment.as_str())).collect();
@@ -168,12 +168,12 @@ fn a_source_builds_a_drive_from_the_audio_files_it_was_granted() {
     assert_eq!(at.beats, beats(16));
     assert!(at.preview.is_some() && at.detail.is_some(), "its waveforms");
     assert!(b.analyze_path.is_empty() && bt.beats.is_empty(), "nothing to make analysis files of");
-    let stick = locallibrary::Device::open(f.stick()).unwrap();
-    let library = stick.library().unwrap();
+    let thumb = locallibrary::Device::open(f.thumb()).unwrap();
+    let library = thumb.library().unwrap();
     let friday = library.find_playlist("Sets/Friday").unwrap();
     let titles: Vec<&str> = friday.track_ids.iter().map(|id| library.track(*id).unwrap().title.as_str()).collect();
     assert_eq!(titles, ["A", "b"]);
-    assert_eq!(collection_export::record(&stick).unwrap().unwrap().source.as_deref(), Some("echo:folder"));
+    assert_eq!(collection_export::record(&thumb).unwrap().unwrap().source.as_deref(), Some("echo:folder"));
 
     // Built again, nothing has changed: nothing is copied.
     let again = f.build(&[&music], options).unwrap();
@@ -226,7 +226,7 @@ fn what_a_track_brings_that_cant_be_written_is_left_out() {
     assert!(warned("cue(s) left out").contains("its loop doesn't end after it starts"), "{:?}", planned.warnings);
     assert!(warned("cue colour(s) left out").contains("unknown colour \"nope\""), "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    let tracks = built(&f.stick());
+    let tracks = built(&f.thumb());
     let [(d, da), (e, ea)] = &tracks[..] else { panic!("two tracks: {tracks:?}") };
     assert_eq!((d.title.as_str(), d.key.as_str(), d.bpm, e.title.as_str()), ("D", "", 0.0, "E"));
     let cues: Vec<u32> = da.cues.iter().map(|c| c.start_ms).collect();
@@ -245,10 +245,10 @@ fn grants_are_checked_and_files_copied_as_they_were_checked() {
     assert_eq!(refused(&[]).code(), "invalid");
     assert_eq!(refused(&[Path::new("music")]).code(), "invalid");
     assert_eq!(refused(&[&f._dir.path().join("nowhere")]).code(), "not_found");
-    std::fs::create_dir_all(f.stick().join("Contents")).unwrap();
-    let e = refused(&[&f.stick().join("Contents")]);
+    std::fs::create_dir_all(f.thumb().join("Contents")).unwrap();
+    let e = refused(&[&f.thumb().join("Contents")]);
     assert!(e.to_string().contains("the drive written to"), "{e}");
-    std::fs::remove_dir_all(f.stick()).unwrap();
+    std::fs::remove_dir_all(f.thumb()).unwrap();
 
     let planned = f.build(&[&music], Value::Null).unwrap();
     let mut changed = wav(1.0);
@@ -322,7 +322,7 @@ fn prop_the_drive_holds_exactly_the_granted_audio_files_and_their_cues(tc: TestC
     let said = planned.warnings.iter().any(|w| w.starts_with(&format!("{refused} track(s) left out")));
     assert_eq!(said, refused > 0, "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    let mut got: Vec<(String, Vec<(u8, u32)>)> = built(&f.stick())
+    let mut got: Vec<(String, Vec<(u8, u32)>)> = built(&f.thumb())
         .into_iter()
         .map(|(t, a)| {
             let mut cues: Vec<(u8, u32)> = a.cues.iter().map(|c| (c.hot_cue.unwrap(), c.start_ms)).collect();
@@ -389,7 +389,7 @@ impl Given {
 fn prop_every_track_left_out_is_counted_with_why(tc: TestCase) {
     let f = Fixture::sourcing();
     let (music, outside) = (f.folder("music"), f.folder("outside"));
-    let (real, drive) = (real(&music), music.join("stick"));
+    let (real, drive) = (real(&music), music.join("drive"));
     let mut kinds = vec![
         Given::Audio,
         Given::Twice,
@@ -424,7 +424,7 @@ fn prop_every_track_left_out_is_counted_with_why(tc: TestCase) {
             Given::NotAudio => in_music(&format!("{i:02}.mp3"), b"text", &mut found),
             Given::Text => in_music(&format!("{i:02}.txt"), b"text", &mut found),
             // The host names a file it finds with this system's separator.
-            Given::OnDrive => in_music(&format!("stick{}{name}", std::path::MAIN_SEPARATOR), &wav(1.0), &mut found),
+            Given::OnDrive => in_music(&format!("drive{}{name}", std::path::MAIN_SEPARATOR), &wav(1.0), &mut found),
             Given::Outside => {
                 put(&outside.join(&name), &wav(1.0), None);
                 told.push((outside.join(&name).display().to_string(), given.why()));
@@ -514,7 +514,7 @@ fn prop_pages_and_blobs_add_up_to_the_library(tc: TestCase) {
     assert_eq!(said.is_some(), gone > 0, "{:?}", planned.warnings);
     assert!(said.is_none_or(|w| w.starts_with(&format!("{gone} playlist entr(ies) left out, e.g. "))), "{said:?}");
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-    let library = locallibrary::Device::open(f.stick()).unwrap().library().unwrap();
+    let library = locallibrary::Device::open(f.thumb()).unwrap().library().unwrap();
     assert_eq!(library.tracks.len(), n);
     for (path, entries) in &lists {
         let list = library.find_playlist(path).unwrap_or_else(|| panic!("no {path}"));
@@ -751,9 +751,9 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         p.summary.iter().find(|s| s.starts_with(what)).cloned()
     };
     let to_analyse = (analyse == Analyse::Yes && lacking > 0)
-        .then(|| format!("analyse {lacking} track(s) with echo.heard once confirmed"));
-    assert_eq!(said(&planned, "analyse "), to_analyse, "{:?}", planned.summary);
-    let none_chosen = planned.warnings.iter().any(|w| w.starts_with("no analyzer works out"));
+        .then(|| format!("analyze {lacking} track(s) with echo.heard once confirmed"));
+    assert_eq!(said(&planned, "analyze "), to_analyse, "{:?}", planned.summary);
+    let none_chosen = planned.warnings.iter().any(|w| w.starts_with("no analyzer is chosen"));
     assert_eq!(none_chosen, analyse == Analyse::NoAnalyzer && lacking > 0, "{:?}", planned.warnings);
     let key = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
     let kept = |name: &str| {
@@ -767,12 +767,12 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         let analysed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_some()).count();
         let failed = lacking - analysed;
         assert_eq!(
-            said(&planned, "analysed "),
-            (analysed > 0).then(|| format!("analysed {analysed} track(s) with echo.heard")),
+            said(&planned, "analyzed "),
+            (analysed > 0).then(|| format!("analyzed {analysed} track(s) with echo.heard")),
             "{:?}",
             planned.summary
         );
-        let couldnt = format!("echo.heard couldn't analyse {failed} track(s)");
+        let couldnt = format!("echo.heard couldn't analyze {failed} track(s)");
         assert_eq!(planned.warnings.iter().any(|w| w.starts_with(&couldnt)), failed > 0, "{:?}", planned.warnings);
         wanted = brought.iter().zip(&heard).map(|(b, h)| b.analysed(h.as_ref())).collect();
         // A tempo worked out from a grid it gave isn't one it gave.
@@ -800,13 +800,13 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         // Planned again, what it worked out is read back, and only what it failed on is left.
         let again = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
         let failed = brought.iter().zip(&heard).filter(|(b, h)| b.lacks() && h.is_none()).count();
-        let left = (failed > 0).then(|| format!("analyse {failed} track(s) with echo.heard once confirmed"));
-        assert_eq!(said(&again, "analyse "), left, "{:?}", again.summary);
+        let left = (failed > 0).then(|| format!("analyze {failed} track(s) with echo.heard once confirmed"));
+        assert_eq!(said(&again, "analyze "), left, "{:?}", again.summary);
         assert_eq!(said(&again, "give the tracks"), said(&planned, "give the tracks"), "{:?}", again.summary);
     }
     locallibrary::testing::roles_on_this_thread(None);
     wanted.sort_by(|a, b| a.written.0.cmp(&b.written.0));
-    let tracks = built(&f.stick());
+    let tracks = built(&f.thumb());
     assert_eq!(tracks.len(), n);
     for ((t, a), b) in tracks.iter().zip(&wanted) {
         assert_eq!((t.title.clone(), t.key.as_str(), t.bpm, t.rating), b.written);
@@ -885,9 +885,9 @@ fn prop_files_are_copied_only_as_they_were_checked(tc: TestCase) {
             let planned = f.build(&[&music], Value::Null).unwrap();
             assert_eq!(planned.plan.copies.iter().filter(|c| c.path.ends_with(".wav")).count(), n);
             planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
-            let mut copied: Vec<Vec<u8>> = built(&f.stick())
+            let mut copied: Vec<Vec<u8>> = built(&f.thumb())
                 .iter()
-                .map(|(t, _)| std::fs::read(paths::to_fs(&f.stick(), &paths::key(&t.file_path))).unwrap())
+                .map(|(t, _)| std::fs::read(paths::to_fs(&f.thumb(), &paths::key(&t.file_path))).unwrap())
                 .collect();
             let mut wanted: Vec<Vec<u8>> = files.iter().map(|p| std::fs::read(p).unwrap()).collect();
             copied.sort();
@@ -937,7 +937,7 @@ fn prop_only_absolute_folders_off_the_drive_are_granted(tc: TestCase) {
     ];
     let drawn: Vec<Chosen> = tc.draw(gs::vecs(gs::sampled_from(kinds)).max_size(4));
     if drawn.contains(&Chosen::OnDrive) {
-        std::fs::create_dir_all(f.stick().join("Contents")).unwrap();
+        std::fs::create_dir_all(f.thumb().join("Contents")).unwrap();
     }
     let chosen: Vec<PathBuf> = drawn
         .iter()
@@ -948,7 +948,7 @@ fn prop_only_absolute_folders_off_the_drive_are_granted(tc: TestCase) {
             Chosen::Relative => PathBuf::from("music"),
             Chosen::Nowhere => f._dir.path().join("nowhere"),
             Chosen::File => music.join("a.wav"),
-            Chosen::OnDrive => f.stick().join("Contents"),
+            Chosen::OnDrive => f.thumb().join("Contents"),
         })
         .collect();
     let given: Vec<&Path> = chosen.iter().map(PathBuf::as_path).collect();
@@ -1035,8 +1035,8 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
         2 => req.options = json!({ "warnings": ["one is odd"] }),
         3 => req.options = json!({ "page_blob": "none.json" }),
         8 => {
-            std::fs::create_dir_all(f.stick()).unwrap();
-            req.folders = vec![f.stick()];
+            std::fs::create_dir_all(f.thumb()).unwrap();
+            req.folders = vec![f.thumb()];
         }
         9 => req.folders = vec![music.clone(), music.clone()],
         12 => req.options = json!({ "also": [music.join("a.wav")] }),
@@ -1088,11 +1088,11 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
         5 => {
             let planned = planned.unwrap();
             planned.apply(None, &Ctx::silent()).unwrap();
-            assert_eq!(built(&f.stick()).iter().map(|(t, _)| t.bitrate).collect::<Vec<_>>(), [0]);
+            assert_eq!(built(&f.thumb()).iter().map(|(t, _)| t.bitrate).collect::<Vec<_>>(), [0]);
         }
         6 => {
             planned.unwrap().apply(None, &Ctx::silent()).unwrap();
-            let library = locallibrary::Device::open(f.stick()).unwrap().library().unwrap();
+            let library = locallibrary::Device::open(f.thumb()).unwrap().library().unwrap();
             let folders = library.playlists.iter().filter(|p| p.is_folder && p.name == "Sets").count();
             assert_eq!(folders, 1, "{:?}", library.playlists);
         }
@@ -1131,7 +1131,7 @@ impl Fixture {
         f
     }
 
-    /// Plans building the stick from what the source reads in `chosen`, analysing what it lacks
+    /// Plans building the drive from what the source reads in `chosen`, analyzing what it lacks
     /// first when `run`.
     fn build_analysing(
         &self,
@@ -1165,16 +1165,16 @@ fn analysing_gives_tracks_what_the_source_lacks() {
     put(&music.join("broken.wav"), &wav(1.0), None);
 
     let shown = f.build_analysing(&[&music], false).unwrap();
-    assert!(shown.summary.contains(&"analyse 3 track(s) with echo.heard once confirmed".into()), "{:?}", shown.summary);
+    assert!(shown.summary.contains(&"analyze 3 track(s) with echo.heard once confirmed".into()), "{:?}", shown.summary);
     let planned = f.build_analysing(&[&music], true).unwrap();
     let said = |what: &str| planned.summary.iter().any(|s| s.contains(what));
-    assert!(said("analysed 2 track(s) with echo.heard"), "{:?}", planned.summary);
+    assert!(said("analyzed 2 track(s) with echo.heard"), "{:?}", planned.summary);
     assert!(said("give the tracks 1 beat grid(s), 2 waveform(s), 1 key(s), 1 BPM(s)"), "{:?}", planned.summary);
-    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyse 1 track(s)"));
+    let failed = planned.warnings.iter().any(|w| w.contains("echo.heard couldn't analyze 1 track(s)"));
     assert!(failed, "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
 
-    let tracks = built(&f.stick());
+    let tracks = built(&f.thumb());
     let [(bare, bare_a), (broken, broken_a), (given, given_a)] = &tracks[..] else { panic!("{tracks:?}") };
     assert_eq!((bare.key.as_str(), bare.bpm), ("A", 126.0));
     assert_eq!(bare_a.beats.len(), 18);
@@ -1188,7 +1188,7 @@ fn analysing_gives_tracks_what_the_source_lacks() {
 
     // Building again: the two it analysed are kept; only the one it failed on is tried again.
     let again = f.build_analysing(&[&music], false).unwrap();
-    assert!(again.summary.contains(&"analyse 1 track(s) with echo.heard once confirmed".into()), "{:?}", again.summary);
+    assert!(again.summary.contains(&"analyze 1 track(s) with echo.heard once confirmed".into()), "{:?}", again.summary);
 }
 
 /// Planned with no store yet, nothing is analysed and the plan says what will be; a track lacking
@@ -1200,7 +1200,7 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&music.join("bare.wav"), &wav(1.0), None);
     let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
     let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
-    let to_analyse = "analyse 1 track(s) with echo.heard once confirmed".to_string();
+    let to_analyse = "analyze 1 track(s) with echo.heard once confirmed".to_string();
     assert!(planned.summary.contains(&to_analyse), "{:?}", planned.summary);
     assert_eq!(planned.plan.tracks, 1);
 
@@ -1213,7 +1213,7 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&full.join("full.wav"), &wav(1.0), Some(told));
     let req = SourceExport { analyze: true, ..f.request(&[&full], json!({})) };
     let planned = f.plugins.plan_source_export(&req, None, &Ctx::silent()).unwrap();
-    assert!(!planned.summary.iter().any(|s| s.starts_with("analyse")), "{:?}", planned.summary);
+    assert!(!planned.summary.iter().any(|s| s.starts_with("analyze")), "{:?}", planned.summary);
     assert_eq!(planned.plan.tracks, 1);
 
     let f = Fixture::sourcing();
@@ -1222,7 +1222,8 @@ fn planning_to_analyse_needs_no_store_and_says_when_theres_no_analyzer() {
     put(&music.join("bare.wav"), &wav(1.0), None);
     let req = SourceExport { analyze: true, ..f.request(&[&music], json!({})) };
     let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
-    assert!(planned.warnings.iter().any(|w| w.contains("no analyzer works out")), "{:?}", planned.warnings);
+    let none = "no analyzer is chosen for beat grids, waveforms, keys or BPMs (see `locallibrary plugin roles`): nothing analyzed";
+    assert!(planned.warnings.iter().any(|w| w == none), "{:?}", planned.warnings);
     assert_eq!(planned.plan.tracks, 1);
     locallibrary::testing::roles_on_this_thread(None);
 }
@@ -1271,11 +1272,11 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
     }
     let planned = f.build_analysing(&[&music], true).unwrap();
     let failed = drawn.iter().filter(|(_, a)| matches!(a, Answer::None)).count();
-    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyse {failed} track(s)")));
+    let said = planned.warnings.iter().any(|w| w.contains(&format!("couldn't analyze {failed} track(s)")));
     assert_eq!(said, failed > 0, "{:?}", planned.warnings);
     planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
 
-    let tracks = built(&f.stick());
+    let tracks = built(&f.thumb());
     assert_eq!(tracks.len(), drawn.len());
     for (i, (gives, answer)) in drawn.iter().enumerate() {
         let (t, a) = tracks.iter().find(|(t, _)| t.title == format!("t{i}")).unwrap();
@@ -1317,7 +1318,7 @@ fn prop_analysing_fills_only_what_the_source_lacks(tc: TestCase) {
     // The source gives no waveforms, so every file lacks one, but what it worked out before is
     // kept: only the files it failed on are left to analyse.
     let again = f.build_analysing(&[&music], false).unwrap();
-    let line = format!("analyse {failed} track(s) with echo.heard once confirmed");
+    let line = format!("analyze {failed} track(s) with echo.heard once confirmed");
     assert_eq!(again.summary.iter().any(|s| s == &line), failed > 0, "{:?}", again.summary);
     locallibrary::testing::roles_on_this_thread(None);
 }

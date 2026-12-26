@@ -191,7 +191,7 @@ fn verify_mode_catches_same_size_same_mtime_corruption() {
     let mut bytes = std::fs::read(&p).unwrap();
     bytes[0] ^= 0xff;
     std::fs::write(&p, &bytes).unwrap();
-    filetime::set_file_mtime(&p, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
+    locallibrary::fsutil::set_modified(&p, meta.modified().unwrap()).unwrap();
     std::fs::remove_file(b.state_dir().join("index.json")).unwrap();
 
     let quick = sync::plan_drive_to_drive(&a, &b, &SyncOptions::default(), &Ctx::silent()).unwrap().0;
@@ -219,7 +219,7 @@ fn image(from: &std::path::Path, to: &std::path::Path) {
         {
             std::fs::write(&dst, &bytes).unwrap();
             let meta = src.metadata().unwrap();
-            filetime::set_file_mtime(&dst, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
+            locallibrary::fsutil::set_modified(&dst, meta.modified().unwrap()).unwrap();
         }
     }
 }
@@ -270,7 +270,7 @@ fn a_sync_cut_off_before_its_flush_is_finished_by_the_next_run() {
         let p = root.join("image").join(key);
         let meta = std::fs::metadata(&p).unwrap();
         std::fs::write(&p, vec![0u8; meta.len() as usize]).unwrap();
-        filetime::set_file_mtime(&p, filetime::FileTime::from_last_modification_time(&meta)).unwrap();
+        locallibrary::fsutil::set_modified(&p, meta.modified().unwrap()).unwrap();
     }
     std::fs::remove_dir_all(root.join("B")).unwrap();
     std::fs::rename(root.join("image"), root.join("B")).unwrap();
@@ -303,9 +303,9 @@ fn a_whole_file_a_cut_off_write_left_is_copied_again_not_taken_as_it_is() {
     let (key, _) = common::library_files(&root.join("B")).into_iter().find(|(k, _)| k.contains("New Artist")).unwrap();
     let file = root.join("B").join(&key);
     // From before the run: only the note says it isn't finished.
-    let old = filetime::FileTime::from_unix_time(1_500_000_100, 0);
-    filetime::set_file_mtime(&file, old).unwrap();
-    filetime::set_file_mtime(root.join("A").join(&key), old).unwrap();
+    let old = 1_500_000_100;
+    locallibrary::fsutil::set_mtime(&file, old).unwrap();
+    locallibrary::fsutil::set_mtime(&root.join("A").join(&key), old).unwrap();
     let meta = std::fs::metadata(&file).unwrap();
     b.begin(locallibrary::device::LineageOp::Sync, "sync", None).unwrap();
     let started = b.state().unwrap().pending.as_ref().unwrap().started;

@@ -407,6 +407,51 @@ fn a_track_the_collection_saved_no_cover_for_shows_its_files() {
     assert!(shown[2] > 150 && shown[0] < 100, "the saved one first: {shown:?}");
 }
 
+/// A collection track with neither a saved cover nor one in its file shows the one an analyzer
+/// worked out for its audio file, as analysing it in rekordbox would give it one, marked as an
+/// analyzer's; the file's own comes first.
+#[test]
+fn a_track_the_collection_saved_no_cover_for_shows_an_analyzers_after_its_files() {
+    use locallibrary::fields::{Analyzer, Overlay, OverlayStore};
+    let plugin = tempfile::tempdir().unwrap();
+    echo_plugin_with(plugin.path(), |m| {
+        let heard =
+            serde_json::json!({ "name": "heard", "title": "Heard", "version": "1", "fields": { "art": "cover" } });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let here = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
+    let mut added = here.clone();
+    added.file_path = here.file_path.replace("Here.mp3", "Added.wav");
+    let audio = dir.path().join("Music/Added.wav");
+    std::fs::write(&audio, crate::tui::audio::tests::wav(8000, 800, 0)).unwrap();
+    let colour = |t: &locallibrary::Track| {
+        track_info(&collection_root(), t, None, None, &app.vault_root).art.map(|a| a.image().get_pixel(0, 0).0)
+    };
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+    let heard = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let mut green = Vec::new();
+    let image = image::RgbImage::from_pixel(64, 64, image::Rgb([30, 200, 60]));
+    image.write_to(&mut std::io::Cursor::new(&mut green), image::ImageFormat::Png).unwrap();
+    let cover = locallibrary::artwork::cover_jpeg(&green).unwrap();
+    let overlay = Overlay { cover: Some(cover), ..Overlay::default() };
+    OverlayStore::in_vault(&vault).put(&audio, &heard, &overlay).unwrap();
+    let shown = colour(&added).expect("the analyzer's cover");
+    assert!(shown[1] > 150 && shown[0] < 100, "{shown:?}");
+    let marked = |t: &locallibrary::Track| track_info(&collection_root(), t, None, None, &app.vault_root).filled.cover;
+    assert!(marked(&added), "marked as an analyzer's");
+
+    embed_cover(&audio, [200, 40, 90]);
+    // Rewriting the file's tags changed it: the analyzer's cover was kept for it as it was.
+    OverlayStore::in_vault(&vault).put(&audio, &heard, &overlay).unwrap();
+    let shown = colour(&added).expect("the file's cover");
+    assert!(shown[0] > 150 && shown[1] < 100, "the file's first: {shown:?}");
+    assert!(!marked(&added), "the file's isn't marked");
+}
+
 #[test]
 fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     use locallibrary::collection_write::{CollectionWrite, Staged};

@@ -67,11 +67,26 @@ afterEach(async () => {
 // above the script's own, so a hung run fails with the error above rather than a generic timeout.
 describe('scripts/db-backup.ts', { timeout: SCRIPT_TIMEOUT + 10_000 }, () => {
 	const backUp = () =>
-		takeBackup({ databasePath: join(dir, 'app.db'), store, keep: s3.settings.keep, logger: silentLogger });
+		takeBackup({
+			databasePath: join(dir, 'app.db'),
+			store,
+			keep: s3.settings.keep,
+			encryptionKey: s3.settings.encryptionKey,
+			logger: silentLogger
+		});
 
 	it('backs the database up', async () => {
 		expect((await dbBackup(['backup'], s3.env)).code).toBe(0);
-		expect([...s3.objects.keys()]).toEqual([expect.stringMatching(/^localnetwork-db\/.+\.sqlite\.gz$/)]);
+		expect([...s3.objects.keys()]).toEqual([expect.stringMatching(/^localnetwork-db\/.+\.sqlite\.gz\.enc$/)]);
+	});
+
+	it('fails and uploads nothing without the encryption key', async () => {
+		const { BACKUP_ENCRYPTION_KEY: _, ...withoutKey } = s3.env;
+		const result = await dbBackup(['backup'], withoutKey);
+
+		expect(result.code).toBe(1);
+		expect(result.stdout).toContain("BACKUP_ENCRYPTION_KEY isn't set");
+		expect(s3.objects.size).toBe(0);
 	});
 
 	it('lists the backups', async () => {

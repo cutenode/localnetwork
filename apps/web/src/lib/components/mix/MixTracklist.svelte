@@ -2,7 +2,7 @@
 	import { ArrowDown, AudioLines } from '@lucide/svelte';
 	import { clock, CONFIDENT, handoff, playColor, playSpeed, tracklist, type MixReport } from '#lib/mix/report.ts';
 	import { trackArtists } from '#lib/supports.ts';
-	import { onColour } from '#lib/ui/contrast.ts';
+	import { onColour } from '@localnetwork/ui/contrast.ts';
 	import ArtistLinks from '#lib/components/supports/ArtistLinks.svelte';
 	import TrackOverview from './TrackOverview.svelte';
 

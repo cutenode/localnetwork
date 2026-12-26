@@ -131,7 +131,7 @@ fn by_hand(fx: &Env, step: &str) {
         "!cover" => {
             let cover = a.join("Contents/Loopmasters/UnknownAlbum/cover.jpg");
             image::RgbImage::from_pixel(300, 300, image::Rgb([200, 30, 30])).save(&cover).unwrap();
-            filetime::set_file_mtime(&cover, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+            locallibrary::fsutil::set_mtime(&cover, 1_790_000_000).unwrap();
         }
         // The vault's folders made read-only, as on a disk that went read-only, and writable
         // again (on Unix; elsewhere they stay as they are).

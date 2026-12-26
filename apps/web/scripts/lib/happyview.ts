@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -62,11 +62,6 @@ const PRODUCTION_LIMITS = { script_instruction_limit: 1_000_000, script_wall_clo
 /** Where the container sees the project, which it builds and serves at boot (HAPPYVIEW_PROJECT). */
 const PROJECT_MOUNT = '/project';
 
-/** The project's happyview.toml as `offlineProject` leaves it, mounted over the project's own. */
-const PROJECT_CONFIG = fileURLToPath(
-	new URL('../../node_modules/.cache/happyview-project/happyview.toml', import.meta.url)
-);
-
 /**
  * Where Postgres puts the socket HappyView reaches it by, at the same path in both containers. Not the image's own
  * /var/run/postgresql: its entrypoint hands that to the postgres user with the sticky bit set, so on Linux the files
@@ -113,6 +108,10 @@ export async function startHappyView(options: {
 
 	const jetstream = await startJetstream(options);
 	const sockets = await mkdtemp(join(tmpdir(), 'happyview-postgres-'));
+	// Holds the project's happyview.toml as `offlineProject` leaves it, mounted over the project's own. Each HappyView
+	// has its own, written whole before it's mounted and never replaced: with one shared file renamed over for each
+	// start, Docker once failed to mount it ("error while creating mount source path ... file exists").
+	const config = await mkdtemp(join(tmpdir(), 'happyview-config-'));
 	const sessionSecret = randomBytes(32).toString('hex');
 	const databasePassword = randomBytes(16).toString('hex');
 	const containers: StartedTestContainer[] = [];
@@ -122,6 +121,7 @@ export async function startHappyView(options: {
 		await Promise.all(containers.map((container) => container.stop()));
 		await jetstream.close();
 		await rm(sockets, { recursive: true, force: true });
+		await rm(config, { recursive: true, force: true });
 	};
 
 	const env = {
@@ -179,18 +179,15 @@ export async function startHappyView(options: {
 
 		containers.push(database);
 
-		// Renamed into place, so a HappyView starting beside this one never mounts a half-written file.
-		const staged = `${PROJECT_CONFIG}.${randomBytes(4).toString('hex')}`;
-		await mkdir(dirname(PROJECT_CONFIG), { recursive: true });
-		await writeFile(staged, project.config);
-		await rename(staged, PROJECT_CONFIG);
+		const configFile = join(config, 'happyview.toml');
+		await writeFile(configFile, project.config);
 
 		const happyView = await new GenericContainer(IMAGE)
 			.withNetworkMode('host')
 			.withBindMounts([
 				{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
 				{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
-				{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' },
+				{ source: configFile, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' },
 				{ source: sockets, target: SOCKET_MOUNT }
 			])
 			.withEnvironment(env)
@@ -272,7 +269,10 @@ async function cached(path: string, cid: string): Promise<Buffer> {
 	if (!(await isCidForBytes(expected, bytes)))
 		throw new Error(`HappyView's plugin registry sent other bytes for ${cid}`);
 
-	await writeFile(path, bytes);
+	// Renamed into place, so a HappyView starting beside this one never loads a half-written file.
+	const staged = `${path}.${randomBytes(4).toString('hex')}`;
+	await writeFile(staged, bytes);
+	await rename(staged, path);
 
 	return bytes;
 }

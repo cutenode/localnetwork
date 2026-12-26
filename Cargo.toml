@@ -61,7 +61,6 @@ clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
 clap_mangen = "0.3"
 console = "0.16"
 directories = "6"
-filetime = "0.2"
 fs4 = "1"
 getrandom = "0.3"
 hmac = "0.12"
@@ -127,6 +126,13 @@ hegeltest = { version = "=0.50.1", features = ["static-engine"] }
 # and loclib-plugin checks that a plugin manifest's params and options schemas compile.
 # Without its default features: no fetching schemas over HTTP or from files.
 jsonschema = { version = "0.58.6", default-features = false }
+
+# Only the line tables, which panics and backtraces need, without the variables' debug info, so
+# each object sccache and rust-cache keep is smaller (LOC-1955). Set in the manifest rather than in
+# CI, so local builds keep the same keys as CI's. `CARGO_PROFILE_DEV_DEBUG=full` brings it back for
+# a debugger.
+[profile.dev]
+debug = "line-tables-only"
 
 # OneLibrary's key derivation (PBKDF2-HMAC-SHA512, 256,000 rounds) takes seconds unoptimised.
 [profile.dev.package.sha2]

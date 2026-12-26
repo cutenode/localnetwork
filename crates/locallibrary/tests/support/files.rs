@@ -9,8 +9,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-
-use filetime::FileTime;
+use std::time::SystemTime;
 
 /// A copy of `src` at `dst`.
 pub fn copy_dir(src: &Path, dst: &Path) {
@@ -21,8 +20,8 @@ pub fn copy_dir(src: &Path, dst: &Path) {
             fs::create_dir_all(&target).unwrap();
         } else {
             fs::copy(entry.path(), &target).unwrap();
-            filetime::set_file_mtime(&target, FileTime::from_last_modification_time(&entry.metadata().unwrap()))
-                .unwrap();
+            let mtime = entry.metadata().unwrap().modified().unwrap();
+            locallibrary::fsutil::set_modified(&target, mtime).unwrap();
         }
     }
 }
@@ -32,7 +31,7 @@ pub fn copy_dir(src: &Path, dst: &Path) {
 /// leaves nothing behind in the temporary folder.
 pub struct Template {
     dirs: Vec<PathBuf>,
-    files: Vec<(PathBuf, Vec<u8>, FileTime)>,
+    files: Vec<(PathBuf, Vec<u8>, SystemTime)>,
 }
 
 impl Template {
@@ -44,7 +43,7 @@ impl Template {
             match e.file_type().is_dir() {
                 true => t.dirs.push(rel),
                 false => {
-                    let mtime = FileTime::from_last_modification_time(&e.metadata().unwrap());
+                    let mtime = e.metadata().unwrap().modified().unwrap();
                     t.files.push((rel, fs::read(e.path()).unwrap(), mtime));
                 }
             }
@@ -60,7 +59,7 @@ impl Template {
         for (rel, bytes, mtime) in &self.files {
             let path = root.join(rel);
             fs::write(&path, bytes).unwrap();
-            filetime::set_file_mtime(&path, *mtime).unwrap();
+            locallibrary::fsutil::set_modified(&path, *mtime).unwrap();
         }
         root.to_path_buf()
     }

@@ -9,7 +9,6 @@ use crate::common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use filetime::FileTime;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::device::{Device, LineageOp};
@@ -37,7 +36,7 @@ fn with_audio_outside_contents(dir: &Path) -> PathBuf {
     let set = root.join(SET);
     fs::create_dir_all(set.parent().unwrap()).unwrap();
     fs::write(&set, AUDIO).unwrap();
-    filetime::set_file_mtime(&set, FileTime::from_unix_time(OLD, 0)).unwrap();
+    locallibrary::fsutil::set_mtime(&set, OLD).unwrap();
     root
 }
 
@@ -93,7 +92,7 @@ fn prop_a_file_outside_the_library_is_copied_kept_or_refused_as_it_is(tc: TestCa
                 };
                 fs::write(&at, &mine).unwrap();
                 if old {
-                    filetime::set_file_mtime(&at, FileTime::from_unix_time(OLD, 0)).unwrap();
+                    locallibrary::fsutil::set_mtime(&at, OLD).unwrap();
                 }
                 mine
             }

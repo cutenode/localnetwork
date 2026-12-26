@@ -34,6 +34,7 @@ export default defineRailway(() => {
 				'patches/**',
 				'lexicons/**',
 				'packages/tokens/**',
+				'packages/ui/**',
 				'apps/web/**',
 				'apps/*/README.md',
 				'apps/*/docs/*.md'
@@ -62,7 +63,9 @@ export default defineRailway(() => {
 			BACKUP_S3_REGION: ref(backups, 'REGION'),
 			BACKUP_S3_BUCKET: ref(backups, 'BUCKET'),
 			BACKUP_S3_ACCESS_KEY_ID: ref(backups, 'ACCESS_KEY_ID'),
-			BACKUP_S3_SECRET_ACCESS_KEY: ref(backups, 'SECRET_ACCESS_KEY')
+			BACKUP_S3_SECRET_ACCESS_KEY: ref(backups, 'SECRET_ACCESS_KEY'),
+			// What each backup is encrypted with. Its only other copy is in 1Password: without it no backup restores.
+			BACKUP_ENCRYPTION_KEY: preserve()
 		}
 	});
 

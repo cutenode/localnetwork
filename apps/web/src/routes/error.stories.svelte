@@ -7,14 +7,14 @@
 
 	/**
 	 * The site's error page, for a page that isn't there, an account that isn't active, a space that can't be read, and a
-	 * fault. Only a fault or a space that can't be read shows a reference to report.
+	 * fault. Only a fault or a space that can't be read shows a reference to report, and only staff see why a page is hidden.
 	 */
 	const { Story } = defineMeta({ title: 'Patterns/Error page', component: ErrorPage, parameters: { layout: 'fullscreen' } });
 
-	const at = (status: number, message: string, title?: string) => () => {
+	const at = (status: number, message: string, title?: string, reason?: string) => () => {
 		page.url = new URL('https://localnetwork.computer/@nobody.test');
 		page.status = status;
-		page.error = { status, message, title, requestId: 'req-3f2a' };
+		page.error = { status, message, title, reason, requestId: 'req-3f2a' };
 	};
 </script>
 
@@ -43,6 +43,16 @@
 		const canvas = within(canvasElement);
 		await expect(canvas.getByRole('heading', { level: 1, name: "@mara.test isn't active" })).toBeVisible();
 		await expect(canvas.queryByText('Error 404')).toBeNull();
+	}}
+/>
+
+<Story
+	name="Account taken down, as staff see it"
+	beforeEach={at(404, 'Their profile and sets come back when the account does.', "@mara.test isn't active", "Hidden by a !takedown label from Bluesky's moderation service, applied 2026-12-03.")}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('heading', { level: 1, name: "@mara.test isn't active" })).toBeVisible();
+		await expect(canvas.getByText("Hidden by a !takedown label from Bluesky's moderation service, applied 2026-12-03.")).toBeVisible();
 	}}
 />
 

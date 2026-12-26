@@ -18,7 +18,7 @@ const faces = (css: string): Face[] =>
 		return [{ file, range: /unicode-range:([^;]+);/.exec(body)?.[1].replaceAll(/\s/g, '') }];
 	});
 
-const fontsCss = join(import.meta.dirname, 'fonts.css');
+const fontsCss = join(import.meta.dirname, '../../../../../packages/ui/src/fonts.css');
 
 const css = readFileSync(fontsCss, 'utf8');
 

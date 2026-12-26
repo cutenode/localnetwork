@@ -61,7 +61,8 @@ fn dns_answering(records: Records, missing: ResponseCode) -> SocketAddr {
             answer.add_queries(query.queries);
             match records.lock().unwrap().get(name.to_ascii().trim_end_matches('.').to_lowercase().as_str()) {
                 Some(found) => {
-                    let txt = |strings: &Vec<String>| RData::TXT(TXT::new(strings.clone()));
+                    let txt =
+                        |strings: &Vec<String>| RData::TXT(TXT::try_new(strings.iter().map(|s| s.as_bytes())).unwrap());
                     answer.add_answers(found.iter().map(|strings| Record::from_rdata(name.clone(), 60, txt(strings))));
                 }
                 None => answer.metadata.response_code = missing,

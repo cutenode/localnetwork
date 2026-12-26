@@ -4,7 +4,7 @@
 	import LinkRows from '#lib/components/LinkRows.svelte';
 	import { accountLabel, pluralize, timeAgo } from '#lib/format.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

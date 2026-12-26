@@ -8,8 +8,9 @@ message: A sticky panel sets its own top offset here.
 note: Use `top-below-header` (`lg:top-below-header`), the offset under the site header from theme.css.
 files:
   - 'apps/web/**/*.svelte'
+  - 'packages/ui/**/*.svelte'
 ignores:
-  - 'apps/web/src/lib/ui/SiteHeader.svelte'
+  - 'packages/ui/src/SiteHeader.svelte'
 rule:
   kind: start_tag
   regex: '\bsticky\b[^>]*\btop-(\d|\[)|\btop-(\d|\[)[^>]*\bsticky\b'

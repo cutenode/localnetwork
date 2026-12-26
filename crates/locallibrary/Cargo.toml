@@ -53,7 +53,6 @@ loclib-pdb.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 directories.workspace = true
-filetime.workspace = true
 fs4.workspace = true
 getrandom.workspace = true
 image.workspace = true
@@ -103,8 +102,8 @@ unicode-segmentation = { version = "1.13.3", optional = true }
 # DAG-CBOR, to work out the CID of a Lexicon document fetched from the network and compare it with
 # the one lexicons/network.json pins (jacquard's own dependency, so nothing new is built).
 serde_ipld_dagcbor = { version = "0.6.4", optional = true }
-# The plugin protocol the plugin host speaks (`plugin`).
-loclib-plugin.workspace = true
+# The plugin protocol the plugin host speaks (`plugin`), and the decoder it reads plugins' images with.
+loclib-plugin = { workspace = true, features = ["image"] }
 # How a URL's query spells a plugin's secret, to leave that out of what the plugin is told too.
 form_urlencoded = "1.2.2"
 oauth2 = { version = "5.0.0", default-features = false }

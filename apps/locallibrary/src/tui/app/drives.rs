@@ -232,6 +232,7 @@ impl App {
                 l.my_tags = MyTags::Read(std::sync::Arc::new(tags));
                 l.collection = Some(db);
                 l.collection_cues = Some(std::sync::Arc::new(c.cues));
+                l.collection_ids = c.content_ids;
                 Ok(Box::new(l))
             };
             let r = read().map_err(|e| e.to_string());
@@ -340,6 +341,7 @@ impl App {
         self.keep_queue_pick(|list| list.refresh(new.root(), &new.library));
         self.queue_changed();
         self.loaded = Some(new);
+        self.collection_cues_to_deck();
         self.first_open();
         self.details = None;
         self.details_asked = None;

@@ -25,14 +25,14 @@
 	const custom = { ...empty, epk: neonKit('3kclubs', 'Clubs', { access: { bookedWith: 'auto', following: 'none', promoters: 'review', anyone: 'none' } }) };
 </script>
 
-<Story name="Requests and people let in" args={full} globals={desktop} />
+<Story name="Requests and people let in" args={full} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Requests and people let in, phone, light" args={full} globals={phone} beforeEach={light} />
 
-<Story name="Nobody yet" args={empty} globals={desktop} />
+<Story name="Nobody yet" args={empty} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Nobody yet, phone, light" args={empty} globals={phone} beforeEach={light} />
 
-<Story name="Your own mix of rules" args={{ ...custom, form: { success: 'Added @promoter.test.' } }} globals={desktop} />
+<Story name="Your own mix of rules" args={{ ...custom, form: { success: 'Added @promoter.test.' } }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Sign in again, phone, light" args={{ ...full, form: { error: 'Sign in again to answer requests', reauth: true } }} globals={phone} beforeEach={light} />

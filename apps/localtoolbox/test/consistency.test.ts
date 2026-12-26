@@ -642,11 +642,14 @@ describe('stylesheets', () => {
 		expect(appCss).toMatch(/body \{\s*@apply mx-auto my-0 /);
 	});
 
-	// The shared tokens reset every font and set no mono, so without app.css's own
-	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
+	// The shared tokens reset every font, so font-mono is generated only while they set
+	// --font-mono after the reset (LOC-1225), and draws in JetBrains Mono only while
+	// the popup loads it.
 	it('keeps JetBrains Mono for numbers, labels and records', () => {
-		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
-		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
+		expect(read('../../packages/tokens/theme.css')).toMatch(
+			/--font-\*: initial;[^}]*--font-mono: 'JetBrains Mono Variable'/
+		);
+		expect(appCss).toContain("@import '@fontsource-variable/jetbrains-mono';");
 	});
 
 	// The shared tokens reset every radius and name only sizes, so a bare

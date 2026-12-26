@@ -83,6 +83,7 @@ setup := {
 	"actions/setup-node",
 	"actions/setup-go",
 	"Swatinem/rust-cache",
+	"./.github/actions/sccache",
 	"taiki-e/install-action",
 	"./.github/actions/apt-packages",
 	"./.github/actions/install-dist",
@@ -188,6 +189,9 @@ hook_exceptions := {
 	# Its disk-image tests failed pushes and hung them for hours; CI's atstore job runs them on
 	# every pull request that touches it.
 	"packages/atstore/": {"pre-push": {"pnpm test"}},
+	# The design system has no tests of its own: the website's tests and stories are its tests, and
+	# the website's pre-push job runs them when packages/ui changes.
+	"packages/ui/": {"pre-push": {"pnpm test"}},
 }
 
 deny contains msg if {
@@ -264,6 +268,12 @@ deny contains msg if {
 deny contains msg if {
 	not lib.file("lefthook.yml").lefthook
 	msg := "lefthook.yml: set `lefthook: pnpm exec lefthook`, so every worktree's hooks run its own lefthook"
+}
+
+# A failed pre-push job ends the push, rather than the hook going on to the minutes-long jobs after it.
+deny contains msg if {
+	not lib.file("lefthook.yml")["pre-push"].piped
+	msg := "lefthook.yml: set pre-push's `piped: true`, so the first failed job ends the hook"
 }
 
 hook_runs(hook, dir, tool) if {

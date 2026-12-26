@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { countLabel, type DjProfile } from '#lib/dj.ts';
 	import { formatDate } from '#lib/format.ts';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 
 	/**
 	 * A DJ's stats from their locallibrary profile: how many sets, their library stats (size, era, energy, genres,

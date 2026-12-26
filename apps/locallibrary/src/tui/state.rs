@@ -1,6 +1,6 @@
 //! What the player remembers between runs (the drive and list it was showing, the view, sort,
 //! volume, visualiser and panels, its theme, colours and icons, quantize, the output, the queue:
-//! its picks, which have played and the list it plays on with, and where it was), in `tui.json` in the vault, or beside the vault's folder until there is one. Best
+//! its picks, which have played and the list it plays on with, and where it was, and which play that was), in `tui.json` in the vault, or beside the vault's folder until there is one. Best
 //! effort: a missing or unreadable file just means starting fresh, an unreadable one is left as it
 //! is for the rest of the run, and nothing is ever written to a drive. Of it, the choices that are the user's preferences (the theme, colours and icons,
 //! the columns, the visualiser, playback modes, how keys and waveforms look, the footer's hints and
@@ -92,6 +92,15 @@ pub struct Saved {
     /// Fill: when the queue runs out, the best match goes on the end.
     pub fill: bool,
     pub queue: Option<SavedQueue>,
+    /// The play of the track it was on, so playing on with it is still that play.
+    pub play: Option<SavedPlay>,
+}
+
+/// A play: of the track with this file path, started then (teal.fm keys a play by it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedPlay {
+    pub file: String,
+    pub started: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

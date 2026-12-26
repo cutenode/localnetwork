@@ -56,6 +56,8 @@ export default defineConfig({
 			ACTOR_SEARCH: 'none',
 			// The bug report tests post to the stand-in userinput.app space, which is rolled out behind this flag.
 			FLAG_OVERRIDES: 'userinputReports=on',
+			// The tools' captures as committed files, encoded once, instead of on each request (vite.config.ts).
+			CAPTURES: 'committed',
 			LOG_LEVEL: 'warn',
 			LC_ALL: 'en_US.UTF-8',
 			TZ: 'UTC'

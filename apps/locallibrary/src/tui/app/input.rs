@@ -277,6 +277,7 @@ impl App {
             Act::SignIn => self.sign_in(),
             Act::Hints(hints) => self.use_hints(hints),
             Act::HelpHint(on) => self.use_help_hint(on),
+            Act::CollectionCovers(on) => self.use_collection_covers(on),
             Act::Messages => {
                 self.show_log = true;
                 self.log_scroll = 0;

@@ -3,7 +3,7 @@
 	import { Search } from '@lucide/svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import VenuePlaceSuggestions from '#lib/components/VenuePlaceSuggestions.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

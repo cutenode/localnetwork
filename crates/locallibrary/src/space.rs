@@ -258,11 +258,12 @@ pub fn forecast(vault: &Vault, device: &Device, free: Option<u64>) -> Result<Opt
     let Some(lib_id) = device.state().and_then(|s| s.export_id) else { return Ok(None) };
     let Some(lib) = vault.export_by_id(lib_id)? else { return Ok(None) };
     let history = vault.history(&lib, None)?;
-    let cutoff = loclib_model::timestamp::now() - Duration::days(365);
+    let now = loclib_model::timestamp::now();
+    let cutoff = now - Duration::days(365);
     let points: Vec<(DateTime<Utc>, u64)> =
         history.iter().filter(|s| s.created >= cutoff).map(|s| (s.created, s.bytes)).collect();
     let Some(newest) = history.first() else { return Ok(None) };
-    Ok(fit(&lib.name, newest.bytes, &points, free, loclib_model::timestamp::now()))
+    Ok(fit(&lib.name, newest.bytes, &points, free, now))
 }
 
 fn fit(

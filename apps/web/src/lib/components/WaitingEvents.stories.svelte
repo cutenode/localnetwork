@@ -28,14 +28,14 @@
 	];
 </script>
 
-<Story name="Waiting" args={{ waiting, unreadable: { names: [], others: 0 } }} globals={desktop} />
+<Story name="Waiting" args={{ waiting, unreadable: { names: [], others: 0 } }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Waiting, phone, light" args={{ waiting, unreadable: { names: [], others: 0 } }} globals={phone} beforeEach={light} />
 
-<Story name="Some events unreadable" args={{ waiting, unreadable: { names: ['Warehouse'], others: 0 } }} globals={desktop} />
+<Story name="Some events unreadable" args={{ waiting, unreadable: { names: ['Warehouse'], others: 0 } }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Some events unreadable, phone, light" args={{ waiting: [], unreadable: { names: ['Warehouse'], others: 1 } }} globals={phone} beforeEach={light} />
 
-<Story name="Nothing waiting" args={{ waiting: [], unreadable: { names: [], others: 0 } }} globals={desktop} />
+<Story name="Nothing waiting" args={{ waiting: [], unreadable: { names: [], others: 0 } }} globals={desktop} tags={['desktop-only']} />
 
 <Story name="Nothing waiting, phone, light" args={{ waiting: [], unreadable: { names: [], others: 0 } }} globals={phone} beforeEach={light} />

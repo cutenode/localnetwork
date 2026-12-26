@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SectionHeader from '@localnetwork/ui/SectionHeader.svelte';
 </script>
 
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">

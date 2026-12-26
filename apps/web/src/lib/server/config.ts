@@ -1,3 +1,4 @@
+import { BSKY_LABELER_DID } from '@atproto/api';
 import { isPrivateJwk, type Jwk, jwkSchema } from '@atproto/oauth-client-node';
 import { z } from 'zod';
 import { USERINPUT } from '#lib/bug-report.ts';
@@ -137,6 +138,7 @@ const envSchema = z.object({
 	SYNC_NOTIFY: booleanString,
 	GEOCODER: z.enum(['open-meteo', 'nominatim', 'none']).default('open-meteo'),
 	ACTOR_SEARCH: z.union([z.literal('none'), absoluteUrl]).default(TERN),
+	MODERATION_LABELER: z.union([z.literal('none'), z.string().startsWith('did:')]).default(BSKY_LABELER_DID),
 	/** Photon, for the venue picker's OpenStreetMap search, and Nominatim, to fill a picked place. none turns both off. */
 	PHOTON_URL: z.union([z.literal('none'), absoluteUrl]).default('https://photon.komoot.io'),
 	NOMINATIM_URL: z.union([z.literal('none'), absoluteUrl]).default('https://nominatim.openstreetmap.org'),
@@ -181,6 +183,8 @@ export type Config = {
 	osmPlaces: { photon?: string; nominatim?: string };
 	/** The service every account field's typeahead searches, or undefined for none. */
 	actorSearch?: string;
+	/** The labeler whose takedowns hide accounts and records from public pages, or undefined for none. */
+	moderationLabeler?: string;
 	allowPrivateNetwork: boolean;
 	auditMaxAttempts: number;
 	sessionDays: number;
@@ -293,6 +297,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 			...(value.NOMINATIM_URL !== 'none' && { nominatim: value.NOMINATIM_URL })
 		},
 		actorSearch: value.ACTOR_SEARCH === 'none' ? undefined : value.ACTOR_SEARCH,
+		moderationLabeler: value.MODERATION_LABELER === 'none' ? undefined : value.MODERATION_LABELER,
 		allowPrivateNetwork: truthy(value.ALLOW_PRIVATE_NETWORK, dev),
 		auditMaxAttempts: value.AUDIT_MAX_ATTEMPTS,
 		sessionDays: value.SESSION_DAYS,

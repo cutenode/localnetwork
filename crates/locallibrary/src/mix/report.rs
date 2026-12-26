@@ -125,6 +125,15 @@ pub struct Drive<'a> {
     pub fields: Option<ShownFields<'a>>,
 }
 
+/// What a report's sources add to its plays: a [`Drive`] for each of [`MixReport::sources`], or
+/// `None` for one that isn't at hand.
+pub type Drives<'a> = [Option<Drive<'a>>];
+
+/// The drive play `p`'s track was found on, when it's at hand.
+pub fn drive_of<'a>(drives: &Drives<'a>, p: &Play) -> Option<Drive<'a>> {
+    drives.get(p.source).copied().flatten()
+}
+
 /// A track's fields on a drive that analyzers worked out and say how they're shown (the app
 /// knows its plugins; the library doesn't), as a page shows them.
 pub type ShownFields<'a> = &'a dyn Fn(&Device, &Track) -> Vec<ShownField>;
@@ -326,8 +335,8 @@ pub fn relative_url(page: &Path, target: &Path) -> String {
 }
 
 /// The interactive report for `r`, to be written at `path`: the template with the report, its
-/// cover, the mix's `audio` for its player and each play's extras from `drive` (without it, the
-/// tracks' waveforms, cues, phrases and art are left out).
+/// cover, the mix's `audio` for its player and each play's extras from the drive it was found on
+/// (`drives`, by source: a play from one not at hand has no waveform, cues, phrases or art).
 ///
 /// A page holds only what it shows: no drive name or library counts, no comments or ratings, a
 /// cover only when one was given or the recording embeds one, and the tracks `prefs` hides from the DJ's profile
@@ -336,7 +345,7 @@ pub fn relative_url(page: &Path, target: &Path) -> String {
 /// all: it links the audio by its file name alone, so it plays once the recording is next to it.
 pub fn page(
     r: &MixReport,
-    drive: Option<Drive<'_>>,
+    drives: &Drives<'_>,
     audio: Option<&Path>,
     path: &Path,
     prefs: &ProfilePrefs,
@@ -348,18 +357,18 @@ pub fn page(
         .and_then(|b| Artwork::from_bytes(&b).ok())
         .and_then(|a| a.jpeg(640).ok())
         .map(|j| data_url("image/jpeg", &j));
-    let extras: Vec<PlayExtras> = match drive {
-        Some(d) => r
+    let extras: Vec<PlayExtras> = match drives.iter().any(Option::is_some) {
+        true => r
             .plays
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let e = extras(d, p, i, true);
+                let e = drive_of(drives, p).map(|d| extras(d, p, i, true)).unwrap_or_default();
                 // A hidden track's art would name it.
                 if may_name(prefs, &p.track) { e } else { PlayExtras { art: None, ..e } }
             })
             .collect(),
-        None => Vec::new(),
+        false => Vec::new(),
     };
     let plays: Vec<serde_json::Value> = r
         .plays

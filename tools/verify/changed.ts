@@ -40,8 +40,8 @@ export const changedFiles = (cwd: string): Changed => {
 };
 
 /**
- * Whether none of `filters` selects a changed file, for a hook job's `skip`: it passes, and the job skips, for a
- * push whose files only those filters leave out, such as docs no test reads.
+ * Passes when none of `filters` selects a changed file, so a hook job's `skip` can skip the job for a push that
+ * changes only files those filters leave out, such as docs no test reads.
  */
 export const unchanged = (changed: Changed, filters: string[]): Outcome => {
 	if ('problem' in changed) return { lines: [changed.problem], ok: false };

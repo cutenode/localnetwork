@@ -133,6 +133,7 @@ flowchart LR
   App["Local Network app"]
   App -- "DIDs and handles" --> Identity["PLC directory, did:web hosts,<br/>handle resolution"]
   App -- "OAuth, writes, blobs, space sync,<br/>account status" --> Pds["PDSes"]
+  App -- "takedown labels" --> Mod["Bluesky's moderation service"]
   App -- "directory" --> HV["HappyView"]
   App -- "account suggestions" --> Tern["tern (typeahead.cove.town)"]
   App -- "city search" --> Geo["Open-Meteo or Nominatim"]
@@ -144,7 +145,7 @@ flowchart LR
   App -- "backups" --> S3["S3 bucket"]
 ```
 
-Source: [`src/lib/server/atproto/identity.ts`](../../src/lib/server/atproto/identity.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/actor-search.ts`](../../src/lib/server/actor-search.ts), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`src/lib/server/osm-places.ts`](../../src/lib/server/osm-places.ts), [`src/lib/server/plyr.ts`](../../src/lib/server/plyr.ts), [`src/lib/server/notifications/email.ts`](../../src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](../../src/lib/server/notifications/dm.ts), [`src/lib/server/token-exchange/services.json`](../../src/lib/server/token-exchange/services.json), [`src/lib/server/backup/store.ts`](../../src/lib/server/backup/store.ts)
+Source: [`src/lib/server/atproto/identity.ts`](../../src/lib/server/atproto/identity.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/atproto/takedown-labels.ts`](../../src/lib/server/atproto/takedown-labels.ts), [`src/lib/server/actor-search.ts`](../../src/lib/server/actor-search.ts), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`src/lib/server/osm-places.ts`](../../src/lib/server/osm-places.ts), [`src/lib/server/plyr.ts`](../../src/lib/server/plyr.ts), [`src/lib/server/notifications/email.ts`](../../src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](../../src/lib/server/notifications/dm.ts), [`src/lib/server/token-exchange/services.json`](../../src/lib/server/token-exchange/services.json), [`src/lib/server/backup/store.ts`](../../src/lib/server/backup/store.ts)
 
 ## What the browser reaches
 

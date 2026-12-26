@@ -418,6 +418,7 @@ fn reached(act: Act) -> Reached {
         | Act::Icons(_)
         | Act::Hints(_)
         | Act::HelpHint(_)
+        | Act::CollectionCovers(_)
         | Act::Plugin(..)
         | Act::Analyze(..)
         | Act::ApplyFields(..)

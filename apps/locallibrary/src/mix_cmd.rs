@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use clap::Args;
 use locallibrary::mix::index::{Cache, IndexReport, LONGEST_TRACK_SECS};
 use locallibrary::mix::prefs::MixPrefs;
-use locallibrary::mix::report::{self, Drive, playable_audio};
+use locallibrary::mix::report::{self, Drive, Drives, playable_audio};
 use locallibrary::mix::{CoverSource, Identifier, MixReport, Options, Play, export};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::Ctx;
@@ -23,7 +23,7 @@ use crate::output::{self, Output, clock, dim};
 #[derive(Args)]
 #[command(
     args_conflicts_with_subcommands = true,
-    after_help = "Without a mix, fingerprints the drive's tracks ahead of time (identifying does it on demand).\n\
+    after_help = "Without a mix, fingerprints the tracks it looks in ahead of time (identifying does it on demand).\n\
 Fingerprints are cached in the vault, so each track is only decoded once."
 )]
 pub struct MixArgs {
@@ -86,7 +86,7 @@ struct MixExportArgs {
 /// How `mix` and `mix export` identify recordings.
 #[derive(Args)]
 struct Identify {
-    /// Export or drive to look in [default: the mounted rekordbox drive]
+    /// Export or drive to look in [default: every mounted export and rekordbox drive]
     #[arg(long, short)]
     drive: Option<String>,
     /// The mix's cover, a JPEG, PNG or WebP image, for its report and data [default: the one
@@ -119,7 +119,10 @@ pub fn run(args: MixArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
     }
     let x = identify(&args.mixes, &args.identify, vault, false, ctx)?;
     if args.mixes.is_empty() {
-        out.emit(&x.id.report, |r| index_summary(x.id.source.name(), r));
+        out.emit(&x.id.report, |r| {
+            index_summary(&looked_in(&x.id), r);
+            x.id.sources.iter().filter_map(|s| s.source.skipped()).for_each(output::warn);
+        });
         return Ok(ExitCode::SUCCESS);
     }
     let pages: Vec<PathBuf> = match args.html.is_some() || args.open {
@@ -172,17 +175,21 @@ fn export(a: MixExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         Some(report) => report.id.clone(),
         None => report::save(&x.vault, &x.reports[0])?,
     };
-    let source =
-        ExportSource { drive: x.device.root().display().to_string(), mix: Some(mix), ..ExportSource::default() };
+    // The files point at the audio on one drive: the one most of its tracks were found on (the
+    // first of those), the rest left out as not on it.
+    let r = &x.reports[0];
+    let plays_on = |i: &usize| (r.plays.iter().filter(|p| p.source == *i).count(), std::cmp::Reverse(*i));
+    let drive = (0..x.id.sources.len()).max_by_key(plays_on).unwrap_or_default();
+    let drive = x.id.sources[drive].device.root().display().to_string();
+    let source = ExportSource { drive, mix: Some(mix), ..ExportSource::default() };
     let written =
         crate::export_cmd::Written { output: &a.output, options: &a.options, dry_run: a.dry_run, replace: a.replace };
     crate::export_cmd::plugin_export(format, source, written, Some(&x.vault), out, ctx)
 }
 
-/// What identifying found: the drive, the vault its fingerprints are kept in, and a report for
-/// each recording.
+/// What identifying found: where it looked, the vault its fingerprints are kept in, and a report
+/// for each recording.
 struct Identified {
-    device: locallibrary::Device,
     vault: Vault,
     id: Identifier,
     reports: Vec<MixReport>,
@@ -203,8 +210,8 @@ impl Drop for Temporary {
     }
 }
 
-/// Identifies `mixes` on the drive `a` names (with none, only fingerprints the drive). A `dry_run`
-/// makes no vault.
+/// Identifies `mixes` on the drive `a` names, else on every mounted export (with no mixes, only
+/// fingerprints their tracks). A `dry_run` makes no vault.
 fn identify(
     mixes: &[PathBuf],
     a: &Identify,
@@ -214,6 +221,7 @@ fn identify(
 ) -> Result<Identified> {
     for m in mixes {
         if !m.is_file() {
+            not_a_recording(m)?;
             bail!("{} doesn't exist", m.display());
         }
         if !locallibrary::mix::is_mix_file(m) {
@@ -228,7 +236,7 @@ fn identify(
     }
     // Checked before the minutes identifying takes.
     let cover = a.cover.as_deref().map(CoverSource::given).transpose()?;
-    let device = api::mix_drive(a.drive.as_deref())?;
+    let drives = api::mix_sources(a.drive.as_deref())?;
     // Fingerprints are cached in the vault, made here if there's none yet, but for a dry run, whose
     // own goes with it.
     let there = if dry_run { crate::diff_cmd::existing_vault(vault)? } else { Some(crate::open_vault(vault)?) };
@@ -239,7 +247,7 @@ fn identify(
             (temporary.vault.clone(), Some(Temporary { _vault: temporary }))
         }
     };
-    let id = Identifier::new(&device, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, ctx)?;
+    let id = Identifier::of(api::read_sources(drives)?, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, ctx)?;
     let options = Options { tempo_range: a.tempo_range / 100.0 };
     let mut reports = Vec::new();
     for m in mixes {
@@ -249,20 +257,20 @@ fn identify(
         }
         reports.push(r);
     }
-    Ok(Identified { device, vault, id, reports, _temporary: temporary })
+    Ok(Identified { vault, id, reports, _temporary: temporary })
 }
 
 /// Writes each of `paths`, one for each report, with what `content` makes of the report.
 fn write_each(
     x: &Identified,
     paths: &[PathBuf],
-    content: impl Fn(&MixReport, Option<Drive<'_>>, &ProfilePrefs, &Path) -> Result<Vec<u8>>,
+    content: impl Fn(&MixReport, &Drives<'_>, &ProfilePrefs, &Path) -> Result<Vec<u8>>,
 ) -> Result<()> {
     let prefs = ProfilePrefs::load(&x.vault)?;
     let shown = crate::plugins::shown_fields(Some(x.vault.clone()));
-    let drive = Some(Drive { fields: Some(&shown), ..Drive::new(&x.device, &x.id.library) });
+    let drives: Vec<_> = x.id.drives().into_iter().map(|d| d.map(|d| Drive { fields: Some(&shown), ..d })).collect();
     for (r, path) in x.reports.iter().zip(paths) {
-        fsutil::write_atomic(path, &content(r, drive, &prefs, path)?)?;
+        fsutil::write_atomic(path, &content(r, &drives, &prefs, path)?)?;
     }
     Ok(())
 }
@@ -279,7 +287,7 @@ fn show(x: &Identified, written: &[PathBuf], out: Output) {
         }
         if reports.first().is_some_and(|r| r.library.fingerprinted > 0) {
             let fingerprinted = reports[0].library.fingerprinted;
-            say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", x.id.source.name())));
+            say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", looked_in(&x.id))));
         }
         let heard = x.id.cache.heard.load(std::sync::atomic::Ordering::Relaxed);
         let kept: Vec<String> = [
@@ -297,6 +305,22 @@ fn show(x: &Identified, written: &[PathBuf], out: Output) {
             output::ok(format!("{what}: {}", p.display()));
         }
     });
+}
+
+/// `Campfire (CAMPFIRE), KEYCHAIN`: where the tracks were looked for.
+fn looked_in(id: &Identifier) -> String {
+    id.sources.iter().map(|s| s.source.label()).collect::<Vec<_>>().join(", ")
+}
+
+/// Refuses a recording that's missing when it names an export or a drive instead: it was meant
+/// for `--drive`.
+fn not_a_recording(m: &Path) -> Result<()> {
+    let word = m.to_string_lossy();
+    if m.exists() || api::resolve_known_drive(&word).is_err() {
+        return Ok(());
+    }
+    let flag = locallibrary::command_line::word(&word);
+    Err(crate::jobs_cmd::usage(format!("{word} isn't a recording. To look only in it: --drive {flag}")))
 }
 
 fn index_summary(drive: &str, r: &IndexReport) {
@@ -332,6 +356,9 @@ fn tracklist(r: &MixReport) {
         facts.push(format!("recorded on {rec}"));
     }
     say!("{}", dim(facts.join(" · ")));
+    for skipped in r.sources.iter().filter_map(|s| s.skipped()) {
+        say!("{}", dim(skipped));
+    }
     say!();
 
     enum Row<'a> {

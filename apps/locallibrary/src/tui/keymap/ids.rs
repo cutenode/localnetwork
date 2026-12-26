@@ -229,6 +229,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::Icons(_)
         | Act::Hints(_)
         | Act::HelpHint(_)
+        | Act::CollectionCovers(_)
         | Act::AccountSignOut(_)
         | Act::ProfileSignOut
         | Act::Review(_)

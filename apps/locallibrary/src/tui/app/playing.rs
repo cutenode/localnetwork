@@ -130,13 +130,14 @@ impl NowPlaying {
     }
 
     /// What's drawn in `mode` that an analyzer put in: the grid where the zoomed view shows it on
-    /// its ruler, and a waveform where the drive has none of any kind drawn in its place.
+    /// its ruler, a waveform where the drive has none of any kind drawn in its place, and the cover.
     pub fn drawn_filled(&self, mode: BandMode) -> Filled {
         let zoom = self.zoom_wave(mode);
         Filled {
             grid: self.filled.grid && zoom.is_some(),
             preview: self.filled.preview && matches!(self.overview_wave(mode), Some((_, None))),
             detail: self.filled.detail && matches!(zoom, Some((_, None))),
+            cover: self.filled.cover && self.art.is_some(),
         }
     }
 

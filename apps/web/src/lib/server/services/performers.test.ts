@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { PerformerResult } from '#lib/types.ts';
 import { createTestServices } from '../testing/core';
+import { liftedLabel, takedownLabel } from '../testing/labels';
 import { BERLIN, givePoint, listedDj } from '../testing/performers';
 
 const ADMIN = 'did:plc:admin';
@@ -101,6 +102,20 @@ describe('PerformerSearch', () => {
 		t.accountStatus.set(DJ, 'active');
 		await t.accountStatuses.refresh();
 		expect(await found()).toEqual({ search: [DJ], match: [DJ], total: 2 });
+	});
+
+	it("leaves out a DJ Bluesky's moderation service took down, and shows them again once it lifts the takedown", async () => {
+		const found = async () => (await t.performers.search({ sort: 'name' })).items.map(who);
+
+		// Their own PDS still calls them active.
+		t.accountStatus.set(DJ, 'active');
+		t.labels.push(takedownLabel(DJ));
+		await t.accountStatuses.refresh();
+		expect(await found()).toEqual([]);
+
+		t.labels.push(liftedLabel(DJ));
+		await t.accountStatuses.refresh();
+		expect(await found()).toEqual([DJ]);
 	});
 
 	it("shows a DJ found deleted once their PDS says they're active, as after moving PDS", async () => {

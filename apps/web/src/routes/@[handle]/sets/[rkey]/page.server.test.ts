@@ -7,9 +7,10 @@ import { PlyrClient } from '#lib/server/plyr.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { RecordingService } from '#lib/server/services/recordings.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { liftedLabel, TAKEDOWN_REASON, takedownLabel } from '#lib/server/testing/labels.ts';
 import { BERLIN, listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
-import type { StrongRef } from '#lib/types.ts';
+import type { StrongRef, Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
@@ -188,4 +189,20 @@ it('is a 404 for a deleted set, a key that names none, and an address that names
 	await expect(
 		callRoute(load, { app: app(), params: { handle: 'nobody.test', rkey: '3kset' }, url: '/@nobody.test/sets/3kset' })
 	).rejects.toMatchObject({ status: 404 });
+});
+
+it("is a 404 for a set Bluesky's moderation service took down, telling only staff why, until the takedown is lifted", async () => {
+	const set = await publishSet('3kset');
+
+	const open = async (viewer: Viewer | null = null) =>
+		callRoute(load, { app: app(), viewer, params: { handle: 'dj.test', rkey: '3kset' }, url: '/@dj.test/sets/3kset' });
+
+	f.t.labels.push(takedownLabel(set.uri));
+
+	await expect(open()).rejects.toMatchObject({ status: 404, body: { message: 'No set here', reason: undefined } });
+	await expect(open(await f.t.viewer(ADMIN))).rejects.toMatchObject({ status: 404, body: { reason: TAKEDOWN_REASON } });
+
+	f.t.labels.push(liftedLabel(set.uri));
+
+	expect(await setPage('3kset').loadData<PageServerData>(load)).toMatchObject({ set: { uri: set.uri } });
 });

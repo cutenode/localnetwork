@@ -63,9 +63,9 @@
 
 <Story name="A DJ to list, changed since, on a phone" asChild globals={phone}><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3klist' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network" asChild globals={desktop}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network" asChild globals={desktop} tags={['desktop-only']}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network, light" asChild globals={desktop} beforeEach={light}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network, light" asChild globals={desktop} tags={['desktop-only']} beforeEach={light}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 
 <Story name="Claim on a DJ not on Local Network, phone" asChild globals={phone}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 

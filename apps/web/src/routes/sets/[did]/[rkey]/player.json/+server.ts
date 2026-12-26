@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { hideTakenDown } from '#lib/server/active-accounts.ts';
 import { hideInactiveAccount } from '#lib/server/profile-page.ts';
 import type { RequestHandler } from './$types';
 
@@ -9,6 +10,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const set = await app.recordings.set(params.did, params.rkey);
 
 	if (!set) error(404, 'No set here');
+	await hideTakenDown(app, set.uri, 'No set here', null);
 	const source = await app.recordings.source(set, locals.flags);
 	log.debug('set player source', {
 		set: set.uri,

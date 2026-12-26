@@ -26,13 +26,8 @@ fn prop_a_token_is_refreshed_once_it_expires_within_a_minute(tc: TestCase) {
 fn prop_an_account_is_due_soon_within_warn_days(tc: TestCase) {
     let day = 86_400;
     let offset = tc.draw(gs::integers::<i64>().min_value(-40 * day).max_value(40 * day));
-    // Checked a moment after: far enough from the boundary not to cross it.
-    tc.assume((offset - WARN_DAYS * day).abs() > 5);
-    assert_eq!(
-        due_soon(loclib_model::timestamp::now() + chrono::Duration::seconds(offset)),
-        offset <= WARN_DAYS * day,
-        "{offset}"
-    );
+    let now = loclib_model::timestamp::now();
+    assert_eq!(due_soon(now + chrono::Duration::seconds(offset), now), offset <= WARN_DAYS * day, "{offset}");
 }
 
 /// For any token endpoint answer, saying how long its tokens last or not, a refresh token or not,
@@ -52,7 +47,8 @@ fn prop_tokens_last_as_the_service_says(tc: TestCase) {
         "refresh_token_expires_in": refresh_lasts,
     });
     let answer: Answer = serde_json::from_value(answer).unwrap();
-    let before = loclib_model::timestamp::now() + chrono::Duration::days(3);
+    let now = loclib_model::timestamp::now();
+    let before = now + chrono::Duration::days(3);
     let had = tc.draw(gs::booleans()).then(|| Tokens {
         access_token: "at-1".into(),
         refresh_token: Some("rt-1".into()),
@@ -61,18 +57,13 @@ fn prop_tokens_last_as_the_service_says(tc: TestCase) {
         scopes: Vec::new(),
     });
     let kept_refresh = had.is_some();
-    let now = loclib_model::timestamp::now();
-    let t = Tokens::from(&answer, had);
-    // When `secs` from about now is.
-    let about = |at: Option<DateTime<Utc>>, secs: Option<u64>| match (at, secs) {
-        (Some(at), Some(s)) => (at - now - chrono::Duration::seconds(s as i64)).num_seconds().abs() < 5,
-        (at, s) => at.is_none() && s.is_none(),
-    };
-    assert!(about(t.expires_at, expires_in), "{:?} {expires_in:?}", t.expires_at);
+    let t = Tokens::from(&answer, had, now);
+    let after = |secs: Option<u64>| secs.map(|s| now + chrono::Duration::seconds(s as i64));
+    assert_eq!(t.expires_at, after(expires_in));
     match (refresh, refresh_lasts) {
         (false, None) if kept_refresh => {
             assert_eq!((t.refresh_token.as_deref(), t.refresh_expires_at), (Some("rt-1"), Some(before)));
         }
-        _ => assert!(about(t.refresh_expires_at, refresh_lasts), "{:?} {refresh_lasts:?}", t.refresh_expires_at),
+        _ => assert_eq!(t.refresh_expires_at, after(refresh_lasts)),
     }
 }

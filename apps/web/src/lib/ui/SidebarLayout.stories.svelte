@@ -3,7 +3,7 @@
 	import { Activity, CalendarPlus, ClipboardCheck, ClipboardList, Disc3, Globe, History, House, Inbox, LayoutDashboard, NotebookPen, Plus, ScrollText, ShieldCheck } from '@lucide/svelte';
 	import WithSiteHeader from '#lib/testing/WithSiteHeader.svelte';
 	import { phone } from '#lib/testing/viewports.ts';
-	import SidebarLayout, { type SidebarGroup } from './SidebarLayout.svelte';
+	import SidebarLayout, { type SidebarGroup } from '@localnetwork/ui/SidebarLayout.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Sidebar layout', component: SidebarLayout, tags: ['autodocs'], parameters: { layout: 'fullscreen' } });
 

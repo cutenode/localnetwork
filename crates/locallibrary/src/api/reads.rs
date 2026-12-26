@@ -19,8 +19,8 @@ use crate::fields::{Analyzer, FieldStore, PluginsFields};
 use crate::mix::export::{self, MixExport};
 use crate::mix::index::Cache;
 use crate::mix::prefs::MixPrefs;
-use crate::mix::report::{self, Drive};
-use crate::mix::{self, Identifier, MixReport};
+use crate::mix::report;
+use crate::mix::{self, Identifier, MixReport, SourceLibrary};
 use crate::model::{Library, LibrarySummary, Playlist, Track};
 use crate::paths;
 use crate::profile::ProfilePrefs;
@@ -602,40 +602,45 @@ pub fn track_fields_of(
 // Mixes
 // ---------------------------------------------------------------------------------------------
 
-/// The drive's mix identifier, kept with its library in `cache`.
+/// The mix identifier for `drive` (default: every mounted export, see [`super::mix_sources`]). One
+/// drive's is kept with its library in `cache`; one for several is built each time.
 fn identifier(
     cache: &LibraryCache,
     vault: &Vault,
     drive: Option<&str>,
     ctx: &Ctx<'_>,
-) -> Result<(Device, std::sync::Arc<Identifier>)> {
-    let device = super::mix_drive(drive)?;
+) -> Result<std::sync::Arc<Identifier>> {
+    let (fingerprints, prefs) = (Cache::in_vault(vault), MixPrefs::load(vault)?);
+    let mut drives = super::mix_sources(drive)?;
+    if drives.len() > 1 {
+        return Ok(Identifier::of(super::read_sources(drives)?, &fingerprints, &prefs, ctx)?.into());
+    }
+    let (device, export) = drives.remove(0);
     let cached = cache.get(&device)?;
-    let id = cached.identifier(vault.root(), ctx, |library| {
-        Identifier::with_library(&device, library.into(), &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)
-    })?;
-    Ok((device, id))
+    cached.identifier(vault.root(), ctx, |library| {
+        Identifier::of(vec![SourceLibrary::with_library(device, library.into(), export)], &fingerprints, &prefs, ctx)
+    })
 }
 
-/// `req`'s mix identified with its drive's identifier (kept in `cache`), with the cover given for
-/// it. The cover is checked first: a bad one is refused before the minutes identifying takes.
+/// `req`'s mix identified (see [`identifier`]), with the cover given for it. The cover is checked
+/// first: a bad one is refused before the minutes identifying takes.
 fn identified(
     cache: &LibraryCache,
     vault: &Vault,
     req: &super::IdentifyMix,
     ctx: &Ctx<'_>,
-) -> Result<(Device, std::sync::Arc<Identifier>, MixReport)> {
+) -> Result<(std::sync::Arc<Identifier>, MixReport)> {
     let cover = req.cover.as_deref().map(mix::CoverSource::given).transpose()?;
-    let (device, id) = identifier(cache, vault, req.drive.as_deref(), ctx)?;
+    let id = identifier(cache, vault, req.drive.as_deref(), ctx)?;
     let options = mix::Options { tempo_range: req.tempo_range.unwrap_or(mix::DEFAULT_TEMPO_RANGE) };
     let mut report = id.identify(&req.mix, &options, ctx)?;
     if cover.is_some() {
         report.mix.cover = cover;
     }
-    Ok((device, id, report))
+    Ok((id, report))
 }
 
-/// Which of a drive's tracks a recorded mix plays, when, at what speed and in what key, with the
+/// Which of the drives' tracks a recorded mix plays, when, at what speed and in what key, with a
 /// drive's identifier kept in `cache`. A report that can't be kept (`save`) is still answered,
 /// with a warning.
 pub fn mix_identify_cached(
@@ -644,7 +649,7 @@ pub fn mix_identify_cached(
     req: &IdentifyMixRequest,
     ctx: &Ctx<'_>,
 ) -> Result<IdentifiedMix> {
-    let (device, id, report) = identified(cache, vault, &req.identify, ctx)?;
+    let (id, report) = identified(cache, vault, &req.identify, ctx)?;
     let mut saved = None;
     if req.save {
         match report::save(vault, &report) {
@@ -652,11 +657,11 @@ pub fn mix_identify_cached(
             Err(e) => ctx.warn(format!("the report wasn't kept: {e}")),
         }
     }
-    Ok(IdentifiedMix { saved, ..IdentifiedMix::of(report, Some(Drive::new(&device, &id.library)), req.extras) })
+    Ok(IdentifiedMix { saved, ..IdentifiedMix::of(report, &id.drives(), req.extras) })
 }
 
 /// Identify a mix and return the report as a publishable data document (see
-/// [`crate::mix::export`]), with the drive's identifier kept in `cache`.
+/// [`crate::mix::export`]), with a drive's identifier kept in `cache`.
 pub fn mix_export_cached(
     cache: &LibraryCache,
     vault: &Vault,
@@ -665,8 +670,8 @@ pub fn mix_export_cached(
 ) -> Result<MixExport> {
     // Refused before the long run, and checked again as it's written.
     fsutil::refuse_to_replace(req.output.as_deref().as_slice(), req.replace)?;
-    let (device, id, report) = identified(cache, vault, &req.identify, ctx)?;
-    let doc = export::build(&report, Some(Drive::new(&device, &id.library)), &ProfilePrefs::load(vault)?);
+    let (id, report) = identified(cache, vault, &req.identify, ctx)?;
+    let doc = export::build(&report, &id.drives(), &ProfilePrefs::load(vault)?);
     if let Some(path) = &req.output {
         let json = serde_json::to_vec(&doc).map_err(|e| Error::invalid(e.to_string()))?;
         fsutil::write_output(path, &json, req.replace)?;

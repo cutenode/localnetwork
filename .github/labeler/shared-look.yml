@@ -8,6 +8,6 @@
 "shared look":
   - changed-files:
       - all-globs-to-any-file:
-          - "{packages/tokens,apps/web/src/lib/ui}/**"
+          - "{packages/tokens,packages/ui,apps/web/src/lib/ui}/**"
           - "!**/*.{stories,test}.*"
           - "!**/__screenshots__/**"

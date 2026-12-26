@@ -29,12 +29,15 @@ const files = (dir: string) =>
  * What's wrong with the web app's Storybook coverage under `root` (apps/web): each component in
  * src/lib no story imports and the exemptions don't list, each exemption for a component that's
  * gone or now has a story, each of locallibrary's terminal captures no story shows, and each
- * stories file that renders TuiStory without the `tui` tag. Paths are relative to src/lib.
+ * stories file that renders TuiStory without the `tui` tag. Paths are relative to src/lib, and a
+ * component of a package in `packages` (its name, and its folder) is named as the stories import it,
+ * like `@localnetwork/ui/Button.svelte`.
  */
-export function storyCoverage(root: string): string[] {
-	const components = files(join(root, 'src/lib')).filter(
-		(file) => file.endsWith('.svelte') && !file.endsWith('.stories.svelte')
-	);
+export function storyCoverage(root: string, packages: Record<string, string> = {}): string[] {
+	const components = Object.entries(packages)
+		.flatMap(([name, dir]) => files(dir).map((file) => `${name}/${file}`))
+		.concat(files(join(root, 'src/lib')))
+		.filter((file) => file.endsWith('.svelte') && !file.endsWith('.stories.svelte'));
 
 	const stories = files(join(root, 'src'))
 		.filter((file) => /\.stories\.\w+$/.test(file))

@@ -62,13 +62,13 @@ pub fn blank(dir: &Path, name: &str) -> PathBuf {
 /// Flip a byte in the middle of a file, keeping its size and modification time, as failing flash
 /// damages a file.
 pub fn rot(path: &Path) {
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(path).unwrap());
+    let mtime = fs::metadata(path).unwrap().modified().unwrap();
     let mut bytes = fs::read(path).unwrap();
     let mid = bytes.len() / 2;
     bytes[mid] ^= 0xFF;
     fs::remove_file(path).unwrap();
     fs::write(path, bytes).unwrap();
-    filetime::set_file_mtime(path, mtime).unwrap();
+    locallibrary::fsutil::set_modified(path, mtime).unwrap();
 }
 
 /// The warnings an operation gives, collected through [`Warnings::ctx`].
@@ -215,9 +215,9 @@ pub fn populate_library(root: &Path, lib: &Library) {
 /// Every file below `root` from two minutes ago, as a drive's files are older than its pull: well
 /// clear of FAT's 2 s racy window, so the hash cache and the snapshots vouch for them.
 pub fn age(root: &Path) {
-    let old = filetime::FileTime::from_unix_time(filetime::FileTime::now().unix_seconds() - 120, 0);
+    let old = loclib_model::timestamp::now().timestamp() - 120;
     for e in walkdir::WalkDir::new(root).into_iter().map(Result::unwrap).filter(|e| e.file_type().is_file()) {
-        filetime::set_file_mtime(e.path(), old).unwrap();
+        locallibrary::fsutil::set_mtime(e.path(), old).unwrap();
     }
 }
 

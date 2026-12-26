@@ -178,7 +178,11 @@ fn prop_a_recorded_mix_prints_the_tracklist_its_json_has(tc: TestCase) {
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "friday", "{out}");
     assert_eq!(out.contains("\n\nsaturday\n"), twice, "{out}");
-    assert!(lines[1].contains(&format!(" · {} tracks from A · ", plays.len())), "{out}");
+    let found = match plays.len() {
+        1 => " · 1 track from A · ".to_string(),
+        n => format!(" · {n} tracks from A · "),
+    };
+    assert!(lines[1].contains(&found), "{out}");
     let coverage = format!("{:.0}% identified", report["coverage"].as_f64().unwrap() * 100.0);
     assert!(lines[1].contains(&coverage), "{coverage:?}: {out}");
     let rows: Vec<&&str> = lines.iter().filter(|l| is_play(l)).collect();

@@ -38,8 +38,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
@@ -54,7 +54,7 @@ jobs:
       # Without Docker the stories run but nothing is drawn, and pulling that would delete every screenshot.
       - run: |
           if [ -z "$(find src -path "*/__screenshots__/*-$PROJECT.png" -print -quit)" ]; then
-            echo "::error::No $PROJECT screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.ts)"
+            echo "::error::No $PROJECT screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.setup.ts)"
             exit 1
           fi
           find src -type d -name __screenshots__ -prune -print0 | tar --null -cf "$RUNNER_TEMP/screenshots.tar" -T -
@@ -77,8 +77,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/pnpm-install

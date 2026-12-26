@@ -770,7 +770,7 @@ impl Layout {
             self.missing.push(t.display_name());
             return Ok(());
         };
-        let key = self.place(t, &audio, Source::file(audio.clone(), meta.len(), mtime(&meta)));
+        let key = self.place(t, &audio, Source::file(audio.clone(), meta.len(), fsutil::mtime_secs(&meta)));
         let device_path = format!("/{key}");
         if fsutil::is_online_only(&meta) {
             self.online_only.insert(key);
@@ -790,7 +790,7 @@ impl Layout {
                     unreadable = true;
                     continue;
                 };
-                let source = Source::analysed(path, mtime(&meta), &device_path, slot);
+                let source = Source::analysed(path, fsutil::mtime_secs(&meta), &device_path, slot);
                 self.stems.insert(to_stem);
                 self.files.insert(to.clone(), source);
                 if ext == "DAT" {
@@ -856,7 +856,7 @@ impl Layout {
         let there = target.checked_path(key)?;
         let same = fsutil::read(&there).is_ok_and(|b| b == bytes);
         let at = match std::fs::metadata(&there) {
-            Ok(m) if same => mtime(&m),
+            Ok(m) if same => fsutil::mtime_secs(&m),
             _ => loclib_model::timestamp::now().timestamp(),
         };
         Ok(Source { force: !same, ..Source::file(file, bytes.len() as u64, at) })
@@ -883,17 +883,13 @@ impl Layout {
         if self.files.contains_key(&key) {
             return Some(key);
         }
-        self.files.insert(key.clone(), Source::file(src, meta.len(), mtime(&meta)));
+        self.files.insert(key.clone(), Source::file(src, meta.len(), fsutil::mtime_secs(&meta)));
         let medium = collection.share_file(&medium_variant(image));
         if let Ok(m) = std::fs::metadata(&medium) {
-            self.files.insert(medium_variant(&key), Source::file(medium, m.len(), mtime(&m)));
+            self.files.insert(medium_variant(&key), Source::file(medium, m.len(), fsutil::mtime_secs(&m)));
         }
         Some(key)
     }
-}
-
-fn mtime(meta: &std::fs::Metadata) -> i64 {
-    filetime::FileTime::from_last_modification_time(meta).unix_seconds()
 }
 
 /// Write the export: the target's history lists saved in the vault first when it has some

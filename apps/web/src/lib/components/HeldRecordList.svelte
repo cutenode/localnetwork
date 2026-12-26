@@ -14,8 +14,8 @@
 	import { enhance } from '$app/forms';
 	import { formatDateTime, pluralize } from '#lib/format.ts';
 	import type { HeldRecordView } from '#lib/types.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
+	import Button from '@localnetwork/ui/Button.svelte';
+	import Card from '@localnetwork/ui/Card.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import FormMessage from './FormMessage.svelte';
 

@@ -1,0 +1,22 @@
+# Every site in localnetwork draws from one design system (packages/ui, on packages/tokens), so a color, a font
+# or a font size outside it is a site drifting from the rest (LOC-1705). This finds the ones written by hand in a
+# component's markup: an arbitrary value in a class (`bg-[#14061f]`, `font-[Inter]`, `text-[10px]`), a style
+# attribute or directive that sets one, and a component's own <style>. It can't see a value built in a script, like
+# a style made from a cover's palette. packages/ui and packages/tokens are where these live, so it skips them.
+id: design-tokens-only
+language: Html
+severity: error
+message: This sets a color, a font or a font size by hand instead of taking it from the design system.
+note: Use a token's class, like `bg-accent`, `font-mono` or `text-micro`, or add the token to packages/ui/src/theme.css (packages/tokens for one localtoolbox shares).
+files:
+  - 'apps/**/*.svelte'
+ignores:
+  # The look editor's preview draws a theme's own title face at the profile header's sizes.
+  - 'apps/web/src/lib/components/look/LookPreview.svelte'
+rule:
+  any:
+    - kind: start_tag
+      regex: '\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|oklab)\()|style:[a-z-]+=["''](?:#|(?:rgba?|hsla?|oklch|oklab)\()|style=["''][^"'']*(?:#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?|oklch|oklab)\(|font-family\s*:|font-size\s*:\s*[\d.])|(?:^|[\s"''`:])font-\[|style:font-family=["''][^v]|(?:^|[\s"''`:])text-\[[\d.]|style:font-size='
+    - kind: raw_text
+      inside: { kind: style_element }
+      regex: '#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?|oklch|oklab)\(|font-family\s*:|font-size\s*:\s*[\d.]'

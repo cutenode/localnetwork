@@ -30,9 +30,9 @@ fn prop_scrub_finds_exactly_the_damage_and_repair_undoes_it(tc: TestCase) {
     let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (root, lib) = drawn::drive(&tc, dir.path(), "Main");
     // Files older than FAT's racy window, so the hash cache vouches for them.
-    let old = filetime::FileTime::from_unix_time(filetime::FileTime::now().unix_seconds() - 120, 0);
+    let old = loclib_model::timestamp::now().timestamp() - 120;
     for e in walkdir::WalkDir::new(&root).into_iter().map(Result::unwrap).filter(|e| e.file_type().is_file()) {
-        filetime::set_file_mtime(e.path(), old).unwrap();
+        locallibrary::fsutil::set_mtime(e.path(), old).unwrap();
     }
     let mut main = Device::open_export(&root).unwrap();
     main.adopt(Some("Main")).unwrap();

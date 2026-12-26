@@ -1,8 +1,8 @@
 //! Which library tracks a mix plays, and when.
 //!
 //! Give it a recording of a DJ set (an audio file, or the Audacity project it was edited in) and
-//! a drive's export. Every track on the drive up to 20 minutes long is fingerprinted (once; see
-//! [`index`]: longer ones are recorded sets), the mix is fingerprinted as it decodes, and
+//! one or more drives' exports. Every track on them up to 20 minutes long is fingerprinted (once;
+//! see [`index`]: longer ones are recorded sets), the mix is fingerprinted as it decodes, and
 //! [`matcher`] finds where each track sits in the mix, at what speed, with or without key lock,
 //! and which part of the track was used. The recording itself is left out when the drive holds
 //! it too. The [`MixReport`] adds the library's metadata, the transitions between tracks and a
@@ -357,20 +357,31 @@ pub struct MixReport {
 }
 
 impl MixReport {
-    /// Whether `device` is one of the drives the mix was matched against.
-    pub fn matched_against(&self, device: &Device) -> bool {
-        self.sources.iter().any(|s| s.is(device))
-    }
-
-    /// `12 tracks from DNA`, for a tracklist's header.
+    /// `12 tracks from Campfire (CAMPFIRE), 3 from KEYCHAIN`, for a tracklist's header: how many
+    /// plays each source gave, of those with audio to match (the rest are [`MixSource::skipped`],
+    /// unless every one is).
     pub fn tracks_from(&self) -> String {
-        let names: Vec<&str> = self.sources.iter().map(MixSource::name).collect();
-        format!("{} tracks from {}", self.plays.len(), names.join(", "))
+        // A source with nothing to listen for has its own line, unless there's no other.
+        let none_listened = self.sources.iter().all(|s| s.skipped().is_some());
+        let counts: Vec<String> = self
+            .sources
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| none_listened || s.skipped().is_none())
+            .map(|(i, s)| (self.plays.iter().filter(|p| p.source == i).count(), s.label()))
+            .enumerate()
+            .map(|(n, (plays, label))| match (n, plays) {
+                (0, 1) => format!("1 track from {label}"),
+                (0, _) => format!("{plays} tracks from {label}"),
+                _ => format!("{plays} from {label}"),
+            })
+            .collect();
+        counts.join(", ")
     }
 }
 
-/// Where a mix's tracks were looked for. Only drives for now: tagged by `kind` so others (the
-/// rekordbox collection) can join.
+/// Where a mix's tracks were looked for, and how many of its tracks there could be listened for.
+/// Only drives for now: tagged by `kind` so others (the rekordbox collection) can join.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MixSource {
@@ -380,12 +391,27 @@ pub enum MixSource {
         /// adopted).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<Uuid>,
+        /// The name of the export it's a clone of, when the vault has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        export: Option<String>,
+        /// Tracks in its export (absent in a report from before they were counted).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tracks: Option<usize>,
+        /// Of those, the ones whose audio could be fingerprinted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        indexed: Option<usize>,
     },
 }
 
 impl MixSource {
-    pub fn of(device: &Device) -> MixSource {
-        MixSource::Drive { name: device.name(), id: device.id() }
+    /// The drive named `name` (with the identity `id`), its tracks not counted.
+    pub fn drive(name: impl Into<String>, id: Option<Uuid>) -> MixSource {
+        MixSource::Drive { name: name.into(), id, export: None, tracks: None, indexed: None }
+    }
+
+    /// `device`, a clone of the export named `export`, its tracks not counted.
+    pub fn of(device: &Device, export: Option<String>) -> MixSource {
+        MixSource::Drive { name: device.name(), id: device.id(), export, tracks: None, indexed: None }
     }
 
     pub fn name(&self) -> &str {
@@ -393,12 +419,73 @@ impl MixSource {
         name
     }
 
+    /// How it's named to people: `Campfire (CAMPFIRE)` for a clone of an export named otherwise,
+    /// else the drive's name.
+    pub fn label(&self) -> String {
+        match self.export() {
+            Some(export) => format!("{export} ({})", self.name()),
+            None => self.name().to_string(),
+        }
+    }
+
+    /// The name of the export it's a clone of, when it isn't the drive's own.
+    fn export(&self) -> Option<&str> {
+        let MixSource::Drive { name, export, .. } = self;
+        export.as_deref().filter(|e| *e != name.as_str())
+    }
+
+    /// Why nothing could be matched in it, when nothing could: none of its tracks has audio
+    /// (`Keychain: none of its 12 tracks has audio on KEYCHAIN`).
+    pub fn skipped(&self) -> Option<String> {
+        let MixSource::Drive { name, tracks: Some(tracks), indexed: Some(0), .. } = self else { return None };
+        let (owner, on) = match self.export() {
+            Some(export) => (export, name.as_str()),
+            None => (name.as_str(), "the drive"),
+        };
+        Some(match tracks {
+            0 => format!("{owner}: there are no tracks on {on}"),
+            1 => format!("{owner}: its one track has no audio on {on}"),
+            n => format!("{owner}: none of its {n} tracks has audio on {on}"),
+        })
+    }
+
     /// Whether `device` is this drive: by identity, or by name for a drive without one.
     pub fn is(&self, device: &Device) -> bool {
         match self {
             MixSource::Drive { id: Some(id), .. } => device.id() == Some(*id),
-            MixSource::Drive { name, id: None } => device.name() == *name,
+            MixSource::Drive { name, id: None, .. } => device.name() == *name,
         }
+    }
+
+    /// What its kept index is named by: the drive's identity, or its name without one.
+    fn key(&self) -> String {
+        let MixSource::Drive { name, id, .. } = self;
+        id.map_or_else(|| name.clone(), |id| id.to_string())
+    }
+
+    fn count(&mut self, report: &IndexReport) {
+        let MixSource::Drive { tracks, indexed, .. } = self;
+        (*tracks, *indexed) = (Some(report.tracks), Some(report.indexed));
+    }
+}
+
+/// A place a mix's tracks are looked for, read: a drive and its export.
+pub struct SourceLibrary {
+    pub source: MixSource,
+    pub device: Device,
+    pub library: Arc<Library>,
+}
+
+impl SourceLibrary {
+    /// `device` (a clone of the export named `export`) and its export, read now.
+    pub fn read(device: Device, export: Option<String>) -> Result<SourceLibrary> {
+        let library = Arc::new(device.library()?);
+        Ok(SourceLibrary::with_library(device, library, export))
+    }
+
+    /// [`SourceLibrary::read`], with the export read already.
+    pub fn with_library(device: Device, library: Arc<Library>, export: Option<String>) -> SourceLibrary {
+        SourceLibrary { source: MixSource::of(&device, export), device, library }
     }
 }
 
@@ -414,12 +501,16 @@ impl Default for Options {
     }
 }
 
-/// A drive's export, fingerprinted and indexed, ready to identify mixes against.
+/// Drives' exports, fingerprinted and indexed together, ready to identify mixes against.
 pub struct Identifier {
-    pub source: MixSource,
-    pub library: Arc<Library>,
+    /// Where tracks are looked for, in the order they're preferred: a track whose audio is in
+    /// two of them is the first one's.
+    pub sources: Vec<SourceLibrary>,
+    /// Of all of them together.
     pub report: IndexReport,
     index: LibraryIndex,
+    /// What each id in the index is: the source and the track's id there.
+    tracks: Vec<(usize, u32)>,
     /// Each indexed track's slot, by its file's key ([`Cache::key`]).
     slots: FxHashMap<String, u32>,
     pub cache: Kept,
@@ -451,24 +542,51 @@ impl Identifier {
         prefs: &MixPrefs,
         ctx: &Ctx<'_>,
     ) -> Result<Identifier> {
-        let (prints, mut report) = index::fingerprint_library(device, &library, cache, ctx)?;
+        let source = SourceLibrary::with_library(Device::open(device.root())?, library, None);
+        Self::of(vec![source], cache, prefs, ctx)
+    }
+
+    /// Fingerprint every source's tracks (from `cache` where possible) and index them together,
+    /// keeping the index beside `cache` as `prefs` say. A track whose audio an earlier source has
+    /// too (the same fingerprint: a clone's copy of the file) is left to that one, so it isn't
+    /// heard twice over; on one drive, both copies are kept, and a play names the other.
+    pub fn of(mut sources: Vec<SourceLibrary>, cache: &Cache, prefs: &MixPrefs, ctx: &Ctx<'_>) -> Result<Identifier> {
+        let mut report = IndexReport::default();
+        let mut prints = Vec::new();
+        let mut tracks = Vec::new();
+        // Which source each fingerprint is first heard in, when there are several to tell apart.
+        let mut heard_in: Option<FxHashMap<blake3::Hash, usize>> = (sources.len() > 1).then(FxHashMap::default);
+        for (i, s) in sources.iter_mut().enumerate() {
+            let (found, r) = index::fingerprint_library(&s.device, &s.library, cache, ctx)?;
+            s.source.count(&r);
+            report.add(r);
+            for f in found {
+                if let Some(heard_in) = &mut heard_in
+                    && *heard_in.entry(blake3::hash(&f.print.encode())).or_insert(i) != i
+                {
+                    continue;
+                }
+                tracks.push((i, f.id));
+                prints.push(index::Fingerprinted { id: tracks.len() as u32 - 1, ..f });
+            }
+        }
         let slots = prints.iter().enumerate().map(|(slot, f)| (f.key.clone(), slot as u32)).collect();
         ctx.phase_start(Phase::Index, 0, 0);
-        let drive = device.id().map_or_else(|| device.name(), |id| id.to_string());
-        let (index, index_kept) = index::library_index(cache, &drive, prints, prefs.index_limit(), ctx);
+        let kept_as: Vec<String> = sources.iter().map(|s| s.source.key()).collect();
+        let (index, index_kept) = index::library_index(cache, &kept_as.join("+"), prints, prefs.index_limit(), ctx);
         ctx.phase_end(Phase::Index);
         report.hashes = index.hashes();
         Ok(Identifier {
-            source: MixSource::of(device),
-            library,
+            sources,
             report,
             index,
+            tracks,
             slots,
             cache: Kept { recordings: Some(index::recordings(cache)), index: index_kept, heard: AtomicUsize::new(0) },
         })
     }
 
-    /// Find the library's tracks in the mix at `path`.
+    /// Find the sources' tracks in the mix at `path`.
     pub fn identify(&self, path: &Path, options: &Options, ctx: &Ctx<'_>) -> Result<MixReport> {
         let started = Instant::now();
         matcher::check_tempo_range(options.tempo_range)?;
@@ -489,7 +607,7 @@ impl Identifier {
             .collect();
         Ok(MixReport {
             mix: info,
-            sources: vec![self.source.clone()],
+            sources: self.sources.iter().map(|s| s.source.clone()).collect(),
             library: self.report.clone(),
             transitions,
             unidentified,
@@ -502,9 +620,20 @@ impl Identifier {
         })
     }
 
+    /// Its sources as a report's pages take them (see [`report::Drives`]).
+    pub fn drives(&self) -> Vec<Option<report::Drive<'_>>> {
+        self.sources.iter().map(|s| Some(report::Drive::new(&s.device, &s.library))).collect()
+    }
+
+    /// The source and track a slot of the index is.
+    fn track(&self, slot: u32) -> Option<(usize, &Track)> {
+        let (source, id) = *self.tracks.get(*self.index.track_ids.get(slot as usize)? as usize)?;
+        Some((source, self.sources[source].library.track(id)?))
+    }
+
     fn play(&self, f: &Found) -> Option<Play> {
-        let id = *self.index.track_ids.get(f.slot as usize)?;
-        let track = self.library.track(id)?.clone();
+        let (source, track) = self.track(f.slot)?;
+        let track = track.clone();
         let semitones = f.semitones();
         let key = Camelot::parse(&track.key).map(Camelot::code);
         let played_key = Camelot::parse(&track.key).map(|k| {
@@ -517,9 +646,8 @@ impl Identifier {
             .alternates
             .iter()
             .filter_map(|&(slot, same_audio)| {
-                let id = *self.index.track_ids.get(slot as usize)?;
-                let t = self.library.track(id)?;
-                Some(Alternate { track_id: id, name: t.display_name(), file_path: t.file_path.clone(), same_audio })
+                let (_, t) = self.track(slot)?;
+                Some(Alternate { track_id: t.id, name: t.display_name(), file_path: t.file_path.clone(), same_audio })
             })
             .collect();
         Some(Play {
@@ -542,7 +670,7 @@ impl Identifier {
             presence_step: matcher::PRESENCE_STEP,
             jumps: f.jumps,
             alternates,
-            source: 0,
+            source,
         })
     }
 }

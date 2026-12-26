@@ -76,6 +76,16 @@ pub(crate) fn forget(target: &Device) -> Result<()> {
     fsutil::remove_if_exists(&file(target)).map(|_| ())
 }
 
+/// Before an operation starts on a drive that isn't marked, drop any note left there: it's from a
+/// write that finished (its removal never reached the disk), and start times are only kept to the
+/// millisecond, so the new operation could start when that one did and pass for it.
+pub(crate) fn forget_stale(target: &Device) -> Result<()> {
+    if !fsutil::remove_if_exists(&file(target))? {
+        return Ok(());
+    }
+    sync_directory(&target.state_dir())
+}
+
 /// The keys of the files a cut-off write left unfinished: those that are there and aren't what it
 /// noted, or that it wrote after it started, as a plan takes them (see
 /// [`crate::sync::cut_off_since`]). None unless the drive is marked as cut off, which nothing else

@@ -1,7 +1,7 @@
 import MixCard, { type MixCardProps, mixLine } from '#lib/og/cards/MixCard.svelte';
 import { type MixReport, playColor, tracklist } from '#lib/mix/report.ts';
 import { CARD } from '#lib/og/style.ts';
-import { onColour } from '#lib/ui/contrast.ts';
+import { onColour } from '@localnetwork/ui/contrast.ts';
 import { type Clip, SWEEP_SECS } from './clips';
 import { backdropFrames } from './loops';
 import { drawMixSweep } from './mix-sweep';

@@ -128,9 +128,13 @@ describe("CardFrame's footer", () => {
 		const footers = await Promise.all(CARDS.map(async ([, what, layout]) => ({ what, ...footer(await layout()) })));
 		const [first] = footers;
 
-		// As CardFrame sets it: the mark in the left gutter, 44 px off the bottom, and the domain against the right one.
+		// As CardFrame sets it: the mark in the left gutter, 44 px off the bottom, and the domain against the right one,
+		// not past it.
+		const rightGap = CARD.width - GUTTER - (first.domain.x + first.domain.width);
+
 		expect(first.mark).toEqual({ x: GUTTER, y: CARD.height - 44 - 40, width: 40, height: 40 });
-		expect(CARD.width - GUTTER - (first.domain.x + first.domain.width)).toBeLessThan(4);
+		expect(rightGap).toBeGreaterThanOrEqual(0);
+		expect(rightGap).toBeLessThan(4);
 
 		for (const { what, ...placed } of footers) expect({ what, ...placed }).toEqual({ ...first, what, isLast: true });
 	});

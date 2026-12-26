@@ -13,7 +13,7 @@
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import { morphName } from '#lib/page-transitions.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
-	import Tag from '#lib/ui/Tag.svelte';
+	import Tag from '@localnetwork/ui/Tag.svelte';
 	import type { Viewer } from '#lib/types.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import type { PageProps } from './$types';

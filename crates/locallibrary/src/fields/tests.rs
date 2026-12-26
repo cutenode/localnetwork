@@ -3,7 +3,6 @@ use std::fs;
 use super::*;
 use crate::device::Device;
 
-use filetime::FileTime;
 use hegel::TestCase;
 use hegel::generators as gs;
 
@@ -15,7 +14,7 @@ fn audio(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.join(name);
     fs::create_dir_all(dir).unwrap();
     fs::write(&path, bytes).unwrap();
-    filetime::set_file_mtime(&path, FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
+    crate::fsutil::set_mtime(&path, 1_790_000_000).unwrap();
     path
 }
 

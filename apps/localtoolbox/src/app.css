@@ -7,12 +7,6 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../packages/tokens/theme.css';
 
-/* localtoolbox keeps JetBrains Mono for numbers and records; labels follow the website's eyebrow in Onest. The shared
-   tokens have no mono font (LOC-1225). */
-@theme {
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
-}
-
 /* shadcn-svelte's components are written against `data-checked` and
    `data-open` attributes, which the released bits-ui does not set: it says
    `data-state="checked"` and `data-state="open"`. These variants accept

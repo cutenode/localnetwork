@@ -137,56 +137,56 @@
 	};
 </script>
 
-<Story name="Waiting for the venue" args={waiting} globals={desktop} play={shows('Waiting for the venue')} />
+<Story name="Waiting for the venue" args={waiting} globals={desktop} tags={['desktop-only']} play={shows('Waiting for the venue')} />
 
 <Story name="Waiting for the venue, phone, light" args={waiting} globals={phone} beforeEach={light} play={shows('Waiting for the venue')} />
 
-<Story name="Confirmed" args={confirmed} globals={desktop} play={shows('Confirmed')} />
+<Story name="Confirmed" args={confirmed} globals={desktop} tags={['desktop-only']} play={shows('Confirmed')} />
 
 <Story name="Confirmed, phone, light" args={confirmed} globals={phone} beforeEach={light} play={shows('Confirmed')} />
 
-<Story name="With images" args={pictured} globals={desktop} play={shows('Images')} />
+<Story name="With images" args={pictured} globals={desktop} tags={['desktop-only']} play={shows('Images')} />
 
 <Story name="With images, phone, light" args={pictured} globals={phone} beforeEach={light} play={shows('Images')} />
 
-<Story name="From another year" args={lastYear} globals={desktop} play={shows('Fri 5 Dec 2025')} />
+<Story name="From another year" args={lastYear} globals={desktop} tags={['desktop-only']} play={shows('Fri 5 Dec 2025')} />
 
 <Story name="From another year, phone, light" args={lastYear} globals={phone} beforeEach={light} play={shows('Fri 5 Dec 2025')} />
 
-<Story name="Never confirmed" args={never} globals={desktop} play={shows('Never confirmed')} />
+<Story name="Never confirmed" args={never} globals={desktop} tags={['desktop-only']} play={shows('Never confirmed')} />
 
 <Story name="Never confirmed, phone, light" args={never} globals={phone} beforeEach={light} play={shows('Never confirmed')} />
 
-<Story name="Cancelled" args={cancelled} globals={desktop} play={shows('Cancelled')} />
+<Story name="Cancelled" args={cancelled} globals={desktop} tags={['desktop-only']} play={shows('Cancelled')} />
 
 <Story name="Cancelled, phone, light" args={cancelled} globals={phone} beforeEach={light} play={shows('Cancelled')} />
 
-<Story name="Private, with its link" args={privateEvent} globals={desktop} play={shows('Private link')} />
+<Story name="Private, with its link" args={privateEvent} globals={desktop} tags={['desktop-only']} play={shows('Private link')} />
 
 <Story name="Private, with its link, phone, light" args={privateEvent} globals={phone} beforeEach={light} play={shows('Private link')} />
 
-<Story name="Going and Interested" args={answered} globals={desktop} play={shows('Going')} />
+<Story name="Going and Interested" args={answered} globals={desktop} tags={['desktop-only']} play={shows('Going')} />
 
 <Story name="Going and Interested, phone, light" args={answered} globals={phone} beforeEach={light} play={shows('Going')} />
 
-<Story name="Going and Interested, signed out" args={signedOut} globals={desktop} play={shows('Interested')} />
+<Story name="Going and Interested, signed out" args={signedOut} globals={desktop} tags={['desktop-only']} play={shows('Interested')} />
 
 <Story name="Going and Interested, signed out, phone, light" args={signedOut} globals={phone} beforeEach={light} play={shows('Interested')} />
 
-<Story name="Asks to sign in again to answer" args={reauth} globals={desktop} play={shows('Sign in again')} />
+<Story name="Asks to sign in again to answer" args={reauth} globals={desktop} tags={['desktop-only']} play={shows('Sign in again')} />
 
 <Story name="Asks to sign in again to answer, phone, light" args={reauth} globals={phone} beforeEach={light} play={shows('Sign in again')} />
 
-<Story name="Asks to sign in again to answer, tablet" args={reauth} globals={tablet} play={titleFits} />
+<Story name="Asks to sign in again to answer, tablet" args={reauth} globals={tablet} tags={['desktop-only']} play={titleFits} />
 
-<Story name="Edit" args={editing} globals={desktop} play={shows('Add to lineup')} />
+<Story name="Edit" args={editing} globals={desktop} tags={['desktop-only']} play={shows('Add to lineup')} />
 
 <Story name="Edit, phone, light" args={editing} globals={phone} beforeEach={light} play={shows('Add to lineup')} />
 
-<Story name="Asks how the times move" args={asked} globals={desktop} play={shows('Keep the same moment')} />
+<Story name="Asks how the times move" args={asked} globals={desktop} tags={['desktop-only']} play={shows('Keep the same moment')} />
 
 <Story name="Asks how the times move, phone, light" args={asked} globals={phone} beforeEach={light} play={shows('Keep the same moment')} />
 
-<Story name="New event, draft" args={made} globals={desktop} play={shows("This is a draft. Only the party's people can see it.")} />
+<Story name="New event, draft" args={made} globals={desktop} tags={['desktop-only']} play={shows("This is a draft. Only the party's people can see it.")} />
 
 <Story name="New event, draft, phone, light" args={made} globals={phone} beforeEach={light} play={shows("This is a draft. Only the party's people can see it.")} />
