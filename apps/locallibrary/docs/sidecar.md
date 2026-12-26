@@ -305,7 +305,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `mix.export` keep fingerprints in the vault (and make one), so they're `immediate`. Without
   `drive`, `mix.index` and `mix.identify` look on every mounted rekordbox drive (an export's
   lead clone for its clones; archive and retired drives left out), then in each export the vault
-  keeps none of whose drives is plugged in, as its latest snapshot left it (`drive` naming an
+  keeps with none of its drives plugged in (or only archive or retired ones), as its latest
+  snapshot left it (`drive` naming an
   export looks there when none of its drives is), and refuse with `not_found` when there's
   neither. `collection` (`{db?, key?}` as `collection.library` takes, `{}` for rekordbox's own)
   also looks in rekordbox's collection on this computer, after those, or on its own.

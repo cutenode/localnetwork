@@ -401,12 +401,16 @@ pub enum MixSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         indexed: Option<usize>,
     },
-    /// An export none of whose drives is plugged in, as its latest snapshot in the vault left it.
+    /// An export with none of its drives plugged in (or only archive or retired ones), as its
+    /// latest snapshot in the vault left it.
     Kept {
         /// The export's name.
         export: String,
+        /// The export's id.
         export_id: Uuid,
+        /// The snapshot matched against: the export's latest when the report was made.
         snapshot: crate::hash::Hash,
+        /// Tracks in it.
         tracks: usize,
         /// Of those, the ones whose audio could be fingerprinted.
         indexed: usize,

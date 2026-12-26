@@ -603,7 +603,8 @@ pub fn track_fields_of(
 // ---------------------------------------------------------------------------------------------
 
 /// The mix identifier for `req`'s drive (default: every mounted export, and those the vault keeps
-/// none of whose drives is plugged in, see [`super::mix_libraries`]) and collection. One drive's is
+/// with none of their drives plugged in or only archive or retired ones, see
+/// [`super::mix_libraries`]) and collection. One drive's is
 /// kept in `cache`; one for several sources is built each time.
 fn identifier(
     cache: &LibraryCache,

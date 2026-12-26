@@ -177,7 +177,7 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 ```mermaid
 flowchart TD
     drives["--drive, else every mounted export's lead clone<br/>and every drive linked to none"] --> tracks["Their tracks up to 20 minutes"]
-    kept["Each export none of whose drives is plugged in,<br/>as the vault's latest snapshot left it"] --> tracks
+    kept["Each export with none of its drives plugged in<br/>(or only archive or retired ones),<br/>as the vault's latest snapshot left it"] --> tracks
     collection["--collection: rekordbox's collection,<br/>its files where they are on this computer"] --> tracks
     tracks --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
     prints -->|"audio an earlier drive has too<br/>left to that one"| index["One hash index for those places,<br/>kept while under the limit"]

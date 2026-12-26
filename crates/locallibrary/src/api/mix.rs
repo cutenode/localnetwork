@@ -123,7 +123,7 @@ fn nothing_mounted(vault: Option<&Vault>) -> Error {
 #[serde(deny_unknown_fields)]
 pub struct IndexMixLibrary {
     /// Default: every mounted export and rekordbox drive, then each export the vault keeps with
-    /// none of its drives plugged in (see [`mix_libraries`]).
+    /// none of its drives plugged in, or only archive or retired ones (see [`mix_libraries`]).
     #[serde(default)]
     pub drive: Option<String>,
     /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).
@@ -143,7 +143,8 @@ pub struct IdentifyMix {
     /// Audio file or Audacity project (`.aup3`/`.aup4`).
     pub mix: PathBuf,
     /// The drive or export to look in. Default: every mounted export and rekordbox drive, then
-    /// each export the vault keeps with none of its drives plugged in (see [`mix_libraries`]).
+    /// each export the vault keeps with none of its drives plugged in, or only archive or retired
+    /// ones (see [`mix_libraries`]).
     #[serde(default)]
     pub drive: Option<String>,
     /// Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own).

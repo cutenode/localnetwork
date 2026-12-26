@@ -64,15 +64,18 @@
         },
         "export_id": {
           "type": "string",
-          "format": "uuid"
+          "format": "uuid",
+          "description": "The export's id."
         },
         "snapshot": {
-          "$ref": "#/$defs/Hash"
+          "$ref": "#/$defs/Hash",
+          "description": "The snapshot matched against: the export's latest when the report was made."
         },
         "tracks": {
           "type": "integer",
           "format": "uint",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Tracks in it."
         },
         "indexed": {
           "type": "integer",
@@ -89,7 +92,7 @@
         "tracks",
         "indexed"
       ],
-      "description": "An export none of whose drives is plugged in, as its latest snapshot in the vault left it."
+      "description": "An export with none of its drives plugged in (or only archive or retired ones), as its\nlatest snapshot in the vault left it."
     },
     {
       "type": "object",

@@ -248,10 +248,10 @@ recording goes (`mix Home`) is pointed at `--drive`. The TUI matches a set again
 open, then every other mounted export. `--json` lists where it looked in `sources`, with `tracks`
 and `indexed` for each, and each play's `source` is its index there.
 
-An export none of whose drives is plugged in is looked in as the vault's latest snapshot of it
-left it, its audio the vault's copy (`3 tracks from Home in the vault`), after the mounted drives.
-`--drive Home` looks there too when no drive of Home is mounted. In `sources` it's
-`{"kind": "kept"}`, with the export, its id and the snapshot.
+An export with none of its drives plugged in (or only archive or retired ones) is looked in as
+the vault's latest snapshot of it left it, its audio the vault's copy
+(`3 tracks from Home in the vault`), after the mounted drives. `--drive Home` looks there too when no drive of Home is
+mounted. In `sources` it's `{"kind": "kept"}`, with the export, its id and the snapshot.
 
 `--collection` looks in rekordbox's collection on this computer too, after the drives (or on
 its own, with none mounted), for tracks you haven't exported yet: a play from it has the
