@@ -142,6 +142,54 @@ fn a_recording_is_matched_against_every_mounted_drive() {
     assert!(err.contains("Archive isn't a recording. To look only in it: --drive Archive"), "{err}");
 }
 
+/// With `--collection`, a recording is matched against rekordbox's collection after the drives;
+/// `--drive collection` is pointed at it. With only the collection's tracks, there's no drive to
+/// write a plugin's playlist for.
+#[test]
+fn a_recording_is_matched_against_the_collection_when_asked() {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let env = Env::ascii();
+    let (demo, recording) = drive_and_recording(&env);
+    let at_home = env.outside("Music/home.wav");
+    std::fs::create_dir_all(at_home.parent().unwrap()).unwrap();
+    std::fs::write(&at_home, wav(&synth(40, 5 * 7919))).unwrap();
+    let f = loclib_rekordbox_db::test_util::Fixture::new();
+    f.track("1", &at_home.to_string_lossy(), "Someone", "At Home");
+    let db = env.outside("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
+    let run = |code: i32, args: &[&str]| {
+        let out = env.command().env("LOCALLIBRARY_MASTERDB", &db).args(args).output().unwrap();
+        let (stdout, stderr) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
+        assert_eq!(out.status.code(), Some(code), "{args:?}\n{stdout}\n{stderr}");
+        (stdout, stderr)
+    };
+
+    let (out, _) = run(0, &["mix", path(&recording), "--collection"]);
+    let tracklist: Vec<&str> = out.lines().collect();
+    assert!(tracklist[1].starts_with("1:20 - 1 track from Demo, 1 from rekordbox's collection - "), "{out}");
+    assert!(out.contains("Someone - At Home"), "{out}");
+    let (_, err) = run(2, &["mix", path(&recording), "--drive", "collection"]);
+    assert!(err.contains("To look in rekordbox's collection: --collection"), "{err}");
+    // Another drive that isn't there is no hint at the collection.
+    let (_, err) = run(1, &["mix", path(&recording), "--drive", "Nowhere"]);
+    assert!(err.contains("Nowhere") && !err.contains("--collection"), "{err}");
+
+    // Every play from the collection, with a drive mounted: none is on a drive to point at.
+    let at_home_only = env.outside("at home.wav");
+    std::fs::write(&at_home_only, wav(&synth(40, 5 * 7919))).unwrap();
+    let traktor = env.outside("traktor");
+    for drive_mounted in [true, false] {
+        let played = if drive_mounted { &at_home_only } else { &recording };
+        if !drive_mounted {
+            std::fs::remove_dir_all(&demo).unwrap();
+        }
+        let args = ["mix", "export", path(played), "--collection", "--format", "traktor", "-o", path(&traktor)];
+        let (_, err) = run(1, &args);
+        assert!(err.contains("--format writes a playlist of a drive's files"), "{err}");
+    }
+}
+
 /// The report shows what analyzers worked out of each track it plays, of the fields they say
 /// how to show, as they say.
 #[test]

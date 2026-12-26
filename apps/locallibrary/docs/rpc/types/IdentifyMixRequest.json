@@ -14,6 +14,17 @@
       "description": "The drive or export to look in. Default: every mounted export and rekordbox drive (see\n[`mix_sources`]).",
       "default": null
     },
+    "collection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own)."
+    },
     "tempo_range": {
       "type": [
         "number",

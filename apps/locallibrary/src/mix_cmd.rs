@@ -10,7 +10,7 @@ use clap::Args;
 use locallibrary::mix::index::{Cache, IndexReport, LONGEST_TRACK_SECS};
 use locallibrary::mix::prefs::MixPrefs;
 use locallibrary::mix::report::{self, Drive, Drives, playable_audio};
-use locallibrary::mix::{CoverSource, Identifier, MixReport, Options, Play, export};
+use locallibrary::mix::{CoverSource, Identifier, MixReport, MixSource, Options, Play, export};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::Ctx;
 use locallibrary::vault::TemporaryVault;
@@ -89,6 +89,9 @@ struct Identify {
     /// Export or drive to look in [default: every mounted export and rekordbox drive]
     #[arg(long, short)]
     drive: Option<String>,
+    /// Also look in rekordbox's collection on this computer, after the drives
+    #[arg(long)]
+    collection: bool,
     /// The mix's cover, a JPEG, PNG or WebP image, for its report and data [default: the one
     /// embedded in the recording]
     #[arg(long, value_name = "FILE")]
@@ -176,10 +179,16 @@ fn export(a: MixExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         None => report::save(&x.vault, &x.reports[0])?,
     };
     // The files point at the audio on one drive: the one most of its tracks were found on (the
-    // first of those), the rest left out as not on it.
+    // first of those), the rest left out as not on it. When some were found, a drive none was found
+    // on has none to give.
     let r = &x.reports[0];
     let plays_on = |i: &usize| (r.plays.iter().filter(|p| p.source == *i).count(), std::cmp::Reverse(*i));
-    let drive = (0..x.id.sources.len()).max_by_key(plays_on).unwrap_or_default();
+    let on_drives = (0..x.id.sources.len()).filter(|i| {
+        matches!(x.id.sources[*i].source, MixSource::Drive { .. }) && (plays_on(i).0 > 0 || r.plays.is_empty())
+    });
+    let Some(drive) = on_drives.max_by_key(plays_on) else {
+        bail!("--format writes a playlist of a drive's files: plug the drive in, or give --drive");
+    };
     let drive = x.id.sources[drive].device.root().display().to_string();
     let source = ExportSource { drive, mix: Some(mix), ..ExportSource::default() };
     let written =
@@ -236,7 +245,15 @@ fn identify(
     }
     // Checked before the minutes identifying takes.
     let cover = a.cover.as_deref().map(CoverSource::given).transpose()?;
-    let drives = api::mix_sources(a.drive.as_deref())?;
+    let collection = a.collection.then(api::CollectionRef::default);
+    let sources =
+        api::mix_libraries(a.drive.as_deref(), collection.as_ref()).map_err(|e| match a.drive.as_deref() {
+            // `--drive collection` meant rekordbox's.
+            Some(d) if d.eq_ignore_ascii_case("collection") && matches!(e, locallibrary::Error::NotFound(_)) => {
+                crate::jobs_cmd::usage(format!("{e}. To look in rekordbox's collection: --collection"))
+            }
+            _ => e.into(),
+        })?;
     // Fingerprints are cached in the vault, made here if there's none yet, but for a dry run, whose
     // own goes with it.
     let there = if dry_run { crate::diff_cmd::existing_vault(vault)? } else { Some(crate::open_vault(vault)?) };
@@ -247,7 +264,7 @@ fn identify(
             (temporary.vault.clone(), Some(Temporary { _vault: temporary }))
         }
     };
-    let id = Identifier::of(api::read_sources(drives)?, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, ctx)?;
+    let id = Identifier::of(sources, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, ctx)?;
     let options = Options { tempo_range: a.tempo_range / 100.0 };
     let mut reports = Vec::new();
     for m in mixes {

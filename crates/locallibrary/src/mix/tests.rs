@@ -333,6 +333,7 @@ fn made_up(tracks: Vec<Track>) -> Identifier {
         source: MixSource::drive("DNA", None),
         device: Device::open("/").unwrap(),
         library: Arc::new(Library { tracks, ..Default::default() }),
+        cues: None,
     };
     Identifier {
         sources: vec![dna],
@@ -921,6 +922,62 @@ fn a_set_across_drives_names_each_tracks_drive() {
     assert!(r.plays.is_empty(), "{:#?}", r.plays);
     assert_eq!(r.tracks_from(), "0 tracks from C");
     assert_eq!(r.sources[0].skipped().unwrap(), "C: none of its 2 tracks has audio on the drive");
+}
+
+/// rekordbox's collection is looked in after the drives: its tracks are full paths on this
+/// computer, and a play from it takes its cues from `master.db`'s.
+#[test]
+fn a_set_is_matched_against_rekordboxs_collection_too() {
+    use crate::anlz::Cue;
+    use crate::probe::tests::wav_of;
+    use loclib_model::test_util::track;
+    use loclib_testkit::audio::synth;
+    let dir = tempfile::tempdir().unwrap();
+    let pcm = |x: &[f32]| wav_of(RATE, 16, x.iter().map(|s| (s * 20_000.0) as i32));
+    let secs = |s: f64| (s * RATE as f64) as usize;
+    let audio: Vec<Vec<f32>> = (1..=2).map(|k| synth(32.0, k * 7919)).collect();
+    let root = dir.path().join("USB");
+    std::fs::create_dir_all(root.join("Contents")).unwrap();
+    std::fs::write(root.join("Contents/One.wav"), pcm(&audio[0])).unwrap();
+    let usb = Library { tracks: vec![track(1, "A", "One", "/Contents/One.wav")], ..Default::default() };
+    let at_home = dir.path().join("Music/Two.wav");
+    std::fs::create_dir_all(at_home.parent().unwrap()).unwrap();
+    std::fs::write(&at_home, pcm(&audio[1])).unwrap();
+    let home = Library { tracks: vec![track(9, "A", "Two", &at_home.to_string_lossy())], ..Default::default() };
+    let cue = Cue {
+        hot_cue: Some(1),
+        start_ms: 1000,
+        end_ms: None,
+        comment: "drop".into(),
+        color: None,
+        color_id: 0,
+        loop_beats: None,
+        active_loop: false,
+    };
+    let cues = Arc::new(Cues::from([(9, vec![cue.clone()])]));
+    let mut set = Vec::new();
+    for x in [1, 0] {
+        set.extend(&audio[x][..secs(27.0)]);
+    }
+    let recording = dir.path().join("set.wav");
+    std::fs::write(&recording, pcm(&set)).unwrap();
+
+    let sources = vec![
+        SourceLibrary::with_library(Device::open(&root).unwrap(), Arc::new(usb), None),
+        SourceLibrary::collection(Arc::new(home), cues).unwrap(),
+    ];
+    let cache = Cache::new(dir.path().join("cache"));
+    let id = Identifier::of(sources, &cache, &MixPrefs::default(), &Ctx::silent()).unwrap();
+    let r = id.identify(&recording, &Options { tempo_range: 0.02 }, &Ctx::silent()).unwrap();
+    let heard: Vec<(&str, usize)> = r.plays.iter().map(|p| (p.track.title.as_str(), p.source)).collect();
+    assert_eq!(heard, [("Two", 1), ("One", 0)], "{:#?}", r.plays);
+    assert_eq!(r.sources[1], MixSource::Collection { tracks: 1, indexed: 1 });
+    assert_eq!(r.tracks_from(), "1 track from USB, 1 from rekordbox's collection");
+    assert_eq!(id.sources[1].analysis(&r.plays[0].track).cues, [cue]);
+    assert!(id.sources[0].analysis(&r.plays[1].track).cues.is_empty(), "a drive's are in its own files");
+    let none = MixSource::Collection { tracks: 3, indexed: 0 };
+    assert_eq!(none.skipped().unwrap(), "rekordbox's collection: none of its 3 tracks has audio on this computer");
+    assert!(!none.is(&id.sources[1].device), "the collection is no drive to write to");
 }
 
 /// A report's source is matched to a drive by the drive's identity when it was made with one,

@@ -112,7 +112,7 @@ fn a_phrase_past_the_half_tempo_grid_is_left_out() {
         structure: Some(SongStructure { mood: Mood::High, phrases: vec![phrase(0, 2), phrase(2, 0)] }),
         ..Default::default()
     }];
-    let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
+    let drive = Drive { analyses: Some(&analyses), ..Drive::new(&device, &library) };
     let e = build(&r, &[Some(drive)], &ProfilePrefs::default());
     assert_eq!(e.plays[0].track.phrases.len(), 1);
 }
@@ -292,8 +292,7 @@ fn prop_exports_count_what_the_report_found(tc: TestCase) {
     let library = Library { tracks: r.plays.iter().map(|p| p.track.clone()).collect(), ..Default::default() };
     let analyses: Vec<TrackAnalysis> = r.plays.iter().map(|_| analysis(&tc)).collect();
     let on_drive = tc.draw(gs::booleans());
-    let drive =
-        on_drive.then_some(Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None });
+    let drive = on_drive.then_some(Drive { analyses: Some(&analyses), ..Drive::new(&device, &library) });
     let e = build(&r, &[drive], &prefs);
 
     assert_eq!(
@@ -345,12 +344,7 @@ fn prop_exports_count_what_the_report_found(tc: TestCase) {
             .filter(|ph| crate::anlz::SongStructure::grid_index(ph.start_beat, scale) < a.beats.len())
             .count();
         let preview = a.preview.as_ref().filter(|w| !w.columns.is_empty());
-        let page = extras(
-            Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None },
-            &r.plays[i],
-            i,
-            false,
-        );
+        let page = extras(Drive { analyses: Some(&analyses), ..Drive::new(&device, &library) }, &r.plays[i], i, false);
         if !on_drive {
             assert!(x.track.overview.is_none() && x.track.cues.is_empty() && x.track.phrases.is_empty());
             continue;
@@ -458,7 +452,7 @@ fn prop_exports_carry_thumbnails_of_only_what_may_be_shared(tc: TestCase) {
             p
         })
         .collect();
-    let drive = Drive { device: &device, library: &library, analyses: None, fields: None };
+    let drive = Drive::new(&device, &library);
     let e = build(&r, &[Some(drive)], &prefs);
 
     let thumbnail_side = |url: &str| {

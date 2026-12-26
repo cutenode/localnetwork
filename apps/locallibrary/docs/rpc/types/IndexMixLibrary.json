@@ -10,6 +10,17 @@
       "description": "Default: every mounted export and rekordbox drive (see [`mix_sources`]).",
       "default": null
     },
+    "collection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Also rekordbox's collection on this computer, after the drives (`{}`: rekordbox's own)."
+    },
     "overwrite_archive": {
       "type": "boolean",
       "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
