@@ -322,8 +322,8 @@ fn document(tc: &TestCase) -> ProfileDocument {
             median_tracks: tc.draw(gs::integers::<u64>().max_value(500)),
         }),
         energy: some().then(|| DocEnergy { high: x(), mid: x(), low: x() }),
-        genres: some().then(&shares),
-        artists: some().then(&shares),
+        genres: some().then(shares),
+        artists: some().then(shares),
         era: some().then(|| DocEra {
             median_year: tc.draw(gs::optional(gs::integers::<i32>().min_value(1900).max_value(2100))),
             recent: opt(x()),

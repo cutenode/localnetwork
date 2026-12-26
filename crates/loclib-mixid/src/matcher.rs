@@ -486,7 +486,7 @@ fn lines(chain: &Chain, variants: &[Variant]) -> Vec<Fit> {
             chain.detections.iter().filter(|d| (from..=to).contains(&middle(d))).fold((0.0, 0.0), |a, d| {
                 (a.0 + variants[d.variant as usize].ratio * f64::from(d.votes), a.1 + f64::from(d.votes))
             });
-        (votes > 0.0).then(|| sum / votes)
+        (votes > 0.0).then_some(sum / votes)
     };
     let mut out = Vec::new();
     split(&pairs, Fit { ratio, intercept, start, end, measured: true }, &guess, &mut out);

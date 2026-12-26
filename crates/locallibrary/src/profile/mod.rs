@@ -1011,7 +1011,7 @@ fn median(values: &[f64]) -> Option<f64> {
 }
 
 fn share(part: usize, whole: usize) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64)
+    (whole > 0).then_some(part as f64 / whole as f64)
 }
 
 /// Which tenth of a set position `i` of `n` falls in.
@@ -1156,7 +1156,7 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
         arc.builds = builds as f64 / arc.sets as f64;
         arc.steady = steady as f64 / arc.sets as f64;
         arc.winds_down = winds as f64 / arc.sets as f64;
-        arc.curve = curve_sum.iter().map(|&(s, n)| (n > 0).then(|| s / n as f64)).collect();
+        arc.curve = curve_sum.iter().map(|&(s, n)| (n > 0).then_some(s / n as f64)).collect();
     }
 
     // Mixing.
@@ -1231,7 +1231,7 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
             high: count(Mood::High),
             mid: count(Mood::Mid),
             low: count(Mood::Low),
-            curve: energy_sum.iter().map(|&(s, n)| (n > 0).then(|| s / n as f64)).collect(),
+            curve: energy_sum.iter().map(|&(s, n)| (n > 0).then_some(s / n as f64)).collect(),
         }
     });
 
