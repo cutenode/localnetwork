@@ -569,8 +569,18 @@ impl App {
         self.modal = Some(Modal::Pick(Picker::new(title, items, Then::PackWhat { source, target, choices })));
     }
 
+    /// Export the queue's tracks from rekordbox's collection onto a drive picked, as a playlist
+    /// added to what's there: the queue can't be saved on the collection itself.
+    pub(super) fn export_queue(&mut self) {
+        let queued = self.queued_from_collection();
+        if queued.is_empty() {
+            return self.toast("the queue has nothing from rekordbox's collection", Level::Info);
+        }
+        self.pack_what(collection_root(), None, PackWhat::Queue(queued));
+    }
+
     /// The ids of the queue's tracks from rekordbox's collection, in order.
-    fn queued_from_collection(&self) -> Vec<u32> {
+    pub(super) fn queued_from_collection(&self) -> Vec<u32> {
         if self.collection_db.is_none() {
             return Vec::new();
         }

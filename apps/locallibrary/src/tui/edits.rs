@@ -168,6 +168,8 @@ pub struct Target {
     pub in_queue: Vec<String>,
     /// How many tracks the queue holds in all.
     pub queue_total: usize,
+    /// How many of them are from rekordbox's collection (and so exported to a drive, not saved).
+    pub from_collection: usize,
     /// The drive was unplugged.
     pub stale: bool,
     /// It's rekordbox's collection, which isn't written.
@@ -314,12 +316,22 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
             Action::Delete,
             stale.clone().or(no_node),
         ),
-        item(
-            "w",
-            "save the queue as a playlist…".into(),
-            Action::SaveQueue,
-            stale.clone().or(because(t.in_queue.is_empty(), "the queue has nothing from this drive")),
-        ),
+        // On rekordbox's collection, or queued only from it, the queue goes onto a drive instead:
+        // exported there as a playlist.
+        match t.collection || (t.in_queue.is_empty() && t.from_collection > 0) {
+            true => item(
+                "w",
+                "export the queue to a drive…".into(),
+                Action::SaveQueue,
+                because(t.from_collection == 0, "the queue has nothing from rekordbox's collection"),
+            ),
+            false => item(
+                "w",
+                "save the queue as a playlist…".into(),
+                Action::SaveQueue,
+                stale.clone().or(because(t.in_queue.is_empty(), "the queue has nothing from this drive")),
+            ),
+        },
         item("z", "clear the queue".into(), Action::ClearQueue, because(t.queue_total == 0, "the queue is empty")),
         item(
             "b",
@@ -823,6 +835,7 @@ impl App {
             sort: self.sort,
             in_queue,
             queue_total: self.queue_picks.len(),
+            from_collection: self.queued_from_collection().len(),
             stale: l.stale,
             collection: l.is_collection(),
             selected: match self.focus {
@@ -1088,6 +1101,7 @@ impl App {
                     self.plan_edits(t.root.clone(), vec![delete(path)]);
                 }
             }
+            Action::SaveQueue if t.collection || t.in_queue.is_empty() => self.export_queue(),
             Action::SaveQueue => {
                 let label = format!(
                     "Save the queue's {} track{} as",

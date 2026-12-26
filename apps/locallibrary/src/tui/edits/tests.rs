@@ -78,21 +78,42 @@ fn menu_says_why_actions_are_unavailable() {
     let queued = |a: Action| matches!(a, Action::QueueAdd | Action::PlayNext);
     assert!(menu_items(&t).iter().filter(|i| !queued(i.action)).all(|i| i.unavailable.is_some()));
     // rekordbox's collection is never written: everything but the queue (which isn't the
-    // collection's) and how a collaboration counts (the vault's choice) says so.
+    // collection's, and is exported to a drive instead of saved) and how a collaboration counts
+    // (the vault's choice) says so.
     let t = Target { stale: false, collection: true, collab: Some(("A & B".into(), true)), ..t };
     let items = menu_items(&t);
     assert_eq!(find(&items, Action::Collab), None);
     assert!(items.iter().any(|i| i.label == "keep A & B together as one artist"));
     let t = Target { collab: Some(("A & B".into(), false)), ..t };
     assert!(menu_items(&t).iter().any(|i| i.label == "count A & B for each artist"));
-    let others = items
-        .iter()
-        .filter(|i| !matches!(i.action, Action::QueueAdd | Action::PlayNext | Action::ClearQueue | Action::Collab));
+    let others = items.iter().filter(|i| {
+        !matches!(
+            i.action,
+            Action::QueueAdd | Action::PlayNext | Action::ClearQueue | Action::SaveQueue | Action::Collab
+        )
+    });
     assert!(
         others.clone().all(|i| i.unavailable.as_deref() == Some(COLLECTION_READ_ONLY)),
         "{:?}",
         others.map(|i| (&i.label, &i.unavailable)).collect::<Vec<_>>()
     );
+    let save = items.iter().find(|i| i.action == Action::SaveQueue).unwrap();
+    assert_eq!(save.label, "export the queue to a drive…");
+    assert_eq!(save.unavailable.as_deref(), Some("the queue has nothing from rekordbox's collection"));
+    let t = Target { in_queue: vec!["a.mp3".into()], from_collection: 1, ..t };
+    assert_eq!(find(&menu_items(&t), Action::SaveQueue), None);
+    // On a drive, the queue queued only from the collection is exported too; with the drive's
+    // own tracks in it, it's saved on the drive.
+    let label = |t: &Target| menu_items(t).into_iter().find(|i| i.action == Action::SaveQueue).unwrap();
+    let t = Target { collection: false, in_queue: Vec::new(), ..t };
+    let save = label(&t);
+    assert_eq!((save.label.as_str(), save.unavailable), ("export the queue to a drive…", None));
+    let t = Target { in_queue: vec!["a.mp3".into()], ..t };
+    let save = label(&t);
+    assert_eq!((save.label.as_str(), save.unavailable), ("save the queue as a playlist…", None));
+    let t = Target { in_queue: Vec::new(), from_collection: 0, ..t };
+    let why = label(&t).unavailable;
+    assert_eq!(why.as_deref(), Some("the queue has nothing from this drive"));
 }
 
 fn clear_line(app: &mut App) {

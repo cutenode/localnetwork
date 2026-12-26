@@ -503,6 +503,9 @@ impl App {
                 Focus::Drives | Focus::Details => {}
             },
             Act::QueueMove(dir) => self.shift_queue(dir as isize),
+            // With nothing open, there's no drive to save it on: what it has from rekordbox's
+            // collection is exported to one.
+            Act::QueueSave if self.loaded.is_none() => self.export_queue(),
             Act::QueueSave => self.quick(Action::SaveQueue),
             Act::QueueClear => self.quick(Action::ClearQueue),
             Act::Undo => self.undo(),
