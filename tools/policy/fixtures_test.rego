@@ -17,6 +17,7 @@ changes_steps(filter) := [{"uses": "actions/checkout@abc"}, base_step, {"uses": 
 # A gated workflow whose changes job filters on `filter`.
 workflow(on, name, filter) := {
 	"true": on,
+	"env": {"GIT_HTTP_LOW_SPEED_LIMIT": 1000, "GIT_HTTP_LOW_SPEED_TIME": 60},
 	"defaults": {"run": {"shell": "bash"}},
 	"concurrency": {"group": name, "cancel-in-progress": true},
 	"jobs": {
@@ -90,6 +91,7 @@ repo := [
 	}},
 	{"path": ".github/workflows/site-ci.yml", "contents": {
 		"true": {"pull_request": null, "push": {"branches": ["main"]}},
+		"env": {"GIT_HTTP_LOW_SPEED_LIMIT": 1000, "GIT_HTTP_LOW_SPEED_TIME": 60},
 		"defaults": {"run": {"working-directory": "apps/site", "shell": "bash"}},
 		"concurrency": {"group": "ci", "cancel-in-progress": true},
 		"jobs": {
