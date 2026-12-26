@@ -6,10 +6,14 @@ name: locallibrary cache
 # merge queue group too. release-budgets' release builds, and the apt packages every workflow
 # installs, are warmed here too, and the run then deletes main's superseded caches and fails when the
 # repository's caches near GitHub's 10 GB, past which it drops the least recently used. It also runs
-# the CLI's properties on macOS, which a merge queue group's macOS job leaves out (LOC-1234).
+# the CLI's properties on macOS, which a merge queue group's macOS job leaves out (LOC-1234), and
+# the pull request jobs nothing on main runs, the lint, clippy for Windows, msrv, fuzz and mix report
+# jobs, so the sccache bucket holds what they compile (LOC-1851).
 on:
   schedule:
-    - cron: "37 3 * * *"
+    # 06:37 UTC: ci.yml started 19 to 36 runs in each hour from 06:00 to 14:00 UTC between 12-10 and
+    # 12-24, against 34 to 90 in every other hour.
+    - cron: "37 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -36,7 +40,7 @@ jobs:
       run: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.missing == 'true' }}
       release-budgets: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.budgets-missing == 'true' }}
       # Whether main moved since the last run that passed.
-      props-cli: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha != github.sha }}
+      moved: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha != github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +115,52 @@ jobs:
       SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
       SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
+  # locallibrary-ci.yml's jobs that a pull request runs and main doesn't, which compile cold
+  # otherwise: on a schedule the ref is main, so they get sccache-write. A night when main didn't move
+  # would only hit what the last run wrote.
+  warm:
+    needs: changes
+    if: needs.changes.outputs.moved == 'true'
+    # As other-os's.
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/locallibrary-ci.yml
+    with:
+      linux: false
+      docs: false
+      cache: false
+      deny: false
+      release: false
+      budgets: false
+      tests: false
+      dist: false
+      signing: false
+      windows: false
+      macos: false
+      semver: false
+      commands: false
+      fuzz: true
+      crates: false
+      lint: true
+      clippy-windows: true
+      msrv: true
+      hegel: false
+      group-base: ''
+      warm: true
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
+  mix-report:
+    needs: changes
+    if: needs.changes.outputs.moved == 'true'
+    uses: ./.github/workflows/mix-report.yml
+    secrets:
+      SCCACHE_R2_ACCESS_KEY_ID: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+      SCCACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
   # locallibrary-ci.yml's release-budgets builds, both parts, saved on main for its jobs and the
   # benchmarks' to restore: main never runs release-budgets, and a merge queue group's cache is
   # scoped to its own branch (LOC-1434). The same action builds them, so the cache holds what the
@@ -134,7 +184,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-budgets
       - &sccache
@@ -152,7 +202,7 @@ jobs:
   # (locallibrary-ci.yml's other-os). Only the `it` tests that hold them get built.
   props-cli:
     needs: changes
-    if: needs.changes.outputs.props-cli == 'true'
+    if: needs.changes.outputs.moved == 'true'
     runs-on: macos-latest
     # A macOS shard of run 46826455568 built the workspace's tests in 12 minutes, and these took
     # about 5 of its run on the runner's 3 cores.
@@ -169,7 +219,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - *sccache
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148
       - uses: ./.github/actions/network-lexicons
@@ -221,7 +271,8 @@ jobs:
   # other-os's Windows cache for the new lockfile was still being built, and the old one stayed
   # another day (LOC-1499).
   cache-usage:
-    needs: [other-os, release-budgets, apt]
+    # warm's fuzz job saves the fuzz targets' rust-cache when its key changed.
+    needs: [other-os, warm, release-budgets, apt]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -252,7 +303,7 @@ jobs:
   # Nightly runs only: a failed job opens an issue, or comments on the open one, and the next run
   # that passes closes it (scheduled-issue.yml). A skipped job counts as passed.
   report:
-    needs: [changes, other-os, release-budgets, props-cli, apt-sets, apt, cache-usage]
+    needs: [changes, other-os, warm, mix-report, release-budgets, props-cli, apt-sets, apt, cache-usage]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read

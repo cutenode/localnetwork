@@ -10,8 +10,9 @@ name: locallibrary CI
 # release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
 # The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
-# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main and runs
-# the CLI's properties that a group's macOS job leaves out.
+# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main, runs
+# the CLI's properties that a group's macOS job leaves out, and runs the pull request jobs nothing
+# on main runs (`warm`) to fill the sccache bucket.
 on:
   workflow_call:
     inputs:
@@ -95,6 +96,11 @@ on:
         description: The commit a merge queue group's budgets are measured over, main's tip when its run started; empty otherwise.
         type: string
         required: true
+      warm:
+        description: Whether locallibrary-cache.yml's nightly run called it, to leave in the sccache bucket what pull requests compile and main doesn't. lint runs only its steps that compile, without the other Linux jobs `linux` starts, and fuzz-targets picks every target.
+        type: boolean
+        required: false
+        default: false
       passes:
         description: ci.yml's pass keys (tools/queue/passes.ts), for a pull request's run to save its leaf jobs' passes under.
         type: string
@@ -157,11 +163,9 @@ jobs:
       - run: rustup toolchain install
       # No rust-cache: at 2.5 GB its cache was the largest of main's, which together came near the
       # 10 GB GitHub keeps, and GitHub evicted other-os's Windows cache (LOC-1692). sccache reads the
-      # bucket, but the build job on main compiles for coverage, which lint's keys don't match, and
-      # nothing else on main or in a merge queue group runs clippy on Linux (other-os's is macOS's and
-      # Windows'), so for now lint compiles cold. After rust-cache in the jobs that have both, as
-      # rust-cache's key takes in RUSTC_WRAPPER: set first, a fork's pull request, which compiles
-      # without it, would miss main's cache.
+      # bucket, where locallibrary-cache.yml's nightly run leaves what this job compiles. After
+      # rust-cache in the jobs that have both, as rust-cache's key takes in RUSTC_WRAPPER: set first,
+      # a fork's pull request, which compiles without it, would miss main's cache.
       - &sccache
         uses: ./.github/actions/sccache
         with:
@@ -176,7 +180,7 @@ jobs:
       # Dependencies no code uses, from the manifests and sources alone (no build). Its exceptions
       # are each crate's [package.metadata.cargo-shear].
       - if: inputs.linux
-        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-shear@1.14.0
       - if: inputs.linux
@@ -185,32 +189,32 @@ jobs:
       # passes clippy without ALSA's headers, so this runs before they're installed. Its tests and
       # benches too: what only the default features use is dead code here.
       # locallibrary-scheduled.yml runs its tests and every other combination.
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy -p locallibrary-core -p locallibrary --no-default-features --all-targets --locked -- -D warnings
       # On its own: built with the crates above, it gets the features they ask for.
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy -p loclib-interop --no-default-features --all-targets --locked -- -D warnings
       # Which commands the headless sidecar has, only when what decides that changed: it's a build
       # of its own.
       - if: inputs.commands
-        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148
       - if: inputs.commands
         run: cargo nextest run -p locallibrary --no-default-features --locked -E 'test(commands_come_with_the_features_built_in)'
       # The TUI's audio output goes through ALSA on Linux.
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - if: inputs.linux
+      - if: inputs.linux || inputs.warm
         run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
       # nextest doesn't run doctests.
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         run: cargo test --doc --workspace --locked
-      - if: inputs.linux || inputs.docs
+      - if: inputs.linux || inputs.docs || inputs.warm
         run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -231,7 +235,7 @@ jobs:
           fi
       # tools/crates-io needs only Node: it uses none of the root's packages.
       - if: inputs.crates
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       # `cargo package --no-verify` over the crates that aren't `publish = false`: what crates.io
@@ -278,7 +282,7 @@ jobs:
       - run: rustup target add x86_64-pc-windows-gnu
       # No rust-cache: a cache of its own would take about 1.5 GB of the repository's 10 GB, and
       # GitHub evicts the least recently used caches past that. sccache reads the bucket, which
-      # merge queue groups write for this target, as main's pushes don't run this job (LOC-1951).
+      # locallibrary-cache.yml's nightly run writes for this target, as main's pushes don't run this job.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -307,7 +311,7 @@ jobs:
       # dist reads the workspace through cargo.
       - run: rustup toolchain install
       - uses: ./.github/actions/install-dist
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -364,14 +368,14 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # --continuous-mode writes each process's counters as it runs, so a child process a test kills
@@ -416,16 +420,46 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev sqlcipher
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
       # cargo-llvm-cov unpacks the archive into target/llvm-cov-target, which has to exist.
-      - run: |
+      - id: shard
+        run: |
           mkdir -p target/llvm-cov-target
           cargo coverage --continuous-mode --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
+      # The shard's report holds every test it ran. Shard 1's XFS run below writes its report to the
+      # same file, which left junit-1 with that run's 50 tests (LOC-1862), so this one is checked and
+      # uploaded first. The list reads the binaries the run above unpacked, where the archive would
+      # unpack all 3.4 GB again (44 s).
+      - if: steps.shard.outcome == 'success'
+        env:
+          # `nextest list` runs the instrumented test binaries, which would otherwise each leave a
+          # default_*.profraw in their package's folder of the checkout.
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/list-%m.profraw
+        run: |
+          unpacked=target/llvm-cov-target/target
+          ran=$(cargo nextest list --partition "count:$SHARD" --message-format json \
+            --cargo-metadata "$unpacked/nextest/cargo-metadata.json" \
+            --binaries-metadata "$unpacked/nextest/binaries-metadata.json" --target-dir-remap "$unpacked" |
+            jq '[.["rust-suites"][].testcases[] | select(.["filter-match"].status == "matches")] | length')
+          reported=$(grep -c '<testcase ' target/nextest/ci/junit.xml || true)
+          if [ "$reported" -lt "$ran" ]; then
+            echo "::error title=junit report::target/nextest/ci/junit.xml holds $reported of the $ran tests shard $SHARD ran"
+            exit 1
+          fi
+          echo "junit.xml holds all $ran tests shard $SHARD ran"
+      # Every test's time and result (the ci profile in .config/nextest.toml), also when one failed.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ matrix.shard }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 14
       # Copy-on-write clones (loclib-model's reflink, which the interop plugin's tagged copies use)
       # only happen on APFS, Btrfs or XFS, and the runner's disk is ext4, where the tests above take
       # the byte-copy fallback. Those tests again with their temp files on an XFS loop device, which
@@ -435,7 +469,10 @@ jobs:
         uses: ./.github/actions/apt-packages
         with:
           packages: xfsprogs
+      # junit-1 is uploaded already, and removing its file keeps junit-xfs from taking it when this
+      # run writes no report.
       - if: matrix.shard == 1
+        id: xfs
         env:
           LLVM_PROFILE_FILE_NAME: xfs-%4m.profraw
         run: |
@@ -444,7 +481,7 @@ jobs:
           sudo mkdir -p /mnt/xfs
           sudo mount -o loop "$RUNNER_TEMP/xfs.img" /mnt/xfs
           sudo chown "$(id -u):$(id -g)" /mnt/xfs
-          rm -rf target/llvm-cov-target/target
+          rm -rf target/llvm-cov-target/target target/nextest/ci/junit.xml
           TMPDIR=/mnt/xfs cargo coverage --continuous-mode --archive-file tests.tar.zst --no-report \
             -E 'test(/^reflink::tests::/) | package(locallibrary-plugin-interop)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -452,11 +489,10 @@ jobs:
           name: profiles-${{ matrix.shard }}
           path: target/llvm-cov-target/*.profraw
           retention-days: 1
-      # Every test's time and result (the ci profile in .config/nextest.toml), also when one failed.
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && (steps.xfs.outcome == 'success' || steps.xfs.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-${{ matrix.shard }}
+          name: junit-xfs
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
           retention-days: 14
@@ -492,7 +528,7 @@ jobs:
       - run: rustup toolchain install
       # The build job's cache, which a key per job would miss, for a base built here. Never saved.
       - if: github.event_name == 'pull_request'
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: build
           save-if: false
@@ -502,8 +538,8 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev strace valgrind
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - if: github.event_name == 'pull_request'
@@ -517,7 +553,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: node tools/budgets/cli.ts current HEAD^1 "origin/$BASE_REF" "$GITHUB_REPOSITORY" "$NUMBER"
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # A measurement an earlier run of this pull request made of the same inputs, which this run
@@ -668,13 +704,13 @@ jobs:
       # Both parts' builds, which locallibrary-cache.yml saves on main every night they could have
       # changed: main never runs this job, and a merge queue group's cache is scoped to its own
       # branch, where no later run can restore it (LOC-1434).
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-budgets
           save-if: false
       - *sccache
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/pnpm-install
@@ -865,7 +901,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev sqlcipher
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -877,7 +913,7 @@ jobs:
       # The totals against the thresholds in .cargo/config.toml, naming each miss: after a miss too,
       # when there's a report.
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
@@ -931,16 +967,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/pnpm-install
         with:
           args: --filter localnetwork-monorepo --ignore-scripts
       - id: select
+        env:
+          # With no base, every target.
+          BASE: ${{ !inputs.warm && 'HEAD^1' || '' }}
         run: |
-          targets=$(node tools/fuzz/cli.ts select HEAD^1)
+          targets=$(node tools/fuzz/cli.ts select ${BASE:+"$BASE"})
           echo "Fuzz targets the changes reach: ${targets:-none}"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
@@ -997,8 +1036,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/pnpm-install
@@ -1052,7 +1091,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1072,7 +1111,7 @@ jobs:
       # The totals against the thresholds in .cargo/config.toml, naming each miss, as for the Hegel
       # job: cargo-llvm-cov fails under one without saying which.
       - if: ${{ !cancelled() && hashFiles('target/coverage.json') != '' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - if: ${{ !cancelled() && hashFiles('target/coverage.json') != '' }}
@@ -1185,7 +1224,7 @@ jobs:
       # before the next group needed it, so all 111 macOS jobs in merge groups from 2026-12-07 to
       # 12-11 found none, and it pushed the repository's caches past 9 GiB (LOC-1314).
       - if: runner.os == 'Windows'
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: other-os
           save-if: ${{ github.ref == 'refs/heads/main' && env.LINT == 'true' }}
@@ -1233,7 +1272,7 @@ jobs:
         shell: bash
         run: echo LOCALLIBRARY_TEST_NOT_ELEVATED=1 >> "$GITHUB_ENV"
       - if: matrix.part != 'lint'
-        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-nextest@0.9.148
       - if: env.LINT == 'true'
@@ -1353,7 +1392,7 @@ jobs:
       - run: rustup toolchain install 1.97 --profile minimal
       # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
       # 10 GB, for a check a pull request's next run skips once it passed. sccache reads the bucket,
-      # which main and merge queue groups write for this toolchain when they run this job.
+      # which locallibrary-cache.yml's nightly run writes for this toolchain.
       - *sccache
       - uses: ./.github/actions/apt-packages
         with:
@@ -1379,7 +1418,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-deny@0.20.2
       - run: cargo deny --locked check advisories bans licenses sources
@@ -1403,7 +1442,7 @@ jobs:
       - run: rustup toolchain install
       # No rust-cache: only main saves caches, and this job never runs there. cargo-semver-checks
       # builds each crate, and its baseline, in a target directory of its own anyway.
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-semver-checks@0.51.0
       - name: Check the loclib-* crates against the base branch
