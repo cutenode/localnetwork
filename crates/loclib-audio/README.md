@@ -39,9 +39,9 @@ symphonia trusts what a file's headers say: a WAV saying 0 Hz panics it. `decode
 a program that wants the panic's message kept off stderr installs its own panic hook around the
 call. An MP4 claiming huge sample counts or sample sizes, or a FLAC whose picture or Vorbis comment
 claims more than its metadata block holds, would make it abort the process instead, so `open` checks
-those claims against what holds them first (`vet_container`). A header saying more than
-`MAX_RATE` (768 kHz) is refused, since resampling from it would take memory in proportion to the
-rate.
+those claims against what holds them first (`vet_file`, on the file it then reads; `vet_container`
+does the same from a path). A header saying more than `MAX_RATE` (768 kHz) is refused, since
+resampling from it would take memory in proportion to the rate.
 
 Decoding checks the `Ctx` for cancellation. A `decode_native` sink stops it by returning an error
 or `ControlFlow::Break`, a `decode_until` sink by breaking.
