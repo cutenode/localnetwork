@@ -15272,6 +15272,11 @@
           "type": "string",
           "const": "waveform",
           "description": "The waveform (a `waveform` field)."
+        },
+        {
+          "type": "string",
+          "const": "cover",
+          "description": "The cover (a `cover` field): shown where a track has none saved, not written yet."
         }
       ],
       "description": "A part of a track's analysis an analyzer can work out."
@@ -16817,7 +16822,7 @@
             "string",
             "null"
           ],
-          "description": "Why it isn't copied onto (it's newer, diverged, or back from a set), also among the\nplan's warnings."
+          "description": "Why it isn't copied onto (it's newer, holds audio intact that the drive written lost,\ndiverged, or back from a set), also among the plan's warnings."
         }
       },
       "required": [
@@ -17828,6 +17833,17 @@
         "diff": {
           "$ref": "#/$defs/LibraryDiff",
           "description": "From the older side to the newer one (left -> right when undetermined)."
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Damage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What's damaged on one side, when that's all that differs (the relation is\n[`Relation::Damaged`], unless an operation on the intact side didn't finish)."
         }
       },
       "required": [
@@ -19181,6 +19197,45 @@
         }
       ],
       "description": "Where a style puts cues. Every style puts a memory cue on the first downbeat, named as\nrekordbox names its own (`1.1Bars`)."
+    },
+    "Damage": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "boolean",
+          "description": "Whether it's the left side."
+        },
+        "drive": {
+          "type": "string",
+          "description": "The damaged side."
+        },
+        "intact": {
+          "type": "string",
+          "description": "The side holding the audio intact."
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Audio files it lacks."
+        },
+        "cut_short": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Audio files smaller than the other side's."
+        }
+      },
+      "required": [
+        "left",
+        "drive",
+        "intact",
+        "missing",
+        "cut_short"
+      ],
+      "description": "Audio a drive lacks or holds cut short that the other side holds intact, when that's all that\ndiffers between them: the drive is damaged, not newer, and copying it over the other would\ncopy the damage."
     },
     "DbIdentity": {
       "type": "object",
@@ -22497,7 +22552,7 @@
         "error",
         "cancelled"
       ],
-      "description": "How a command that failed came out: an error, or cancelled with Ctrl-C."
+      "description": "How a command that failed came out: an error, or `cancelled` (Ctrl-C)."
     },
     "Failure": {
       "type": "array",
@@ -22821,6 +22876,11 @@
           "type": "string",
           "const": "waveform",
           "description": "A waveform in three bands, in a blob (feature `analysis`)."
+        },
+        {
+          "type": "string",
+          "const": "cover",
+          "description": "A cover, an image in a blob (feature `analysis`)."
         }
       ],
       "description": "A field's type, as the manifest declares it: what its values are."
@@ -26894,9 +26954,36 @@
               "description": "Of those, the ones whose audio could be fingerprinted."
             }
           }
+        },
+        {
+          "type": "object",
+          "description": "rekordbox's collection (`master.db`), its tracks' audio where they are on this computer.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "collection"
+            },
+            "tracks": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tracks in it."
+            },
+            "indexed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Of those, the ones whose audio could be fingerprinted."
+            }
+          },
+          "required": [
+            "kind",
+            "tracks",
+            "indexed"
+          ]
         }
       ],
-      "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for.\nOnly drives for now: tagged by `kind` so others (the rekordbox collection) can join."
+      "description": "Where a mix's tracks were looked for, and how many of its tracks there could be listened for:\na drive, or rekordbox's collection on this computer."
     },
     "MixWaveform": {
       "type": "object",
@@ -31327,6 +31414,11 @@
           "type": "string",
           "const": "undetermined",
           "description": "Same library, no way to tell which is newer."
+        },
+        {
+          "type": "string",
+          "const": "damaged",
+          "description": "One side's audio is missing or cut short, and the other holds it intact (see\n[`Comparison::damage`]): copy from the intact one."
         }
       ]
     },
