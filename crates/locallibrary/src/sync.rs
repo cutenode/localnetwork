@@ -1517,7 +1517,20 @@ pub fn plan_push(
     let library = device.library().ok();
     let mut scanned = device.scan_fingerprinted(library.as_ref(), ctx)?;
     if !opts.force {
-        guard_unsaved_changes(vault, device, &scanned.fingerprints().collect::<Vec<_>>(), snapshot)?;
+        let mut fps: Vec<Hash> = scanned.fingerprints().collect();
+        // A drive whose audio was cut short or deleted holds the state it had, damaged: writing
+        // that state puts the files back.
+        let head = device.state().and_then(|s| s.head()).and_then(|h| h.snapshot);
+        // A head snapshot since pruned from the vault has nothing to compare with.
+        let head = head.and_then(|h| vault.load_snapshot(&h).ok());
+        for s in std::iter::once(snapshot).chain(head.as_ref()) {
+            let library = scanned.tree.entries.values().filter(|e| e.class.is_library());
+            let saved = s.files.iter().filter(|e| e.is_library());
+            if crate::compare::damaged_audio(library, scanned.library_plus, saved, &[s.fingerprint]).is_some() {
+                fps.push(s.fingerprint);
+            }
+        }
+        guard_unsaved_changes(vault, device, &fps, snapshot)?;
     }
     if opts.sync.verify {
         let mut index = device.load_index();

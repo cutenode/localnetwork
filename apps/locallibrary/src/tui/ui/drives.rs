@@ -105,6 +105,9 @@ pub(in crate::tui) fn standing(fd: &FleetDrive, hints: bool) -> Vec<Span<'static
         (Some(Relation::Diverged), _) => {
             (icons::FORK.get(), "diverged from the vault".to_string(), None, theme::current().critical)
         }
+        (Some(Relation::Damaged), _) => {
+            (icons::CROSS.get(), "damaged".to_string(), command(), theme::current().critical)
+        }
         (Some(other), _) => ("?", format!("{other:?}").to_lowercase(), None, theme::current().dim),
     };
     let msg = match hint.filter(|_| hints) {

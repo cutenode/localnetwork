@@ -405,8 +405,15 @@ fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &S
         Relation::Diverged => (Level::Problem, format!("{name} and {first_name} have both changed ({changes})")),
         Relation::Unrelated => (Level::Problem, format!("holds a different export from {first_name}")),
         Relation::Undetermined => (Level::Problem, format!("differs from {first_name} ({changes})")),
+        Relation::Damaged => {
+            let d = c.damage.as_ref().expect("a damaged comparison says what's damaged");
+            (
+                Level::Problem,
+                format!("{} {}, which {} holds intact; `{sync}` puts them back", d.drive, d.describe(), d.intact),
+            )
+        }
     };
-    let fix = matches!(c.relation, Relation::LeftNewer | Relation::RightNewer)
+    let fix = matches!(c.relation, Relation::LeftNewer | Relation::RightNewer | Relation::Damaged)
         .then(|| Fix::Host(HostAction::Sync(DriveAction { drive: item.drive.clone() })));
     item.fixed(Finding::new(level, "same_export", message), fix);
 }

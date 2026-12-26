@@ -247,8 +247,9 @@ apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (
   export's name works on its lead clone: the newest of its clones plugged in, as `sync` finds it
   by lineage (the primary when they're identical, or when they can't be ordered). A change to a
   library is planned on the lead and, once applied, copied onto the other clones plugged in the
-  way a group sync copies, refusing a clone that's no longer older; a clone that's newer, diverged
-  or back from a set is left out of the plan with a warning. Reading a library reads it once,
+  way a group sync copies, refusing a clone that's no longer older; a clone that's newer, holds
+  audio intact that the lead lost, diverged or back from a set is left out of the plan with a
+  warning. Reading a library reads it once,
   from the lead. A sync carries the drive's recorded edits along with its library, so `refresh` makes
   edits made on any clone again.
 - **Vault.** Files are stored by BLAKE3 hash. Snapshots are manifests with parent links, so

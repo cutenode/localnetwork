@@ -61,6 +61,17 @@ fn interrupted(p: &locallibrary::device::PendingOp) -> String {
     format!("{}: {}", p.describe(), p.remedy())
 }
 
+/// The word that means drive `d` in a command line: its name, or its id where the name holds a
+/// control character, which a hint mustn't print (anyone can name a drive).
+fn drive_word(d: &DeviceInfo) -> String {
+    let name = d.name.as_deref().unwrap_or(&d.volume_name);
+    let shown = printable(name);
+    match d.id {
+        Some(id) if shown != name => id.to_string(),
+        _ => shown.into_owned(),
+    }
+}
+
 /// Where a mounted drive stands against the vault, in a few words, with the command that does
 /// what it needs ([`next_command`]).
 pub fn drive_state(f: &FleetDrive) -> String {
@@ -90,12 +101,14 @@ pub fn drive_state(f: &FleetDrive) -> String {
         },
         Some(Relation::LeftNewer) => warn("behind the vault"),
         Some(Relation::Diverged) => style("diverged from the vault").red().to_string(),
+        Some(Relation::Damaged) => style(then("damaged")).red().to_string(),
         Some(other) => format!("{other:?}").to_lowercase(),
     }
 }
 
 /// The command that does what a mounted drive needs next, naming it: make a blank drive a copy of
-/// the library, save what the vault doesn't have, bring a clone up to the newest.
+/// the library, save what the vault doesn't have, bring a clone up to the newest, put back the
+/// audio a damaged one lost.
 pub fn next_command(f: &FleetDrive) -> Option<String> {
     let s = &f.status;
     let name = s.drive.name.as_deref().unwrap_or(&s.drive.volume_name);
@@ -112,6 +125,7 @@ pub fn next_command(f: &FleetDrive) -> Option<String> {
         None if s.export.is_none() => Some(locallibrary(&["pull", name])),
         Some(Relation::RightNewer) => Some(locallibrary(&["pull", name])),
         Some(Relation::LeftNewer) => Some(locallibrary(&["export", "push", name])),
+        Some(Relation::Damaged) => Some(locallibrary(&["drive", "verify", &drive_word(&s.drive), "--repair"])),
         _ => None,
     }
 }
@@ -583,7 +597,7 @@ pub fn playlist_tree(lib: &Library) {
 }
 
 fn relation_line(c: &Comparison) -> String {
-    let (l, r) = (&c.left.label, &c.right.label);
+    let (l, r) = (printable(&c.left.label), printable(&c.right.label));
     match c.relation {
         Relation::Identical => format!("{l} and {r} are identical"),
         Relation::LeftNewer => format!("{} is newer than {r}", style(l).bold()),
@@ -591,6 +605,11 @@ fn relation_line(c: &Comparison) -> String {
         Relation::Diverged => format!("{l} and {r} have both changed since they were last in sync"),
         Relation::Unrelated => format!("{l} and {r} hold different exports ({:.0}% overlap)", c.overlap * 100.0),
         Relation::Undetermined => format!("can't tell whether {l} or {r} is newer"),
+        Relation::Damaged => {
+            let d = c.damage.as_ref().expect("a damaged comparison says what's damaged");
+            let files = output::plural(d.files().count(), "damaged or missing audio file");
+            format!("{} has {files} that {} has intact", style(printable(&d.drive)).bold(), printable(&d.intact))
+        }
     }
 }
 
@@ -610,22 +629,30 @@ pub fn comparison(c: &Comparison) {
         }
         say!(
             "  {:<16} {} tracks, {} playlists{}{}",
-            side.label,
+            printable(&side.label),
             side.tracks,
             side.playlists,
             side.exported_at.map(|t| format!(", exported {}", local_time(t, "%Y-%m-%d %H:%M"))).unwrap_or_default(),
             if flags.is_empty() { String::new() } else { format!(" ({})", flags.join(", ")) }
         );
     }
-    if !c.evidence.is_empty() {
-        say!("{}", style("Evidence").bold());
-        for e in &c.evidence {
-            let favors = match e.favors {
-                Favors::Left => format!(" (favours {})", c.left.label),
-                Favors::Right => format!(" (favours {})", c.right.label),
-                Favors::Neither => String::new(),
-            };
-            say!("  • {}{}", e.detail, dim(favors));
+    // `compare` gives every comparison its evidence.
+    say!("{}", style("Evidence").bold());
+    for e in &c.evidence {
+        let favors = match e.favors {
+            Favors::Left => format!(" (favors {})", printable(&c.left.label)),
+            Favors::Right => format!(" (favors {})", printable(&c.right.label)),
+            Favors::Neither => String::new(),
+        };
+        say!("  • {}{}", printable(&e.detail), dim(favors));
+    }
+    if let Some(d) = &c.damage {
+        say!("{}", style(format!("Damaged on {}", printable(&d.drive))).bold());
+        for (label, files) in [("missing", &d.missing), ("cut short", &d.cut_short)] {
+            if !files.is_empty() {
+                say!("  {label} ({}):", files.len());
+                capped(files, 10);
+            }
         }
     }
     let d = &c.diff;
@@ -758,7 +785,7 @@ pub fn merge_plan(p: &MergePlan) {
 fn capped(lines: &[String], n: usize) {
     let shown = crate::output::cap(n);
     for l in lines.iter().take(shown) {
-        say!("    {l}");
+        say!("    {}", printable(l));
     }
     if lines.len() > shown {
         say!("    {}", dim(format!("... and {} more", lines.len() - shown)));

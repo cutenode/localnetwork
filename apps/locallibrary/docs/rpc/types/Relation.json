@@ -26,6 +26,11 @@
       "type": "string",
       "const": "undetermined",
       "description": "Same library, no way to tell which is newer."
+    },
+    {
+      "type": "string",
+      "const": "damaged",
+      "description": "One side's audio is missing or cut short, and the other holds it intact (see\n[`Comparison::damage`]): copy from the intact one."
     }
   ]
 }

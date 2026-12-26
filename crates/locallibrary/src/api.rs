@@ -505,6 +505,8 @@ struct Endpoints {
     /// Source, target.
     drives: Option<(Device, Device)>,
     after_set: Option<crate::after_set::AfterSet>,
+    /// What a sync says about damaged audio on one side (see [`compare::Damage`]).
+    damage: Option<String>,
 }
 
 fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
@@ -559,7 +561,9 @@ fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
         Direction::Auto => {
             let (ln, rn) = (l.name(), r.name());
             match comparison.relation {
-                Relation::Identical => return Ok(Endpoints { comparison, drives: None, after_set: None }),
+                Relation::Identical => {
+                    return Ok(Endpoints { comparison, drives: None, after_set: None, damage: None });
+                }
                 Relation::LeftNewer | Relation::RightNewer => {
                     if comparison.confidence == compare::Confidence::Low && !req.allow_low_confidence {
                         return Err(directions(
@@ -578,6 +582,7 @@ fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
                     }
                     comparison.relation == Relation::LeftNewer
                 }
+                Relation::Damaged => comparison.damage.as_ref().is_some_and(|d| !d.left),
                 Relation::Diverged => {
                     match registry().map(|s| crate::after_set::resolve(&s, &l, &r, ctx)).transpose()?.flatten() {
                         Some(g) => {
@@ -606,22 +611,35 @@ fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
             }
         }
     };
+    // Damaged audio on one side, said: copied from the intact side unless told otherwise.
+    let damage = comparison.damage.as_ref().and_then(|d| match d.left == left_to_right {
+        true => Some(format!(
+            "{} {}, which {} holds intact: this copies the damage onto it ({})",
+            d.drive,
+            d.describe(),
+            d.intact,
+            d.files().collect::<Vec<_>>().join(", ")
+        )),
+        false => (req.direction == Direction::Auto)
+            .then(|| format!("{} {}; sync copies from {} instead", d.drive, d.describe(), d.intact)),
+    });
     let (src, dst) = if left_to_right { (l, r) } else { (r, l) };
     crate::fleet::check_target(registry().as_ref(), &dst, req.overwrite_archive)?;
-    Ok(Endpoints { comparison, drives: Some((src, dst)), after_set })
+    Ok(Endpoints { comparison, drives: Some((src, dst)), after_set, damage })
 }
 
 /// What syncing two drives would do. Applying it copies the way it was planned, and only if
 /// both drives are as they were.
 pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview, SyncRequest>> {
-    let Endpoints { comparison, drives, after_set } = sync_endpoints(req, ctx)?;
+    let Endpoints { comparison, drives, after_set, damage } = sync_endpoints(req, ctx)?;
     let Some((src, dst)) = drives else {
         let preview = SyncPreview { comparison, source: None, target: None, plan: None, after_set: None };
         return Ok(Planned::new("sync", preview, req.clone())
             .noop(true)
             .line("the drives already hold the same export"));
     };
-    let (plan, _) = sync::plan_drive_to_drive(&src, &dst, &req.options(), ctx)?;
+    let (mut plan, _) = sync::plan_drive_to_drive(&src, &dst, &req.options(), ctx)?;
+    plan.warnings.splice(0..0, damage);
     // Applying copies this way round, as confirmed.
     let pinned = SyncRequest {
         left: src.root().display().to_string(),
@@ -838,6 +856,9 @@ fn newest_of(req: &SyncManyRequest, ctx: &Ctx<'_>) -> Result<(Device, Vec<Device
             }
             Relation::Identical | Relation::LeftNewer => {}
             Relation::RightNewer => best = Some(i),
+            // The intact one is copied from.
+            Relation::Damaged if c.damage.as_ref().is_some_and(|d| d.left) => best = Some(i),
+            Relation::Damaged => {}
             Relation::Diverged | Relation::Undetermined => {
                 let back = registry()
                     .map(|s| crate::after_set::resolve(&s, &devices[b], &devices[i], ctx))

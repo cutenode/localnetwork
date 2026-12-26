@@ -158,6 +158,7 @@ flowchart TD
     set -->|yes| back["The exported drive onto it,<br/>its state saved first"]
     set -->|no| refuse
     relation -->|undetermined| refuse
+    relation -->|"damaged: audio missing<br/>or cut short on one"| intact["The intact one onto it"]
     relation -->|unrelated| merge["Refused: merge,<br/>or --from"]
 ```
 
@@ -206,8 +207,8 @@ flowchart TD
     lead["An export's name: its lead clone, the newest plugged<br/>in, the primary when identical or they can't be ordered"] --> plan["Plan the change on the lead"]
     plan --> each{"Each other mounted clone"}
     each -->|"archive or retired,<br/>or no library on it"| out["Left out"]
-    each -->|"newer, diverged, from a set,<br/>or which is newer can't be told"| alone["Left alone, a warning in the plan"]
-    each -->|"older or identical"| listed["Named in the plan"]
+    each -->|"newer, holding audio the lead lost,<br/>diverged, from a set, or which<br/>is newer can't be told"| alone["Left alone, a warning in the plan"]
+    each -->|"older, identical, or missing<br/>audio the lead holds"| listed["Named in the plan"]
     listed --> apply["Apply on the lead"]
     apply --> copy["Copy the lead onto the named clones.<br/>One that can't take it is a warning"]
 ```
