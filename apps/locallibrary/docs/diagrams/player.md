@@ -412,6 +412,8 @@ flowchart TD
     looping -->|"loop halve or double (in :)"| looping
     looping -->|"l, or a seek out of it"| left["Left, playing on"]
     gridKey["g, in player mode: edit the beat grid"] --> grid["< >: nudge 1 ms, { }: bar 1 a beat over,<br/>| bar 1 at the playhead, x z: double or halve,<br/>drawn at once, phrases moving with it"]
+    gridKey -->|"an analyzer's grid, on a drive"| offer["Asks to write it to the track first"]
+    gridKey -->|"an analyzer's grid, on the collection"| notYet["Says it can't be written there yet"]
     grid -->|"r"| asWas["Put back as it was"]
     grid -->|"g or esc"| saved
 ```

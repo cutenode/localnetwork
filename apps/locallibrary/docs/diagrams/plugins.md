@@ -247,15 +247,17 @@ flowchart TD
     provider["Provider: you pick, or a clear<br/>best once you set an auto-pick"] --> plan
     importer["Importer:<br/>what a file says"] --> plan
     importer -->|"its plays"| sessions[("Histories, in sets.json")]
-    analyzer["Analyzer: fields<br/>kept in cache/"] -->|"analyze --apply"| plan
+    analyzer["Analyzer: fields<br/>kept in cache/"] -->|"analyze --apply,<br/>the player's overwrite"| plan
+    analyzer -->|"the player's analyze and write (y):<br/>only what tracks lack"| own["Its own edit plan"] --> guards
     plan --> guards["Plugins' guards"]
     guards --> confirm["Confirmed like any change"]
+    guards -->|"its own: as an edit undone<br/>from its undo copy is"| write
     guards -->|"a blocking guard found something"| blocked["Not applied"]
     confirm --> write["The one write routine:<br/>with an undo copy, journaled"]
     analyzer -->|"analyze collection --apply key,bpm"| collection["Confirmed, then written into rekordbox's master.db<br/>over a backup, with rekordbox closed"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)
+Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/write.rs`](../../../../crates/locallibrary/src/plugin/write.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)
 
 ## Plugins that write elsewhere
 
@@ -274,13 +276,13 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 
 ## Running an analyzer
 
-`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks.
+`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks, and asks first whether to write what the analyzer works out to them.
 
 ```mermaid
 flowchart TD
     tracks["analyze: the drive's tracks"] --> each{"Each track"}
     collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>Drive collection: the tracks handed read there<br/>with tracks.get, other library reads refused"] --> each
-    palette["The player's palette<br/>or a drive's e menu"] -->|"the playing, selected<br/>or marked tracks"| tracks
+    palette["The player's palette<br/>or a drive's e menu:<br/>analyze, and write? y/n"] -->|"the playing, selected<br/>or marked tracks"| tracks
     palette -->|"all unanalyzed: those with<br/>no key or no BPM"| tracks
     palette -->|"reanalyze all: every one, again"| again["Over what was kept"] --> ask
     each -->|"its audio isn't there"| failed["A warning, counted as failed"]
@@ -293,9 +295,10 @@ flowchart TD
     measure --> scored["Scored against the dataset, nothing kept"]
     fields -->|"a track with no key or BPM"| shown["The player's Key and BPM columns,<br/>after a ~, and the playing track's key"]
     fields -->|"a collection track with no cover<br/>saved or in its file"| cover["The playing track's cover"]
+    fields -->|"y: once it's done"| written["plugins.write_analyzed: grid, phrases, waveform,<br/>key and BPM where tracks have none,<br/>one edit, no second question.<br/>The collection: key and BPM, confirmed"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs), [`src/tui/plugins/analyzers.rs`](../../src/tui/plugins/analyzers.rs)
+Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`crates/locallibrary/src/plugin/write.rs`](../../../../crates/locallibrary/src/plugin/write.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs), [`src/tui/plugins/analyzers.rs`](../../src/tui/plugins/analyzers.rs)
 
 ## Running checks and guards
 
