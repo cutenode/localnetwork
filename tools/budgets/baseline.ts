@@ -7,14 +7,57 @@
 //
 //   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir> [<measured-by>]
 //       downloads <artifact> into <dir>; prints `found=true` and `from=<commit>`, or `found=false`
-//       (and `counted=differently` when <measured-by>'s scripts aren't <sha>'s)
+//       (and `counted=differently` when <measured-by>'s scripts aren't <sha>'s), and warns on stderr
+//       for each run it skips; when it can't look, it fails with an `::error` annotation on stderr
+//       that says why
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { filterPaths, selected } from '../ci-filters.ts';
 import type { Outcome } from '../outcome.ts';
 
-const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+// gh's stderr is kept rather than shown, so a failed call's error says why it failed.
+const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+// gh's ways of saying a run has no such artifact to download: none by that name, none left unexpired,
+// or no such run any more (one gone since the listing).
+export const NO_ARTIFACT = [
+	'no artifact matches any of the names or patterns provided',
+	'no valid artifacts found to download',
+	'HTTP 404'
+];
+
+/**
+ * Prints a workflow command on stderr, since stdout is the step's outputs. `title` is a literal without
+ * `:`, `,` or `%`, which a property would need escaped too.
+ */
+function annotate(level: 'warning' | 'error', title: string, message: string): void {
+	// A workflow command's data ends at a newline and reads `%` as an escape, so `%`, `\r` and `\n` are escaped.
+	const data = message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+
+	console.error(`::${level} title=${title}::${data}`);
+}
+
+/**
+ * Runs gh and gives its stdout, or nothing when it fails with stderr that says one of `skippable`, which
+ * it warns of as `skipping` and why. Any other failure (a rate limit, an outage) throws, since skipping
+ * every run would read as no base.
+ */
+function ghOrSkip(skippable: string[], skipping: string, ...args: string[]): string | undefined {
+	try {
+		return gh(...args);
+	} catch (error) {
+		// SAFETY: `gh` throws execFileSync's Error, which carries gh's stderr once gh ran (none when it never started).
+		const why = ((error as Error & { stderr?: string }).stderr ?? '').trim();
+
+		if (!skippable.some((message) => why.includes(message))) throw error;
+
+		annotate('warning', 'Baseline run skipped', `${skipping}: ${why}`);
+
+		return undefined;
+	}
+}
 
 // The events whose runs measure the commit they're of. A pull request's run measures its merge
 // commit, which holds its base branch as it was then, so its artifact isn't its head's numbers.
@@ -46,17 +89,33 @@ function runsByCommit(artifact: string): Map<string, number[]> {
 /** Downloads `artifact` from the first of `runs` that's a push or merge queue run into `dir`: whether one had it. */
 function downloaded(runs: number[], artifact: string, dir: string): boolean {
 	return runs.some((id) => {
-		const event = gh('api', `repos/{owner}/{repo}/actions/runs/${id}`, '--jq', '.event').trim();
+		// The artifact listing can still name a run whose lookup 404s (LOC-2028): that run is skipped and
+		// the next is tried. gh says `HTTP 404` on stderr.
+		const event = ghOrSkip(
+			['HTTP 404'],
+			`GitHub can't find run ${id}`,
+			'api',
+			`repos/{owner}/{repo}/actions/runs/${id}`,
+			'--jq',
+			'.event'
+		);
 
-		if (!MEASURES_ITS_COMMIT.has(event)) return false;
+		if (event === undefined || !MEASURES_ITS_COMMIT.has(event.trim())) return false;
 
-		try {
-			gh('run', 'download', String(id), '--name', artifact, '--dir', dir);
+		// A run without the artifact, or one gone since the listing, is skipped too.
+		const download = ghOrSkip(
+			NO_ARTIFACT,
+			`run ${id} has no ${artifact}`,
+			'run',
+			'download',
+			String(id),
+			'--name',
+			artifact,
+			'--dir',
+			dir
+		);
 
-			return true;
-		} catch {
-			return false;
-		}
+		return download !== undefined;
 	});
 }
 
@@ -129,7 +188,23 @@ export async function run([command, ...args]: string[]): Promise<Outcome> {
 	// SAFETY: the length is checked just above.
 	const [sha, filter, artifact, dir, by] = args as [string, string, string, string, string | undefined];
 
-	if (by !== undefined && !countsAlike(sha, by)) return { lines: ['found=false', 'counted=differently'], ok: true };
+	try {
+		if (by !== undefined && !countsAlike(sha, by)) return { lines: ['found=false', 'counted=differently'], ok: true };
 
-	return baseline(sha, filter, artifact, dir);
+		return await baseline(sha, filter, artifact, dir);
+	} catch (error) {
+		// The stack stays in the log, and the annotation puts why on the run's page too. The stack holds
+		// gh's stderr as it came, so it's printed with workflow commands stopped: a line of it that
+		// starts with `::` (indented or not, as the runner trims) or holds `##[` would otherwise run as one.
+		const token = randomUUID();
+
+		console.error(`::stop-commands::${token}`);
+		console.error(error);
+		console.error(`::${token}::`);
+
+		// SAFETY: execFileSync and the git checks throw Errors, whose message says what failed and why.
+		annotate('error', 'Baseline lookup failed', (error as Error).message.trim());
+
+		return { lines: [], ok: false };
+	}
 }

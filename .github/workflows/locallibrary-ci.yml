@@ -622,7 +622,7 @@ jobs:
           if [ "$COUNTED" = differently ]; then
             echo "::notice::This commit's scripts count differently from $(git rev-parse --short HEAD^1)'s, so this job measures it with them"
           else
-            echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+            echo "::notice::No run still has numbers for $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
           fi
           cp tools/budgets/*.sh "$RUNNER_TEMP/"
           head=$(git rev-parse HEAD)
@@ -836,7 +836,7 @@ jobs:
           elif [ "$COUNTED" = differently ]; then
             echo "::notice::This commit's scripts count differently from ${BASE:0:9}'s, so this job measures it with them"
           else
-            echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+            echo "::notice::No run still has numbers for ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
           fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
       # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
