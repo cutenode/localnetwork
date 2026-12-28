@@ -920,6 +920,13 @@
           "additionalProperties": {
             "$ref": "#/$defs/FieldDisplay"
           }
+        },
+        "shown_only": {
+          "description": "Its beat grid, phrases or waveform the host only draws where a track has none, by field,\neach with why it never writes them into the track (`\"shown_only\": { \"phrases\": \"they're\na guess\" }`), said when it's asked to.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
