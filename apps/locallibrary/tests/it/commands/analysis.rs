@@ -427,6 +427,31 @@ fn analyze_writes_a_grid_into_the_analysis_files() {
     assert_eq!(nothing["error"]["data"]["kind"], "invalid", "{nothing}");
 }
 
+/// The sound plugin's phrases are only shown: `analyze --apply phrases` refuses to write them to a
+/// drive's tracks, saying why, before anything's analysed, and leaves their files as they were;
+/// on rekordbox's collection too.
+#[test]
+fn analyze_never_writes_the_sound_plugins_phrases() {
+    let env = Env::new();
+    let root = env.demo("A");
+    let d = Device::open(&root).unwrap();
+    let files =
+        |d: &Device| d.library().unwrap().tracks.iter().map(|t| locallibrary::anlz::load(d, t)).collect::<Vec<_>>();
+    let before = files(&d);
+    let why = "Tempo, key, loudness and beat grid's phrases are only shown where a track has none, never written to \
+               it: they're worked out from the audio, and start within a bar of rekordbox's only about half the time";
+    for args in [
+        &["analyze", path(&root), "--apply", "phrases"][..],
+        &["--yes", "analyze", path(&root), "--plugin", "sound", "--apply", "grid,phrases", "--overwrite"],
+    ] {
+        let err = env.fails(2, args);
+        assert!(err.contains(why) && !err.contains("analyzed"), "{args:?}: {err}");
+    }
+    assert_eq!(files(&d), before, "nothing written");
+    let err = env.fails(2, &["analyze", "collection", "--plugin", "sound", "--apply", "phrases"]);
+    assert!(err.contains("aren't written yet"), "{err}");
+}
+
 /// For any of grid, phrases and waveform asked of the test plugin's `heard` (one of two analyzers
 /// working out a grid), overwriting or not, planned or applied, in text or `--json`, with a track
 /// whose audio fails it or none: `analyze --apply` runs it and writes what it worked out where

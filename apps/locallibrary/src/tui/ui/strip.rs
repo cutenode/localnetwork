@@ -119,8 +119,8 @@ pub(super) fn keep_waves(app: &mut App) {
 }
 
 /// The overview at `area`, its played part behind the playhead, with `cue_rows` for its cues at
-/// most and the phrases in its last row. An analyzer's waveform has its `~` left of `area`, in the
-/// column [`after_mark`] leaves.
+/// most and the phrases in its last row. An analyzer's waveform and phrases have their `~` left of
+/// `area`, in the column [`after_mark`] leaves.
 pub(super) fn draw_overview(app: &mut App, buf: &mut Buffer, area: Rect, cue_rows: u16, phrases: bool) {
     keep_waves(app);
     let size = (area.width, area.height, cue_rows, phrases);
@@ -168,10 +168,15 @@ pub(super) fn draw_overview(app: &mut App, buf: &mut Buffer, area: Rect, cue_row
             buf[(x + 1, y)] = ahead;
         }
     }
-    // Beside the waveform's middle row, under the markers and over the phrases.
-    if app.now.as_ref().is_some_and(|n| n.drawn_filled(app.band_mode()).preview) {
+    // Beside the waveform's middle row, under the markers and over the phrases; and beside the
+    // phrases.
+    let filled = app.now.as_ref().map(|n| n.drawn_filled(app.band_mode())).unwrap_or_default();
+    if filled.preview {
         let rows = area.height.saturating_sub(app.waves.markers + u16::from(phrases));
         mark(buf, area, area.y + app.waves.markers + rows.saturating_sub(1) / 2);
+    }
+    if filled.phrases && phrases {
+        mark(buf, area, area.bottom() - 1);
     }
 }
 

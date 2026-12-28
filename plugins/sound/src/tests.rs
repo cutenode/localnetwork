@@ -99,8 +99,12 @@ fn describes_one_analyzer_and_hears_of_drives_changing() {
     let expected =
         ["bpm", "bpm_confidence", "clipped_runs", "integrated_lufs", "key", "key_confidence", "true_peak_dbtp"];
     assert_eq!(columns, expected);
-    // Drawn, and written to analysis files when asked, not columns.
-    assert_eq!(structured, [("waveform", FieldType::Waveform), ("beats", FieldType::Beats)]);
+    // Drawn, and written to analysis files when asked (but the phrases, only drawn), not columns.
+    let drawn = [("waveform", FieldType::Waveform), ("beats", FieldType::Beats), ("phrases", FieldType::Phrases)];
+    assert_eq!(structured, drawn);
+    let shown_only: Vec<&str> = analyzer.shown_only.keys().map(String::as_str).collect();
+    assert_eq!(shown_only, ["phrases"]);
+    assert!(analyzer.shown_only(FieldType::Phrases).is_some_and(|why| why.contains("rekordbox's")));
     // Every role of a track's sound: doctor reads them all.
     let roles: Vec<Role> = analyzer.roles.keys().copied().collect();
     let not_heard = [Role::Identity, Role::Recording, Role::Release, Role::Artists, Role::Isrc, Role::Credits];
@@ -318,6 +322,9 @@ fn prop_fields_are_what_doctor_reports(tc: TestCase) {
     // The grid's beats, to the end.
     let beats = a.grid.map(|g| g.beats(a.duration_secs)).filter(|b| !b.is_empty());
     assert_eq!(fields["beats"], beats.as_deref().map_or(FieldValue::Null, FieldValue::beats));
+    // The phrases, counted on them.
+    assert_eq!(fields["phrases"], a.phrases.as_ref().map_or(FieldValue::Null, FieldValue::phrases));
+    assert!(beats.is_some() || a.phrases.is_none(), "{:?}", a.phrases);
     assert_eq!(number("key_confidence"), a.estimate.as_ref().map(|e| f64::from(e.key_confidence)));
     // Keys that tie (confidence 0) are none: two analyses of one file hear the same.
     let key = a.estimate.as_ref().and_then(|e| e.key);
@@ -538,6 +545,26 @@ fn a_click_track_has_a_waveform() {
     assert!(bands[..lead * 3].iter().all(|&b| b == 0) && bands[lead * 3..].iter().any(|&b| b > 0));
 }
 
+/// A click track has phrases from its grid's first beat on, one after another, each starting on
+/// a bar of that grid, with a mood.
+#[test]
+fn a_click_track_has_phrases_on_its_grid() {
+    use loclib_plugin::loclib_model::analysis::{Beat, SongStructure};
+    let dir = tempfile::tempdir().unwrap();
+    let s = start();
+    let fields = s.analyze(&clicks(dir.path(), 124.0, 0.0, 12.0)).wait::<Analysis>().unwrap().fields;
+    s.stop();
+    let json = |name: &str| serde_json::to_value(&fields[name]).unwrap();
+    let beats: Vec<Beat> = serde_json::from_value(json("beats")).unwrap();
+    let st: SongStructure = serde_json::from_value(json("phrases")).unwrap();
+    assert_eq!(st.phrases[0].start_beat, 1, "{st:?}");
+    assert!(st.phrases.windows(2).all(|w| w[0].end_beat == w[1].start_beat), "{st:?}");
+    for p in &st.phrases {
+        assert_eq!(beats[usize::from(p.start_beat) - 1].beat_number, 1, "{p:?} starts a bar");
+    }
+    assert_eq!(st.beat_scale(beats.len()), 1, "read at the grid's tempo");
+}
+
 /// Any click track at a tempo DJs play, after any silence, has a waveform as long as the track,
 /// its silence empty.
 #[hegel::test(test_cases = 3)]
@@ -586,6 +613,7 @@ fn a_waveform_past_a_day_is_left_out() {
         grid: None,
         loudness: None,
         waveform: Some(loclib_analysis::Waveform { columns: vec![[1, 2, 3]; columns] }),
+        phrases: None,
     };
     let day = answer(&drawn(3_720_937), Some(dir.path())).unwrap();
     assert!(day.fields.contains_key("waveform") && blob.is_file(), "{:?}", day.fields.keys());

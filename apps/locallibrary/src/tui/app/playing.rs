@@ -24,12 +24,12 @@ pub struct NowPlaying {
     pub root: PathBuf,
     pub analysis: TrackAnalysis,
     pub waves: DriveWaves,
-    /// What of the grid and waveforms in `analysis` an analyzer put in, the drive lacking them.
+    /// What of the grid, phrases and waveforms in `analysis` an analyzer put in, the drive lacking them.
     pub filled: Filled,
     pub art: Option<Art>,
     pub duration: Duration,
     pub key: Option<Camelot>,
-    /// rekordbox's phrases, placed in time with the beat grid.
+    /// rekordbox's phrases (an analyzer's where `filled` says), placed in time with the beat grid.
     pub phrases: Vec<PhraseSpan>,
     /// Tracks on the same drive that mix into this one (best first). `None` when the drive's
     /// library wasn't open.
@@ -130,11 +130,13 @@ impl NowPlaying {
     }
 
     /// What's drawn in `mode` that an analyzer put in: the grid where the zoomed view shows it on
-    /// its ruler, a waveform where the drive has none of any kind drawn in its place, and the cover.
+    /// its ruler, phrases where there are some to draw, a waveform where the drive has none of any
+    /// kind drawn in its place, and the cover.
     pub fn drawn_filled(&self, mode: BandMode) -> Filled {
         let zoom = self.zoom_wave(mode);
         Filled {
             grid: self.filled.grid && zoom.is_some(),
+            phrases: self.filled.phrases && !self.phrases.is_empty(),
             preview: self.filled.preview && matches!(self.overview_wave(mode), Some((_, None))),
             detail: self.filled.detail && matches!(zoom, Some((_, None))),
             cover: self.filled.cover && self.art.is_some(),

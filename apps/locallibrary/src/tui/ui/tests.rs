@@ -780,6 +780,22 @@ fn player_mode_says_what_a_set_needs() {
     assert!(screen(&mut app, 160, 45).contains("  last phrase"));
 }
 
+/// Phrases an analyzer worked out, the drive having none, have their mood after a `~`, as an
+/// analyzer's key does, and a `~` beside their strip: they aren't rekordbox's.
+#[test]
+fn an_analyzers_phrases_are_marked() {
+    let (mut app, _dir) = playing_in_full();
+    app.deck_layout = true;
+    app.now.as_mut().unwrap().filled.phrases = true;
+    let s = screen(&mut app, 160, 45);
+    assert!(s.contains("Delsin  ~high mood") && !s.contains(" high mood"), "{s}");
+    let strip = app.areas.overview;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 45)).unwrap();
+    terminal.draw(|f| draw(f, &mut app)).unwrap();
+    let beside = &terminal.backend().buffer()[(strip.x - 1, strip.bottom() - 1)];
+    assert_eq!(beside.symbol(), "~", "beside the phrases");
+}
+
 /// The hot cue the playhead last passed is underlined, and only that one: none before the first.
 #[test]
 fn the_hot_cue_last_passed_is_underlined() {

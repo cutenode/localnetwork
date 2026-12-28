@@ -152,11 +152,13 @@ pub struct Shown {
     pub cover_from: Option<Analyzer>,
 }
 
-/// What an analyzer put in, for the player to mark as an analyzer's: the grid and waveforms
-/// [`Shown::fill`] put in, and the cover the player shows.
+/// What an analyzer put in, for the player to mark as an analyzer's: the grid, phrases and
+/// waveforms [`Shown::fill`] put in, and the cover the player shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Filled {
     pub grid: bool,
+    /// The phrases and their mood.
+    pub phrases: bool,
     /// The overview's waveform.
     pub preview: bool,
     /// The zoomed view's.
@@ -167,17 +169,19 @@ pub struct Filled {
 
 impl Shown {
     /// Fills in what a track's analysis from its drive (`a`) lacks: its grid, its phrases (only
-    /// on the grid they count), its waveforms. Says which of the grid and waveforms it put in.
+    /// where it has none, as where its files have no `PSSI`, and on the grid they count), its
+    /// waveforms. Says which it put in.
     pub fn fill(self, a: &mut TrackAnalysis) -> Filled {
         let grid = a.beats.is_empty() && self.overlay.beats.is_some();
         if let (Some(beats), true) = (self.overlay.beats, grid) {
             a.beats = beats;
         }
         let counts = self.phrases_grid.as_deref().is_none_or(|own| crate::plugin::same_grid(own, &a.beats));
-        if let (Some(phrases), true) = (self.overlay.phrases, a.structure.is_none() && counts) {
-            a.structure = Some(phrases);
+        let phrases = a.structure.is_none() && counts && self.overlay.phrases.is_some();
+        if phrases {
+            a.structure = self.overlay.phrases;
         }
-        let Some(bands) = self.overlay.waveform else { return Filled { grid, ..Filled::default() } };
+        let Some(bands) = self.overlay.waveform else { return Filled { grid, phrases, ..Filled::default() } };
         let (preview, detail) = (a.preview.is_none(), a.detail.is_none());
         if preview {
             a.preview = Some(bands.pooled(1200).waveform(None));
@@ -185,6 +189,6 @@ impl Shown {
         if detail {
             a.detail = Some(bands.waveform(Some(DETAIL_RATE)));
         }
-        Filled { grid, preview, detail, cover: false }
+        Filled { grid, phrases, preview, detail, cover: false }
     }
 }

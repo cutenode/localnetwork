@@ -1,8 +1,9 @@
 //! locallibrary's sound analysis plugin, `sound`: one analyzer, `tempo-key-loudness`, measuring a
-//! track's tempo, key, loudness, beat grid and three-band waveform from its audio with
-//! loclib-analysis, for the host to keep and show as track-list columns (`sound.bpm`), to read by
-//! role (doctor's `--analyze`, the check before a set, ordering a set), and to draw and write (the
-//! grid and waveform) where a drive has none. It measures nothing but the audio file it's handed. Once a drive is plugged in or its
+//! track's tempo, key, loudness, beat grid, three-band waveform and phrases (with their mood) from
+//! its audio with loclib-analysis, for the host to keep and show as track-list columns
+//! (`sound.bpm`), to read by role (doctor's `--analyze`, the check before a set, ordering a set),
+//! to draw where a drive has none (the grid, waveform and phrases) and write there (the grid and
+//! waveform: the manifest has the phrases shown only). It measures nothing but the audio file it's handed. Once a drive is plugged in or its
 //! databases change, it reads the drive's tracks and the fields the host keeps for them, and suggests analysing
 //! those with none (see [`EventNotify::new_tracks`] for when).
 
@@ -122,6 +123,8 @@ fn answer(analysis: &loclib_analysis::Analysis, scratch: Option<&Path>) -> Resul
     }
     let beats = grid.map(|g| g.beats(analysis.duration_secs)).filter(|b| !b.is_empty());
     fields.push(("beats", beats.map_or(FieldValue::Null, |b| FieldValue::beats(&b))));
+    // Counted on those beats.
+    fields.push(("phrases", analysis.phrases.as_ref().map_or(FieldValue::Null, FieldValue::phrases)));
     Ok(Analysis { fields: fields.into_iter().map(|(name, v)| (name.into(), v)).collect() })
 }
 

@@ -102,8 +102,8 @@ pub(super) fn artist_line(now: &NowPlaying) -> Line<'static> {
     Line::from(spans)
 }
 
-/// The release a track's from (album, remix, label) and the mood rekordbox heard in it, if there's
-/// any of that.
+/// The release a track's from (album, remix, label) and the mood rekordbox heard in it (after a `~`
+/// where it's an analyzer's), if there's any of that.
 pub(super) fn about_line(now: &NowPlaying) -> Option<Line<'static>> {
     let t = &now.track;
     let about: Vec<String> =
@@ -111,7 +111,8 @@ pub(super) fn about_line(now: &NowPlaying) -> Option<Line<'static>> {
     let mut spans = vec![Span::styled(about.join(" · "), dim())];
     if let Some(st) = &now.analysis.structure {
         let gap = if about.is_empty() { "" } else { "  " };
-        spans.push(Span::styled(format!("{gap}{:?} mood", st.mood).to_lowercase(), faint()));
+        let ours = if now.filled.phrases { "~" } else { "" };
+        spans.push(Span::styled(format!("{gap}{ours}{:?} mood", st.mood).to_lowercase(), faint()));
     }
     (spans.iter().map(Span::width).sum::<usize>() > 0).then(|| Line::from(spans))
 }

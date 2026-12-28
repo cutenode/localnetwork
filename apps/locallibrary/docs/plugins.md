@@ -23,7 +23,11 @@ The built-in ones are:
   Its grid has one tempo throughout, to 0.01 BPM, which is also its `sound.bpm`; scored against
   the grids rekordbox made for a library of electronic music, its tempo was rekordbox's for 87%
   of tracks, three in four had their beats within 10 ms of rekordbox's, and one in ten sat half a
-  beat off. Bars start on the first beat, as rekordbox starts them on four tracks in five.
+  beat off. Bars start on the first beat, as rekordbox starts them on four tracks in five. On that
+  grid it works out the track's phrases and their mood, named as rekordbox names its own, which
+  the player draws for a track whose analysis files have none. They're only shown, never written
+  (`shown_only`): their starts fall within a bar of rekordbox's only about half the time. They add
+  about 255 ms to a track's analysis.
 - **tracklist**: `locallibrary playlist import LIBRARY FILE --into PLAYLIST` makes a playlist
   from a tracklist (see [Editing](editing.md)), asking which track an entry is when it could be
   several. It reads rekordbox XML collections too, as an import format (`rekordbox-xml`) and a
@@ -361,7 +365,10 @@ drive it doesn't, since players show only the drive's artwork. Covers aren't wri
 yet. When several analyzers work one out, it's drawn from the one chosen for it in `locallibrary
 plugin roles` (see [Roles](#roles)) where that one has worked it out for the track, else from the
 first with one.
-`locallibrary analyze [EXPORT] --apply grid,phrases,waveform` writes them into the
+An analyzer's manifest can keep any of its beat grid, phrases and waveform out of the tracks,
+each with why, which `--apply` says when it's asked for them: `"shown_only": { "phrases": "they're
+a guess" }`. The player still draws them where a track has none.
+`locallibrary analyze [EXPORT] --apply grid,phrases,waveform` writes the rest into the
 tracks' analysis files, planned and confirmed as any edit is (`undo` takes it back, and `edits
 replay` makes it again after rekordbox exports): only where a track has none, unless
 `--overwrite`. A grid sets the track's BPM too, and its cues stay where they are (the plan says
