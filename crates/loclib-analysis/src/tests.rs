@@ -44,8 +44,12 @@ fn kick_track(bpm: f64, secs: f64) -> Vec<f64> {
 fn a_kick_track_is_estimated() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "kick.wav", RATE, &kick_track(128.0, 20.0));
-    let analysis =
-        analyze(&path, Want { estimate: true, loudness: false, waveform: false, grid: false }, &Ctx::silent()).unwrap();
+    let analysis = analyze(
+        &path,
+        Want { estimate: true, loudness: false, waveform: false, grid: false, phrases: false },
+        &Ctx::silent(),
+    )
+    .unwrap();
     assert_eq!(analysis.version, VERSION);
     assert!((analysis.duration_secs - 20.0).abs() < 0.01, "{}", analysis.duration_secs);
     assert_eq!(analysis.loudness, None);
@@ -59,7 +63,7 @@ fn a_kick_track_is_estimated() {
 /// The waveform `signal` (at 44.1 kHz) draws.
 fn waveform_of(dir: &tempfile::TempDir, signal: &[f64]) -> Vec<[u8; 3]> {
     let path = write(dir, "drawn.wav", 44_100, signal);
-    let want = Want { estimate: false, loudness: false, waveform: true, grid: false };
+    let want = Want { estimate: false, loudness: false, waveform: true, grid: false, phrases: false };
     analyze(&path, want, &Ctx::silent()).unwrap().waveform.unwrap().columns
 }
 
@@ -136,8 +140,12 @@ fn a_blip_keeps_its_loudness() {
 fn a_sine_measures_its_level() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "sine.wav", 48_000, &sine(48_000, 10.0, 1_000.0, 0.1, 0.0));
-    let analysis =
-        analyze(&path, Want { estimate: false, loudness: true, waveform: false, grid: false }, &Ctx::silent()).unwrap();
+    let analysis = analyze(
+        &path,
+        Want { estimate: false, loudness: true, waveform: false, grid: false, phrases: false },
+        &Ctx::silent(),
+    )
+    .unwrap();
     assert_eq!(analysis.estimate, None);
     let l = analysis.loudness.unwrap();
     assert!((l.integrated_lufs.unwrap() + 20.0).abs() < 0.1, "{l:?}");
@@ -153,10 +161,14 @@ fn a_sine_measures_its_level() {
 fn true_peak_finds_peaks_between_samples() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "quarter.wav", 44_100, &sine(44_100, 5.0, 44_100.0 / 4.0, 0.5, PI / 4.0));
-    let l = analyze(&path, Want { estimate: false, loudness: true, waveform: false, grid: false }, &Ctx::silent())
-        .unwrap()
-        .loudness
-        .unwrap();
+    let l = analyze(
+        &path,
+        Want { estimate: false, loudness: true, waveform: false, grid: false, phrases: false },
+        &Ctx::silent(),
+    )
+    .unwrap()
+    .loudness
+    .unwrap();
     assert!((l.true_peak_dbtp() - l.sample_peak_dbfs() - 3.01).abs() < 0.3, "{l:?}");
     assert!((l.true_peak_dbtp() + 6.02).abs() < 0.3, "{l:?}");
 }
@@ -200,4 +212,64 @@ fn unreadable_files_and_cancelling_are_errors() {
     let ctx = Ctx::silent();
     ctx.cancel.cancel();
     assert!(matches!(analyze(&path, Want::ALL, &ctx), Err(Error::Cancelled(_))));
+}
+
+/// Phrases come with the grid they count, from one decode: asked for alone, the grid they're on
+/// is worked out but left out. A kick track's phrases run from its first beat to its last, each
+/// after the one before, with a mood. Music followed by nearly as much silence ends its phrases a
+/// little short of half the grid, which would read as counted at half tempo: its last phrase runs
+/// to the grid's end instead.
+#[test]
+fn phrases_are_worked_out_on_the_grid() {
+    use loclib_model::analysis::Mood;
+    let dir = tempfile::tempdir().unwrap();
+    let kick = kick_track(128.0, 12.0);
+    let path = write(&dir, "kick.wav", RATE, &kick);
+    let alone = Want { estimate: false, loudness: false, waveform: false, grid: false, phrases: true };
+    let a = analyze(&path, alone, &Ctx::silent()).unwrap();
+    assert_eq!(a.grid, None);
+    let with_grid = Want { grid: true, ..alone };
+    let both = analyze(&path, with_grid, &Ctx::silent()).unwrap();
+    assert_eq!(both.phrases, a.phrases);
+    let s = a.phrases.unwrap();
+    let beats = both.grid.unwrap().beats(both.duration_secs);
+    assert!(matches!(s.mood, Mood::High | Mood::Mid | Mood::Low));
+    assert_eq!(s.phrases[0].start_beat, 1, "{s:?}");
+    assert!(s.phrases.windows(2).all(|w| w[0].end_beat == w[1].start_beat), "{s:?}");
+    assert_eq!(s.beat_scale(beats.len()), 1, "{s:?}");
+
+    let silence = vec![0.0; kick.len() * 9 / 10];
+    let path = write(&dir, "then-silence.wav", RATE, &[kick, silence].concat());
+    let a = analyze(&path, with_grid, &Ctx::silent()).unwrap();
+    let (s, beats) = (a.phrases.unwrap(), a.grid.unwrap().beats(a.duration_secs));
+    assert_eq!(s.beat_scale(beats.len()), 1, "{s:?} on {} beats", beats.len());
+}
+
+/// For any phrases, on any grid, [`whole_tempo`] reads them at the grid's tempo, changing nothing
+/// but the end of the last where they'd read at half of it.
+#[hegel::test(test_cases = 200)]
+fn prop_phrases_read_at_the_grids_tempo(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use loclib_model::analysis::{Mood, Phrase, PhraseKind};
+    let lengths = tc.draw(gs::vecs(gs::integers::<u16>().min_value(1).max_value(64)).min_size(1).max_size(12));
+    let mut start = 1u16;
+    let phrases: Vec<Phrase> = lengths
+        .iter()
+        .map(|n| {
+            let p = Phrase { kind: PhraseKind::Up, start_beat: start, end_beat: start + n, fill_beat: None };
+            start += n;
+            p
+        })
+        .collect();
+    let end = usize::from(start);
+    let grid = tc.draw(gs::integers::<usize>().min_value(end.saturating_sub(1)).max_value(end * 3));
+    let s = SongStructure { mood: Mood::High, phrases };
+    let read = whole_tempo(s.clone(), grid);
+    assert_eq!(read.beat_scale(grid), 1, "{read:?} on {grid} beats");
+    let last = s.phrases.len() - 1;
+    assert_eq!(read.phrases[..last], s.phrases[..last]);
+    match s.beat_scale(grid) {
+        1 => assert_eq!(read, s),
+        _ => assert_eq!(usize::from(read.phrases[last].end_beat), grid + 1),
+    }
 }

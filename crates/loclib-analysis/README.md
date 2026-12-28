@@ -11,8 +11,9 @@ the BPMs and keys rekordbox stored on a USB drive, but all it needs is audio fil
   [ebur128](https://github.com/sdroege/ebur128): integrated loudness, loudness range, sample and
   true peak, and runs of clipped samples; and a waveform in three bands (lows under 200 Hz, mids,
   highs over 2 kHz, a column every 1024 samples of the mono mix at 44.1 kHz); and a beat grid of
-  one tempo, to 0.01 BPM, from the onsets (`Grid`, whose `beats` are what loclib-anlz writes).
-  The `Analysis`
+  one tempo, to 0.01 BPM, from the onsets (`Grid`, whose `beats` are what loclib-anlz writes);
+  and the phrases on that grid, with their mood (`phrases` below), read at its tempo. The
+  `Analysis`
   serialises, carrying the crate's `VERSION`, so you can cache it by the audio's hash and drop it
   when the version changes.
 - `phrases` works out a track's phrases and mood the way rekordbox's phrase analysis (`PSSI`)
@@ -107,7 +108,7 @@ assert_eq!(library.more_plausible(87.0, 174.0), Some(Plausible::Estimate));
 - Download datasets: get the GiantSteps annotations and audio from their repositories.
 - Store anything. Analyses serialise; where they go is up to you.
 - Write tempos, keys or grids anywhere. It says what it found and how sure it is.
-- Phrases, grids whose tempo changes, or bars that start anywhere but the first beat.
+- Grids whose tempo changes, or bars that start anywhere but the first beat.
 
 ## Licence
 

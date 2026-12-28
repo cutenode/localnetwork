@@ -41,7 +41,7 @@ fn score(dat: &Path, audio: &Path) -> Option<Row> {
     if rb.len() < 32 {
         return None;
     }
-    let want = Want { estimate: false, loudness: false, waveform: false, grid: true };
+    let want = Want { estimate: false, loudness: false, waveform: false, grid: true, phrases: false };
     let analysis = analyze(audio, want, &Ctx::silent()).ok()?;
     let grid = analysis.grid?;
     let rb_bpm = rb[0].bpm;
