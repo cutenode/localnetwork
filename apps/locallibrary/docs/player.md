@@ -181,10 +181,15 @@ needs.
   sound.bpm column" adds a column of what it worked out (remembered for the next run; `-` where
   it found nothing to show; shown as its analyzer says, in bytes or as a meter, say), sorted by a click on its header like any column, and the search box
   filters by it: `sound.bpm:>120`. Sorted by it, a playlist is sorted on the drive by it too
-  (`s` in the actions menu). "write keys and BPMs to the tracks: …" writes what an
-  analyzer heard to the tracks (a form asks which, and whether over what they have), confirmed
-  like any edit; with rekordbox's collection open, into its `master.db`, as `analyze collection
-  --apply` does.
+  (`s` in the actions menu). Analysing asks first whether to write what the analyzer works out
+  to the tracks: `y` analyzes and then writes its grid, phrases, waveform, key and BPM where a
+  track has none, as one edit (no second question; `u` takes it back), `n` only analyzes, esc
+  neither. A grid written sets the track's BPM, so `g` can move it. With rekordbox's collection
+  open it writes the key and BPM into its `master.db`, confirmed first; grids, phrases and
+  waveforms aren't written there yet. Writing over what tracks have is its own step:
+  "overwrite the grid, phrases and waveform of the selected track: …" (confirmed like any edit),
+  and "overwrite keys and BPMs on the tracks: …" (a form asks which, and how sure it must be).
+  `g` on an analyzer's grid offers to write it to the track first.
 - **Checks**: a drive's check (in its `e` menu) shows what plugins' checks found too, and a fix
   one gives is in the palette until the next check ("fix on DRIVE: …"), planned and confirmed
   like any plugin's operation. What a guard says about changes is among the warnings when they're

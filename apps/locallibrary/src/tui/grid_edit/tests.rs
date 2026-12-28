@@ -46,6 +46,16 @@ fn playing_on_drive(root: &std::path::Path, at_ms: u64) -> App {
 }
 
 /// The grid the drive's analysis files hold for the playing track.
+/// `g` on an analyzer's grid: not edited, but asked whether to write it to the track first,
+/// which esc leaves.
+fn offered_write(app: &mut App) {
+    press(app, "g");
+    let asked = matches!(&app.modal, Some(Modal::Ask(q, _)) if q.contains("an analyzer's, not the track's"));
+    assert!(app.grid_edit.is_none() && asked, "{}", last_message(app));
+    press(app, "\x1b");
+    assert!(app.modal.is_none());
+}
+
 fn on_drive(app: &App) -> Vec<anlz::Beat> {
     let now = app.now.as_ref().unwrap();
     anlz::load_grid(&Device::open_export(&now.root).unwrap(), &now.track).beats
@@ -281,8 +291,8 @@ fn the_footer_hints_the_grid_keys_while_editing() {
     assert!(hinted(&app));
 }
 
-/// `g` says why it can't edit: the analysis still being read, an analyzer's grid, a grid still
-/// being saved, the drive unplugged.
+/// `g` says why it can't edit: the analysis still being read, a grid still being saved, the drive
+/// unplugged; on an analyzer's grid it offers to write it to the track first.
 #[test]
 fn g_says_why_it_cant_edit() {
     let (_dir, root) = demo_drive();
@@ -296,7 +306,7 @@ fn g_says_why_it_cant_edit() {
     refused(&mut app, "still being read");
     app.now.as_mut().unwrap().loading = false;
     app.now.as_mut().unwrap().filled.grid = true;
-    refused(&mut app, "an analyzer's");
+    offered_write(&mut app);
     app.now.as_mut().unwrap().filled.grid = false;
     press(&mut app, "g");
     app.grid_saving = app.grid_edit.take();
@@ -433,7 +443,7 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
         }
         2 => {
             app.now.as_mut().unwrap().filled.grid = true;
-            refused(&mut app, "an analyzer's");
+            offered_write(&mut app);
             app.now.as_mut().unwrap().filled.grid = false;
         }
         3 => {

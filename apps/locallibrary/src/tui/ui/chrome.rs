@@ -277,6 +277,7 @@ pub(super) fn toasts(app: &App, width: u16, room: Rect) -> Toasts {
             Modal::Menu(_)
                 | Modal::Confirm(_)
                 | Modal::Ask(..)
+                | Modal::Either(_)
                 | Modal::Pick(_)
                 | Modal::Report(_)
                 | Modal::Form(_)

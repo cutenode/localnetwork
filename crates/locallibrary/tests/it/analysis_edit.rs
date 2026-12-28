@@ -212,7 +212,7 @@ fn without_colour_overview(dir: &Path) -> (std::path::PathBuf, Track) {
 }
 
 /// Takes the section `tag` out of the analysis file at `path`.
-fn strip_tag(path: &Path, tag: &[u8; 4]) {
+pub(crate) fn strip_tag(path: &Path, tag: &[u8; 4]) {
     let bytes = std::fs::read(path).unwrap();
     let be = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
     let mut pos = be(4);

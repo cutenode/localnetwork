@@ -710,7 +710,9 @@ asks which analyzer when several have it (`--plugin`, `--analyzer`).
 `locallibrary analyze EXPORT --apply key,bpm` writes what the analyzer heard to the tracks, as an
 edit you're shown and asked about (only where a track has none unless `--overwrite`;
 `--min-confidence 0.8` leaves out what it's less sure of; `--dry-run`), and `undo` takes it back.
-In the player, "write keys and BPMs to the tracks: …" does the same.
+In the player, analysing asks whether to write all an analyzer works out (grid, phrases,
+waveform, key and BPM) where tracks have none, and "overwrite keys and BPMs on the tracks: …"
+writes over what they have.
 
 ## Services
 

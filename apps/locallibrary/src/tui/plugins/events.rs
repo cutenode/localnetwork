@@ -211,9 +211,14 @@ impl App {
             }
             HostAction::Analyze(a) => {
                 let Some(x) = m.contributes.analyzers.iter().find(|x| x.name == a.analyzer) else { return };
-                let question = format!("Analyze {} with {}?", scope(&a.tracks), named(&x.title));
+                let scoped = scope(&a.tracks);
+                let question = format!("Analyze {scoped} with {}?", named(&x.title));
                 let tracks = (!a.tracks.is_empty()).then_some(a.tracks);
                 let (plugin, analyzer) = (m.id.as_str(), x.name.as_str());
+                if !super::analyzers::written_by(x).is_empty() {
+                    let over = crate::tui::keymap::Over::Picked;
+                    return self.ask_analyze(plugin, analyzer, Some(root), tracks, over, &scoped);
+                }
                 let yes = move |app: &mut App| {
                     app.analyze(plugin, analyzer, Some(root), tracks, crate::tui::keymap::Over::Picked)
                 };

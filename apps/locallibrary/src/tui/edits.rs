@@ -22,7 +22,7 @@ use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::op::{AnyPlanned, Planned};
 use locallibrary::pack::PackOptions;
-use locallibrary::plugin::{PluginCommand, PluginExport};
+use locallibrary::plugin::{PluginCommand, PluginExport, WRITE_ANALYZED};
 use locallibrary::progress::{Event, Phase, Progress, Scope as Within};
 use locallibrary::query::{SortKey, TrackSelector};
 use locallibrary::{CancelToken, Ctx, Error};
@@ -498,7 +498,8 @@ impl Confirm {
         let Some(p) = self.plan.as_any().downcast_ref::<Planned<EditPlan>>() else { return false };
         let plan = &p.plan;
         let loses = !plan.files.is_empty() || !plan.tracks_removed.is_empty() || plan.history_removed > 0;
-        p.operation == "edit"
+        // Writing what an analyzer worked out, as analysing was asked to: where tracks have none.
+        (p.operation == "edit" || p.operation == WRITE_ANALYZED)
             && !loses
             && plan.fits
             && self.after.is_none()
@@ -526,6 +527,8 @@ pub enum Modal {
     Confirm(Confirm),
     /// A yes/no question about something that doesn't touch the drive, and what a yes does.
     Ask(String, Box<dyn FnOnce(&mut App)>),
+    /// A question both of whose answers do something (see [`Either`]).
+    Either(Either),
     /// A list to choose from by typing: the command palette, or an answer an action needs.
     Pick(super::palette::Picker),
     /// Results to read (a check's, a plugin's command's).
@@ -534,6 +537,17 @@ pub enum Modal {
     Form(super::form::Form),
     /// What's running (see `jobs`).
     Jobs(ListState),
+}
+
+/// A question whose no is an answer too, not only a way out: analyse and write what it works
+/// out, or only analyse. Esc does neither.
+pub struct Either {
+    pub question: String,
+    /// What y and n are hinted as doing.
+    pub yes: &'static str,
+    pub no: &'static str,
+    /// What the answer does: y's (true) or n's.
+    pub then: Box<dyn FnOnce(&mut App, bool)>,
 }
 
 /// Choosing the playlist to add tracks to, in the sidebar.
@@ -934,6 +948,11 @@ impl App {
                 Some(Act::Answer(true)) => yes(self),
                 Some(Act::Answer(false) | Act::Escape) => {}
                 _ => self.modal = Some(Modal::Ask(question, yes)),
+            },
+            Modal::Either(e) => match keymap::dialog_act(&dialogs::ASK, &key) {
+                Some(Act::Answer(yes)) => (e.then)(self, yes),
+                Some(Act::Escape) => {}
+                _ => self.modal = Some(Modal::Either(e)),
             },
         }
     }
@@ -1536,6 +1555,7 @@ impl App {
                     ("undo", _) => format!("nothing to undo on {drive}: it's as its last undo copy left it"),
                     ("pull", _) => plan.summary().first().cloned().unwrap_or_else(|| "saved already".into()),
                     _ if plan.as_any().is::<Planned<PluginExport>>() => "nothing to write".into(),
+                    (op, _) if op == WRITE_ANALYZED => "nothing to write: the tracks have what it worked out".into(),
                     (_, Some(w)) => format!("nothing to change: {w}"),
                     (_, None) => "nothing to change".into(),
                 };
@@ -1836,6 +1856,16 @@ impl App {
                 if changed && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {
                     self.load_collection();
                 }
+            }
+            Ok(Applied { operation, report, .. }) if operation == WRITE_ANALYZED => {
+                let n = report["changes"].as_u64().unwrap_or(0) as usize;
+                let mut msg = format!("wrote what it worked out to the tracks on {drive}: {}", plural(n, "change"));
+                if report["undo_copy"].is_string() {
+                    msg.push_str(UNDO_HINT);
+                }
+                self.toast(msg, Level::Info);
+                // The playing track's grid is its own now, to move with g.
+                self.read_playing_again();
             }
             Ok(Applied { operation, report, .. }) if operation == "undo" => {
                 let when = report["created"].as_str().and_then(|t| t.get(..16)).unwrap_or("").replace('T', " ");
