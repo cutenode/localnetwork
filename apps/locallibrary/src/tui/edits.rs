@@ -547,8 +547,11 @@ pub struct Either {
     pub yes: &'static str,
     pub no: &'static str,
     /// What the answer does: y's (true) or n's.
-    pub then: Box<dyn FnOnce(&mut App, bool)>,
+    pub then: Answered,
 }
+
+/// What an [`Either`]'s answer does, told which it was.
+pub type Answered = Box<dyn FnOnce(&mut App, bool)>;
 
 /// Choosing the playlist to add tracks to, in the sidebar.
 pub struct Pick {
