@@ -167,7 +167,13 @@ impl App {
         let declared =
             plugins.manifest(plugin).ok().and_then(|m| m.contributes.analyzers.iter().find(|a| a.name == analyzer));
         let Some(a) = declared else { return };
-        let written = written_by(a);
+        // rekordbox's collection takes its key and BPM alone (see `write_analyzed`).
+        let collection = match root.as_deref() {
+            Some(r) => self.is_collection(r),
+            None => self.loaded.as_ref().is_some_and(|l| l.is_collection()),
+        };
+        let mut written = written_by(a);
+        written.retain(|w| !collection || ["key", "bpm"].contains(w));
         if written.is_empty() {
             return self.analyze(plugin, analyzer, root, tracks, over);
         }
