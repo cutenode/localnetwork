@@ -7,7 +7,7 @@ FROM mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4b
 
 # Images are pinned by digest, so every build starts from the same one until Dependabot (.github/dependabot.yml)
 # moves the digest to the tag's newer one.
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 # Debian's security updates, which the Node image can go weeks without (LOC-1364). A build with a layer
 # cache reuses this step until the digest above moves, so it picks up newer updates then.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
