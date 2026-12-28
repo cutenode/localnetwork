@@ -607,6 +607,29 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
     assert_eq!(phrased(&app), structure);
 }
 
+/// `g` on an analyzer's grid: on a drive, yes plans writing it to the track (here it has its own,
+/// so nothing changes, saying why); on rekordbox's collection it says it can't be written yet.
+#[test]
+fn g_offers_to_write_an_analyzers_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    app.now.as_mut().unwrap().filled.grid = true;
+    press(&mut app, "g");
+    assert!(matches!(app.modal, Some(Modal::Ask(..))));
+    press(&mut app, "y");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
+    assert!(app.grid_edit.is_none() && app.modal.is_none(), "{}", last_message(&app));
+    let db = root.join("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, loclib_rekordbox_db::test_util::writable().plain()).unwrap();
+    app.collection_db = Some(db);
+    app.now.as_mut().unwrap().root = super::super::app::collection_root();
+    press(&mut app, "g");
+    assert!(app.modal.is_none() && app.grid_edit.is_none());
+    assert!(last_message(&app).contains("can't be written to the collection yet"), "{}", last_message(&app));
+}
+
 /// A grid edited on rekordbox's collection is planned as a write of its analysis, and what the
 /// write came to is said: saved (with what it warned of), or, when nothing was written (the track
 /// analysed again since, say), why, the deck put back as it was.

@@ -1236,6 +1236,56 @@ fn analyzing_asks_whether_to_write_and_y_writes_what_the_tracks_lack() {
     assert!(app.modal.is_none() && app.job.is_none());
 }
 
+/// An analyzer's grid is written over the selected track's from the palette ("overwrite the
+/// grid of …"), confirmed first as any edit over what a track has is.
+#[test]
+fn an_analyzers_grid_is_written_over_the_tracks_from_the_palette() {
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), |m| {
+        let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": { "grid": "beats" } });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
+    let grid: Vec<locallibrary::anlz::Beat> = (0..64)
+        .map(|i| locallibrary::anlz::Beat { beat_number: i % 4 + 1, bpm: 120.0, time_ms: 25 + 500 * u32::from(i) })
+        .collect();
+    let device = locallibrary::Device::open_export(&root).unwrap();
+    let tracks = device.library().unwrap().tracks;
+    for t in &tracks {
+        std::fs::write(root.join(t.file_path.trim_start_matches('/')), json!({ "grid": grid }).to_string()).unwrap();
+    }
+    let mut app = app_on(&root);
+    let (_, picked, _) = app.analyze_picks().unwrap();
+    let t = tracks.iter().find(|t| t.id == picked[0]).unwrap();
+    // Nothing to ask about writing: the track has a grid.
+    press(&mut app, ":analyze the selected track: heard\ny");
+    wait(&mut app, read_back);
+    assert_eq!(last_message(&app), "nothing to write: the tracks have what it worked out");
+    assert_ne!(locallibrary::anlz::load(&device, t).beats, grid, "its own kept");
+    press(&mut app, ":overwrite the grid of the selected track: heard\n");
+    assert_eq!(confirming(&mut app).0, "plugins.apply_analysis");
+    say_yes(&mut app);
+    assert_eq!(locallibrary::anlz::load(&device, t).beats, grid);
+}
+
+/// On rekordbox's collection, what analysing writes is the key and BPM, planned as a write of its
+/// master.db; an analyzer with neither writes nothing there.
+#[test]
+fn on_the_collection_analysing_writes_the_key_and_bpm() {
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), heard);
+    let mut app = app_on(&root);
+    let db = root.join("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, loclib_rekordbox_db::test_util::writable().plain()).unwrap();
+    app.collection_db = Some(db);
+    let collection = super::super::app::collection_root();
+    app.write_analyzed("echo", "size", collection.clone(), None);
+    assert!(app.job.is_none(), "file size works out no key or BPM");
+    app.write_analyzed("echo", "heard", collection, None);
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
+}
+
 // -------------------------------------------------------------------------------------------------
 // Properties: the plugins' entries driven with keys, drawn values, at drawn sizes.
 // -------------------------------------------------------------------------------------------------
