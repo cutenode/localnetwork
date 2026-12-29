@@ -91,7 +91,7 @@ pub use accounts::restore::{AutoRestore, Chosen, Restoring};
 pub(crate) use accounts::restore::{auto_restore, set_auto_restore};
 pub use accounts::shared::{Account, AccountSignIn, AccountSignedIn, AccountSignedOut, Accounts};
 pub use accounts::{REFRESH_BEFORE, WARN_DAYS, due_soon};
-pub use analysis::{AnalysisPart, ApplyAnalysis, same_grid};
+pub use analysis::{AnalysisPart, ApplyAnalysis, refuse_shown_only, same_grid};
 pub use analyzers::{Analyzed, Audio};
 pub use apply::ApplyFields;
 pub use atmosphere::RecordWrite;

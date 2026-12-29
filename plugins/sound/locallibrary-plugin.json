@@ -31,7 +31,7 @@
 			{
 				"name": "tempo-key-loudness",
 				"title": "Tempo, key, loudness and beat grid",
-				"version": "6",
+				"version": "7",
 				"fields": {
 					"bpm": "number",
 					"bpm_confidence": "number",
@@ -41,7 +41,11 @@
 					"true_peak_dbtp": "number",
 					"clipped_runs": "integer",
 					"waveform": "waveform",
-					"beats": "beats"
+					"beats": "beats",
+					"phrases": "phrases"
+				},
+				"shown_only": {
+					"phrases": "they're worked out from the audio, and start within a bar of rekordbox's only about half the time"
 				},
 				"display": {
 					"bpm": {

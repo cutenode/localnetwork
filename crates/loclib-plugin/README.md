@@ -486,8 +486,10 @@ no other `image` formats.
 `FieldValue::beats`, `FieldValue::phrases`, `FieldValue::waveform` and `FieldValue::cover` make
 them and `Output` reads them. Every plugin the SDK serves has the feature, and a host without it refuses a manifest
 declaring such a field. They're not columns: the host keeps them apart, draws them where a drive
-has none and writes them into analysis files only when the user asks. An operation's
-`set_analysis` edit needs `analysis:plan`.
+has none and writes them into analysis files only when the user asks. An analyzer's
+`shown_only` (`{field: reason}`, each a `beats`, `phrases` or `waveform` field of its own, the
+reason not empty) keeps those out of the tracks: the host draws them, and refuses to write them,
+saying the reason. An operation's `set_analysis` edit needs `analysis:plan`.
 
 ### analyzers
 

@@ -86,6 +86,22 @@ pub struct ApplyAnalysis {
     pub overwrite: bool,
 }
 
+/// Why `part` of the analyzer titled `title` isn't written: it only shows it, for the reason `why`
+/// its manifest gives.
+fn only_shown(title: &str, part: AnalysisPart, why: &str) -> String {
+    let is = if part == AnalysisPart::Phrases { "are" } else { "is" };
+    format!("{title}'s {} {is} only shown where a track has none, never written to it: {why}", part.name())
+}
+
+/// Refuses writing any of `parts` that the analyzer `declared` only shows (its manifest's
+/// `shown_only`), saying why.
+pub fn refuse_shown_only(declared: &loclib_plugin::Analyzer, parts: &[AnalysisPart]) -> Result<()> {
+    match parts.iter().find_map(|p| Some((*p, declared.shown_only(p.kind())?))) {
+        Some((part, why)) => Err(Error::invalid(only_shown(&declared.title, part, why))),
+        None => Ok(()),
+    }
+}
+
 /// Whether two grids are the same beats (to a millisecond): phrases count one's beats as the
 /// other's.
 pub fn same_grid(a: &[Beat], b: &[Beat]) -> bool {
@@ -100,14 +116,16 @@ impl Plugins {
     /// with the track's BPM. A track keeps what its files have unless `req.overwrite`; phrases
     /// counting another grid's beats than the one the track ends up with are left out; tracks no
     /// analyzer has worked them out for yet, and those whose files can't take them (none, or
-    /// rekordbox's colour waveforms), are left out with a warning.
+    /// rekordbox's colour waveforms), are left out with a warning. What an analyzer only shows
+    /// ([`refuse_shown_only`]) is refused, saying why, or left out with a warning where another
+    /// analyzer's parts come with it.
     pub fn plan_apply_analysis(&self, req: &ApplyAnalysis, vault: &Vault, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
         if req.parts.iter().any(|p| !AnalysisPart::WRITTEN.contains(p)) {
             return Err(Error::invalid(
                 "an analyzer's cover isn't written to tracks yet: the player shows it where a track has none",
             ));
         }
-        let (analyzers, chosen, title) = match (&req.plugin, &req.analyzer) {
+        let (analyzers, chosen, title, shown_only) = match (&req.plugin, &req.analyzer) {
             (Some(plugin), Some(analyzer)) => {
                 let slot = self.slot(plugin)?;
                 let declared =
@@ -115,27 +133,41 @@ impl Plugins {
                 if let Some(part) = req.parts.iter().find(|p| !declared.fields.values().any(|t| *t == p.kind())) {
                     return Err(Error::invalid(format!("{} works out no {}", declared.title, part.name())));
                 }
+                refuse_shown_only(declared, &req.parts)?;
                 let a =
                     Analyzer { plugin: plugin.clone(), analyzer: analyzer.clone(), version: declared.version.clone() };
-                (vec![a], PartsChosen::new(), declared.title.clone())
+                (vec![a], PartsChosen::new(), declared.title.clone(), Vec::new())
             }
             (None, None) => {
                 let chosen = roles::parts_chosen(Some(vault));
-                let gives = |a: &Analyzer, declared: &loclib_plugin::Analyzer, p: &AnalysisPart| {
+                let reads = |a: &Analyzer, declared: &loclib_plugin::Analyzer, p: &AnalysisPart| {
                     declared.fields.values().any(|t| *t == p.kind())
                         && chosen.get(p).is_none_or(|c| c.as_ref() == Some(a))
+                };
+                let gives = |a: &Analyzer, declared: &loclib_plugin::Analyzer, p: &AnalysisPart| {
+                    reads(a, declared, p) && declared.shown_only(p.kind()).is_none()
                 };
                 let from: Vec<(Analyzer, &loclib_plugin::Analyzer)> =
                     self.installed().filter(|(a, d)| req.parts.iter().any(|p| gives(a, d, p))).collect();
                 if let Some(part) = req.parts.iter().find(|p| !from.iter().any(|(a, d)| gives(a, d, p))) {
                     let name = part.name();
-                    return Err(Error::invalid(format!(
-                        "no analyzer works out {name}, or none is chosen to: `locallibrary plugin roles {name}` says"
-                    )));
+                    let shows = self.installed().filter(|(a, d)| reads(a, d, part));
+                    let why = shows
+                        .into_iter()
+                        .find_map(|(_, d)| Some(only_shown(&d.title, *part, d.shown_only(part.kind())?)));
+                    return Err(Error::invalid(why.unwrap_or_else(|| {
+                        format!("no analyzer works out {name}, or none is chosen to: `locallibrary plugin roles {name}` says")
+                    })));
                 }
+                // An analyzer giving one part asked for may only show another, drawn first for a track.
+                let shown_only: Vec<(Analyzer, AnalysisPart)> = (from.iter())
+                    .flat_map(|(a, d)| {
+                        req.parts.iter().filter(|p| d.shown_only(p.kind()).is_some()).map(|p| (a.clone(), *p))
+                    })
+                    .collect();
                 let titles: Vec<&str> = from.iter().map(|(_, d)| d.title.as_str()).collect();
                 let title = crate::op::and_list(&titles);
-                (from.into_iter().map(|(a, _)| a).collect(), chosen, title)
+                (from.into_iter().map(|(a, _)| a).collect(), chosen, title, shown_only)
             }
             _ => return Err(Error::invalid("name the analyzer with its plugin, or neither")),
         };
@@ -150,7 +182,7 @@ impl Plugins {
         };
         let overlays = OverlayStore::in_vault(vault);
         let wants = |p: AnalysisPart| req.parts.contains(&p);
-        let (mut edits, mut unanalysed, mut had, mut other_grid) = (Vec::new(), 0, 0, 0);
+        let (mut edits, mut unanalysed, mut had, mut other_grid, mut unwritten) = (Vec::new(), 0, 0, 0, 0);
         let mut refused: Vec<String> = Vec::new();
         for t in selected {
             ctx.check()?;
@@ -160,6 +192,17 @@ impl Plugins {
                 unanalysed += 1;
                 continue;
             };
+            // What's drawn from an analyzer that only shows it isn't written.
+            let mut written = |part: AnalysisPart, from: &Option<Analyzer>| {
+                let only = from.as_ref().is_some_and(|a| shown_only.iter().any(|(s, p)| s == a && *p == part));
+                unwritten += usize::from(only && wants(part));
+                !only
+            };
+            let (beats, phrases, waveform) = (
+                written(AnalysisPart::Grid, &shown.beats_from),
+                written(AnalysisPart::Phrases, &shown.phrases_from),
+                written(AnalysisPart::Waveform, &shown.waveform_from),
+            );
             let o = &shown.overlay;
             let drive = anlz::load(&device, t);
             let mut a = NewAnalysis::default();
@@ -168,19 +211,19 @@ impl Plugins {
                 had += usize::from(wanted && given && !take);
                 take
             };
-            if take(wants(AnalysisPart::Grid), o.beats.is_some(), !drive.beats.is_empty()) {
+            if take(wants(AnalysisPart::Grid), beats && o.beats.is_some(), !drive.beats.is_empty()) {
                 a.beats = o.beats.clone();
             }
             let grid = a.beats.as_deref().unwrap_or(&drive.beats);
             // Phrases count the beats of their own analyzer's grid.
             let fits = shown.phrases_grid.as_deref().is_none_or(|own| same_grid(own, grid));
-            if take(wants(AnalysisPart::Phrases), o.phrases.is_some(), drive.structure.is_some()) {
+            if take(wants(AnalysisPart::Phrases), phrases && o.phrases.is_some(), drive.structure.is_some()) {
                 match fits {
                     true => a.phrases = o.phrases.clone(),
                     false => other_grid += 1,
                 }
             }
-            let bands = o.waveform.as_ref().filter(|_| {
+            let bands = o.waveform.as_ref().filter(|_| waveform).filter(|_| {
                 take(wants(AnalysisPart::Waveform), true, drive.preview.is_some() || drive.detail.is_some())
             });
             if a.is_empty() && bands.is_none() {
@@ -215,6 +258,12 @@ impl Plugins {
         if other_grid > 0 {
             planned.warnings.push(format!(
                 "{other_grid} track(s)' phrases left out: they count the beats of {title}'s grid, not the track's"
+            ));
+        }
+        if unwritten > 0 {
+            planned.warnings.push(format!(
+                "{unwritten} of what's asked is left out: the analyzer it's from only shows it (`locallibrary plugin roles` \
+                 chooses another)"
             ));
         }
         if let Some(first) = refused.first() {

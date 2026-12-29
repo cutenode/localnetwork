@@ -33,6 +33,13 @@
         "$ref": "#/$defs/FieldDisplay"
       },
       "description": "How hosts show some of its fields, by field (`\"display\": { \"lufs\": { \"unit\": \"LUFS\" } }`): in the\nplayer's columns, `track show` and the mix report."
+    },
+    "shown_only": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Its beat grid, phrases or waveform the host only draws where a track has none, by field,\neach with why it never writes them into the track (`\"shown_only\": { \"phrases\": \"they're\na guess\" }`), said when it's asked to."
     }
   },
   "required": [

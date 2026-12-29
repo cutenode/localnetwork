@@ -12,7 +12,7 @@ use locallibrary::collection_write::ValuesPlan;
 use locallibrary::fields::roles;
 use locallibrary::fields::{PluginsFields, Role};
 use locallibrary::op::Planned;
-use locallibrary::plugin::{AnalysisPart, Analyzed, ApplyAnalysis, ApplyFields};
+use locallibrary::plugin::{AnalysisPart, Analyzed, ApplyAnalysis, ApplyFields, refuse_shown_only};
 use locallibrary::progress::Ctx;
 use loclib_plugin::Capability;
 use serde::Serialize;
@@ -169,6 +169,12 @@ pub fn analyze(args: AnalyzeArgs, vault_path: &Option<PathBuf>, out: Output, ctx
             "several analyzers work out {}: say which with --plugin and --analyzer",
             fields.join(" and ")
         )));
+    }
+    // What it only shows is refused before anything's analysed.
+    if let Some((plugin, analyzer)) = selected.first().filter(|_| !parts.is_empty()) {
+        let manifest = plugins.manifest(plugin)?;
+        let declared = manifest.contributes.analyzers.iter().find(|a| a.name == *analyzer);
+        declared.map_or(Ok(()), |d| refuse_shown_only(d, &parts)).map_err(|e| usage(e.to_string()))?;
     }
     let tracks = (!args.tracks.is_empty()).then_some(args.tracks.as_slice());
     let mut analyzers = Vec::new();

@@ -346,6 +346,71 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     locallibrary::testing::roles_on_this_thread(None);
 }
 
+/// [`structured`] with `heard`'s phrases shown only, and a second analyzer after it, `also`, with
+/// phrases of its own.
+fn shown_only() -> String {
+    let fields = json!({ "grid": "beats", "phrases": "phrases", "wave": "waveform", "tempo": "number" });
+    let why = json!({ "phrases": "they're a guess" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "shown_only": why });
+    let also = json!({ "name": "also", "title": "Also", "version": "1", "fields": { "also_phrases": "phrases" } });
+    let m = crate::manifests::push(echo(), "/contributes/analyzers", heard);
+    text(&crate::manifests::push(m, "/contributes/analyzers", also))
+}
+
+/// Phrases an analyzer only shows are never written, overwriting or not: asked for by name, or
+/// chosen for them, it's refused, saying why; drawn from it first for a track, they're left out,
+/// saying so, while its grid and another's phrases are written.
+#[hegel::test(test_cases = 4)]
+fn prop_what_an_analyzer_only_shows_is_never_written(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use locallibrary::fields::Overlay;
+    let overwrite = tc.draw(gs::booleans());
+    let f = Fixture::new(|dir| vec![spec(dir, &shown_only(), &[])], Options::default());
+    let tracks = f.hear_all(&[json!({}), json!({})]);
+    let overlays = OverlayStore::in_vault(&f.vault);
+    for t in &tracks {
+        let heard_kept = Overlay { beats: Some(grid(64, 25)), phrases: Some(phrases()), waveform: None, cover: None };
+        overlays.put(&f.audio(t), &heard(), &heard_kept).unwrap();
+        overlays.put(&f.audio(t), &also(), &Overlay { phrases: Some(phrases()), ..Overlay::default() }).unwrap();
+    }
+    let said = "Heard's phrases are only shown where a track has none, never written to it: they're a guess";
+    let e = f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], overwrite).unwrap_err();
+    assert_eq!((e.code(), e.to_string().as_str()), ("invalid", said));
+    let grids = grids_written(&f.apply_analysis(&[AnalysisPart::Grid], overwrite).unwrap()).len();
+    assert_eq!(grids, if overwrite { 2 } else { 0 }, "its grid is, over the tracks' own when asked");
+
+    let offered = f.plugins.roles();
+    locallibrary::testing::roles_on_this_thread(Some(offered));
+    let unnamed = ApplyAnalysis {
+        plugin: None,
+        analyzer: None,
+        drive: "USB".into(),
+        parts: vec![AnalysisPart::Grid, AnalysisPart::Phrases],
+        tracks: None,
+        overwrite,
+    };
+    let plan = |req: &ApplyAnalysis| f.plugins.plan_apply_analysis(req, &f.vault, &Ctx::silent());
+    // Heard's are drawn first, so neither track's phrases are written; its grid is.
+    let planned = plan(&unnamed).unwrap();
+    let expected = if overwrite { vec![Some(grid(64, 25)); 2] } else { Vec::new() };
+    assert_eq!(grids_written(&planned), expected);
+    let phrases_written = |p: &Planned<EditPlan>| {
+        let written = |e: &Edit| matches!(e, Edit::SetAnalysis { analysis, .. } if analysis.phrases.is_some());
+        p.plan.recorded.iter().filter(|e| written(e)).count()
+    };
+    assert_eq!(phrases_written(&planned), 0);
+    let left_out = "2 of what's asked is left out: the analyzer it's from only shows it (`locallibrary plugin roles` chooses another)";
+    assert!(planned.warnings.iter().any(|w| w == left_out), "{:?}", planned.warnings);
+    // Chosen for them, Heard's are refused; Also's are written.
+    roles::choose(&f.vault, AnalysisPart::Phrases, Some("echo.heard")).unwrap();
+    assert_eq!(plan(&unnamed).unwrap_err().to_string(), said);
+    roles::choose(&f.vault, AnalysisPart::Phrases, Some("echo.also")).unwrap();
+    let phrases_alone = ApplyAnalysis { parts: vec![AnalysisPart::Phrases], ..unnamed };
+    let planned = plan(&phrases_alone).unwrap();
+    assert!(planned.warnings.iter().all(|w| !w.contains("only shows")), "{:?}", planned.warnings);
+    locallibrary::testing::roles_on_this_thread(None);
+}
+
 /// For any parts two analyzers kept for an audio file and any choice for each part (none, either
 /// analyzer, or turned off), each part comes from the analyzer chosen for it if that has it, from
 /// none once turned off, else from the first with it; where the chosen one hasn't it, from the
@@ -454,8 +519,9 @@ fn an_operations_analysis_edit_takes_analysis_plan() {
 }
 
 /// What a track's drive lacks is drawn from what analyzers kept, each part from the first with
-/// it: a grid where it has none, phrases where it has none on the grid they count,
-/// waveforms where it has none. What the drive has stays, and it says what it put in.
+/// it: a grid where it has none, phrases where it has none (no `PSSI`: rekordbox's always win)
+/// on the grid they count, waveforms where it has none. What the drive has stays, and it says
+/// what it put in.
 #[hegel::test(test_cases = 100)]
 fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -507,6 +573,7 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
     let waves = overlay.waveform.is_some();
     let put_in = Filled {
         grid: grid_in,
+        phrases: phrases_in,
         preview: waves && drive.preview.is_none(),
         detail: waves && drive.detail.is_none(),
         cover: false,

@@ -214,7 +214,7 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
     let out = env.ok(&["plugin", "roles"]);
     assert!(line(&out, "waveform").contains("sound.tempo-key-loudness  default"), "{out}");
     assert!(line(&out, "grid").contains("sound.tempo-key-loudness  default"), "{out}");
-    assert!(line(&out, "phrases").contains("no analyzer works it out"), "{out}");
+    assert!(line(&out, "phrases").contains("sound.tempo-key-loudness  default"), "{out}");
     let out = env.ok(&["--yes", "plugin", "roles", "waveform", sound]);
     assert!(line(&out, "waveform  ").ends_with("chosen"), "{out}");
     let v = env.json(&["plugin", "roles", "waveform"]);
@@ -222,8 +222,8 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
         v["result"],
         json!([{ "role": "waveform", "chosen": sound, "set": true, "off": false, "offered": [sound] }])
     );
-    let err = env.fails(1, &["--yes", "plugin", "roles", "phrases", sound]);
-    assert!(err.contains("no analyzer works out phrases"), "{err}");
+    let out = env.ok(&["--yes", "plugin", "roles", "phrases", sound]);
+    assert!(line(&out, "phrases  ").ends_with("chosen"), "{out}");
 }
 
 /// `analyze` alone leaves out the analyzers of plugins that go online, and says how to run them:
@@ -427,6 +427,34 @@ fn analyze_writes_a_grid_into_the_analysis_files() {
     assert_eq!(nothing["error"]["data"]["kind"], "invalid", "{nothing}");
 }
 
+/// The sound plugin's phrases are only shown: `analyze --apply phrases` refuses to write them to a
+/// drive's tracks, saying why, before anything's analysed, and leaves their files as they were;
+/// on rekordbox's collection too.
+#[test]
+fn analyze_never_writes_the_sound_plugins_phrases() {
+    let env = Env::new();
+    let root = env.demo("A");
+    let d = Device::open(&root).unwrap();
+    let files =
+        |d: &Device| d.library().unwrap().tracks.iter().map(|t| locallibrary::anlz::load(d, t)).collect::<Vec<_>>();
+    let before = files(&d);
+    let why = "Tempo, key, loudness and beat grid's phrases are only shown where a track has none, never written to \
+               it: they're worked out from the audio, and start within a bar of rekordbox's only about half the time";
+    for args in [
+        &["analyze", path(&root), "--apply", "phrases"][..],
+        &["--yes", "analyze", path(&root), "--plugin", "sound", "--apply", "grid,phrases", "--overwrite"],
+    ] {
+        let err = env.fails(2, args);
+        assert!(err.contains(why) && !err.contains("analyzed"), "{args:?}: {err}");
+    }
+    assert_eq!(files(&d), before, "nothing written");
+    // Its grid isn't refused: it's analysed, though the demo's audio fails it.
+    let err = env.fails(1, &["analyze", path(&root), "--plugin", "sound", "--apply", "grid", "--dry-run"]);
+    assert!(err.contains("every track failed") && !err.contains("only shown"), "{err}");
+    let err = env.fails(2, &["analyze", "collection", "--plugin", "sound", "--apply", "phrases"]);
+    assert!(err.contains("aren't written yet"), "{err}");
+}
+
 /// For any of grid, phrases and waveform asked of the test plugin's `heard` (one of two analyzers
 /// working out a grid), overwriting or not, planned or applied, in text or `--json`, with a track
 /// whose audio fails it or none: `analyze --apply` runs it and writes what it worked out where
@@ -435,7 +463,8 @@ fn analyze_writes_a_grid_into_the_analysis_files() {
 /// and changes nothing on a dry run. A key or BPM asked with them, --min-confidence, an analyzer not named (unless one is chosen for
 /// the grid in `plugin roles`) or one that doesn't work it out is refused before anything runs, and every track failing is an error. A key or BPM
 /// asked alone is written from the analyzer chosen for it (the sound plugin's, of it and
-/// `heard`), as `plugins.apply_fields` plans it.
+/// `heard`), as `plugins.apply_fields` plans it. The sound plugin's phrases, only shown, are
+/// refused before anything runs.
 #[cfg(debug_assertions)]
 #[hegel::test(test_cases = 40)]
 fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
@@ -512,7 +541,7 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
     }
     let at = path(&root);
     let heard = ["--plugin", "echo", "--analyzer", "heard"];
-    let refusal = tc.draw(gs::weighted_booleans(0.3)).then(|| tc.draw(gs::integers::<u8>().max_value(3)));
+    let refusal = tc.draw(gs::weighted_booleans(0.3)).then(|| tc.draw(gs::integers::<u8>().max_value(4)));
     let refused: Option<(Vec<&str>, &str)> = match refusal {
         None => None,
         Some(0) => Some((vec!["--apply", "bpm,phrases"], "write a key and BPM in a run of their own")),
@@ -520,8 +549,11 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
         Some(2) => {
             Some((vec!["--apply", "grid"], "several analyzers work out grid: say which with --plugin and --analyzer"))
         }
-        Some(_) => {
+        Some(3) => {
             Some((vec!["--analyzer", "beat", "--apply", "waveform"], "no plugin's analyzer here works out waveform"))
+        }
+        Some(_) => {
+            Some((vec!["--plugin", "sound", "--apply", "phrases"], "phrases are only shown where a track has none"))
         }
     };
     if let Some((args, why)) = refused {

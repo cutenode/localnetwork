@@ -1671,6 +1671,43 @@ fn a_theme_sets_colours_by_their_names() {
     assert_eq!(problem(theme(json!({}))), format!("{at}: a theme sets a colour at least"));
 }
 
+/// An analyzer's beat grid, phrases or waveform may be shown only, each saying why: its own
+/// fields, of those types, with a reason. Any of them, shown only or not, says so.
+#[hegel::test(test_cases = 20)]
+fn prop_an_analyzers_fields_may_be_shown_only(tc: TestCase) {
+    let analyzer = |shown_only: Value| {
+        contributing(
+            "analyzers",
+            json!({
+                "name": "a", "title": "A", "version": "1",
+                "fields": { "grid": "beats", "parts": "phrases", "wave": "waveform", "art": "cover", "bpm": "number" },
+                "shown_only": shown_only,
+            }),
+        )
+    };
+    let fields = [("grid", FieldType::Beats), ("parts", FieldType::Phrases), ("wave", FieldType::Waveform)];
+    let only: Vec<bool> = fields.iter().map(|_| tc.draw(gs::booleans())).collect();
+    let why = |field: &str| format!("{field} is a guess");
+    let listed: Map<String, Value> =
+        fields.iter().zip(&only).filter(|(_, o)| **o).map(|((f, _), _)| (f.to_string(), json!(why(f)))).collect();
+    let m = parsed(analyzer(Value::Object(listed)));
+    m.validate().unwrap();
+    let a = &m.contributes.analyzers[0];
+    for ((field, kind), only) in fields.iter().zip(&only) {
+        assert_eq!(a.shown_only(*kind), only.then(|| why(field)).as_deref(), "{field}");
+    }
+    assert_eq!(a.shown_only(FieldType::Cover), None);
+    let at = "contributes.analyzers[0].shown_only";
+    assert_eq!(problem(analyzer(json!({ "tempo": "why" }))), format!("{at}.tempo: \"tempo\" isn't its field"));
+    for field in ["art", "bpm"] {
+        assert_eq!(
+            problem(analyzer(json!({ field: "why" }))),
+            format!("{at}.{field}: {field} isn't a beat grid, phrases or a waveform, which are written")
+        );
+    }
+    assert_eq!(problem(analyzer(json!({ "wave": " " }))), format!("{at}.wave: is empty"));
+}
+
 /// How an analyzer's fields are shown: hints for its own fields, in a format that fits each.
 #[test]
 fn an_analyzers_fields_say_how_they_are_shown() {
@@ -2125,6 +2162,7 @@ fn manifest(tc: &TestCase) -> Manifest {
             fields: IndexMap::from_iter([(field, tc.draw(gs::sampled_from(field_types.clone())))]),
             roles: IndexMap::new(),
             display: IndexMap::new(),
+            shown_only: IndexMap::new(),
         })
         .collect();
     for field in fields {
@@ -2419,7 +2457,8 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
             "analyzers" => {
                 let fields = IndexMap::from_iter([(format!("{name}-field"), FieldType::Number)]);
                 let (roles, display) = (IndexMap::new(), IndexMap::new());
-                c.analyzers.push(Analyzer { name, title, version: "1".into(), fields, roles, display });
+                let shown_only = IndexMap::new();
+                c.analyzers.push(Analyzer { name, title, version: "1".into(), fields, roles, display, shown_only });
             }
             "checks" => c.checks.push(Check { name, title, default_on: true, when: vec![When::Check] }),
             "exporters" => {
@@ -4644,6 +4683,7 @@ fn prop_every_name_is_as_a_manifest_writes_it(tc: TestCase) {
             fields: IndexMap::from_iter([(field.clone(), kind)]),
             roles: IndexMap::new(),
             display: IndexMap::from_iter([(field.clone(), display)]),
+            shown_only: IndexMap::new(),
         };
         let mut m = manifest(&tc);
         m.contributes.analyzers = vec![analyzer];

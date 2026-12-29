@@ -27,6 +27,7 @@ pub use {
 #[cfg(feature = "dsp")]
 use {
     loclib_audio::{self as audio, Damaged, Resampler},
+    loclib_model::analysis::SongStructure,
     loclib_progress::Ctx,
     serde::{Deserialize, Serialize},
     std::ops::ControlFlow,
@@ -39,7 +40,7 @@ pub use error::{Error, Result};
 /// stratum-dsp or ebur128, different settings, a fix here), so cached analyses made with another
 /// version can be thrown away.
 #[cfg(feature = "dsp")]
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 /// What [`analyze`] measures. One decode feeds them all.
 #[cfg(feature = "dsp")]
@@ -53,12 +54,14 @@ pub struct Want {
     pub waveform: bool,
     /// A beat grid.
     pub grid: bool,
+    /// Phrases and their mood, on the beat grid (worked out for them when `grid` isn't asked for).
+    pub phrases: bool,
 }
 
 #[cfg(feature = "dsp")]
 impl Want {
     /// Everything [`analyze`] measures.
-    pub const ALL: Want = Want { estimate: true, loudness: true, waveform: true, grid: true };
+    pub const ALL: Want = Want { estimate: true, loudness: true, waveform: true, grid: true, phrases: true };
 }
 
 /// One track's analysis, for caching by the audio's content hash and [`VERSION`].
@@ -78,6 +81,10 @@ pub struct Analysis {
     pub waveform: Option<Waveform>,
     /// When asked for and the audio has one (not silence, nor under 5 seconds).
     pub grid: Option<Grid>,
+    /// When asked for, on the grid (asked for or not), and the grid has two bars of music to tell
+    /// apart ([`phrases::phrases`], with the mood worked out from the audio).
+    #[serde(default)]
+    pub phrases: Option<SongStructure>,
 }
 
 /// Decode the track at `path` once and measure what `want` asks for.
@@ -93,7 +100,7 @@ pub fn analyze(path: &Path, want: Want, ctx: &Ctx<'_>) -> Result<Analysis> {
     let (mut frame_means, mut mono) = (Vec::new(), Vec::new());
     // The mono mix at RATE: kept whole for the estimate and the grid, and measured as it comes for
     // the waveform.
-    let keep = want.estimate || want.grid;
+    let keep = want.estimate || want.grid || want.phrases;
     let mut take = |s: &[f32]| {
         if keep {
             mono.extend_from_slice(s);
@@ -118,16 +125,35 @@ pub fn analyze(path: &Path, want: Want, ctx: &Ctx<'_>) -> Result<Analysis> {
         r.finish(&mut take);
     }
     ctx.check()?;
+    // Where rekordbox's timeline starts a frame before the audio decoded (see `lame_frame_secs`),
+    // its beats are that much later.
+    let grid = (want.grid || want.phrases).then(|| grid::grid(&mono, audio::lame_frame_secs(path).unwrap_or(0.0)));
+    let grid = grid.flatten();
+    let phrases = grid.as_ref().filter(|_| want.phrases).and_then(|g| {
+        let beats = g.beats(format.duration_secs);
+        Some(whole_tempo(phrases::phrases(&mono, &beats, None)?, beats.len()))
+    });
     Ok(Analysis {
         version: VERSION,
         duration_secs: format.duration_secs,
         estimate: want.estimate.then(|| estimate::estimate(&mono)).flatten(),
         loudness: meter.map(loudness::Meter::finish).transpose().map_err(|e| Error::analyzer(path, e))?,
         waveform: bands.map(waveform::Bands::finish),
-        // Where rekordbox's timeline starts a frame before the audio decoded (see
-        // `lame_frame_secs`), its beats are that much later.
-        grid: want.grid.then(|| grid::grid(&mono, audio::lame_frame_secs(path).unwrap_or(0.0))).flatten(),
+        grid: grid.filter(|_| want.grid),
+        phrases,
     })
+}
+
+/// `structure` on a grid `grid_beats` long, read at its tempo: phrases ending a little short of
+/// half way through the grid (music, then as much silence) would read as counted at half tempo
+/// ([`SongStructure::beat_scale`]), as rekordbox counts some, so the last runs to the grid's end.
+#[cfg(feature = "dsp")]
+fn whole_tempo(mut structure: SongStructure, grid_beats: usize) -> SongStructure {
+    let half = structure.beat_scale(grid_beats) != 1;
+    if let Some(last) = structure.phrases.iter_mut().max_by_key(|p| p.end_beat).filter(|_| half) {
+        last.end_beat = u16::try_from(grid_beats + 1).unwrap_or(u16::MAX);
+    }
+    structure
 }
 
 #[cfg(all(test, feature = "dsp"))]

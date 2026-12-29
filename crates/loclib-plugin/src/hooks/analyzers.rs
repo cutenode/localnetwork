@@ -92,6 +92,19 @@ pub struct Analyzer {
     /// player's columns, `track show` and the mix report.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub display: IndexMap<String, FieldDisplay>,
+    /// Its beat grid, phrases or waveform the host only draws where a track has none, by field,
+    /// each with why it never writes them into the track (`"shown_only": { "phrases": "they're
+    /// a guess" }`), said when it's asked to.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub shown_only: IndexMap<String, String>,
+}
+
+impl Analyzer {
+    /// Why the host never writes its field of type `kind` into a track, if it's [`Self::shown_only`].
+    pub fn shown_only(&self, kind: FieldType) -> Option<&str> {
+        let (field, _) = self.fields.iter().find(|(_, t)| **t == kind)?;
+        self.shown_only.get(field).map(String::as_str)
+    }
 }
 
 /// How hosts show a field's values, each part optional. Without them a number shows to two
@@ -407,7 +420,7 @@ fn is_version(s: &str) -> bool {
 }
 
 /// `contributes.analyzers`: names, titles, versions, fields (no two analyzers with one),
-/// roles of their fields' types, and how fields are shown.
+/// roles of their fields' types, how fields are shown, and why those shown only are.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.analyzers", &m.contributes);
     unique_names(at, "name", c.analyzers.iter().map(|x| x.name.as_str()).enumerate())?;
@@ -459,6 +472,17 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
             if let Some(unit) = &d.unit {
                 shown(format!("{at}.unit"), unit)?;
             }
+        }
+        for (field, why) in &x.shown_only {
+            let at = format!("{at}[{i}].shown_only.{field}");
+            let kind = x.fields.get(field).ok_or_else(|| invalid(&at, format!("{field:?} isn't its field")))?;
+            if !matches!(kind, FieldType::Beats | FieldType::Phrases | FieldType::Waveform) {
+                return Err(invalid(
+                    at,
+                    format!("{field} isn't a beat grid, phrases or a waveform, which are written"),
+                ));
+            }
+            shown(at, why)?;
         }
     }
     Ok(())
