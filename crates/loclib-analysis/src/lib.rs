@@ -149,11 +149,9 @@ pub fn analyze(path: &Path, want: Want, ctx: &Ctx<'_>) -> Result<Analysis> {
 /// ([`SongStructure::beat_scale`]), as rekordbox counts some, so the last runs to the grid's end.
 #[cfg(feature = "dsp")]
 fn whole_tempo(mut structure: SongStructure, grid_beats: usize) -> SongStructure {
-    if structure.beat_scale(grid_beats) != 1 {
-        let end = u16::try_from(grid_beats + 1).unwrap_or(u16::MAX);
-        if let Some(last) = structure.phrases.iter_mut().max_by_key(|p| p.end_beat) {
-            last.end_beat = end;
-        }
+    let half = structure.beat_scale(grid_beats) != 1;
+    if let Some(last) = structure.phrases.iter_mut().max_by_key(|p| p.end_beat).filter(|_| half) {
+        last.end_beat = u16::try_from(grid_beats + 1).unwrap_or(u16::MAX);
     }
     structure
 }
