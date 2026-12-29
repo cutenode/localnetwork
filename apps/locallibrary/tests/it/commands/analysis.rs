@@ -214,7 +214,7 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
     let out = env.ok(&["plugin", "roles"]);
     assert!(line(&out, "waveform").contains("sound.tempo-key-loudness  default"), "{out}");
     assert!(line(&out, "grid").contains("sound.tempo-key-loudness  default"), "{out}");
-    assert!(line(&out, "phrases").contains("no analyzer works it out"), "{out}");
+    assert!(line(&out, "phrases").contains("sound.tempo-key-loudness  default"), "{out}");
     let out = env.ok(&["--yes", "plugin", "roles", "waveform", sound]);
     assert!(line(&out, "waveform  ").ends_with("chosen"), "{out}");
     let v = env.json(&["plugin", "roles", "waveform"]);
@@ -222,8 +222,8 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
         v["result"],
         json!([{ "role": "waveform", "chosen": sound, "set": true, "off": false, "offered": [sound] }])
     );
-    let err = env.fails(1, &["--yes", "plugin", "roles", "phrases", sound]);
-    assert!(err.contains("no analyzer works out phrases"), "{err}");
+    let out = env.ok(&["--yes", "plugin", "roles", "phrases", sound]);
+    assert!(line(&out, "phrases  ").ends_with("chosen"), "{out}");
 }
 
 /// `analyze` alone leaves out the analyzers of plugins that go online, and says how to run them:

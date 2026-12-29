@@ -701,7 +701,9 @@ Without `plugin` and `analyzer`, each part comes from the analyzer chosen for it
 `plugins.roles` alone (a track it hasn't analysed gets none), else the first with one for the
 track. The plan is
 applied by `plugins.apply_analysis.apply {plan_id}`; tracks it can't write to are left out with a
-warning. An operation's `set_analysis` edit (`{op, track, beats?, phrases?, waveform?: {blob}}`,
+warning. A part the analyzer's manifest has `shown_only` (the sound plugin's phrases) is refused as
+`invalid`, with its reason, or left out with a warning where it's drawn first beside another
+analyzer's parts. An operation's `set_analysis` edit (`{op, track, beats?, phrases?, waveform?: {blob}}`,
 the waveform a file in its scratch folder) needs `analysis:plan`.
 
 ### Analyzers
