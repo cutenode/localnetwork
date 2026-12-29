@@ -102,6 +102,35 @@ impl Plugins {
     /// analyzer has worked them out for yet, and those whose files can't take them (none, or
     /// rekordbox's colour waveforms), are left out with a warning.
     pub fn plan_apply_analysis(&self, req: &ApplyAnalysis, vault: &Vault, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+        let sources = self.analysis_sources(req, vault)?;
+        let device = api::resolve_drive(&req.drive)?;
+        let library = device.library()?;
+        let made = self.analysis_edits(req, sources, vault, &device, &library, ctx)?;
+        let plan = edit::plan(&device, &made.edits, &EditOptions { lenient: false, no_journal: false }, ctx)?;
+        let mut planned = api::planned_edit("plugins.apply_analysis", plan, Touched::library(&device, true), ctx)?;
+        let what: Vec<&str> =
+            AnalysisPart::ALL.into_iter().filter(|p| req.parts.contains(p)).map(AnalysisPart::name).collect();
+        let (title, n) = (&made.title, made.edits.len());
+        planned.summary.insert(0, format!("write the {} from {title} to {n} track(s)", what.join(" and ")));
+        if made.unanalysed > 0 {
+            planned.warnings.push(format!("{} track(s) aren't analysed by {title} yet", made.unanalysed));
+        }
+        if made.had > 0 {
+            planned
+                .warnings
+                .push(format!("{} of what's asked the tracks have already, kept: overwrite to replace it", made.had));
+        }
+        planned.warnings.extend(made.warnings());
+        Ok(planned)
+    }
+
+    /// The analyzers `req` writes from, which of them is chosen for each part, and their titles:
+    /// refused when `req` asks for what can't be written, or what they don't work out.
+    pub(super) fn analysis_sources(
+        &self,
+        req: &ApplyAnalysis,
+        vault: &Vault,
+    ) -> Result<(Vec<Analyzer>, PartsChosen, String)> {
         if req.parts.iter().any(|p| !AnalysisPart::WRITTEN.contains(p)) {
             return Err(Error::invalid(
                 "an analyzer's cover isn't written to tracks yet: the player shows it where a track has none",
@@ -142,10 +171,23 @@ impl Plugins {
         if req.parts.is_empty() {
             return Err(Error::invalid("say what to write: grid, phrases, waveform"));
         }
-        let device = api::resolve_drive(&req.drive)?;
-        let library = device.library()?;
+        Ok((analyzers, chosen, title))
+    }
+
+    /// Each of `req`'s tracks' `SetAnalysis` (of `library`, on `device`) that would change it,
+    /// from `sources` ([`Self::analysis_sources`]), as [`Self::plan_apply_analysis`] says; and
+    /// what was left out, and why.
+    pub(super) fn analysis_edits(
+        &self,
+        req: &ApplyAnalysis,
+        (analyzers, chosen, title): (Vec<Analyzer>, PartsChosen, String),
+        vault: &Vault,
+        device: &crate::Device,
+        library: &crate::Library,
+        ctx: &Ctx<'_>,
+    ) -> Result<AnalysisEdits> {
         let selected: Vec<&Track> = match &req.tracks {
-            Some(ids) => super::tracks_named(&library, ids)?,
+            Some(ids) => super::tracks_named(library, ids)?,
             None => library.tracks.iter().collect(),
         };
         let overlays = OverlayStore::in_vault(vault);
@@ -161,7 +203,7 @@ impl Plugins {
                 continue;
             };
             let o = &shown.overlay;
-            let drive = anlz::load(&device, t);
+            let drive = anlz::load(device, t);
             let mut a = NewAnalysis::default();
             let mut take = |wanted: bool, given: bool, has: bool| {
                 let take = wanted && given && (req.overwrite || !has);
@@ -186,7 +228,7 @@ impl Plugins {
             if a.is_empty() && bands.is_none() {
                 continue;
             }
-            match analysis_edit::fits(&device, t, &a, bands) {
+            match analysis_edit::fits(device, t, &a, bands) {
                 Ok((true, _)) => {}
                 // As it is already.
                 Ok((false, _)) => continue,
@@ -198,28 +240,42 @@ impl Plugins {
             a.waveform = bands.map(|b| WaveSource::Base64(BASE64_STANDARD.encode(b.pack())));
             edits.push(Edit::SetAnalysis { track: t.file_path.clone(), analysis: a });
         }
-        let plan = edit::plan(&device, &edits, &EditOptions { lenient: false, no_journal: false }, ctx)?;
-        let mut planned = api::planned_edit("plugins.apply_analysis", plan, Touched::library(&device, true), ctx)?;
-        let what: Vec<&str> = AnalysisPart::ALL.into_iter().filter(|p| wants(*p)).map(AnalysisPart::name).collect();
-        planned
-            .summary
-            .insert(0, format!("write the {} from {} to {} track(s)", what.join(" and "), title, edits.len()));
-        if unanalysed > 0 {
-            planned.warnings.push(format!("{unanalysed} track(s) aren't analysed by {title} yet"));
-        }
-        if had > 0 {
-            planned
-                .warnings
-                .push(format!("{had} of what's asked the tracks have already, kept: overwrite to replace it"));
-        }
-        if other_grid > 0 {
-            planned.warnings.push(format!(
-                "{other_grid} track(s)' phrases left out: they count the beats of {title}'s grid, not the track's"
+        Ok(AnalysisEdits { edits, title, unanalysed, had, other_grid, refused })
+    }
+}
+
+/// What [`Plugins::analysis_edits`] worked out: each track's `SetAnalysis`, and what it left out.
+pub(super) struct AnalysisEdits {
+    pub edits: Vec<Edit>,
+    /// The titles of the analyzers it's from.
+    pub title: String,
+    /// Tracks none of them has analysed.
+    pub unanalysed: usize,
+    /// Parts kept as a track has them, not asked to overwrite.
+    pub had: usize,
+    /// Tracks whose phrases count another grid's beats than the one they keep.
+    pub other_grid: usize,
+    /// Why tracks' files can't take what's asked, one for each.
+    pub refused: Vec<String>,
+}
+
+impl AnalysisEdits {
+    /// Its warnings about phrases left out and tracks refused.
+    fn warnings(&self) -> Vec<String> {
+        let (title, mut out) = (&self.title, Vec::new());
+        if self.other_grid > 0 {
+            out.push(format!(
+                "{} track(s)' phrases left out: they count the beats of {title}'s grid, not the track's",
+                self.other_grid
             ));
         }
-        if let Some(first) = refused.first() {
-            planned.warnings.push(format!("{} track(s) left out, e.g. {first}", refused.len()));
-        }
-        Ok(planned)
+        out.extend(self.refused_warning());
+        out
+    }
+
+    /// Its warning about tracks refused, when there are any.
+    pub fn refused_warning(&self) -> Option<String> {
+        let first = self.refused.first()?;
+        Some(format!("{} track(s) left out, e.g. {first}", self.refused.len()))
     }
 }

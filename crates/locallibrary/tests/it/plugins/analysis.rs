@@ -9,7 +9,7 @@ use locallibrary::edit::Edit;
 use locallibrary::fields::roles::{self, PartsChosen, RoleOrPart};
 use locallibrary::fields::{Analyzer, FieldStore, OverlayStore};
 use locallibrary::paths;
-use locallibrary::plugin::{AnalysisPart, ApplyAnalysis};
+use locallibrary::plugin::{AnalysisPart, ApplyAnalysis, WRITE_ANALYZED, WriteAnalyzed};
 
 use super::*;
 
@@ -177,6 +177,64 @@ fn the_analysis_is_written_as_an_edit() {
     let journal = api::edits_list(&locallibrary::api::DriveRef { drive: common::path(&f.drive) }).unwrap();
     assert_eq!(journal.len(), 1, "journaled");
     assert!(f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], true).unwrap().noop, "as it is now");
+}
+
+/// The echo manifest with the analyzer `heard` answering a beat grid and phrases, and a key and
+/// a tempo as its roles.
+fn structured_with_roles() -> String {
+    let fields = json!({ "grid": "beats", "phrases": "phrases", "tone": "string", "tempo": "number" });
+    let roles = json!({ "key": "tone", "bpm": "tempo" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": roles });
+    text(&crate::manifests::push(echo(), "/contributes/analyzers", heard))
+}
+
+/// Takes the beat grids (`PQTZ`, `PQT2`) and the phrases (`PSSI`) out of the analysis files of
+/// `t` on the drive at `root`, as a track rekordbox never analysed has none.
+fn strip_grid(root: &Path, t: &locallibrary::Track) {
+    let dat = paths::to_fs(root, &paths::key(&t.analyze_path));
+    crate::analysis_edit::strip_tag(&dat, b"PQTZ");
+    crate::analysis_edit::strip_tag(&dat.with_extension("EXT"), b"PQT2");
+    crate::analysis_edit::strip_tag(&dat.with_extension("EXT"), b"PSSI");
+}
+
+/// Writing all an analyzer worked out (`plugins.write_analyzed`) fills in only what a track
+/// lacks, as one edit, the grid with its BPM: what tracks have is kept without a warning, as are
+/// phrases counting another grid's beats, so the player writes it without asking.
+#[test]
+fn all_an_analyzer_worked_out_is_written_where_tracks_lack_it() {
+    let f = Fixture::new(|dir| vec![spec(dir, &structured_with_roles(), &[])], Options::default());
+    let answer = json!({ "grid": grid(64, 25), "phrases": phrases(), "tone": "8A", "tempo": 93.0 });
+    let tracks = f.hear_all(&[answer.clone(), answer]);
+    strip_grid(&f.drive, &tracks[0]);
+    let device = locallibrary::Device::open_export(&f.drive).unwrap();
+    assert!(anlz::load(&device, &tracks[0]).beats.is_empty(), "stripped");
+    f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
+    let req = WriteAnalyzed { plugin: "echo".into(), analyzer: "heard".into(), drive: "USB".into(), tracks: None };
+    let planned = f.plugins.plan_write_analyzed(&req, &f.vault, &Ctx::silent()).unwrap();
+    assert_eq!(&*planned.operation, WRITE_ANALYZED);
+    assert_eq!(planned.summary[0], "write the grid, phrases, key and bpm Heard worked out to the tracks");
+    // The track without a grid takes the phrases counting its new one.
+    assert!(planned.warnings.is_empty(), "{:?}", planned.warnings);
+    // Only the grid (and the BPM it sets) is lacking: every track has a key.
+    let set: Vec<&str> = (planned.plan.recorded.iter())
+        .filter_map(|e| match e {
+            Edit::SetAnalysis { track, .. } => Some(track.as_str()),
+            Edit::EditTracks { fields, .. } => {
+                assert_eq!((fields.key.as_ref(), fields.bpm), (None, Some(120.0)), "the grid's tempo");
+                None
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(set, [tracks[0].file_path.as_str()]);
+    planned.apply(None, &Ctx::silent()).unwrap();
+    let after = common::library(&f.drive).tracks;
+    let device = locallibrary::Device::open_export(&f.drive).unwrap();
+    let written = anlz::load(&device, &after[0]);
+    assert_eq!((written.beats, written.structure, after[0].bpm), (grid(64, 25), Some(phrases()), 120.0));
+    assert_eq!((&after[1].key, after[1].bpm), (&tracks[1].key, tracks[1].bpm), "kept as it was");
+    assert_ne!(anlz::load(&device, &after[1]).beats, grid(64, 25), "its own grid kept");
+    assert!(f.plugins.plan_write_analyzed(&req, &f.vault, &Ctx::silent()).unwrap().noop, "as it is now");
 }
 
 /// The echo manifest with the analyzer `heard` answering a cover alone.

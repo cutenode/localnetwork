@@ -650,12 +650,19 @@ pub(super) fn draw_confirm(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 pub(super) fn draw_ask(f: &mut Frame, app: &mut App, area: Rect) {
-    let Some(Modal::Ask(question, _)) = &app.modal else { return };
+    let (question, says) = match &app.modal {
+        Some(Modal::Ask(question, _)) => (question, None),
+        Some(Modal::Either(e)) => (&e.question, Some([(Act::Answer(true), e.yes), (Act::Answer(false), e.no)])),
+        _ => return,
+    };
     let w = 60u16.min(area.width.saturating_sub(2));
     let lines = vec![Line::styled(question.clone(), text())];
     let h = wrapped_height(&lines, w.saturating_sub(4)) + 2;
     let r = popup(area, w, h, None);
-    let bar = dialog_bar(&dialogs::ASK);
+    let bar = match says {
+        Some(says) => std::rc::Rc::new(hint_bar(&keymap::dialog_hints(&dialogs::ASK), &says)),
+        None => dialog_bar(&dialogs::ASK),
+    };
     let b = block(title("Sure?", true), true)
         .title_bottom(lent(&bar).right_aligned())
         .padding(ratatui::widgets::Padding::horizontal(1));

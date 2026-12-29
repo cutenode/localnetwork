@@ -8,7 +8,7 @@ use serde_json::json;
 use super::super::app::Msg;
 use super::super::app::testing::{
     app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, heard, key,
-    last_message, mounted, press, say_yes, wait,
+    last_message, mounted, press, read_back, say_yes, wait, written,
 };
 use super::super::palette::Picker;
 use super::super::ui::screen;
@@ -1108,7 +1108,7 @@ fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
         .unwrap();
     let s = screen(&mut app, 120, 30);
     assert!(!s.contains("11B") && !s.contains("93.5"), "not analysed yet:\n{s}");
-    press(&mut app, ":analyze the selected track: heard\n");
+    press(&mut app, ":analyze the selected track: heard\nn");
     wait(&mut app, |a| a.job.is_none());
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
     let s = screen(&mut app, 120, 30);
@@ -1147,9 +1147,9 @@ fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() 
     assert!(s.contains("~11B") && s.contains("~93.5"), "the analyzer's key and BPM:\n{s}");
 }
 
-/// An analyzer with a key and a BPM writes them to the tracks from the palette: a form asks which
-/// (both, to start with) and whether over what the tracks have, then the plan comes back to
-/// confirm, as any edit's does, and is applied.
+/// An analyzer with a key and a BPM writes them over the tracks' from the palette: a form asks
+/// which (both, to start with) and whether over what the tracks have (yes, to start with), then
+/// the plan comes back to confirm, as any edit's does, and is applied.
 #[test]
 fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     let (dir, root) = demo_drive();
@@ -1162,15 +1162,15 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         let answer = json!({ "tone": key, "tempo": t.bpm * 2.0 });
         std::fs::write(root.join(t.file_path.trim_start_matches('/')), answer.to_string()).unwrap();
     }
-    press(&mut app, ":reanalyze all tracks: heard\n");
+    press(&mut app, ":reanalyze all tracks: heard\nn");
     wait(&mut app, |a| a.job.is_none());
-    press(&mut app, ":write keys and BPMs to the tracks: heard\n");
+    press(&mut app, ":overwrite keys and BPMs on the tracks: heard\n");
     let s = screen(&mut app, 120, 30);
     for needle in ["Write from heard", "fields", "key, bpm", "overwrite", "min confidence"] {
         assert!(s.contains(needle), "{needle:?} isn't in\n{s}");
     }
-    // Over what the tracks have.
-    press(&mut app, "\t \n");
+    // Over what the tracks have, as it leads with.
+    press(&mut app, "\n");
     assert_eq!(
         confirming(&mut app),
         ("plugins.apply_fields".into(), "write key and bpm from Heard to 2 track(s)".into())
@@ -1187,7 +1187,103 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     // Without a drive open, it says so.
     let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
-    assert_eq!(entry(&app, "write keys and BPMs to the tracks: heard…").1, Some("open a drive first"));
+    assert_eq!(entry(&app, "overwrite keys and BPMs on the tracks: heard…").1, Some("open a drive first"));
+}
+
+/// Analysing from the palette asks whether to write what it works out: n only analyzes; y
+/// analyzes and writes it where the tracks have none, without asking again, as one edit that `u`
+/// takes back.
+#[test]
+fn analyzing_asks_whether_to_write_and_y_writes_what_the_tracks_lack() {
+    use locallibrary::query::TrackSelector;
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), heard);
+    let library = || locallibrary::Device::open_export(&root).unwrap().library().unwrap().tracks;
+    let before = library();
+    for t in &before {
+        let answer = json!({ "tone": "11B", "tempo": 93.5 });
+        std::fs::write(root.join(t.file_path.trim_start_matches('/')), answer.to_string()).unwrap();
+    }
+    // The first track without a key.
+    let clear = locallibrary::model::TrackFields { key: Some(String::new()), ..Default::default() };
+    let tracks = TrackSelector { ids: vec![before[0].id], ..Default::default() };
+    let edits = vec![locallibrary::edit::Edit::EditTracks { tracks, fields: clear }];
+    let req = locallibrary::api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
+    let silent = locallibrary::Ctx::silent();
+    locallibrary::api::edit_plan(&req, &silent).unwrap().apply(None, &silent).unwrap();
+    let mut app = app_on(&root);
+    press(&mut app, ":analyze all unanalyzed tracks: heard\n");
+    let asked = |app: &App| {
+        let q = "Analyze the unanalyzed tracks with heard, and write the key and bpm it works out to them where they \
+                 have none?";
+        matches!(&app.modal, Some(Modal::Either(e)) if e.question == q)
+    };
+    assert!(asked(&app), "{}", screen(&mut app, 120, 30));
+    assert!(screen(&mut app, 120, 30).contains("analyze and write"));
+    press(&mut app, "n");
+    wait(&mut app, read_back);
+    assert_eq!(library()[0].key, "", "only analysed");
+    press(&mut app, ":analyze all unanalyzed tracks: heard\ny");
+    let said = written(&mut app);
+    assert!(said.starts_with("wrote what it worked out to the tracks on"), "{said}");
+    assert!(app.modal.is_none(), "not asked again");
+    let after = library();
+    let heard_key = locallibrary::harmony::Camelot::parse("11B").unwrap().note();
+    assert_eq!((&after[0].key, after[0].bpm), (&heard_key, before[0].bpm), "its key, its own BPM kept");
+    assert_eq!((&after[1].key, after[1].bpm), (&before[1].key, before[1].bpm), "as it was");
+    // Esc does neither.
+    press(&mut app, ":reanalyze all tracks: heard\n\u{1b}");
+    assert!(app.modal.is_none() && app.job.is_none());
+}
+
+/// An analyzer's grid is written over the selected track's from the palette ("overwrite the
+/// grid of …"), confirmed first as any edit over what a track has is.
+#[test]
+fn an_analyzers_grid_is_written_over_the_tracks_from_the_palette() {
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), |m| {
+        let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": { "grid": "beats" } });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
+    let grid: Vec<locallibrary::anlz::Beat> = (0..64)
+        .map(|i| locallibrary::anlz::Beat { beat_number: i % 4 + 1, bpm: 120.0, time_ms: 25 + 500 * u32::from(i) })
+        .collect();
+    let device = locallibrary::Device::open_export(&root).unwrap();
+    let tracks = device.library().unwrap().tracks;
+    for t in &tracks {
+        std::fs::write(root.join(t.file_path.trim_start_matches('/')), json!({ "grid": grid }).to_string()).unwrap();
+    }
+    let mut app = app_on(&root);
+    let (_, picked, _) = app.analyze_picks().unwrap();
+    let t = tracks.iter().find(|t| t.id == picked[0]).unwrap();
+    // Nothing to ask about writing: the track has a grid.
+    press(&mut app, ":analyze the selected track: heard\ny");
+    wait(&mut app, read_back);
+    assert_eq!(last_message(&app), "nothing to write: the tracks have what it worked out");
+    assert_ne!(locallibrary::anlz::load(&device, t).beats, grid, "its own kept");
+    press(&mut app, ":overwrite the grid of the selected track: heard\n");
+    assert_eq!(confirming(&mut app).0, "plugins.apply_analysis");
+    say_yes(&mut app);
+    assert_eq!(locallibrary::anlz::load(&device, t).beats, grid);
+}
+
+/// On rekordbox's collection, what analysing writes is the key and BPM, planned as a write of its
+/// master.db; an analyzer with neither writes nothing there.
+#[test]
+fn on_the_collection_analysing_writes_the_key_and_bpm() {
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), heard);
+    let mut app = app_on(&root);
+    let db = root.join("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, loclib_rekordbox_db::test_util::writable().plain()).unwrap();
+    app.collection_db = Some(db);
+    let collection = super::super::app::collection_root();
+    app.write_analyzed("echo", "size", collection.clone(), None);
+    assert!(app.job.is_none(), "file size works out no key or BPM");
+    app.write_analyzed("echo", "heard", collection, None);
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -1242,6 +1338,7 @@ fn plugins_own(act: &Act) -> bool {
         Act::Plugin(..)
             | Act::Analyze(..)
             | Act::ApplyFields(..)
+            | Act::OverwriteAnalysis(..)
             | Act::Export(..)
             | Act::Import(..)
             | Act::Source(..)
@@ -1352,6 +1449,7 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
                     act,
                     Act::Analyze(..)
                         | Act::ApplyFields(..)
+                        | Act::OverwriteAnalysis(..)
                         | Act::Export(..)
                         | Act::Import(..)
                         | Act::Source(..)
@@ -1382,6 +1480,8 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
             .filter(|&i| match acts[i] {
                 Act::Plugin(p, n) => p == "echo" || !hook(p, n).1.is_empty(),
                 Act::Analyze(p, _, _) => p == "echo",
+                // Writes over the tracks' analysis, once confirmed.
+                Act::OverwriteAnalysis(..) => false,
                 Act::AccountSignIn(_, with) => with == "mock-accounts",
                 _ => true,
             })
@@ -1399,7 +1499,12 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
             if !in_menu
                 && matches!(
                     acts[i],
-                    Act::Analyze(..) | Act::ApplyFields(..) | Act::Export(..) | Act::Import(..) | Act::Source(..)
+                    Act::Analyze(..)
+                        | Act::ApplyFields(..)
+                        | Act::OverwriteAnalysis(..)
+                        | Act::Export(..)
+                        | Act::Import(..)
+                        | Act::Source(..)
                 )
             {
                 app.toast = None;

@@ -261,7 +261,7 @@ impl App {
         }
         let inside = self.areas.menu.contains(Position::new(m.column, m.row));
         match self.modal.take() {
-            Some(Modal::Jobs(_) | Modal::Report(_) | Modal::Ask(..)) if !inside => {}
+            Some(Modal::Jobs(_) | Modal::Report(_) | Modal::Ask(..) | Modal::Either(_)) if !inside => {}
             Some(Modal::Confirm(_)) if !inside => self.toast("nothing written", Level::Info),
             Some(Modal::Menu(menu)) => {
                 let r = self.areas.menu;

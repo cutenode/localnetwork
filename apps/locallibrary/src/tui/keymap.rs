@@ -340,6 +340,17 @@ pub enum Over {
     All,
 }
 
+impl Over {
+    /// The tracks it names, on a drive: `the unanalyzed tracks`.
+    pub fn tracks(self) -> &'static str {
+        match self {
+            Over::Picked => "the tracks",
+            Over::New => "the unanalyzed tracks",
+            Over::All => "all the tracks",
+        }
+    }
+}
+
 /// What a key (or a command in the palette) does. Some take what they need from the key that
 /// was pressed (which digit, whether shift was held).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,6 +545,9 @@ pub enum Act {
     /// Write the key and BPM a plugin's analyzer (the plugin's id, the analyzer's name) worked
     /// out to the drive's tracks.
     ApplyFields(&'static str, &'static str),
+    /// Overwrite the tracks picked's grid, phrases and waveform with what a plugin's analyzer (the
+    /// plugin's id, the analyzer's name) worked out.
+    OverwriteAnalysis(&'static str, &'static str),
     /// Show or hide the column of a plugin's field.
     FieldColumn(locallibrary::query::FieldName),
     /// A plugin's settings (the plugin's id).

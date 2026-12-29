@@ -124,7 +124,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     match &app.modal {
         Some(Modal::Menu(_)) => draw_menu(f, app, over),
         Some(Modal::Confirm(_)) => draw_confirm(f, app, over),
-        Some(Modal::Ask(..)) => draw_ask(f, app, over),
+        Some(Modal::Ask(..) | Modal::Either(_)) => draw_ask(f, app, over),
         Some(Modal::Pick(_)) => draw_picker(f, app, over),
         Some(Modal::Report(_)) => draw_report(f, app, over),
         Some(Modal::Form(_)) => draw_form(f, app, over),

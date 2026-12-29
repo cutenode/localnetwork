@@ -46,6 +46,16 @@ fn playing_on_drive(root: &std::path::Path, at_ms: u64) -> App {
 }
 
 /// The grid the drive's analysis files hold for the playing track.
+/// `g` on an analyzer's grid: not edited, but asked whether to write it to the track first,
+/// which esc leaves.
+fn offered_write(app: &mut App) {
+    press(app, "g");
+    let asked = matches!(&app.modal, Some(Modal::Ask(q, _)) if q.contains("an analyzer's, not the track's"));
+    assert!(app.grid_edit.is_none() && asked, "{}", last_message(app));
+    press(app, "\x1b");
+    assert!(app.modal.is_none());
+}
+
 fn on_drive(app: &App) -> Vec<anlz::Beat> {
     let now = app.now.as_ref().unwrap();
     anlz::load_grid(&Device::open_export(&now.root).unwrap(), &now.track).beats
@@ -281,8 +291,8 @@ fn the_footer_hints_the_grid_keys_while_editing() {
     assert!(hinted(&app));
 }
 
-/// `g` says why it can't edit: the analysis still being read, an analyzer's grid, a grid still
-/// being saved, the drive unplugged.
+/// `g` says why it can't edit: the analysis still being read, a grid still being saved, the drive
+/// unplugged; on an analyzer's grid it offers to write it to the track first.
 #[test]
 fn g_says_why_it_cant_edit() {
     let (_dir, root) = demo_drive();
@@ -296,7 +306,7 @@ fn g_says_why_it_cant_edit() {
     refused(&mut app, "still being read");
     app.now.as_mut().unwrap().loading = false;
     app.now.as_mut().unwrap().filled.grid = true;
-    refused(&mut app, "an analyzer's");
+    offered_write(&mut app);
     app.now.as_mut().unwrap().filled.grid = false;
     press(&mut app, "g");
     app.grid_saving = app.grid_edit.take();
@@ -433,7 +443,7 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
         }
         2 => {
             app.now.as_mut().unwrap().filled.grid = true;
-            refused(&mut app, "an analyzer's");
+            offered_write(&mut app);
             app.now.as_mut().unwrap().filled.grid = false;
         }
         3 => {
@@ -595,6 +605,29 @@ fn prop_grid_changes_are_drawn_at_once_and_saved_once_or_put_back(tc: hegel::Tes
     assert_eq!(on_deck(&app), before, "put back");
     assert_eq!(app.now.as_ref().unwrap().track.bpm, bpm);
     assert_eq!(phrased(&app), structure);
+}
+
+/// `g` on an analyzer's grid: on a drive, yes plans writing it to the track (here it has its own,
+/// so nothing changes, saying why); on rekordbox's collection it says it can't be written yet.
+#[test]
+fn g_offers_to_write_an_analyzers_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    app.now.as_mut().unwrap().filled.grid = true;
+    press(&mut app, "g");
+    assert!(matches!(app.modal, Some(Modal::Ask(..))));
+    press(&mut app, "y");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
+    assert!(app.grid_edit.is_none() && app.modal.is_none(), "{}", last_message(&app));
+    let db = root.join("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, loclib_rekordbox_db::test_util::writable().plain()).unwrap();
+    app.collection_db = Some(db);
+    app.now.as_mut().unwrap().root = super::super::app::collection_root();
+    press(&mut app, "g");
+    assert!(app.modal.is_none() && app.grid_edit.is_none());
+    assert!(last_message(&app).contains("can't be written to the collection yet"), "{}", last_message(&app));
 }
 
 /// A grid edited on rekordbox's collection is planned as a write of its analysis, and what the

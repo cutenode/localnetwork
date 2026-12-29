@@ -121,7 +121,7 @@ impl Plugins {
 
     /// What of the key and BPM (`req.fields`) the analyzer `req` names worked out to write to the
     /// tracks of `library` (of `device`) that `req` picks, as [`Plugins::plan_apply_fields`] says.
-    fn choose_fields<'l>(
+    pub(super) fn choose_fields<'l>(
         &self,
         req: &ApplyFields,
         device: &crate::Device,
@@ -188,10 +188,10 @@ impl Plugins {
 }
 
 /// What [`Plugins::choose_fields`] chose: each track's key and BPM to write.
-struct Chosen<'l> {
+pub(super) struct Chosen<'l> {
     /// The analyzer's title.
     title: String,
-    tracks: Vec<(&'l Track, TrackFields)>,
+    pub tracks: Vec<(&'l Track, TrackFields)>,
     /// Tracks it hasn't analyzed.
     unanalyzed: usize,
     /// Values it's less sure of than asked.

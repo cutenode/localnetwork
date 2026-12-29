@@ -14,8 +14,10 @@ use locallibrary::anlz::{self, Beat, SongStructure};
 use locallibrary::api::{self, CollectionRef, EditRequest};
 use locallibrary::collection_write::CollectionWrite;
 use locallibrary::edit::Edit;
+use locallibrary::plugin::{AnalysisPart, ApplyAnalysis};
 
 use super::app::{App, Level, UNDO_HINT, phrase_spans};
+use super::edits::Modal;
 
 /// The grid being edited, or being saved.
 #[derive(Debug, Clone)]
@@ -78,8 +80,7 @@ fn start(app: &mut App) {
         return;
     }
     if now.filled.grid {
-        app.toast("this grid is an analyzer's, not the track's: write it to the track first", Level::Info);
-        return;
+        return offer_write(app);
     }
     if app.grid_saving.is_some() {
         app.toast("wait for the grid being saved", Level::Info);
@@ -102,6 +103,40 @@ fn start(app: &mut App) {
         beats: now.analysis.beats.clone(),
     });
     app.toast("editing the beat grid: g or esc saves it, r puts it back", Level::Info);
+}
+
+/// `g` on a grid an analyzer worked out, not the track's own: offer to write it to the track, so
+/// it can be edited. On rekordbox's collection it can't be yet: only into analysis files rekordbox
+/// made, which a track shown an analyzer's grid doesn't have.
+fn offer_write(app: &mut App) {
+    let Some(now) = app.now.as_ref() else { return };
+    let (root, id, title) = (now.root.clone(), now.track.id, now.track.title.clone());
+    if app.is_collection(&root) {
+        let why = "this grid is an analyzer's, and rekordbox hasn't analysed the track: its grid can't be \
+                   written to the collection yet";
+        return app.toast(why, Level::Info);
+    }
+    if app.read_only(&root) || app.unplugged(&root) {
+        return;
+    }
+    let drive = root.display().to_string();
+    let question = format!("This grid is an analyzer's, not the track's. Write it to {title} to edit it?");
+    let vault_root = app.vault_root.clone();
+    let yes = move |app: &mut App| {
+        let Ok(plugins) = crate::plugins::host() else { return };
+        let req = ApplyAnalysis {
+            plugin: None,
+            analyzer: None,
+            drive,
+            parts: vec![AnalysisPart::Grid],
+            tracks: Some(vec![id]),
+            overwrite: false,
+        };
+        app.plan(root, move |ctx| {
+            Ok(Box::new(plugins.plan_apply_analysis(&req, &locallibrary::Vault::open_or_init(&vault_root)?, ctx)?))
+        });
+    };
+    app.modal = Some(Modal::Ask(question, Box::new(yes)));
 }
 
 /// Make `change` to the grid being edited, drawn at once.

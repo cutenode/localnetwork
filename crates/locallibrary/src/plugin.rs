@@ -66,6 +66,7 @@ mod secrets;
 mod services;
 mod settings;
 mod sources;
+mod write;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -115,6 +116,7 @@ pub(crate) use settings::{
     all_saved_settings, brought, host_settings, host_settings_to_change, keep_portable, portable_of, portable_settings,
     save_host_settings, save_settings, set_host_setting,
 };
+pub use write::{WRITE_ANALYZED, WriteAnalyzed};
 // For the personal space alone.
 #[cfg(feature = "account")]
 pub(crate) use settings::{ByPlugin, unknown_of};

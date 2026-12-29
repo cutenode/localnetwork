@@ -422,6 +422,7 @@ fn reached(act: Act) -> Reached {
         | Act::Plugin(..)
         | Act::Analyze(..)
         | Act::ApplyFields(..)
+        | Act::OverwriteAnalysis(..)
         | Act::FieldColumn(_)
         | Act::PluginSettings(_)
         | Act::AccountSignIn(..)

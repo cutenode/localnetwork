@@ -447,8 +447,11 @@ impl App {
             Act::ExportList => self.export_list(),
             Act::Plugin(plugin, name) => self.plugin_here(plugin, name),
             Act::Analyze(plugin, analyzer, Over::Picked) => self.analyze_picked(plugin, analyzer),
-            Act::Analyze(plugin, analyzer, over) => self.analyze(plugin, analyzer, self.action_drive(), None, over),
+            Act::Analyze(plugin, analyzer, over) => {
+                self.ask_analyze(plugin, analyzer, self.action_drive(), None, over, over.tracks())
+            }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, self.action_drive()),
+            Act::OverwriteAnalysis(plugin, analyzer) => self.overwrite_analysis(plugin, analyzer),
             Act::FieldColumn(name) => self.toggle_field_column(name),
             Act::PluginSettings(plugin) => self.plugin_settings(plugin),
             Act::AccountSignIn(kind, with) => self.account_sign_in(kind, with),

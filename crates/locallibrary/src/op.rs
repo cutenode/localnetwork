@@ -275,7 +275,7 @@ pub struct CloneTarget {
 }
 
 /// Names for summaries: `a`, `a and b`, `a, b and c`.
-pub(crate) fn and_list(names: &[&str]) -> String {
+pub fn and_list(names: &[&str]) -> String {
     match names {
         [] => String::new(),
         [a] => a.to_string(),

@@ -237,6 +237,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::Fix(_)
         | Act::Analyze(..)
         | Act::ApplyFields(..)
+        | Act::OverwriteAnalysis(..)
         | Act::FieldColumn(_)
         | Act::PluginSettings(_)
         | Act::PluginAccess(_)

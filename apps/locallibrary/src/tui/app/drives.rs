@@ -341,6 +341,7 @@ impl App {
         self.keep_queue_pick(|list| list.refresh(new.root(), &new.library));
         self.queue_changed();
         self.loaded = Some(new);
+        self.playing_from_library();
         self.collection_cues_to_deck();
         self.first_open();
         self.details = None;
@@ -379,6 +380,19 @@ impl App {
             self.read_my_tags();
         }
         self.read_fields_shown();
+    }
+
+    /// The playing track's key and BPM as the drive just read has them: written since it was
+    /// opened (what analysing it worked out, say). Not while its grid is being edited, whose
+    /// tempo the deck shows.
+    fn playing_from_library(&mut self) {
+        let Some(l) = &self.loaded else { return };
+        let Some(now) = self.now.as_mut().filter(|n| n.root == l.root() && self.grid_edit.is_none()) else { return };
+        let read = l.index_of(&now.track.file_path).map(|i| &l.library.tracks[i]);
+        if let Some(t) = read.filter(|t| t.id == now.track.id) {
+            now.track.bpm = t.bpm;
+            now.track.key.clone_from(&t.key);
+        }
     }
 
     /// Whether rekordbox exported over edits recorded on the open drive, in the background: it

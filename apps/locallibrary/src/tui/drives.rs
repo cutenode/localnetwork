@@ -357,9 +357,10 @@ impl App {
             },
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
             Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
-                self.analyze(plugin, analyzer, Some(root), None, over)
+                self.ask_analyze(plugin, analyzer, Some(root), None, over, over.tracks())
             }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, Some(root)),
+            Act::OverwriteAnalysis(plugin, analyzer) => self.overwrite_analysis(plugin, analyzer),
             Act::Export(plugin, format, from) => self.plugin_export(plugin, format, from, Some(root)),
             Act::Import(plugin, format) => self.plugin_import(plugin, format, Some(root)),
             Act::Source(plugin, source) => self.plugin_source(plugin, source, Some(root)),
