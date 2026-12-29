@@ -183,7 +183,7 @@ jobs:
       # Dependencies no code uses, from the manifests and sources alone (no build). Its exceptions
       # are each crate's [package.metadata.cargo-shear].
       - if: inputs.linux
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-shear@1.14.0
       - if: inputs.linux
@@ -200,7 +200,7 @@ jobs:
       # Which commands the headless sidecar has, only when what decides that changed: it's a build
       # of its own.
       - if: inputs.commands
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148
       - if: inputs.commands
@@ -378,7 +378,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # --continuous-mode writes each process's counters as it runs, so a child process a test kills
@@ -423,7 +423,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev sqlcipher
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -556,7 +556,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: node tools/budgets/cli.ts current HEAD^1 "origin/$BASE_REF" "$GITHUB_REPOSITORY" "$NUMBER"
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # A measurement an earlier run of this pull request made of the same inputs, which this run
@@ -904,7 +904,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev sqlcipher
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1094,7 +1094,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1275,7 +1275,7 @@ jobs:
         shell: bash
         run: echo LOCALLIBRARY_TEST_NOT_ELEVATED=1 >> "$GITHUB_ENV"
       - if: matrix.part != 'lint'
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148
       - if: env.LINT == 'true'
@@ -1421,7 +1421,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-deny@0.20.2
       - run: cargo deny --locked check advisories bans licenses sources
@@ -1445,7 +1445,7 @@ jobs:
       - run: rustup toolchain install
       # No rust-cache: only main saves caches, and this job never runs there. cargo-semver-checks
       # builds each crate, and its baseline, in a target directory of its own anyway.
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-semver-checks@0.51.0
       - name: Check the loclib-* crates against the base branch

@@ -102,7 +102,7 @@ jobs:
       # Keep in step with codspeed-criterion-compat's version in Cargo.toml. It has no
       # install-action manifest, so this falls back to cargo-binstall, which fetches CodSpeed's
       # release binary.
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-codspeed@6.0.0
       # Every feature, so benchmarks that need one (`test-util`) build too.
@@ -148,7 +148,7 @@ jobs:
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-codspeed@6.0.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -242,7 +242,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # The same archive locallibrary-ci.yml's budgets job measures from.
