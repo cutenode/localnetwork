@@ -448,6 +448,9 @@ fn analyze_never_writes_the_sound_plugins_phrases() {
         assert!(err.contains(why) && !err.contains("analyzed"), "{args:?}: {err}");
     }
     assert_eq!(files(&d), before, "nothing written");
+    // Its grid isn't refused: it's analysed, though the demo's audio fails it.
+    let err = env.fails(1, &["analyze", path(&root), "--plugin", "sound", "--apply", "grid", "--dry-run"]);
+    assert!(err.contains("every track failed") && !err.contains("only shown"), "{err}");
     let err = env.fails(2, &["analyze", "collection", "--plugin", "sound", "--apply", "phrases"]);
     assert!(err.contains("aren't written yet"), "{err}");
 }

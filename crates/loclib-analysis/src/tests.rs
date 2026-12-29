@@ -243,6 +243,16 @@ fn phrases_are_worked_out_on_the_grid() {
     let a = analyze(&path, with_grid, &Ctx::silent()).unwrap();
     let (s, beats) = (a.phrases.unwrap(), a.grid.unwrap().beats(a.duration_secs));
     assert_eq!(s.beat_scale(beats.len()), 1, "{s:?} on {} beats", beats.len());
+
+    // Phrases ending half way through a grid of 16 run to its end.
+    let up = |start_beat, end_beat| loclib_model::analysis::Phrase {
+        kind: loclib_model::analysis::PhraseKind::Up,
+        start_beat,
+        end_beat,
+        fill_beat: None,
+    };
+    let half = SongStructure { mood: Mood::High, phrases: vec![up(1, 5), up(5, 9)] };
+    assert_eq!(whole_tempo(half, 16).phrases, [up(1, 5), up(5, 17)]);
 }
 
 /// For any phrases, on any grid, [`whole_tempo`] reads them at the grid's tempo, changing nothing
