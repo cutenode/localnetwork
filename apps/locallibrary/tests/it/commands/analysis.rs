@@ -460,7 +460,8 @@ fn analyze_never_writes_the_sound_plugins_phrases() {
 /// and changes nothing on a dry run. A key or BPM asked with them, --min-confidence, an analyzer not named (unless one is chosen for
 /// the grid in `plugin roles`) or one that doesn't work it out is refused before anything runs, and every track failing is an error. A key or BPM
 /// asked alone is written from the analyzer chosen for it (the sound plugin's, of it and
-/// `heard`), as `plugins.apply_fields` plans it.
+/// `heard`), as `plugins.apply_fields` plans it. The sound plugin's phrases, only shown, are
+/// refused before anything runs.
 #[cfg(debug_assertions)]
 #[hegel::test(test_cases = 40)]
 fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
@@ -537,7 +538,7 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
     }
     let at = path(&root);
     let heard = ["--plugin", "echo", "--analyzer", "heard"];
-    let refusal = tc.draw(gs::weighted_booleans(0.3)).then(|| tc.draw(gs::integers::<u8>().max_value(3)));
+    let refusal = tc.draw(gs::weighted_booleans(0.3)).then(|| tc.draw(gs::integers::<u8>().max_value(4)));
     let refused: Option<(Vec<&str>, &str)> = match refusal {
         None => None,
         Some(0) => Some((vec!["--apply", "bpm,phrases"], "write a key and BPM in a run of their own")),
@@ -545,8 +546,11 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
         Some(2) => {
             Some((vec!["--apply", "grid"], "several analyzers work out grid: say which with --plugin and --analyzer"))
         }
-        Some(_) => {
+        Some(3) => {
             Some((vec!["--analyzer", "beat", "--apply", "waveform"], "no plugin's analyzer here works out waveform"))
+        }
+        Some(_) => {
+            Some((vec!["--plugin", "sound", "--apply", "phrases"], "phrases are only shown where a track has none"))
         }
     };
     if let Some((args, why)) = refused {

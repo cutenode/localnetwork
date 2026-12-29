@@ -357,12 +357,14 @@ fn shown_only() -> String {
     text(&crate::manifests::push(m, "/contributes/analyzers", also))
 }
 
-/// Phrases an analyzer only shows are never written: asked for by name, or chosen for them, it's
-/// refused, saying why; drawn from it first for a track, they're left out, saying so, while its
-/// grid and another's phrases are written.
-#[test]
-fn what_an_analyzer_only_shows_is_never_written() {
+/// Phrases an analyzer only shows are never written, overwriting or not: asked for by name, or
+/// chosen for them, it's refused, saying why; drawn from it first for a track, they're left out,
+/// saying so, while its grid and another's phrases are written.
+#[hegel::test(test_cases = 4)]
+fn prop_what_an_analyzer_only_shows_is_never_written(tc: hegel::TestCase) {
+    use hegel::generators as gs;
     use locallibrary::fields::Overlay;
+    let overwrite = tc.draw(gs::booleans());
     let f = Fixture::new(|dir| vec![spec(dir, &shown_only(), &[])], Options::default());
     let tracks = f.hear_all(&[json!({}), json!({})]);
     let overlays = OverlayStore::in_vault(&f.vault);
@@ -372,9 +374,10 @@ fn what_an_analyzer_only_shows_is_never_written() {
         overlays.put(&f.audio(t), &also(), &Overlay { phrases: Some(phrases()), ..Overlay::default() }).unwrap();
     }
     let said = "Heard's phrases are only shown where a track has none, never written to it: they're a guess";
-    let e = f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], true).unwrap_err();
+    let e = f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], overwrite).unwrap_err();
     assert_eq!((e.code(), e.to_string().as_str()), ("invalid", said));
-    assert_eq!(grids_written(&f.apply_analysis(&[AnalysisPart::Grid], true).unwrap()).len(), 2, "its grid is");
+    let grids = grids_written(&f.apply_analysis(&[AnalysisPart::Grid], overwrite).unwrap()).len();
+    assert_eq!(grids, if overwrite { 2 } else { 0 }, "its grid is, over the tracks' own when asked");
 
     let offered = f.plugins.roles();
     locallibrary::testing::roles_on_this_thread(Some(offered));
@@ -384,12 +387,13 @@ fn what_an_analyzer_only_shows_is_never_written() {
         drive: "USB".into(),
         parts: vec![AnalysisPart::Grid, AnalysisPart::Phrases],
         tracks: None,
-        overwrite: true,
+        overwrite,
     };
     let plan = |req: &ApplyAnalysis| f.plugins.plan_apply_analysis(req, &f.vault, &Ctx::silent());
     // Heard's are drawn first, so neither track's phrases are written; its grid is.
     let planned = plan(&unnamed).unwrap();
-    assert_eq!(grids_written(&planned), [Some(grid(64, 25)), Some(grid(64, 25))]);
+    let expected = if overwrite { vec![Some(grid(64, 25)); 2] } else { Vec::new() };
+    assert_eq!(grids_written(&planned), expected);
     let phrases_written = |p: &Planned<EditPlan>| {
         let written = |e: &Edit| matches!(e, Edit::SetAnalysis { analysis, .. } if analysis.phrases.is_some());
         p.plan.recorded.iter().filter(|e| written(e)).count()

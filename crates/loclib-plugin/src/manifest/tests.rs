@@ -1672,9 +1672,9 @@ fn a_theme_sets_colours_by_their_names() {
 }
 
 /// An analyzer's beat grid, phrases or waveform may be shown only, each saying why: its own
-/// fields, of those types, with a reason.
-#[test]
-fn an_analyzers_fields_may_be_shown_only() {
+/// fields, of those types, with a reason. Any of them, shown only or not, says so.
+#[hegel::test(test_cases = 20)]
+fn prop_an_analyzers_fields_may_be_shown_only(tc: TestCase) {
     let analyzer = |shown_only: Value| {
         contributing(
             "analyzers",
@@ -1685,12 +1685,18 @@ fn an_analyzers_fields_may_be_shown_only() {
             }),
         )
     };
-    let m = parsed(analyzer(json!({ "parts": "they're a guess", "grid": "so is it" })));
+    let fields = [("grid", FieldType::Beats), ("parts", FieldType::Phrases), ("wave", FieldType::Waveform)];
+    let only: Vec<bool> = fields.iter().map(|_| tc.draw(gs::booleans())).collect();
+    let why = |field: &str| format!("{field} is a guess");
+    let listed: Map<String, Value> =
+        fields.iter().zip(&only).filter(|(_, o)| **o).map(|((f, _), _)| (f.to_string(), json!(why(f)))).collect();
+    let m = parsed(analyzer(Value::Object(listed)));
     m.validate().unwrap();
     let a = &m.contributes.analyzers[0];
-    assert_eq!(a.shown_only(FieldType::Phrases), Some("they're a guess"));
-    assert_eq!(a.shown_only(FieldType::Beats), Some("so is it"));
-    assert_eq!((a.shown_only(FieldType::Waveform), a.shown_only(FieldType::Cover)), (None, None));
+    for ((field, kind), only) in fields.iter().zip(&only) {
+        assert_eq!(a.shown_only(*kind), only.then(|| why(field)).as_deref(), "{field}");
+    }
+    assert_eq!(a.shown_only(FieldType::Cover), None);
     let at = "contributes.analyzers[0].shown_only";
     assert_eq!(problem(analyzer(json!({ "tempo": "why" }))), format!("{at}.tempo: \"tempo\" isn't its field"));
     for field in ["art", "bpm"] {
