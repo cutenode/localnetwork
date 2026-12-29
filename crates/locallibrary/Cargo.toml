@@ -101,7 +101,7 @@ iroh-tickets = { version = "1", optional = true }
 unicode-segmentation = { version = "1.13.3", optional = true }
 # DAG-CBOR, to work out the CID of a Lexicon document fetched from the network and compare it with
 # the one lexicons/network.json pins (jacquard's own dependency, so nothing new is built).
-serde_ipld_dagcbor = { version = "0.6.4", optional = true }
+serde_ipld_dagcbor = { version = "0.7.1", optional = true }
 # The plugin protocol the plugin host speaks (`plugin`), and the decoder it reads plugins' images with.
 loclib-plugin = { workspace = true, features = ["image"] }
 # How a URL's query spells a plugin's secret, to leave that out of what the plugin is told too.
@@ -127,8 +127,8 @@ serde_path_to_error.workspace = true
 hegeltest = { workspace = true, features = ["chrono"] }
 # Independent parser used to cross-check what locallibrary writes.
 rekordcrate.workspace = true
-binrw = "0.14"
-quick-xml = { version = "0.42", features = ["serialize"] }
+binrw = "0.15"
+quick-xml = { version = "0.43", features = ["serialize"] }
 loclib-model = { workspace = true, features = ["test-util"] }
 jsonschema.workspace = true
 # The interop plugin's rekordbox XML writer, which tests read fixture drives' exports through.
@@ -149,7 +149,7 @@ loclib-rekordbox-db = { workspace = true, features = ["test-util"] }
 winapi-util = "0.1.11"
 # Whether this process is elevated: plugins are never started from one. And sparse files for
 # tests (`testing::sparse`).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading"] }
 
 # The tests' shared helpers, which each test binary (and apps/locallibrary's) takes in by #[path].
 [package.metadata.cargo-shear]
