@@ -35,7 +35,7 @@
 		"@ast-grep/cli": "^0.51.4",
 		"@commitlint/cli": "^21.3.0",
 		"@commitlint/config-conventional": "^21.3.0",
-		"@lavamoat/harden": "0.9.0",
+		"@lavamoat/harden": "0.9.1",
 		"@oxlint/plugins": "1.98.0",
 		"@stylistic/eslint-plugin": "^6.1.0",
 		"@types/jsdom": "^30.0.0",
